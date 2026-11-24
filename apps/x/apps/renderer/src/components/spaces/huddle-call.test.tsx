@@ -1,0 +1,102 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Huddles phase 2 (2026-11-24, docs/huddles.md): the call's turn-taking, with
+// the mic and the voice stubbed. A finished turn goes to the talker; its reply
+// is spoken sentence by sentence; talking over it stops it and keeps only what
+// it said; echo of its own words is ignored; hanging up hands over the lines.
+
+const h = vi.hoisted(() => ({
+    handlers: null as null | { onInterim: (t: string) => void; onUtterance: (t: string) => void; onStolen: () => void },
+    spoken: [] as string[],
+    cancels: 0,
+    ttsState: 'idle' as 'idle' | 'speaking',
+}))
+
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/hooks/use-huddle-listener', () => ({
+    useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
+        h.handlers = handlers
+        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true }
+    },
+}))
+vi.mock('@/hooks/useVoiceTTS', () => ({
+    useVoiceTTS: () => ({
+        state: h.ttsState,
+        speak: (t: string) => { h.spoken.push(t) },
+        cancel: () => { h.cancels++ },
+        speakUrl: vi.fn(),
+        getLevel: () => 0,
+    }),
+}))
+
+import { HuddleCall } from './huddle-call'
+
+afterEach(cleanup)
+
+let reply = ''
+const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'spaces:huddleTurn') return { reply }
+    throw new Error(`unexpected ${channel}`)
+})
+
+beforeEach(() => {
+    invoke.mockClear()
+    h.spoken = []
+    h.cancels = 0
+    h.ttsState = 'idle'
+    ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
+})
+
+describe('HuddleCall', () => {
+    it('answers a finished turn with the briefing and transcript, sentence by sentence, and hands the lines over on hang up', async () => {
+        const onHangUp = vi.fn()
+        render(<HuddleCall agentName="Atlas" briefing="Merged #1402." onHangUp={onHangUp} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+
+        reply = 'Got it. Is that on web too?'
+        act(() => h.handlers!.onUtterance('The thread pane flickers.'))
+        await waitFor(() => expect(h.spoken).toEqual(['Got it.', 'Is that on web too?']))
+        expect(invoke).toHaveBeenCalledWith('spaces:huddleTurn', {
+            agentName: 'Atlas', briefing: 'Merged #1402.', lines: [{ who: 'you', text: 'The thread pane flickers.' }],
+        })
+        expect(screen.getByText('Is that on web too?', { exact: false })).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
+        expect(onHangUp).toHaveBeenCalledWith([
+            { who: 'you', text: 'The thread pane flickers.' },
+            { who: 'agent', text: 'Got it. Is that on web too?' },
+        ])
+    })
+
+    it('stays quiet when the talker says nothing', async () => {
+        render(<HuddleCall agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = ''
+        act(() => h.handlers!.onUtterance('So yesterday I mostly did reviews.'))
+        await waitFor(() => expect(invoke).toHaveBeenCalled())
+        expect(h.spoken).toEqual([])
+    })
+
+    it('stops when talked over and ignores its own words coming back', async () => {
+        const onHangUp = vi.fn()
+        const { rerender } = render(<HuddleCall agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'I merged the refresh fix yesterday and I am looking at the flicker next.'
+        act(() => h.handlers!.onUtterance('What did you do?'))
+        await waitFor(() => expect(h.spoken.length).toBeGreaterThan(0))
+
+        h.ttsState = 'speaking'
+        rerender(<HuddleCall agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        act(() => h.handlers!.onUtterance('merged the refresh fix yesterday'))
+        expect(invoke).toHaveBeenCalledTimes(1)
+
+        act(() => h.handlers!.onInterim('wait hold on a second'))
+        expect(h.cancels).toBe(1)
+
+        fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
+        const lines = onHangUp.mock.calls[0]![0] as Array<{ who: string; text: string }>
+        expect(lines[1]!.who).toBe('agent')
+        expect(lines[1]!.text.endsWith('…')).toBe(true)
+    })
+})

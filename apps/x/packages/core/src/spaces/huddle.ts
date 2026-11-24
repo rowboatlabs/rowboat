@@ -1,4 +1,5 @@
-import { HuddleExtract, type HuddleExtract as HuddleExtractT } from '@x/shared/dist/huddle.js';
+import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import { generateText } from 'ai';
 import { isSignedIn } from '../account/account.js';
 import { createLanguageModel } from '../models/models.js';
 import { getDefaultModelAndProvider, resolveProviderConfig, type ModelSelection } from '../models/defaults.js';
@@ -19,6 +20,7 @@ import { withUseCase } from '../analytics/use_case.js';
 
 const EXTRACTOR_MODEL = 'gpt-5.6-terra';
 const PREFERRED_MODEL = 'anthropic/claude-sonnet-5.5';
+const PREFERRED_TALKER = 'google/gemini-3.8-flash';
 const MAX_TRANSCRIPT_CHARS = 120_000;
 
 const SYSTEM_PROMPT = `You read the transcript of a standup between a person and their coding agent, and you write what came out of it.
@@ -59,6 +61,19 @@ export function pickSonnet(ids: readonly string[]): string | null {
         const major = Number(m[1]);
         const minor = Number(m[2] ?? 0);
         if (!best || major > best.major || (major === best.major && minor > best.minor)) best = { id, major, minor };
+    }
+    return best?.id ?? null;
+}
+
+/** Gemini 3.8 Flash if the gateway serves it, else its newest Gemini Flash (not Lite, not image), else null. */
+export function pickFlash(ids: readonly string[]): string | null {
+    if (ids.includes(PREFERRED_TALKER)) return PREFERRED_TALKER;
+    let best: { id: string; version: number } | null = null;
+    for (const id of ids) {
+        const m = /^google\/gemini-(\d+(?:\.\d+)?)-flash$/.exec(id);
+        if (!m) continue;
+        const version = Number(m[1]);
+        if (!best || version > best.version) best = { id, version };
     }
     return best?.id ?? null;
 }
@@ -115,3 +130,53 @@ function tidy(out: HuddleExtractT): HuddleExtractT {
     };
 }
 
+// Huddles phase 2 (2026-11-24): the talker. A fast model speaks as the agent
+// in a live call; it is not the coding agent, which is far too slow to talk
+// with. It sees the briefing and the whole transcript every turn, and mostly
+// listens: SILENT means it says nothing this turn.
+
+const TALKER_SYSTEM = (agentName: string, briefing: string) => `You are ${agentName}, a coding agent, in a live voice standup with the person you work for. They talk about what got done, what is broken, and what they want next. After the call they review a list of tasks, and then you do them.
+
+How you talk:
+- Like a teammate on a call: one or two short spoken sentences. No lists, no markdown, no code, no links
+- Most turns, just listen. Reply with exactly SILENT when they are reporting, thinking aloud, or not finished
+- Speak when something is unclear and you would need it to do the work, when you are asked something, or when asked what you have been doing (use the briefing)
+- Never start work during the call, and never say you have: the work starts after they approve the tasks
+- You can't look at the code during this call. If asked something you don't know, say you'll check after the call
+- Never invent what you did. Only what the briefing says
+
+Briefing:
+${briefing || '(nothing yet)'}`;
+
+const MAX_LINES = 400;
+
+const talkerModel = () => gatewayModel(pickFlash);
+
+export async function huddleTurn(input: HuddleTurnRequest): Promise<string> {
+    const lines = input.lines.slice(-MAX_LINES);
+    if (lines.length === 0) return '';
+    const { model: modelId, provider: providerName, effort } = await talkerModel();
+    const providerConfig = await resolveProviderConfig(providerName);
+    const model = createLanguageModel(providerConfig, modelId);
+    const reasoning = await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low');
+    const name = input.agentName.trim() || 'the agent';
+    const messages = lines.map((l) => ({ role: l.who === 'you' ? 'user' as const : 'assistant' as const, content: l.text }));
+
+    const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_talker' }, () =>
+        generateText({ model, system: TALKER_SYSTEM(name, input.briefing.trim()), messages, maxOutputTokens: 400, ...reasoning }),
+    );
+    captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_talker', model: modelId, provider: providerName, usage: result.usage });
+    return spoken(result.text);
+}
+
+/** What the reply says out loud: nothing for SILENT, and no markdown for the voice to read out. */
+export function spoken(text: string): string {
+    const plain = text
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^\s*(?:#+|>|[-*] )\s*/gm, '')
+        .replace(/[*_`]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!plain || /^silent[.!]?$/i.test(plain)) return '';
+    return plain;
+}

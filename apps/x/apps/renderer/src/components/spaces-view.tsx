@@ -1411,7 +1411,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
             {LOCAL_RUNTIME && writable && !isDirect && huddleOpen && (
-                <HuddleDialog orgId={org.id} selfMemberId={org.memberId} spaceId={space.id} members={members}
+                <HuddleDialog orgId={org.id} selfMemberId={org.memberId} spaceId={space.id} members={members} roots={stream.messages} names={memberNames}
                     onClose={() => setHuddleOpen(false)} onPosted={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
             )}
             {writable && !isDirect && (

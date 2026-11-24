@@ -6,7 +6,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract } from './huddle.js';
+import { HuddleExtract, HuddleTurnRequest } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -4236,6 +4236,12 @@ export const ipcSchemas = {
   'spaces:extractHuddle': {
     req: z.object({ agentName: z.string(), transcript: z.string() }),
     res: HuddleExtract,
+  },
+  // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
+  // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
+  'spaces:huddleTurn': {
+    req: HuddleTurnRequest,
+    res: z.object({ reply: z.string() }),
   },
 
   // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.

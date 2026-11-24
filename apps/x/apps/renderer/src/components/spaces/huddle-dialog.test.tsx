@@ -46,7 +46,7 @@ beforeEach(() => {
 })
 
 const renderDialog = (members: spaces.Member[], onPosted = vi.fn(), onClose = vi.fn()) => {
-    render(<HuddleDialog orgId="org-1" selfMemberId="gagan" spaceId="S1" members={members} onPosted={onPosted} onClose={onClose} />)
+    render(<HuddleDialog orgId="org-1" selfMemberId="gagan" spaceId="S1" members={members} roots={[]} names={new Map()} onPosted={onPosted} onClose={onClose} />)
     return { onPosted, onClose }
 }
 

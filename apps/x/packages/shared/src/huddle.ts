@@ -28,3 +28,25 @@ export const HuddleExtract = z.object({
 });
 export type HuddleExtract = z.infer<typeof HuddleExtract>;
 
+// Huddles phase 2 (2026-11-24): the call. A line of the transcript, and one
+// turn of the talker: everything said so far in, its reply out (empty when it
+// stays quiet). The model keeps nothing between turns; the app sends it all.
+
+export const HuddleLine = z.object({
+    who: z.enum(['you', 'agent']),
+    text: z.string(),
+});
+export type HuddleLine = z.infer<typeof HuddleLine>;
+
+export const HuddleTurnRequest = z.object({
+    agentName: z.string(),
+    /** Built once when the call starts: who the agent is and what it has been doing. */
+    briefing: z.string(),
+    lines: z.array(HuddleLine),
+});
+export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
+
+/** The transcript as plain text, for the extractor at hang-up. */
+export function transcriptText(agentName: string, lines: readonly HuddleLine[]): string {
+    return lines.map((l) => `${l.who === 'you' ? 'You' : agentName}: ${l.text}`).join('\n');
+}

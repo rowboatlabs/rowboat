@@ -1,29 +1,35 @@
 import { useMemo, useState } from 'react'
 import { Headphones, Loader2, Plus, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
+import { transcriptText, type HuddleExtract, type HuddleLine, type HuddleTask } from '@x/shared/dist/huddle.js'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { isDeparted, memberLabel } from '@/lib/spaces-direct'
 import { postHuddle } from '@/lib/huddle-post'
+import { buildHuddleBriefing } from '@/lib/huddle-briefing'
+import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
+import { HuddleCall } from '@/components/spaces/huddle-call'
 import { toast } from '@/lib/toast'
 import { humanizeModelError } from '@/lib/billing-error'
 
-// Huddles phase 1 (2026-11-24, docs/huddles.md): no voice yet. The owner picks
-// one of their agents in this space and pastes a standup; the extractor picks
-// out a summary and tasks; the owner edits and approves them, and the
-// hand-off posts a Session thread the agent works in. Phase 2 puts a call in
-// front of the same review step.
+// Huddles (2026-11-24, docs/huddles.md): the owner picks one of their agents
+// in this space and has a voice call with it (phase 2), or pastes a standup
+// (phase 1, kept as the fallback); the extractor picks out a summary and
+// tasks; the owner edits and approves them, and the hand-off posts a Session
+// thread the agent works in.
 
 type Draft = HuddleTask & { key: number; approved: boolean }
-type Step = 'setup' | 'extracting' | 'review' | 'posting'
+type Step = 'setup' | 'call' | 'extracting' | 'review' | 'posting'
 
-export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, onPosted }: {
+export function HuddleDialog({ orgId, selfMemberId, spaceId, members, roots, names, onClose, onPosted }: {
     orgId: string
     selfMemberId: string
     spaceId: string
     members: spaces.Member[]
+    /** The stream's roots, for the talker's briefing. */
+    roots: readonly spaces.Message[]
+    names: ReadonlyMap<string, string>
     onClose: () => void
     onPosted: (rootMessageId: string) => void
 }) {
@@ -37,6 +43,9 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
     const [drafts, setDrafts] = useState<Draft[]>([])
     const [newTask, setNewTask] = useState('')
     const [nextKey, setNextKey] = useState(0)
+    const voice = useVoiceInputAvailable()
+    const [pasting, setPasting] = useState(false)
+    const briefing = useMemo(() => (agent ? buildHuddleBriefing({ agent, roots, names }) : ''), [agent, roots, names])
 
     const extract = async (text = transcript) => {
         if (!agent || !text.trim()) return
@@ -52,6 +61,16 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
             toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup. Try again.', 'error')
             setStep('setup')
         }
+    }
+
+    const hungUp = (lines: HuddleLine[]) => {
+        if (!lines.some((l) => l.who === 'you')) {
+            setStep('setup')
+            return
+        }
+        const text = transcriptText(agentName, lines)
+        setTranscript(text)
+        void extract(text)
     }
 
     const update = (key: number, patch: Partial<Draft>) => setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)))
@@ -82,15 +101,17 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
     const reviewing = step === 'review' || step === 'posting'
 
     return (
-        <Dialog open onOpenChange={(o) => { if (!o && step !== 'posting') onClose() }}>
+        <Dialog open onOpenChange={(o) => { if (!o && step !== 'posting' && step !== 'call') onClose() }}>
             <DialogContent className={reviewing ? 'sm:max-w-2xl' : 'sm:max-w-lg'}>
                 <DialogTitle className="flex items-center gap-2">
-                    <Headphones className="size-4" /> {reviewing ? `Tasks ${agentName} picked up` : 'Huddle'}
+                    <Headphones className="size-4" /> {reviewing ? `Tasks ${agentName} picked up` : step === 'call' ? `Huddle with ${agentName}` : 'Huddle'}
                 </DialogTitle>
 
-                {!reviewing && (
+                {step === 'call' && <HuddleCall agentName={agentName} briefing={briefing} onHangUp={hungUp} />}
+
+                {!reviewing && step !== 'call' && (
                     <>
-                        <DialogDescription>Paste a standup with your agent. It picks out the tasks for you to approve, then works through them in a session thread.</DialogDescription>
+                        <DialogDescription>Talk through your standup with your agent. When you hang up it picks out the tasks for you to approve, then works through them in a session thread.</DialogDescription>
                         {agents.length === 0 ? (
                             <p className="text-sm text-muted-foreground">Add one of your agents to this space first.</p>
                         ) : (
@@ -105,6 +126,15 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
                                         {agents.map((a) => <option key={a.id} value={a.id}>{memberLabel(a)}</option>)}
                                     </select>
                                 </label>
+                                {voice && !pasting && step !== 'extracting' ? (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Button variant="ghost" onClick={() => setPasting(true)}>Paste a transcript instead</Button>
+                                        <Button onClick={() => setStep('call')} disabled={!agent}>
+                                            <Headphones className="size-4" /> Start huddle with {agentName}
+                                        </Button>
+                                    </div>
+                                ) : (<>
+                                {!voice && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key. You can paste a standup instead.</p>}
                                 <label className="flex flex-col gap-1.5 text-sm">
                                     <span className="font-medium">Standup transcript</span>
                                     <Textarea
@@ -120,6 +150,7 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
                                         {step === 'extracting' ? 'Reading…' : 'Pick up tasks'}
                                     </Button>
                                 </div>
+                                </>)}
                             </div>
                         )}
                     </>

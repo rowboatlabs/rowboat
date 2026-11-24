@@ -9,6 +9,14 @@ const h = vi.hoisted(() => ({
   signedIn: true,
   gatewayIds: [] as string[],
   reply: null as unknown,
+  talks: [] as Array<{ system: string; messages: Array<{ role: string; content: string }> }>,
+  talkReply: '',
+}));
+vi.mock('ai', () => ({
+  generateText: async (args: { system: string; messages: Array<{ role: string; content: string }> }) => {
+    h.talks.push({ system: args.system, messages: args.messages });
+    return { text: h.talkReply, usage: {} };
+  },
 }));
 vi.mock('../models/structured.js', () => ({
   generateObjectSafe: async (args: { system?: string; prompt: string }) => {
@@ -27,7 +35,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, pickExtractor, pickSonnet } from './huddle.js';
+import { extractHuddle, huddleTurn, pickExtractor, pickFlash, pickSonnet, spoken } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -40,6 +48,7 @@ const reply = {
 beforeEach(() => {
   h.calls.length = 0;
   h.created.length = 0;
+  h.talks.length = 0;
   h.signedIn = true;
   h.gatewayIds = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-5.5', 'gpt-5.6-terra', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite'];
   h.reply = reply;
@@ -81,3 +90,44 @@ describe('extractHuddle', () => {
   });
 });
 
+describe('pickFlash', () => {
+  it('prefers Gemini 3.8 Flash, else the newest Flash that is not Lite or image', () => {
+    expect(pickFlash(['google/gemini-3.5-flash', 'google/gemini-3.8-flash'])).toBe('google/gemini-3.8-flash');
+    expect(pickFlash(['google/gemini-2.5-flash', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite', 'google/gemini-2.5-flash-image'])).toBe('google/gemini-3.5-flash');
+    expect(pickFlash(['anthropic/claude-sonnet-5.5'])).toBeNull();
+  });
+});
+
+describe('huddleTurn', () => {
+  it('speaks as the agent on the gateway Flash, with the briefing and the whole transcript', async () => {
+    h.talkReply = 'Got it. Is that on web too?';
+    const reply = await huddleTurn({
+      agentName: 'Atlas',
+      briefing: 'Merged #1402 yesterday.',
+      lines: [{ who: 'you', text: 'The pane flickers.' }, { who: 'agent', text: 'Since when?' }, { who: 'you', text: 'Today.' }],
+    });
+    expect(reply).toBe('Got it. Is that on web too?');
+    expect(h.created).toEqual(['google/gemini-3.5-flash']);
+    expect(h.talks[0]!.system).toMatch(/You are Atlas/);
+    expect(h.talks[0]!.system).toContain('Merged #1402 yesterday.');
+    expect(h.talks[0]!.messages).toEqual([
+      { role: 'user', content: 'The pane flickers.' },
+      { role: 'assistant', content: 'Since when?' },
+      { role: 'user', content: 'Today.' },
+    ]);
+  });
+
+  it('stays quiet on SILENT and says nothing with no transcript', async () => {
+    h.talkReply = 'SILENT';
+    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'So, um' }] })).toBe('');
+    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toBe('');
+    expect(h.talks).toHaveLength(1);
+  });
+});
+
+describe('spoken', () => {
+  it('drops markdown and links so the voice reads plain words', () => {
+    expect(spoken('**Done.** See [#1402](https://x/1402) `now`')).toBe('Done. See #1402 now');
+    expect(spoken(' silent. ')).toBe('');
+  });
+});

@@ -14,7 +14,7 @@ import { resolveResponseSession, startSpaceResponseIndex } from '@x/core/dist/sp
 import { SpaceSubscriptions, harborChannelHandlers, type HarborChannel } from '@x/spaces-client';
 import * as localAgents from '@x/core/dist/spaces/local-agents.js';
 import { writeAgentInstructions } from '@x/core/dist/spaces/agent-instructions.js';
-import { extractHuddle } from '@x/core/dist/spaces/huddle.js';
+import { extractHuddle, huddleTurn } from '@x/core/dist/spaces/huddle.js';
 import { fetchLinkPreview } from './link-preview.js';
 
 type IPCChannels = ipc.IPCChannels;
@@ -33,7 +33,7 @@ type SpacesHostChannel =
   | 'spaces:saveBlob' | 'spaces:saveAsset' | 'spaces:saveImageUrl' | 'spaces:linkPreview' | 'spaces:invokeRowboat'
   | 'spaces:topicSession' | 'spaces:responseSession' | 'spaces:stopRowboat' | 'spaces:schedule'
   | 'spaces:listScheduled' | 'spaces:cancelScheduled' | 'spaces:bounceLive'
-  | 'spaces:writeAgentInstructions' | 'spaces:extractHuddle' | 'spaces:localAgents' | 'spaces:addLocalAgent' | 'spaces:connectLocalAgent' | 'spaces:updateLocalAgent' | 'spaces:forgetLocalAgent';
+  | 'spaces:writeAgentInstructions' | 'spaces:extractHuddle' | 'spaces:huddleTurn' | 'spaces:localAgents' | 'spaces:addLocalAgent' | 'spaces:connectLocalAgent' | 'spaces:updateLocalAgent' | 'spaces:forgetLocalAgent';
 
 type SpacesHandlers = { [K in HarborChannel | SpacesHostChannel]: InvokeHandler<K> };
 
@@ -264,6 +264,7 @@ export const spacesIpcHandlers: SpacesHandlers = {
 
   'spaces:writeAgentInstructions': async (_event, args) => ({ instructions: await writeAgentInstructions(args) }),
   'spaces:extractHuddle': async (_event, args) => extractHuddle(args),
+  'spaces:huddleTurn': async (_event, args) => ({ reply: await huddleTurn(args) }),
   'spaces:localAgents': async () => ({ agents: localAgents.listLocalAgents(), defaultCwd: await localAgents.defaultLocalAgentFolder() }),
   'spaces:addLocalAgent': async (_event, args) => localAgents.addLocalAgent(args),
   'spaces:connectLocalAgent': async (_event, args) => {

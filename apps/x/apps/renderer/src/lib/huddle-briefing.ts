@@ -1,0 +1,45 @@
+import type { spaces } from '@x/shared'
+
+// Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
+// the call starts, built once from what this Space already shows — who the
+// agent is, the recent conversation here, the open sessions, and the last
+// huddle with this agent — so the agent can say what it has been doing
+// without looking anything up mid-call.
+
+const RECENT_ROOTS = 40
+const EXCERPT_CHARS = 280
+
+const excerpt = (body: string) => {
+    const flat = body.replace(/\[@([^\]]+)\]\(#[^)]*\)/g, '@$1').replace(/\s+/g, ' ').trim()
+    return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS)}…` : flat
+}
+
+export function buildHuddleBriefing(input: {
+    agent: Pick<spaces.Member, 'id' | 'displayName' | 'title' | 'instructions'>
+    roots: readonly spaces.Message[]
+    names: ReadonlyMap<string, string>
+}): string {
+    const { agent, names } = input
+    const live = input.roots.filter((m) => m.body)
+    const recent = live.slice(-RECENT_ROOTS)
+    const parts: string[] = []
+
+    const who = [agent.title ? `${agent.displayName}, ${agent.title}.` : `${agent.displayName}.`]
+    if (agent.instructions) who.push(`Your instructions: ${agent.instructions.trim()}`)
+    parts.push(`Who you are: ${who.join(' ')}`)
+
+    const lastHuddle = [...live].reverse().find((m) => m.session?.title.startsWith(`Huddle with ${agent.displayName}`))
+    if (lastHuddle) parts.push(`Your last huddle (${lastHuddle.postedAt.slice(0, 10)}):\n${lastHuddle.body.trim()}`)
+
+    const sessions = recent.filter((m) => m.session && m !== lastHuddle).map((m) => `- ${m.session!.title}`)
+    if (sessions.length > 0) parts.push(`Open sessions in this space:\n${sessions.join('\n')}`)
+
+    if (recent.length > 0) {
+        const lines = recent.map((m) => {
+            const author = m.author.memberId === agent.id ? 'You' : (names.get(m.author.memberId) ?? 'Someone')
+            return `- ${m.postedAt.slice(0, 10)} ${author}: ${excerpt(m.body)}`
+        })
+        parts.push(`Recent messages in this space, oldest first ("You" is you):\n${lines.join('\n')}`)
+    }
+    return parts.join('\n\n')
+}
