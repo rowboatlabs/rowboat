@@ -13,7 +13,7 @@ import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -25,6 +25,7 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
+import { HuddleDialog } from '@/components/spaces/huddle-dialog'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
@@ -477,6 +478,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
+    // Huddles phase 1 (2026-11-24, docs/huddles.md): desktop only, since the extractor runs in core.
+    const [huddleOpen, setHuddleOpen] = useState(false)
 
     const markAllRead = () => {
         // Everything: the stream up to head (or the newest loaded root, if
@@ -1194,6 +1197,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <Columns2 className="size-3.5 shrink-0" />
                     </button>
                 )}
+                {LOCAL_RUNTIME && writable && !isDirect && (
+                    <button
+                        type="button"
+                        aria-label="Huddle"
+                        title="Huddle with one of your agents"
+                        onClick={() => setHuddleOpen(true)}
+                        className="spaces-header-button"
+                    >
+                        <Headphones className="size-4" />
+                    </button>
+                )}
                 <button
                     type="button"
                     aria-label="Whiteboard"
@@ -1396,6 +1410,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </div>
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
+            {LOCAL_RUNTIME && writable && !isDirect && huddleOpen && (
+                <HuddleDialog orgId={org.id} selfMemberId={org.memberId} spaceId={space.id} members={members}
+                    onClose={() => setHuddleOpen(false)} onPosted={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
+            )}
             {writable && !isDirect && (
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
             )}
