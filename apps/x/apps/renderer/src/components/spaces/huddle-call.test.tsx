@@ -11,9 +11,14 @@ const h = vi.hoisted(() => ({
     spoken: [] as string[],
     cancels: 0,
     ttsState: 'idle' as 'idle' | 'speaking',
+    asked: [] as string[],
+    answer: Promise.resolve(''),
 }))
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/huddle-ask', () => ({
+    askAgent: (input: { question: string }) => { h.asked.push(input.question); return h.answer },
+}))
 vi.mock('@/hooks/use-huddle-listener', () => ({
     useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
         h.handlers = handlers
@@ -35,8 +40,9 @@ import { HuddleCall } from './huddle-call'
 afterEach(cleanup)
 
 let reply = ''
+let question: string | undefined
 const invoke = vi.fn(async (channel: string) => {
-    if (channel === 'spaces:huddleTurn') return { reply }
+    if (channel === 'spaces:huddleTurn') return { reply, ...(question ? { question } : {}) }
     throw new Error(`unexpected ${channel}`)
 })
 
@@ -45,13 +51,15 @@ beforeEach(() => {
     h.spoken = []
     h.cancels = 0
     h.ttsState = 'idle'
+    h.asked = []
+    question = undefined
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
 describe('HuddleCall', () => {
     it('answers a finished turn with the briefing and transcript, sentence by sentence, and hands the lines over on hang up', async () => {
         const onHangUp = vi.fn()
-        render(<HuddleCall agentName="Atlas" briefing="Merged #1402." onHangUp={onHangUp} />)
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="Merged #1402." onHangUp={onHangUp} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
 
         reply = 'Got it. Is that on web too?'
@@ -70,14 +78,14 @@ describe('HuddleCall', () => {
     })
 
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
-        render(<HuddleCall agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         expect(screen.getByText('30:00 left')).toBeInTheDocument()
         await waitFor(() => expect(screen.getByText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
     })
 
     it('stays quiet when the talker says nothing', async () => {
-        render(<HuddleCall agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         reply = ''
         act(() => h.handlers!.onUtterance('So yesterday I mostly did reviews.'))
@@ -87,14 +95,14 @@ describe('HuddleCall', () => {
 
     it('stops when talked over and ignores its own words coming back', async () => {
         const onHangUp = vi.fn()
-        const { rerender } = render(<HuddleCall agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        const { rerender } = render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         reply = 'I merged the refresh fix yesterday and I am looking at the flicker next.'
         act(() => h.handlers!.onUtterance('What did you do?'))
         await waitFor(() => expect(h.spoken.length).toBeGreaterThan(0))
 
         h.ttsState = 'speaking'
-        rerender(<HuddleCall agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
         act(() => h.handlers!.onUtterance('merged the refresh fix yesterday'))
         expect(invoke).toHaveBeenCalledTimes(1)
 
@@ -105,5 +113,32 @@ describe('HuddleCall', () => {
         const lines = onHangUp.mock.calls[0]![0] as Array<{ who: string; text: string }>
         expect(lines[1]!.who).toBe('agent')
         expect(lines[1]!.text.endsWith('…')).toBe(true)
+    })
+
+    it('checks a code question with the agent in the background and tells the answer at the next pause (phase 3)', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            const onHangUp = vi.fn()
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+            let answer!: (text: string) => void
+            h.answer = new Promise((resolve) => { answer = resolve })
+            reply = 'Let me check.'
+            question = 'Is the resize observer throttled?'
+            act(() => h.handlers!.onUtterance('Is the observer throttled?'))
+            await waitFor(() => expect(h.asked).toEqual(['Is the resize observer throttled?']))
+            expect(screen.getByText(/Atlas is checking: Is the resize observer throttled\?/)).toBeInTheDocument()
+
+            question = undefined
+            reply = 'It isn’t throttled, so that’s likely the flicker.'
+            await act(async () => { answer('No, it updates on every event.') })
+            await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+            await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+            const lines = (invoke.mock.calls[1] as unknown as [string, { lines: Array<{ who: string; text: string }> }])[1].lines
+            expect(lines[lines.length - 1]).toEqual({ who: 'answer', text: 'Is the resize observer throttled? — No, it updates on every event.' })
+            await waitFor(() => expect(h.spoken).toContain('It isn’t throttled, so that’s likely the flicker.'))
+        } finally {
+            vi.useRealTimers()
+        }
     })
 })

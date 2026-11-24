@@ -6,6 +6,7 @@ import { noteInvocations } from '@/hooks/use-space-invocations'
 import { noteThread } from '@/lib/spaces-read-state'
 import { refreshMyThreads } from '@/lib/spaces-my-threads'
 import { HUDDLE_TITLE_PREFIX } from '@/lib/huddle-session'
+import { HUDDLE_TASKS_MARKER } from '@/lib/huddle-tasks'
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): the hand-off. The summary is
 // the root of a Session thread; the approved tasks are one reply in it that
@@ -38,9 +39,9 @@ export function huddleTasksBody(agent: HuddleAgent, tasks: HuddleTask[]): string
         return lines.join('\n')
     })
     return [
-        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} here are the tasks from our huddle, approved. Work through them one at a time, in order:`,
+        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${HUDDLE_TASKS_MARKER}, approved. Work through them one at a time, in order:`,
         items.join('\n'),
-        'For each one: first check there is no open PR or issue for it already (link that one instead of making another), then do it, and reply here with "Done: <title>" and the link before you start the next.',
+        'For each one: first check there is no open PR or issue for it already (link that one instead of making another), then do it, and say "Done: <number>. <title>" with the link on its own line before you start the next.',
     ].join('\n\n')
 }
 

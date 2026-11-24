@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Lock, Mic, MicOff, PhoneOff } from 'lucide-react'
+import { Loader2, Lock, Mic, MicOff, PhoneOff } from 'lucide-react'
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { HUDDLE_MAX_MS, isBargeIn, isEcho, sentences, spokenSoFar } from '@/lib/huddle-voice'
+import { askAgent } from '@/lib/huddle-ask'
 import { toast } from '@/lib/toast'
 import { humanizeModelError } from '@/lib/billing-error'
 import { cn } from '@/lib/utils'
@@ -15,10 +16,20 @@ import { cn } from '@/lib/utils'
 // sentence. Talking over it stops it, and the transcript keeps only what it
 // got out. Hanging up hands the transcript to phase 1's review step. Only
 // the person ends the call; it ends itself at 30 minutes.
+//
+// Phase 3 (2026-11-24): when the talker needs the code to answer, it says so
+// and hands back a question; the agent checks it in the background (in the
+// owner's DM, read-only) while the call goes on, and the answer joins the
+// transcript at the next pause — never over the person — for the talker to tell.
 
 type Status = 'starting' | 'listening' | 'thinking' | 'speaking'
 
-export function HuddleCall({ agentName, briefing, onHangUp }: {
+// Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
+const PAUSE_MS = 1500
+
+export function HuddleCall({ orgId, agentId, agentName, briefing, onHangUp }: {
+    orgId: string
+    agentId: string
     agentName: string
     briefing: string
     onHangUp: (lines: HuddleLine[]) => void
@@ -36,6 +47,12 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
     const speakingRef = useRef<{ text: string; since: number } | null>(null)
     const endedRef = useRef(false)
     const talkerFailedRef = useRef(false)
+    const thinkingRef = useRef(false)
+    const lastHeardRef = useRef(0)
+    // Answers back from the agent, waiting for a pause; and the questions still out.
+    const answersRef = useRef<HuddleLine[]>([])
+    const [checking, setChecking] = useState<string[]>([])
+    const asksRef = useRef(new AbortController())
 
     const push = useCallback((line: HuddleLine) => {
         linesRef.current = [...linesRef.current, line]
@@ -63,13 +80,26 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
         }
     }, [tts])
 
+    const ask = useCallback((question: string) => {
+        setChecking((q) => [...q, question])
+        const done = (text: string) => {
+            setChecking((q) => { const i = q.indexOf(question); return i < 0 ? q : [...q.slice(0, i), ...q.slice(i + 1)] })
+            if (!endedRef.current) answersRef.current.push({ who: 'answer', text })
+        }
+        void askAgent({ orgId, agent: { id: agentId, name: agentName }, question, signal: asksRef.current.signal })
+            .then((answer) => done(`${question} — ${answer}`))
+            .catch((err) => done(`${question} — couldn’t check: ${err instanceof Error ? err.message : 'no answer'}`))
+    }, [orgId, agentId, agentName])
+
     const takeTurn = useCallback(async () => {
         const turn = ++turnRef.current
         setThinking(true)
+        thinkingRef.current = true
         try {
-            const { reply } = await window.ipc.invoke('spaces:huddleTurn', { agentName, briefing, lines: linesRef.current })
+            const { reply, question } = await window.ipc.invoke('spaces:huddleTurn', { agentName, briefing, lines: linesRef.current })
             // The person spoke again while it thought: that newer turn answers instead.
             if (turn !== turnRef.current || endedRef.current) return
+            if (question) ask(question)
             if (!reply) return
             push({ who: 'agent', text: reply })
             speakingRef.current = { text: reply, since: Date.now() }
@@ -78,9 +108,12 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
             if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
             talkerFailedRef.current = true
         } finally {
-            if (turn === turnRef.current) setThinking(false)
+            if (turn === turnRef.current) {
+                setThinking(false)
+                thinkingRef.current = false
+            }
         }
-    }, [agentName, briefing, push, tts])
+    }, [agentName, briefing, push, tts, ask])
 
     const hangUp = useCallback(() => {
         if (endedRef.current) return
@@ -88,12 +121,15 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
         turnRef.current++
         tts.cancel()
         listener.stop()
-        onHangUp(linesRef.current)
+        asksRef.current.abort()
+        // Answers that came back but weren't told yet still belong in the transcript.
+        onHangUp([...linesRef.current, ...answersRef.current])
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onHangUp, tts])
 
     const listener = useHuddleListener({
         onInterim: (text) => {
+            lastHeardRef.current = Date.now()
             const now = speakingRef.current
             if (now && speakingNowRef.current) {
                 if (isBargeIn(text, now.text)) cutIn()
@@ -102,6 +138,7 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
             setInterim(text)
         },
         onUtterance: (text) => {
+            lastHeardRef.current = Date.now()
             setInterim('')
             const now = speakingRef.current
             if (now && speakingNowRef.current && isEcho(text, now.text)) return
@@ -133,6 +170,22 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
     // every second and the clock never moved (2026-11-25, user report).
     const hangUpRef = useRef(hangUp)
     useEffect(() => { hangUpRef.current = hangUp }, [hangUp])
+
+    // Tell a waiting answer at the next pause: nobody speaking, nothing being thought.
+    // takeTurn changes identity with tts too, so it is read through a ref; a
+    // dependency would restart this check on every caption update (2026-11-25).
+    const takeTurnRef = useRef(takeTurn)
+    useEffect(() => { takeTurnRef.current = takeTurn }, [takeTurn])
+    useEffect(() => {
+        if (!started) return
+        const timer = setInterval(() => {
+            if (endedRef.current || answersRef.current.length === 0) return
+            if (speakingNowRef.current || thinkingRef.current || Date.now() - lastHeardRef.current < PAUSE_MS) return
+            for (const line of answersRef.current.splice(0)) push(line)
+            void takeTurnRef.current()
+        }, 500)
+        return () => clearInterval(timer)
+    }, [started, push])
 
     useEffect(() => {
         if (!started) return
@@ -184,7 +237,7 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
 
             <section aria-label="Captions" className="flex h-56 flex-col gap-2 overflow-y-auto rounded-lg border p-3 text-sm">
                 {lines.length === 0 && !interim && <p className="text-muted-foreground">Start talking: what got done, what’s broken, what you want next.</p>}
-                {lines.map((l, i) => (
+                {lines.filter((l) => l.who !== 'answer').map((l, i) => (
                     <div key={i}>
                         <span className={cn('mr-1.5 text-xs font-semibold', l.who === 'you' ? 'text-blue-600' : 'text-violet-600')}>{l.who === 'you' ? 'You' : agentName}</span>
                         {l.text}
@@ -192,6 +245,13 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
                 ))}
                 {interim && <div className="text-muted-foreground"><span className="mr-1.5 text-xs font-semibold text-blue-600">You</span>{interim}</div>}
             </section>
+
+            {checking.map((q, i) => (
+                <div key={i} className="flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground" role="status">
+                    <Loader2 className="size-3 shrink-0 animate-spin" />
+                    <span className="truncate">{agentName} is checking: {q}</span>
+                </div>
+            ))}
 
             <div className="flex items-center justify-center gap-3">
                 <Button variant="outline" size="icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} disabled={!started}>

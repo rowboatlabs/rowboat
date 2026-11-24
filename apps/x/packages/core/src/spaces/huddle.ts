@@ -1,4 +1,4 @@
-import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
 import { generateText } from 'ai';
 import { isSignedIn } from '../account/account.js';
 import { createLanguageModel } from '../models/models.js';
@@ -142,7 +142,8 @@ How you talk:
 - Most turns, just listen. Reply with exactly SILENT when they are reporting, thinking aloud, or not finished
 - Speak when something is unclear and you would need it to do the work, when you are asked something, or when asked what you have been doing (use the briefing)
 - Never start work during the call, and never say you have: the work starts after they approve the tasks
-- You can't look at the code during this call. If asked something you don't know, say you'll check after the call
+- To answer something about the code, the repo, a PR or an issue that the briefing doesn't cover, say in a few words that you'll check, and end your reply with one last line: ASK: <the question, specific and self-contained>. The check runs in the background while you keep talking. One question per turn, and only questions: never ask for changes
+- A message starting "Answer from checking:" is what came back from a question you asked. Tell them the gist now, in a sentence or two
 - Never invent what you did. Only what the briefing says
 
 Briefing:
@@ -152,21 +153,31 @@ const MAX_LINES = 400;
 
 const talkerModel = () => gatewayModel(pickFlash);
 
-export async function huddleTurn(input: HuddleTurnRequest): Promise<string> {
+export async function huddleTurn(input: HuddleTurnRequest): Promise<HuddleTurnResult> {
     const lines = input.lines.slice(-MAX_LINES);
-    if (lines.length === 0) return '';
+    if (lines.length === 0) return { reply: '' };
     const { model: modelId, provider: providerName, effort } = await talkerModel();
     const providerConfig = await resolveProviderConfig(providerName);
     const model = createLanguageModel(providerConfig, modelId);
     const reasoning = await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low');
     const name = input.agentName.trim() || 'the agent';
-    const messages = lines.map((l) => ({ role: l.who === 'you' ? 'user' as const : 'assistant' as const, content: l.text }));
+    const messages = lines.map((l) => l.who === 'agent'
+        ? { role: 'assistant' as const, content: l.text }
+        : { role: 'user' as const, content: l.who === 'answer' ? `Answer from checking: ${l.text}` : l.text });
 
     const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_talker' }, () =>
         generateText({ model, system: TALKER_SYSTEM(name, input.briefing.trim()), messages, maxOutputTokens: 400, ...reasoning }),
     );
     captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_talker', model: modelId, provider: providerName, usage: result.usage });
-    return spoken(result.text);
+    return parseTalker(result.text);
+}
+
+/** The reply to speak, and the ASK line's question pulled out of it (phase 3, 2026-11-24). */
+export function parseTalker(text: string): HuddleTurnResult {
+    const ask = /^\s*ASK:\s*(.+)$/im.exec(text);
+    const question = ask?.[1]?.trim();
+    const reply = spoken(ask ? text.replace(ask[0], '') : text);
+    return { reply, ...(question ? { question } : {}) };
 }
 
 /** What the reply says out loud: nothing for SILENT, and no markdown for the voice to read out. */

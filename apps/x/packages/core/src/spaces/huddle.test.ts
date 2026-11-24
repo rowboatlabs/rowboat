@@ -35,7 +35,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, huddleTurn, pickExtractor, pickFlash, pickSonnet, spoken } from './huddle.js';
+import { extractHuddle, huddleTurn, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -106,7 +106,7 @@ describe('huddleTurn', () => {
       briefing: 'Merged #1402 yesterday.',
       lines: [{ who: 'you', text: 'The pane flickers.' }, { who: 'agent', text: 'Since when?' }, { who: 'you', text: 'Today.' }],
     });
-    expect(reply).toBe('Got it. Is that on web too?');
+    expect(reply).toEqual({ reply: 'Got it. Is that on web too?' });
     expect(h.created).toEqual(['google/gemini-3.5-flash']);
     expect(h.talks[0]!.system).toMatch(/You are Atlas/);
     expect(h.talks[0]!.system).toContain('Merged #1402 yesterday.');
@@ -119,8 +119,8 @@ describe('huddleTurn', () => {
 
   it('stays quiet on SILENT and says nothing with no transcript', async () => {
     h.talkReply = 'SILENT';
-    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'So, um' }] })).toBe('');
-    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toBe('');
+    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'So, um' }] })).toEqual({ reply: '' });
+    expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toEqual({ reply: '' });
     expect(h.talks).toHaveLength(1);
   });
 });
@@ -129,5 +129,21 @@ describe('spoken', () => {
   it('drops markdown and links so the voice reads plain words', () => {
     expect(spoken('**Done.** See [#1402](https://x/1402) `now`')).toBe('Done. See #1402 now');
     expect(spoken(' silent. ')).toBe('');
+  });
+});
+
+describe('background questions (phase 3)', () => {
+  it('pulls the ASK line out of the reply', () => {
+    expect(parseTalker('Let me check that.\nASK: Does ThreadResizeHandle throttle its observer?')).toEqual({
+      reply: 'Let me check that.',
+      question: 'Does ThreadResizeHandle throttle its observer?',
+    });
+    expect(parseTalker('Got it.')).toEqual({ reply: 'Got it.' });
+  });
+
+  it('gives the talker what came back as an answer to tell', async () => {
+    h.talkReply = 'It does not, so that is likely the flicker.';
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'Is it throttled?' }, { who: 'answer', text: 'No throttle in thread-resize-handle.tsx.' }] });
+    expect(h.talks[0]!.messages[1]).toEqual({ role: 'user', content: 'Answer from checking: No throttle in thread-resize-handle.tsx.' });
   });
 });

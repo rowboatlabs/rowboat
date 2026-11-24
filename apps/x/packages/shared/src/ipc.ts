@@ -6,7 +6,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract, HuddleTurnRequest } from './huddle.js';
+import { HuddleExtract, HuddleTurnRequest, HuddleTurnResult } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -4241,7 +4241,8 @@ export const ipcSchemas = {
   // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
   'spaces:huddleTurn': {
     req: HuddleTurnRequest,
-    res: z.object({ reply: z.string() }),
+    // Phase 3 (2026-11-24): a question for the agent to check in the background, when it needs one.
+    res: HuddleTurnResult,
   },
 
   // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.

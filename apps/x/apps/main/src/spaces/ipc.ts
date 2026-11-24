@@ -264,7 +264,7 @@ export const spacesIpcHandlers: SpacesHandlers = {
 
   'spaces:writeAgentInstructions': async (_event, args) => ({ instructions: await writeAgentInstructions(args) }),
   'spaces:extractHuddle': async (_event, args) => extractHuddle(args),
-  'spaces:huddleTurn': async (_event, args) => ({ reply: await huddleTurn(args) }),
+  'spaces:huddleTurn': async (_event, args) => huddleTurn(args),
   'spaces:localAgents': async () => ({ agents: localAgents.listLocalAgents(), defaultCwd: await localAgents.defaultLocalAgentFolder() }),
   'spaces:addLocalAgent': async (_event, args) => localAgents.addLocalAgent(args),
   'spaces:connectLocalAgent': async (_event, args) => {

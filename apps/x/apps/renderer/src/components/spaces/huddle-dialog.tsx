@@ -107,7 +107,7 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, roots, nam
                     <Headphones className="size-4" /> {reviewing ? `Tasks ${agentName} picked up` : step === 'call' ? `Huddle with ${agentName}` : 'Huddle'}
                 </DialogTitle>
 
-                {step === 'call' && <HuddleCall agentName={agentName} briefing={briefing} onHangUp={hungUp} />}
+                {step === 'call' && agent && <HuddleCall orgId={orgId} agentId={agent.id} agentName={agentName} briefing={briefing} onHangUp={hungUp} />}
 
                 {!reviewing && step !== 'call' && (
                     <>

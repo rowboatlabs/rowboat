@@ -32,8 +32,10 @@ export type HuddleExtract = z.infer<typeof HuddleExtract>;
 // turn of the talker: everything said so far in, its reply out (empty when it
 // stays quiet). The model keeps nothing between turns; the app sends it all.
 
+// Phase 3 (2026-11-24): 'answer' is what came back from a question the talker
+// sent the agent in the background, waiting to be told at the next pause.
 export const HuddleLine = z.object({
-    who: z.enum(['you', 'agent']),
+    who: z.enum(['you', 'agent', 'answer']),
     text: z.string(),
 });
 export type HuddleLine = z.infer<typeof HuddleLine>;
@@ -48,5 +50,13 @@ export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
 /** The transcript as plain text, for the extractor at hang-up. */
 export function transcriptText(agentName: string, lines: readonly HuddleLine[]): string {
-    return lines.map((l) => `${l.who === 'you' ? 'You' : agentName}: ${l.text}`).join('\n');
+    const who = (l: HuddleLine) => (l.who === 'you' ? 'You' : l.who === 'agent' ? agentName : `${agentName} (checked the code)`);
+    return lines.map((l) => `${who(l)}: ${l.text}`).join('\n');
 }
+
+/** One talker turn's result: what it says, and a question for the agent to check in the background. */
+export const HuddleTurnResult = z.object({
+    reply: z.string(),
+    question: z.string().optional(),
+});
+export type HuddleTurnResult = z.infer<typeof HuddleTurnResult>;
