@@ -105,7 +105,7 @@ import { notifyIfEnabled } from '@x/core/dist/application/notification/notifier.
 import { consumePendingToggleMeetingNotes, setTrayRecordingState } from './tray.js';
 import { setMenuRecordingState } from './menu.js';
 import { closeMeetingPopup, getMeetingPopupPayload, handleMeetingPopupAction } from './meeting-popup.js';
-import { getHuddlePayload, huddlePosted, openHuddleWindow, setHuddleLayout } from './huddle-window.js';
+import { getHuddlePayload, huddlePosted, openHuddleWindow, setHuddleExpanded, setHuddleLayout } from './huddle-window.js';
 
 // Ambient meeting detection must ignore Rowboat's own mic use: meeting
 // capture and assistant voice/video calls both hold the mic. Either being
@@ -1170,6 +1170,10 @@ export function setupIpcHandlers() {
     'huddle:getPayload': async () => ({ payload: getHuddlePayload() }),
     'huddle:setLayout': async (_event, args) => {
       setHuddleLayout(args.layout);
+      return {};
+    },
+    'huddle:setExpanded': async (_event, args) => {
+      setHuddleExpanded(args.expanded);
       return {};
     },
     'huddle:posted': async (_event, args) => {

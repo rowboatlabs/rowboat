@@ -26,11 +26,11 @@ export function HuddleTitleBar({ title, detail, right, divided }: { title: strin
 export type FaceState = 'idle' | 'listening' | 'thinking' | 'speaking'
 
 /** The agent's face. Speaking: soft rings move out from it. Nothing else moves. */
-export function HuddleFace({ id, name, state = 'idle', size = 'lg' }: { id: string; name: string; state?: FaceState; size?: 'md' | 'lg' }) {
+export function HuddleFace({ id, name, state = 'idle', size = 'lg' }: { id: string; name: string; state?: FaceState; size?: 'md' | 'lg' | 'xl' }) {
     const reduce = useReducedMotion()
-    const dims = size === 'lg' ? 'size-24 text-2xl' : 'size-16 text-lg'
+    const dims = size === 'xl' ? 'size-36 text-4xl' : size === 'lg' ? 'size-24 text-2xl' : 'size-16 text-lg'
     return (
-        <div className={cn('relative grid place-items-center', size === 'lg' ? 'size-32' : 'size-20')} aria-hidden="true">
+        <div className={cn('relative grid place-items-center', size === 'xl' ? 'size-52' : size === 'lg' ? 'size-32' : 'size-20')} aria-hidden="true">
             <AnimatePresence>
                 {state === 'speaking' && !reduce && [0, 1].map((i) => (
                     <motion.span
@@ -87,3 +87,4 @@ export function HuddleStep({ id, children, className }: { id: string; children: 
         </motion.div>
     )
 }
+

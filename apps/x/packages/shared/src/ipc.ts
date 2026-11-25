@@ -4259,6 +4259,11 @@ export const ipcSchemas = {
     req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
     res: z.object({}),
   },
+  // Full view (2026-11-25): maximize the huddle window, or back to the floating call.
+  'huddle:setExpanded': {
+    req: z.object({ expanded: z.boolean() }),
+    res: z.object({}),
+  },
   'huddle:posted': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
     res: z.object({}),

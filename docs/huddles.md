@@ -105,7 +105,7 @@ Three phases, as stacked branches (`feat/huddles-phase-1` to `-3`). Each starts 
 
 ### After phase 3 — The huddle window
 
-All three phases passed live on 2026-11-25. The huddle then moved out of the dialog into a window of its own (`apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. A repeated question to the agent while one is out is checked once.
+All three phases passed live on 2026-11-25. The huddle then moved out of the dialog into a window of its own (`apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. Full view (the expand button, or maximizing the window) lays the call out in two panels: the agent, what is being said now and the controls on the left, the transcript on the right; it stays full for the review until restored. A repeated question to the agent while one is out is checked once.
 
 The v1 demo, at the end of phase 3: start a huddle, talk for about 5 minutes about what shipped and what is broken, ask one question about the code, hang up, see 3 suggested tasks, approve 2, and the agent opens 2 PRs and posts the links in the thread.
 

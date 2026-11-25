@@ -52,6 +52,8 @@ beforeEach(() => {
     h.cancels = 0
     h.ttsState = 'idle'
     h.asked = []
+    // The floating call's width; jsdom's default (1024) would be full view.
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     question = undefined
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
@@ -82,6 +84,21 @@ describe('HuddleCall', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         expect(screen.getByLabelText('30:00 left')).toBeInTheDocument()
         await waitFor(() => expect(screen.getByLabelText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
+    })
+
+    it('lays out in two panels in full view, and the button goes back (2026-11-25)', async () => {
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        expect(screen.queryByRole('complementary', { name: 'Transcript' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Full view' }))
+        expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: true })
+
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
+        act(() => { window.dispatchEvent(new Event('resize')) })
+        expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+        expect(screen.getByText(/Open mic · Atlas speaks up/)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full view' }))
+        expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: false })
     })
 
     it('stays quiet when the talker says nothing', async () => {

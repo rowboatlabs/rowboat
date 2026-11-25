@@ -39,6 +39,7 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
         return;
     }
     currentPayload = payload;
+    currentLayout = "lobby";
 
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const preloadPath = app.isPackaged
@@ -56,7 +57,6 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
         title: "Huddle",
         titleBarStyle: "hiddenInset",
         trafficLightPosition: { x: 14, y: 16 },
-        fullscreenable: false,
         // The app's own background per theme, so nothing flashes before the first paint.
         backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#ffffff",
         webPreferences: {
@@ -79,10 +79,23 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
     else win.loadURL(`${DEV_SERVER_URL}/#huddle`);
 }
 
+let currentLayout: Layout = "lobby";
+
 /** Fits the window to a step: floating during the call, larger for the review. */
 export function setHuddleLayout(layout: Layout): void {
+    currentLayout = layout;
     const win = huddleWin;
     if (!win || win.isDestroyed()) return;
+    // Full view (2026-11-25) is the person's choice: a step change keeps it.
+    if (win.isMaximized() || win.isFullScreen()) {
+        win.setMinimumSize(SIZES[layout].minWidth, SIZES[layout].minHeight);
+        win.setAlwaysOnTop(false);
+        return;
+    }
+    fit(win, layout);
+}
+
+function fit(win: BrowserWindow, layout: Layout): void {
     const size = SIZES[layout];
     win.setMinimumSize(size.minWidth, size.minHeight);
     const bounds = win.getBounds();
@@ -103,4 +116,27 @@ export function huddlePosted(args: { orgId: string; spaceId: string; rootMessage
     dispatchUrl(`rowboat://open?${target.toString()}`);
     const win = huddleWin;
     if (win && !win.isDestroyed()) win.destroy();
+}
+
+/**
+ * Full view (2026-11-25, the user: "add an option to maximise that huddle
+ * into full view"): fill the screen, or go back to the small floating call.
+ * The renderer lays itself out by the window's width, so maximizing from the
+ * green button or a title-bar double-click looks the same.
+ */
+export function setHuddleExpanded(expanded: boolean): void {
+    const win = huddleWin;
+    if (!win || win.isDestroyed()) return;
+    if (expanded) {
+        win.setAlwaysOnTop(false);
+        win.maximize();
+        return;
+    }
+    // Back to the step's own size, from a maximize or from a window dragged wide.
+    if (win.isMaximized()) {
+        win.once("unmaximize", () => { if (!win.isDestroyed()) fit(win, currentLayout); });
+        win.unmaximize();
+        return;
+    }
+    fit(win, currentLayout);
 }

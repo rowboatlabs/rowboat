@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { motion } from 'motion/react'
-import { Check, Loader2, Lock, Mic, MicOff, PhoneOff } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, Loader2, Lock, Maximize2, Mic, MicOff, Minimize2, PhoneOff } from 'lucide-react'
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleFace, HuddleStatus, HuddleTitleBar, type FaceState } from '@/components/spaces/huddle-parts'
+import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { HUDDLE_MAX_MS, isBargeIn, isEcho, sentences, spokenSoFar } from '@/lib/huddle-voice'
@@ -227,59 +228,176 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, onH
     const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
     const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
     const face: FaceState = status === 'starting' ? 'idle' : status
+    const statusText = status === 'starting' ? 'Connecting…'
+        : status === 'thinking' ? <Shimmer duration={1.6}>Thinking…</Shimmer>
+        : status === 'speaking' ? 'Speaking'
+        : muted ? 'You’re muted' : 'Listening'
+    const statusKey = muted && status === 'listening' ? 'muted' : status
+
+    // Full view (2026-11-25): the window decides by its width; the button asks main to maximize or restore.
+    const wide = useHuddleWide()
+    const titleBar = (
+        <HuddleTitleBar
+            title={`Huddle with ${agentName}`}
+            detail={spaceName}
+            divided={wide}
+            right={<>
+                <span title="Only you can see this until you hang up" className="text-muted-foreground"><Lock className="size-3.5" aria-label="Private until you hang up" /></span>
+                <span className="min-w-[38px] text-right text-xs tabular-nums text-muted-foreground" title="Huddles end at 30 minutes" aria-label={`${clock} left`}>{clock}</span>
+                <button
+                    type="button"
+                    onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => {})}
+                    aria-label={wide ? 'Exit full view' : 'Full view'}
+                    title={wide ? 'Exit full view' : 'Full view'}
+                    className="-mr-1 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                    {wide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                </button>
+            </>}
+        />
+    )
+    const controls = (
+        <CallControls wide={wide} started={started} muted={muted} onMute={toggleMute} onHangUp={hangUp} />
+    )
+
+    if (!wide) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col">
+                {titleBar}
+                <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-2">
+                    <HuddleFace id={agentId} name={agentName} state={face} />
+                    <div className="text-[15px] font-semibold tracking-tight">{agentName}</div>
+                    <HuddleStatus id={statusKey}>{statusText}</HuddleStatus>
+                </div>
+                <Captions agentName={agentName} lines={lines} interim={interim} checking={checking} />
+                <div className="shrink-0 border-t border-border/60 px-6 py-4">{controls}</div>
+            </div>
+        )
+    }
+
+    // What is being said right now, large under the face: your words as they
+    // come in, or the agent's line while it speaks.
+    const lastLine = lines[lines.length - 1]
+    const now = interim ? { who: 'you' as const, text: interim } : status === 'speaking' && lastLine?.who === 'agent' ? { who: 'agent' as const, text: lastLine.text } : null
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            <HuddleTitleBar
-                title={`Huddle with ${agentName}`}
-                detail={spaceName}
-                right={<>
-                    <span title="Only you can see this until you hang up" className="text-muted-foreground"><Lock className="size-3.5" aria-label="Private until you hang up" /></span>
-                    <span className="text-xs tabular-nums text-muted-foreground" title="Huddles end at 30 minutes" aria-label={`${clock} left`}>{clock}</span>
-                </>}
-            />
+            {titleBar}
+            <motion.div
+                className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(340px,420px)]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.2 }}
+            >
+                <div className="relative flex min-h-0 flex-col bg-[radial-gradient(ellipse_at_50%_38%,var(--muted)_0%,transparent_62%)]">
+                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-10">
+                        <HuddleFace id={agentId} name={agentName} state={face} size="xl" />
+                        <div className="text-2xl font-semibold tracking-tight">{agentName}</div>
+                        <HuddleStatus id={statusKey}>{statusText}</HuddleStatus>
+                        <div className="mt-4 flex h-24 w-full max-w-2xl items-start justify-center text-center">
+                            <AnimatePresence mode="wait" initial={false}>
+                                {now ? (
+                                    <motion.p
+                                        key={now.who}
+                                        initial={{ opacity: 0, y: 4 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0 }}
+                                        transition={{ duration: 0.18 }}
+                                        className={cn('line-clamp-3 text-lg leading-relaxed', now.who === 'you' ? 'text-muted-foreground' : 'text-foreground/90')}
+                                    >
+                                        {now.text}
+                                    </motion.p>
+                                ) : (
+                                    <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[13px] text-muted-foreground">
+                                        Open mic · {agentName} speaks up when something is unclear
+                                    </motion.p>
+                                )}
+                            </AnimatePresence>
+                        </div>
+                    </div>
+                    <div className="flex w-full shrink-0 flex-col items-center gap-4 px-10 pb-8">
+                        <CheckingList agentName={agentName} checking={checking} />
+                        {controls}
+                    </div>
+                </div>
+                <aside aria-label="Transcript" className="flex min-h-0 flex-col border-l border-border/60">
+                    <div className="flex h-11 shrink-0 items-center gap-2 px-6">
+                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Transcript</span>
+                        {started && <span className="size-1.5 animate-pulse rounded-full bg-red-500" aria-label="Live" title="Live" />}
+                    </div>
+                    <Captions agentName={agentName} lines={lines} interim={interim} checking={[]} />
+                </aside>
+            </motion.div>
+        </div>
+    )
+}
 
-            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-2">
-                <HuddleFace id={agentId} name={agentName} state={face} />
-                <div className="text-[15px] font-semibold tracking-tight">{agentName}</div>
-                <HuddleStatus id={muted && status === 'listening' ? 'muted' : status}>
-                    {status === 'starting' ? 'Connecting…'
-                        : status === 'thinking' ? <Shimmer duration={1.6}>Thinking…</Shimmer>
-                        : status === 'speaking' ? 'Speaking'
-                        : muted ? 'You’re muted' : 'Listening'}
-                </HuddleStatus>
-            </div>
-
-            <Captions agentName={agentName} lines={lines} interim={interim} checking={checking} />
-
-            <div className="flex shrink-0 items-center justify-center gap-4 border-t border-border/60 px-6 py-4">
+/** Mute and hang up. In full view they're larger and labelled. */
+function CallControls({ wide, started, muted, onMute, onHangUp }: { wide: boolean; started: boolean; muted: boolean; onMute: () => void; onHangUp: () => void }) {
+    const round = wide ? 'size-14' : 'size-11'
+    const icon = wide ? 'size-5' : 'size-[18px]'
+    const label = (text: string) => wide && <span className="text-[11px] text-muted-foreground">{text}</span>
+    return (
+        <div className={cn('flex items-start justify-center', wide ? 'gap-8' : 'gap-4')}>
+            <div className="flex flex-col items-center gap-1.5">
                 <motion.button
                     type="button"
                     whileTap={{ scale: 0.94 }}
-                    onClick={toggleMute}
+                    onClick={onMute}
                     disabled={!started}
                     aria-label={muted ? 'Unmute' : 'Mute'}
                     aria-pressed={muted}
                     title={muted ? 'Unmute' : 'Mute'}
                     className={cn(
-                        'grid size-11 place-items-center rounded-full transition-colors disabled:opacity-40',
+                        'grid place-items-center rounded-full transition-colors disabled:opacity-40', round,
                         muted ? 'bg-foreground text-background' : 'bg-muted text-foreground hover:bg-muted/70',
                     )}
                 >
-                    {muted ? <MicOff className="size-[18px]" /> : <Mic className="size-[18px]" />}
+                    {muted ? <MicOff className={icon} /> : <Mic className={icon} />}
                 </motion.button>
+                {label(muted ? 'Unmute' : 'Mute')}
+            </div>
+            <div className="flex flex-col items-center gap-1.5">
                 <motion.button
                     type="button"
                     whileTap={{ scale: 0.94 }}
-                    onClick={hangUp}
+                    onClick={onHangUp}
                     disabled={!started}
                     aria-label="Hang up"
                     title="Hang up"
-                    className="grid h-11 w-16 place-items-center rounded-full bg-red-500 text-white transition-colors hover:bg-red-600 disabled:opacity-40"
+                    className={cn('grid place-items-center rounded-full bg-red-500 text-white transition-colors hover:bg-red-600 disabled:opacity-40', wide ? 'h-14 w-20' : 'h-11 w-16')}
                 >
-                    <PhoneOff className="size-[18px]" />
+                    <PhoneOff className={icon} />
                 </motion.button>
+                {label('Hang up')}
             </div>
+        </div>
+    )
+}
+
+/** Questions out with the agent, while it checks the code. */
+function CheckingList({ agentName, checking }: { agentName: string; checking: readonly string[] }) {
+    return (
+        <div className="flex w-full max-w-md flex-col gap-2">
+            <AnimatePresence initial={false}>
+                {checking.map((q) => (
+                    <motion.div
+                        key={q}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18 }}
+                        role="status"
+                        className="flex items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-4 py-3 text-[13px] shadow-sm backdrop-blur"
+                    >
+                        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+                        <div className="min-w-0">
+                            <div className="font-medium">{agentName} is checking the code</div>
+                            <div className="truncate text-xs text-muted-foreground">{q}</div>
+                        </div>
+                    </motion.div>
+                ))}
+            </AnimatePresence>
         </div>
     )
 }
