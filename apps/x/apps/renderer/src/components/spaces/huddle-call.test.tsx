@@ -69,6 +69,13 @@ describe('HuddleCall', () => {
         ])
     })
 
+    it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
+        render(<HuddleCall agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        expect(screen.getByText('30:00 left')).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
+    })
+
     it('stays quiet when the talker says nothing', async () => {
         render(<HuddleCall agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())

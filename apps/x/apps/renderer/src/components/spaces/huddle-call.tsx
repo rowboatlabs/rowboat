@@ -128,6 +128,12 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
+    // hangUp changes identity on renders (useVoiceTTS returns a fresh object),
+    // so the timer reads it through a ref: depending on it restarted the timer
+    // every second and the clock never moved (2026-11-25, user report).
+    const hangUpRef = useRef(hangUp)
+    useEffect(() => { hangUpRef.current = hangUp }, [hangUp])
+
     useEffect(() => {
         if (!started) return
         const at = Date.now()
@@ -136,11 +142,11 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
             setElapsed(ms)
             if (ms >= HUDDLE_MAX_MS) {
                 toast('Huddles end at 30 minutes', 'info')
-                hangUp()
+                hangUpRef.current()
             }
         }, 1000)
         return () => clearInterval(timer)
-    }, [started, hangUp])
+    }, [started])
 
     const toggleMute = () => {
         const next = !muted
@@ -150,7 +156,9 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
     }
 
     const status: Status = !started ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
-    const clock = `${String(Math.floor(elapsed / 60000)).padStart(2, '0')}:${String(Math.floor(elapsed / 1000) % 60).padStart(2, '0')}`
+    // Counts down to the 30-minute cap, so the limit is in view.
+    const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
+    const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')} left`
 
     return (
         <div className="flex flex-col gap-4">
