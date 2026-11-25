@@ -6,7 +6,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract, HuddleTurnRequest, HuddleTurnResult } from './huddle.js';
+import { HuddleExtract, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -4243,6 +4243,25 @@ export const ipcSchemas = {
     req: HuddleTurnRequest,
     // Phase 3 (2026-11-24): a question for the agent to check in the background, when it needs one.
     res: HuddleTurnResult,
+  },
+  // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
+  // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the
+  // posted thread in the main window and close.
+  'huddle:open': {
+    req: HuddleWindowPayload,
+    res: z.object({}),
+  },
+  'huddle:getPayload': {
+    req: z.null(),
+    res: z.object({ payload: HuddleWindowPayload.nullable() }),
+  },
+  'huddle:setLayout': {
+    req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
+    res: z.object({}),
+  },
+  'huddle:posted': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
   },
 
   // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.

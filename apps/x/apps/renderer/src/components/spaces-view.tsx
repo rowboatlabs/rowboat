@@ -25,7 +25,7 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { HuddleDialog } from '@/components/spaces/huddle-dialog'
+import { huddleWindowAgents } from '@/lib/huddle-briefing'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
@@ -50,7 +50,7 @@ import { refreshMembers, useOrgRoster, useSpaceMembers, usePeopleOnline } from '
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
-import { directAvatarId, directLabel, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
+import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcut'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -478,8 +478,18 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
-    // Huddles phase 1 (2026-11-24, docs/huddles.md): desktop only, since the extractor runs in core.
-    const [huddleOpen, setHuddleOpen] = useState(false)
+    // Huddles (2026-11-24, docs/huddles.md): desktop only, since the extractor runs in core.
+    // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
+    // here, and each one's briefing from what this window has loaded.
+    const openHuddle = () => {
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted })
+        if (agents.length === 0) {
+            toast('Add one of your agents to this space to huddle with it', 'info')
+            return
+        }
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents })
+            .catch(() => toast('Couldn’t open the huddle', 'error'))
+    }
 
     const markAllRead = () => {
         // Everything: the stream up to head (or the newest loaded root, if
@@ -1202,7 +1212,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         aria-label="Huddle"
                         title="Huddle with one of your agents"
-                        onClick={() => setHuddleOpen(true)}
+                        onClick={openHuddle}
                         className="spaces-header-button"
                     >
                         <Headphones className="size-4" />
@@ -1410,10 +1420,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </div>
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
-            {LOCAL_RUNTIME && writable && !isDirect && huddleOpen && (
-                <HuddleDialog orgId={org.id} selfMemberId={org.memberId} spaceId={space.id} members={members} roots={stream.messages} names={memberNames}
-                    onClose={() => setHuddleOpen(false)} onPosted={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
-            )}
             {writable && !isDirect && (
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
             )}

@@ -80,8 +80,8 @@ describe('HuddleCall', () => {
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
         render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
-        expect(screen.getByText('30:00 left')).toBeInTheDocument()
-        await waitFor(() => expect(screen.getByText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
+        expect(screen.getByLabelText('30:00 left')).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByLabelText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
     })
 
     it('stays quiet when the talker says nothing', async () => {
@@ -115,6 +115,20 @@ describe('HuddleCall', () => {
         expect(lines[1]!.text.endsWith('…')).toBe(true)
     })
 
+    it('checks a question once when the talker asks it again while it is still out (2026-11-25)', async () => {
+        h.answer = new Promise(() => {})
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'Let me check.'
+        question = 'How are messages rendered in the iOS app?'
+        act(() => h.handlers!.onUtterance('How do we render messages?'))
+        await waitFor(() => expect(h.asked).toHaveLength(1))
+        question = 'How does the iOS app render messages?'
+        act(() => h.handlers!.onUtterance('Can you check how we render them now?'))
+        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+        expect(h.asked).toHaveLength(1)
+    })
+
     it('checks a code question with the agent in the background and tells the answer at the next pause (phase 3)', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true })
         try {
@@ -127,7 +141,7 @@ describe('HuddleCall', () => {
             question = 'Is the resize observer throttled?'
             act(() => h.handlers!.onUtterance('Is the observer throttled?'))
             await waitFor(() => expect(h.asked).toEqual(['Is the resize observer throttled?']))
-            expect(screen.getByText(/Atlas is checking: Is the resize observer throttled\?/)).toBeInTheDocument()
+            expect(document.body).toHaveTextContent(/Checking the code · Is the resize observer throttled\?/)
 
             question = undefined
             reply = 'It isn’t throttled, so that’s likely the flicker.'

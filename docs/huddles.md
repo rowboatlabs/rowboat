@@ -75,7 +75,7 @@ Web cannot run the talker as it is: the web app has no local runtime and no voic
 
 ## Phases
 
-Three phases, on one branch (`feat/huddles`). Each starts only once the one before passes its check. The hand-off comes first, because the risk is the agent acting correctly on what was said, not the audio.
+Three phases, as stacked branches (`feat/huddles-phase-1` to `-3`). Each starts only once the one before passes its check. The hand-off comes first, because the risk is the agent acting correctly on what was said, not the audio.
 
 ### Phase 1 — Hand-off, no voice
 
@@ -102,6 +102,10 @@ Three phases, on one branch (`feat/huddles`). Each starts only once the one befo
 - The task card in the thread shows each task's status from the agent's replies.
 
 **Check:** during a call, a question about the code is answered without stopping the conversation, and the task card tracks each task to done.
+
+### After phase 3 — The huddle window
+
+All three phases passed live on 2026-11-25. The huddle then moved out of the dialog into a window of its own (`apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. A repeated question to the agent while one is out is checked once.
 
 The v1 demo, at the end of phase 3: start a huddle, talk for about 5 minutes about what shipped and what is broken, ask one question about the code, hang up, see 3 suggested tasks, approve 2, and the agent opens 2 PRs and posts the links in the thread.
 

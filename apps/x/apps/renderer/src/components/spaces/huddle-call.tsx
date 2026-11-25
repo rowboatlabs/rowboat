@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Lock, Mic, MicOff, PhoneOff } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { motion } from 'motion/react'
+import { Check, Loader2, Lock, Mic, MicOff, PhoneOff } from 'lucide-react'
 import type { HuddleLine } from '@x/shared/dist/huddle.js'
-import { Button } from '@/components/ui/button'
+import { Shimmer } from '@/components/ai-elements/shimmer'
+import { HuddleFace, HuddleStatus, HuddleTitleBar, type FaceState } from '@/components/spaces/huddle-parts'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { HUDDLE_MAX_MS, isBargeIn, isEcho, sentences, spokenSoFar } from '@/lib/huddle-voice'
@@ -27,12 +29,16 @@ type Status = 'starting' | 'listening' | 'thinking' | 'speaking'
 // Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
 const PAUSE_MS = 1500
 
-export function HuddleCall({ orgId, agentId, agentName, briefing, onHangUp }: {
+export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, onHangUp, endRef }: {
     orgId: string
     agentId: string
     agentName: string
+    /** Shown in the title bar. */
+    spaceName?: string
     briefing: string
     onHangUp: (lines: HuddleLine[]) => void
+    /** Set to this call's hang-up, for the window to end the call when it closes. */
+    endRef?: MutableRefObject<(() => void) | null>
 }) {
     const tts = useVoiceTTS()
     const [lines, setLines] = useState<HuddleLine[]>([])
@@ -80,7 +86,12 @@ export function HuddleCall({ orgId, agentId, agentName, briefing, onHangUp }: {
         }
     }, [tts])
 
+    const checkingRef = useRef<string[]>([])
+    useEffect(() => { checkingRef.current = checking }, [checking])
     const ask = useCallback((question: string) => {
+        // The talker can ask the same thing twice in a row; one check answers both (2026-11-25).
+        if (checkingRef.current.some((q) => isEcho(question, q))) return
+        checkingRef.current = [...checkingRef.current, question]
         setChecking((q) => [...q, question])
         const done = (text: string) => {
             setChecking((q) => { const i = q.indexOf(question); return i < 0 ? q : [...q.slice(0, i), ...q.slice(i + 1)] })
@@ -169,7 +180,10 @@ export function HuddleCall({ orgId, agentId, agentName, briefing, onHangUp }: {
     // so the timer reads it through a ref: depending on it restarted the timer
     // every second and the clock never moved (2026-11-25, user report).
     const hangUpRef = useRef(hangUp)
-    useEffect(() => { hangUpRef.current = hangUp }, [hangUp])
+    useEffect(() => {
+        hangUpRef.current = hangUp
+        if (endRef) endRef.current = hangUp
+    }, [hangUp, endRef])
 
     // Tell a waiting answer at the next pause: nobody speaking, nothing being thought.
     // takeTurn changes identity with tts too, so it is read through a ref; a
@@ -211,57 +225,136 @@ export function HuddleCall({ orgId, agentId, agentName, briefing, onHangUp }: {
     const status: Status = !started ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
     // Counts down to the 30-minute cap, so the limit is in view.
     const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
-    const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')} left`
+    const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
+    const face: FaceState = status === 'starting' ? 'idle' : status
 
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="tabular-nums">{clock}</span>
-                <span className="flex items-center gap-1.5"><Lock className="size-3" /> Only you can see this until you hang up</span>
+        <div className="flex min-h-0 flex-1 flex-col">
+            <HuddleTitleBar
+                title={`Huddle with ${agentName}`}
+                detail={spaceName}
+                right={<>
+                    <span title="Only you can see this until you hang up" className="text-muted-foreground"><Lock className="size-3.5" aria-label="Private until you hang up" /></span>
+                    <span className="text-xs tabular-nums text-muted-foreground" title="Huddles end at 30 minutes" aria-label={`${clock} left`}>{clock}</span>
+                </>}
+            />
+
+            <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-2">
+                <HuddleFace id={agentId} name={agentName} state={face} />
+                <div className="text-[15px] font-semibold tracking-tight">{agentName}</div>
+                <HuddleStatus id={muted && status === 'listening' ? 'muted' : status}>
+                    {status === 'starting' ? 'Connecting…'
+                        : status === 'thinking' ? <Shimmer duration={1.6}>Thinking…</Shimmer>
+                        : status === 'speaking' ? 'Speaking'
+                        : muted ? 'You’re muted' : 'Listening'}
+                </HuddleStatus>
             </div>
 
-            <div className="flex flex-col items-center gap-3 py-4">
-                <div
+            <Captions agentName={agentName} lines={lines} interim={interim} checking={checking} />
+
+            <div className="flex shrink-0 items-center justify-center gap-4 border-t border-border/60 px-6 py-4">
+                <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={toggleMute}
+                    disabled={!started}
+                    aria-label={muted ? 'Unmute' : 'Mute'}
+                    aria-pressed={muted}
+                    title={muted ? 'Unmute' : 'Mute'}
                     className={cn(
-                        'flex size-20 items-center justify-center rounded-full bg-violet-600 text-2xl font-semibold text-white transition-shadow',
-                        status === 'speaking' && 'ring-4 ring-violet-400/50',
+                        'grid size-11 place-items-center rounded-full transition-colors disabled:opacity-40',
+                        muted ? 'bg-foreground text-background' : 'bg-muted text-foreground hover:bg-muted/70',
                     )}
-                    aria-hidden="true"
                 >
-                    {agentName.slice(0, 1).toUpperCase()}
-                </div>
-                <div className="text-sm font-medium" role="status" aria-live="polite">
-                    {agentName} · {status === 'starting' ? 'connecting…' : status === 'speaking' ? 'speaking' : status === 'thinking' ? 'thinking…' : muted ? 'you’re muted' : 'listening'}
-                </div>
+                    {muted ? <MicOff className="size-[18px]" /> : <Mic className="size-[18px]" />}
+                </motion.button>
+                <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={hangUp}
+                    disabled={!started}
+                    aria-label="Hang up"
+                    title="Hang up"
+                    className="grid h-11 w-16 place-items-center rounded-full bg-red-500 text-white transition-colors hover:bg-red-600 disabled:opacity-40"
+                >
+                    <PhoneOff className="size-[18px]" />
+                </motion.button>
             </div>
-
-            <section aria-label="Captions" className="flex h-56 flex-col gap-2 overflow-y-auto rounded-lg border p-3 text-sm">
-                {lines.length === 0 && !interim && <p className="text-muted-foreground">Start talking: what got done, what’s broken, what you want next.</p>}
-                {lines.filter((l) => l.who !== 'answer').map((l, i) => (
-                    <div key={i}>
-                        <span className={cn('mr-1.5 text-xs font-semibold', l.who === 'you' ? 'text-blue-600' : 'text-violet-600')}>{l.who === 'you' ? 'You' : agentName}</span>
-                        {l.text}
-                    </div>
-                ))}
-                {interim && <div className="text-muted-foreground"><span className="mr-1.5 text-xs font-semibold text-blue-600">You</span>{interim}</div>}
-            </section>
-
-            {checking.map((q, i) => (
-                <div key={i} className="flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground" role="status">
-                    <Loader2 className="size-3 shrink-0 animate-spin" />
-                    <span className="truncate">{agentName} is checking: {q}</span>
-                </div>
-            ))}
-
-            <div className="flex items-center justify-center gap-3">
-                <Button variant="outline" size="icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} disabled={!started}>
-                    {muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-                </Button>
-                <Button variant="destructive" onClick={hangUp} disabled={!started}>
-                    <PhoneOff className="size-4" /> Hang up
-                </Button>
-            </div>
-            <p className="text-center text-xs text-muted-foreground">Open mic · {agentName} speaks up when something is unclear</p>
         </div>
+    )
+}
+
+type Group = { who: 'you' | 'agent'; text: string } | { who: 'answer'; question: string }
+
+/** Lines in a row from the same speaker read as one turn. */
+function groupLines(lines: readonly HuddleLine[]): Group[] {
+    const out: Group[] = []
+    for (const l of lines) {
+        if (l.who === 'answer') {
+            out.push({ who: 'answer', question: l.text.split(' — ')[0] ?? l.text })
+            continue
+        }
+        const last = out[out.length - 1]
+        if (last && last.who === l.who) last.text = `${last.text} ${l.text}`
+        else out.push({ who: l.who, text: l.text })
+    }
+    return out
+}
+
+/** The live transcript: speaker, then what they said; it follows the newest line unless you scroll up. */
+function Captions({ agentName, lines, interim, checking }: { agentName: string; lines: readonly HuddleLine[]; interim: string; checking: readonly string[] }) {
+    const groups = useMemo(() => groupLines(lines), [lines])
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const pinnedRef = useRef(true)
+    useLayoutEffect(() => {
+        const el = scrollRef.current
+        if (el && pinnedRef.current) el.scrollTop = el.scrollHeight
+    }, [groups, interim, checking])
+    const lastIsYou = groups[groups.length - 1]?.who === 'you'
+    const empty = groups.length === 0 && !interim
+
+    return (
+        <section aria-label="Captions" className="relative min-h-0 flex-1">
+            <div
+                ref={scrollRef}
+                onScroll={(e) => {
+                    const el = e.currentTarget
+                    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+                }}
+                className="h-full overflow-y-auto px-6 pb-4 pt-2 [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
+            >
+                {empty && (
+                    <p className="pt-6 text-center text-[13px] leading-relaxed text-muted-foreground">
+                        Start talking: what got done,<br />what’s broken, and what’s next.
+                    </p>
+                )}
+                {groups.map((g, i) => g.who === 'answer' ? (
+                    <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
+                        <Check className="size-3.5 shrink-0" />
+                        <span className="truncate">Checked the code: {g.question}</span>
+                    </motion.div>
+                ) : (
+                    <motion.div key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mb-4">
+                        <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.who === 'you' ? 'You' : agentName}</div>
+                        <p className="text-[14px] leading-relaxed text-foreground/90">
+                            {g.text}
+                            {interim && i === groups.length - 1 && lastIsYou && <span className="text-muted-foreground"> {interim}</span>}
+                        </p>
+                    </motion.div>
+                ))}
+                {interim && !lastIsYou && (
+                    <div className="mb-4">
+                        <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">You</div>
+                        <p className="text-[14px] leading-relaxed text-muted-foreground">{interim}</p>
+                    </div>
+                )}
+                {checking.map((q) => (
+                    <motion.div key={q} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                        <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                        <span className="truncate"><span className="font-medium text-foreground/80">Checking the code</span> · {q}</span>
+                    </motion.div>
+                ))}
+            </div>
+        </section>
     )
 }

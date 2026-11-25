@@ -43,3 +43,21 @@ export function buildHuddleBriefing(input: {
     }
     return parts.join('\n\n')
 }
+
+/**
+ * The agents the huddle window offers (2026-11-25): your own agents in the
+ * space (a DM with an agent is its owner's alone, Harbor spec §4), each with
+ * its briefing.
+ */
+export function huddleWindowAgents(input: {
+    members: readonly spaces.Member[]
+    selfMemberId: string
+    roots: readonly spaces.Message[]
+    names: ReadonlyMap<string, string>
+    label: (member: spaces.Member) => string
+    departed: (member: spaces.Member) => boolean
+}): Array<{ id: string; name: string; briefing: string }> {
+    return input.members
+        .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
+        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, names: input.names }) }))
+}

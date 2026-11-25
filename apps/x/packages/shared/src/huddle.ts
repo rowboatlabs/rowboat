@@ -60,3 +60,16 @@ export const HuddleTurnResult = z.object({
     question: z.string().optional(),
 });
 export type HuddleTurnResult = z.infer<typeof HuddleTurnResult>;
+
+// The huddle window (2026-11-25, the user: "i want huddle to be a separate
+// window"): the main window builds this when the person clicks the huddle
+// button, and the huddle window reads it back. Each agent carries its own
+// briefing, built from the space the main window has loaded.
+export const HuddleWindowPayload = z.object({
+    orgId: z.string(),
+    selfMemberId: z.string(),
+    spaceId: z.string(),
+    spaceName: z.string(),
+    agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string() })).min(1),
+});
+export type HuddleWindowPayload = z.infer<typeof HuddleWindowPayload>;
