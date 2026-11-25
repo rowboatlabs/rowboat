@@ -16,7 +16,7 @@ import { spaces } from '@x/shared';
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
-import { DayHeader, MessageActionSheet, MessageBody, MessageRow, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { DayHeader, MessageActionSheet, MessageBody, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -31,6 +31,7 @@ import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob'
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
+import { sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { SpacesClient } from '@/lib/spaces/client';
 import { isDeparted, isOthersPersonalAgent, memberLabel, useProfiles } from '@/lib/spaces/profiles';
@@ -324,6 +325,22 @@ export default function SpaceThreadScreen() {
 
   const send = async (body: string): Promise<boolean> => {
     if (sending) return false;
+    // `/session [title]` makes this thread a session, or renames it, as on desktop.
+    const sessionTitle = sessionTitleOf(body);
+    if (sessionTitle !== null) {
+      if (!rootMessage) return false;
+      setSending(true);
+      try {
+        const title = sessionTitle || rootMessage.session?.title || sessionTitleFromBody(spaces.resolveMentions(rootMessage.body, memberNames));
+        setRootMessage(await client.setSession(space, root, { title }));
+        return true;
+      } catch (err) {
+        if (!isNetworkError(err)) setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setSending(false);
+      }
+    }
     setSending(true);
     // The × holds for one reply.
     const toPeople = peopleOnly && followUp !== undefined && !spaces.mentionsAnyone(body);
@@ -780,7 +797,10 @@ function RootMessage({ message, member, memberNames, fileNames, me, onToggleReac
           {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
         </View>
         <View>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+            <SessionPill message={message} />
+          </View>
           <Text style={{ fontSize: 13, color: colors.tertiaryLabel }}>{stamp}</Text>
         </View>
       </View>

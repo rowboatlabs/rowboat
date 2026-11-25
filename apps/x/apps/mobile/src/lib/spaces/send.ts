@@ -20,7 +20,7 @@ export async function postMessageReliably(
   client: SpacesClient,
   spaceId: string,
   // A poll rides the same post (2026-11-13); its body is the markdown fallback, so the landed check still matches on it.
-  input: { body: string; threadRoot?: string; peopleOnly?: boolean; poll?: spaces.SpacesNewPollInput },
+  input: { body: string; threadRoot?: string; peopleOnly?: boolean; poll?: spaces.SpacesNewPollInput; session?: { title: string } },
   me: string,
 ): Promise<Posted> {
   const post = () => client.postMessage(spaceId, { ...input, actingMode: 'direct' });
