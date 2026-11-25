@@ -5,6 +5,7 @@ import { ingestStreamMessage } from '@/hooks/use-space-chat'
 import { noteInvocations } from '@/hooks/use-space-invocations'
 import { noteThread } from '@/lib/spaces-read-state'
 import { refreshMyThreads } from '@/lib/spaces-my-threads'
+import { HUDDLE_TITLE_PREFIX } from '@/lib/huddle-session'
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): the hand-off. The summary is
 // the root of a Session thread; the approved tasks are one reply in it that
@@ -15,7 +16,7 @@ export type HuddleAgent = { id: string; name: string }
 
 export function huddleSessionTitle(agentName: string, at: Date = new Date()): string {
     const day = at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    return `Huddle with ${agentName} · ${day}`.slice(0, 200)
+    return `${HUDDLE_TITLE_PREFIX}${agentName} · ${day}`.slice(0, 200)
 }
 
 export function huddleRootBody(agentName: string, summary: HuddleSummary): string {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Loader2, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, Headphones, Loader2, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -14,6 +14,7 @@ import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { isHuddleSession } from '@/lib/huddle-session'
 
 /**
  * Your threads across the server (2026-11-05, "coding session: threads" in
@@ -23,17 +24,19 @@ import { toast } from '@/lib/toast'
  * filter; the tab is everyone's threads in one space, this page is yours in
  * all of them.
  */
-type Kind = 'all' | 'named' | 'sessions' | 'mine'
+type Kind = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
 
 const KINDS = [
     { value: 'all', label: 'All' },
     { value: 'named', label: 'Named' },
     { value: 'sessions', label: 'Sessions' },
+    { value: 'huddles', label: 'Huddles' },
     { value: 'mine', label: 'By me' },
 ] as const
 
 function matches(thread: spaces.ThreadListing, kind: Kind, selfMemberId: string): boolean {
     if (kind === 'sessions') return !!thread.root.session && !thread.topic
+    if (kind === 'huddles') return isHuddleSession(thread.root.session) && !thread.topic
     if (kind === 'named') return !!thread.topic
     if (kind === 'mine') return thread.root.author.memberId === selfMemberId
     return true
@@ -46,7 +49,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     active?: boolean
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
-    const [kind, setKind] = useThreadsPreference<Kind>(`spaces:my-threads-kind:${org.id}`, (raw) => raw === 'named' || raw === 'sessions' || raw === 'mine' ? raw : 'all')
+    const [kind, setKind] = useThreadsPreference<Kind>(`spaces:my-threads-kind:${org.id}`, (raw) => raw === 'named' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
     const [state, setState] = useThreadsPreference(`spaces:my-threads-archive:${org.id}`, (raw) => raw === 'archived' ? 'archived' : 'active')
     const [savedPeople, setSavedPeople] = useThreadsPreference(`spaces:my-threads-participant:${org.id}`, (raw) => raw || null)
     const [savedSpaces, setSavedSpaces] = useThreadsPreference(`spaces:my-threads-space:${org.id}`, (raw) => raw || null)
@@ -150,6 +153,8 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                     ? <SpacesEmpty icon={<Users />} title="No threads match">
                         Try fewer people or spaces. <button type="button" className="underline" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</button>
                     </SpacesEmpty>
+                : kind === 'huddles'
+                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</SpacesEmpty>
                 : kind === 'sessions'
                     ? <SpacesEmpty icon={<Timer />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</SpacesEmpty>
                     : kind === 'named'

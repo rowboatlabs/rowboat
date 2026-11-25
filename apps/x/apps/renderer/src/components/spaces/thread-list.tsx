@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphones, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
+import { isHuddleSession } from '@/lib/huddle-session'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
@@ -74,7 +75,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             const archived = topic ? topic.archived : !!root?.archived
             const author = root ? nameOf(root.author.memberId) : null
             const replies = root?.replyCount ?? 0
-            const Icon = topic ? MessagesSquare : session ? Timer : MessageSquare
+            const Icon = topic ? MessagesSquare : session ? (isHuddleSession(session) ? Headphones : Timer) : MessageSquare
             const selected = selectedRootMessageId === item.rootMessageId
             const editing = renaming?.key === key
             const commit = async () => {
