@@ -11,6 +11,67 @@ import { getAccessToken } from "../../../auth/tokens.js";
 import { API_URL } from "../../../config/env.js";
 import { BuiltinToolsSchema } from "../types.js";
 
+// Opt-in Keenable backend (issue #1414, 2026-11-25). It runs only when
+// config/keenable-search.json says { "enabled": true }, so the Exa default and
+// the signed-in proxy behave as before for everyone else. Without an apiKey it
+// uses the keyless /public endpoint, which logs each query with the caller's IP,
+// so it is never chosen by default.
+type KeenableConfig = { apiKey?: string };
+
+async function readKeenableConfig(): Promise<KeenableConfig | null> {
+    try {
+        const raw = await fs.readFile(path.join(WorkDir, 'config', 'keenable-search.json'), 'utf8');
+        const config = JSON.parse(raw);
+        if (config?.enabled !== true) return null;
+        return { apiKey: typeof config.apiKey === 'string' && config.apiKey ? config.apiKey : undefined };
+    } catch {
+        return null;
+    }
+}
+
+async function searchKeenable(query: string, maxResults: number, apiKey?: string) {
+    // Keenable's `description` field is deprecated and always empty, so page text
+    // comes from `snippet`. snippet_max_length 1000 matches the Exa path's
+    // 1000-character text cap. `category` has no Keenable equivalent and is dropped.
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    let url: string;
+    if (apiKey) {
+        url = 'https://api.keenable.ai/v1/search';
+        headers['X-API-Key'] = apiKey;
+    } else {
+        url = 'https://api.keenable.ai/v1/search/public';
+        headers['X-Keenable-Title'] = 'rowboat';
+    }
+
+    const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ query, max_results: maxResults, snippet_max_length: 1000 }),
+    });
+
+    if (!response.ok) {
+        const text = await response.text();
+        return {
+            success: false,
+            error: `Keenable Search API error (${response.status}): ${text}`,
+        };
+    }
+
+    const data = await response.json() as {
+        results?: Array<{ title?: string; url?: string; snippet?: string; published_at?: string }>;
+    };
+
+    const results = (data.results || []).map((r) => ({
+        title: r.title || '',
+        url: r.url || '',
+        publishedDate: r.published_at || '',
+        author: '',
+        highlights: r.snippet ? [r.snippet] : [],
+        text: r.snippet || '',
+    }));
+
+    return { success: true, query, results, count: results.length };
+}
 
 export const webSearchTools: z.infer<typeof BuiltinToolsSchema> = {
     'web-search': {
@@ -22,6 +83,7 @@ export const webSearchTools: z.infer<typeof BuiltinToolsSchema> = {
             category: z.enum(['general', 'company', 'research paper', 'news', 'tweet', 'personal site', 'financial report', 'people']).optional().describe('Search category. Defaults to "general" which searches the entire web. Only use a specific category when the query is clearly about that type (e.g. "research paper" for academic papers, "company" for company info). For everyday queries like weather, restaurants, prices, how-to, etc., use "general" or omit entirely.'),
         }),
         isAvailable: async () => {
+            if (await readKeenableConfig()) return true;
             if (await isSignedIn()) return true;
             try {
                 const exaConfigPath = path.join(WorkDir, 'config', 'exa-search.json');
@@ -35,6 +97,13 @@ export const webSearchTools: z.infer<typeof BuiltinToolsSchema> = {
         execute: async ({ query, numResults, category }: { query: string; numResults?: number; category?: string }) => {
             try {
                 const resultCount = Math.min(Math.max(numResults || 5, 1), 20);
+
+                // Checked before the signed-in proxy on purpose (issue #1414,
+                // 2026-11-25): an explicit local opt-in beats the default route.
+                const keenable = await readKeenableConfig();
+                if (keenable) {
+                    return await searchKeenable(query, resultCount, keenable.apiKey);
+                }
 
                 const reqBody: Record<string, unknown> = {
                     query,
