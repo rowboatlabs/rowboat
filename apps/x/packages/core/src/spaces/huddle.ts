@@ -10,11 +10,14 @@ import { withUseCase } from '../analytics/use_case.js';
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): the extractor. One call
 // reads a standup transcript and returns the summary and the tasks the person
-// then reviews. Sonnet 5.5 through Rowboat's gateway, or the newest Sonnet the
+// then reviews. GPT 5.6 Terra through Rowboat's gateway since 2026-11-25: the
+// gateway sent Sonnet 5's structured-output calls to a broken Azure key
+// (error 1016), so the user moved it. Without Terra, the newest Sonnet the
 // gateway serves; without a Rowboat sign-in, the assistant model. It picks
 // its model here rather than through a task-model slot (getCategoryModel),
-// because a slot inherits the assistant model and wouldn't guarantee Sonnet.
+// because a slot inherits the assistant model and wouldn't guarantee this one.
 
+const EXTRACTOR_MODEL = 'gpt-5.6-terra';
 const PREFERRED_MODEL = 'anthropic/claude-sonnet-5.5';
 const MAX_TRANSCRIPT_CHARS = 120_000;
 
@@ -39,6 +42,11 @@ Rules:
 - Leave out what is already done
 - Each summary line is one short sentence
 - Write in the transcript's language`;
+
+/** GPT 5.6 Terra if the gateway serves it, else its newest Sonnet, else null. */
+export function pickExtractor(ids: readonly string[]): string | null {
+    return ids.includes(EXTRACTOR_MODEL) ? EXTRACTOR_MODEL : pickSonnet(ids);
+}
 
 /** Sonnet 5.5 if the gateway serves it, else its newest Sonnet, else null. */
 export function pickSonnet(ids: readonly string[]): string | null {
@@ -77,7 +85,7 @@ async function gatewayModel(pick: (ids: readonly string[]) => string | null): Pr
     return getDefaultModelAndProvider();
 }
 
-const huddleModel = () => gatewayModel(pickSonnet);
+const huddleModel = () => gatewayModel(pickExtractor);
 
 export async function extractHuddle(input: { agentName: string; transcript: string }): Promise<HuddleExtractT> {
     const transcript = input.transcript.trim().slice(0, MAX_TRANSCRIPT_CHARS);

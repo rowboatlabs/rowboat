@@ -4231,7 +4231,7 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), personal: z.boolean() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
-  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on a Sonnet
+  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
   // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
   'spaces:extractHuddle': {
     req: z.object({ agentName: z.string(), transcript: z.string() }),

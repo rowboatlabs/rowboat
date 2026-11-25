@@ -27,7 +27,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, pickSonnet } from './huddle.js';
+import { extractHuddle, pickExtractor, pickSonnet } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -41,8 +41,15 @@ beforeEach(() => {
   h.calls.length = 0;
   h.created.length = 0;
   h.signedIn = true;
-  h.gatewayIds = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-5.5', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite'];
+  h.gatewayIds = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-5.5', 'gpt-5.6-terra', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite'];
   h.reply = reply;
+});
+
+describe('pickExtractor', () => {
+  it('prefers GPT 5.6 Terra, else the newest Sonnet', () => {
+    expect(pickExtractor(['anthropic/claude-sonnet-5', 'gpt-5.6-terra'])).toBe('gpt-5.6-terra');
+    expect(pickExtractor(['anthropic/claude-sonnet-5', 'gpt-5.5'])).toBe('anthropic/claude-sonnet-5');
+  });
 });
 
 describe('pickSonnet', () => {
@@ -54,9 +61,9 @@ describe('pickSonnet', () => {
 });
 
 describe('extractHuddle', () => {
-  it('uses the gateway Sonnet, sends the agent and transcript, and tidies the result', async () => {
+  it('uses the gateway extractor model, sends the agent and transcript, and tidies the result', async () => {
     const out = await extractHuddle({ agentName: 'Atlas', transcript: '  I shipped the fix. It flickers.  ' });
-    expect(h.created).toEqual(['anthropic/claude-sonnet-5.5']);
+    expect(h.created).toEqual(['gpt-5.6-terra']);
     expect(h.calls[0]!.prompt).toBe('The agent is Atlas.\n\nTranscript:\nI shipped the fix. It flickers.');
     expect(h.calls[0]!.system).toMatch(/standup/);
     expect(out.summary).toEqual({ done: ['Shipped the refresh fix'], broken: ['Thread pane flickers'], asked: ['File the Android icon issue'] });
