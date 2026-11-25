@@ -6,6 +6,7 @@ import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { HUDDLE_MAX_MS, isBargeIn, isEcho, sentences, spokenSoFar } from '@/lib/huddle-voice'
 import { toast } from '@/lib/toast'
+import { humanizeModelError } from '@/lib/billing-error'
 import { cn } from '@/lib/utils'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): the call. One turn: the
@@ -74,7 +75,7 @@ export function HuddleCall({ agentName, briefing, onHangUp }: {
             speakingRef.current = { text: reply, since: Date.now() }
             for (const s of sentences(reply)) tts.speak(s)
         } catch (err) {
-            if (!talkerFailedRef.current) toast(err instanceof Error ? err.message : `${agentName} couldn’t answer`, 'error')
+            if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
             talkerFailedRef.current = true
         } finally {
             if (turn === turnRef.current) setThinking(false)
