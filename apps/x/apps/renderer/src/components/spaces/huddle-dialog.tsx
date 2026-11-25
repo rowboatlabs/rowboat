@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { isDeparted, memberLabel } from '@/lib/spaces-direct'
 import { postHuddle } from '@/lib/huddle-post'
 import { toast } from '@/lib/toast'
+import { humanizeModelError } from '@/lib/billing-error'
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): no voice yet. The owner picks
 // one of their agents in this space and pastes a standup; the extractor picks
@@ -47,7 +48,8 @@ export function HuddleDialog({ orgId, selfMemberId, spaceId, members, onClose, o
             setNextKey(out.tasks.length)
             setStep('review')
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Couldn’t read the standup. Try again.', 'error')
+            // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
+            toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup. Try again.', 'error')
             setStep('setup')
         }
     }
