@@ -38,6 +38,7 @@ Each task:
 
 Rules:
 - Only what was actually said. Never invent work, files or facts
+- Many standups have no new work. If nobody named a clear piece of work to do, return an empty tasks list; never stretch a passing remark, idea or small talk into a task
 - One task per piece of work; merge duplicates
 - Leave out what is already done
 - Each summary line is one short sentence
