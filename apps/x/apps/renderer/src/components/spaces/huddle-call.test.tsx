@@ -12,12 +12,18 @@ const h = vi.hoisted(() => ({
     cancels: 0,
     ttsState: 'idle' as 'idle' | 'speaking',
     asked: [] as string[],
+    threads: [] as Array<string | undefined>,
     answer: Promise.resolve(''),
 }))
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/lib/huddle-ask', () => ({
-    askAgent: (input: { question: string }) => { h.asked.push(input.question); return h.answer },
+    postHuddleQuestion: async (input: { question: string; thread?: { spaceId: string; rootMessageId: string } }) => {
+        h.asked.push(input.question)
+        h.threads.push(input.thread?.rootMessageId)
+        return { thread: input.thread ?? { spaceId: 'DM1', rootMessageId: `Q${h.asked.length}` }, offset: h.asked.length }
+    },
+    waitForHuddleAnswer: () => h.answer,
 }))
 vi.mock('@/hooks/use-huddle-listener', () => ({
     useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
@@ -52,6 +58,7 @@ beforeEach(() => {
     h.cancels = 0
     h.ttsState = 'idle'
     h.asked = []
+    h.threads = []
     // The floating call's width; jsdom's default (1024) would be full view.
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     question = undefined
@@ -130,6 +137,20 @@ describe('HuddleCall', () => {
         const lines = onHangUp.mock.calls[0]![0] as Array<{ who: string; text: string }>
         expect(lines[1]!.who).toBe('agent')
         expect(lines[1]!.text.endsWith('…')).toBe(true)
+    })
+
+    it('asks a huddle’s questions in one thread, so the agent answers them in one session (2026-11-25)', async () => {
+        h.answer = new Promise(() => {})
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'Let me check.'
+        question = 'Where is the thread pane rendered?'
+        act(() => h.handlers!.onUtterance('Where do we render the thread pane?'))
+        await waitFor(() => expect(h.asked).toHaveLength(1))
+        question = 'Is the Android icon set generated at build time?'
+        act(() => h.handlers!.onUtterance('And the Android icons, are they generated?'))
+        await waitFor(() => expect(h.asked).toHaveLength(2))
+        expect(h.threads).toEqual([undefined, 'Q1'])
     })
 
     it('checks a question once when the talker asks it again while it is still out (2026-11-25)', async () => {

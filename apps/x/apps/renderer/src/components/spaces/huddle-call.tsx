@@ -8,7 +8,7 @@ import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
 import { HUDDLE_MAX_MS, isBargeIn, isEcho, sentences, spokenSoFar } from '@/lib/huddle-voice'
-import { askAgent } from '@/lib/huddle-ask'
+import { postHuddleQuestion, waitForHuddleAnswer, type HuddleQuestionThread } from '@/lib/huddle-ask'
 import { toast } from '@/lib/toast'
 import { humanizeModelError } from '@/lib/billing-error'
 import { cn } from '@/lib/utils'
@@ -60,6 +60,8 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, onH
     const answersRef = useRef<HuddleLine[]>([])
     const [checking, setChecking] = useState<string[]>([])
     const asksRef = useRef(new AbortController())
+    // This huddle's thread in the DM with the agent, once its first question is posted.
+    const threadRef = useRef<Promise<HuddleQuestionThread> | null>(null)
 
     const push = useCallback((line: HuddleLine) => {
         linesRef.current = [...linesRef.current, line]
@@ -98,7 +100,20 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, onH
             setChecking((q) => { const i = q.indexOf(question); return i < 0 ? q : [...q.slice(0, i), ...q.slice(i + 1)] })
             if (!endedRef.current) answersRef.current.push({ who: 'answer', text })
         }
-        void askAgent({ orgId, agent: { id: agentId, name: agentName }, question, signal: asksRef.current.signal })
+        const agent = { id: agentId, name: agentName }
+        const signal = asksRef.current.signal
+        // One thread for the whole huddle, so one agent session: the first question starts it, and
+        // the rest wait for it to exist before replying in it (2026-11-25).
+        const prior = threadRef.current
+        const posted = (async () => postHuddleQuestion({ orgId, agent, question, thread: (await prior?.catch(() => undefined)) ?? undefined }))()
+        if (!prior) {
+            const started = posted.then((p) => p.thread)
+            threadRef.current = started
+            // A first question that never got posted leaves no thread: the next one starts it.
+            started.catch(() => { if (threadRef.current === started) threadRef.current = null })
+        }
+        void posted
+            .then((p) => waitForHuddleAnswer({ orgId, agent, thread: p.thread, after: p.offset, signal }))
             .then((answer) => done(`${question} — ${answer}`))
             .catch((err) => done(`${question} — couldn’t check: ${err instanceof Error ? err.message : 'no answer'}`))
     }, [orgId, agentId, agentName])

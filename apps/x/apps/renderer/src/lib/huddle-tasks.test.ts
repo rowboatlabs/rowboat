@@ -74,6 +74,22 @@ describe('askAgent', () => {
         expect(huddleQuestionBody(atlas, 'x')).toMatch(/read-only/)
     })
 
+    it('asks a later question in the huddle’s thread and waits for the reply after it, not the earlier one', async () => {
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
+            calls.push([channel, args])
+            if (channel === 'spaces:postMessage') return { message: { id: 'Q2', offset: 3 }, invocations: [] }
+            if (channel === 'spaces:listThread') {
+                polls++
+                return { messages: [reply(2, 'A1', 'First answer.'), ...(polls < 2 ? [] : [reply(4, 'A1', 'Second answer.')])] }
+            }
+            throw new Error(`unexpected ${channel}`)
+        })
+        const answer = await askAgent({ orgId: 'org-1', agent: atlas, question: 'And the icons?', thread: { spaceId: 'DM1', rootMessageId: 'Q1' }, pollMs: 1 })
+        expect(answer).toBe('Second answer.')
+        expect(calls.map(([c]) => c)).not.toContain('spaces:openDirect')
+        expect(calls[0]![1]).toMatchObject({ spaceId: 'DM1', threadRoot: 'Q1', agentOptions: { A1: { huddle: 'question' } } })
+    })
+
     it('gives up when the agent doesn’t answer in time', async () => {
         polls = -1000
         await expect(askAgent({ orgId: 'org-1', agent: atlas, question: 'q', pollMs: 1, timeoutMs: 20 })).rejects.toThrow(/didn’t answer/)
