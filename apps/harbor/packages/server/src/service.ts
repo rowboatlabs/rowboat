@@ -203,10 +203,10 @@ export class HarborService {
   listAgentInvocations(ctx: ActorCtx): Promise<Invocation[]> {
     return this.invocations.listForAgent(ctx);
   }
-  async acknowledgeInvocation(ctx: ActorCtx, invocationId: string): Promise<Invocation> {
+  async acknowledgeInvocation(ctx: ActorCtx, invocationId: string, steers?: string): Promise<Invocation> {
     const member = ctx.agent ? await this.k.store.getMember(ctx.memberId) : undefined;
     const gate = isManagedHermesPlugin(member) ? () => this.hosting.adapterTurnRefusal(member.id) : undefined;
-    return this.invocations.acknowledge(ctx, invocationId, gate);
+    return this.invocations.acknowledge(ctx, invocationId, gate, steers);
   }
   failPendingInvocation(ctx: ActorCtx, invocationId: string, error: string): Promise<Invocation> {
     return this.invocations.update(ctx, invocationId, { state: 'failed', error }, true);

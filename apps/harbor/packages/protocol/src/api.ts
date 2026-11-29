@@ -983,6 +983,7 @@ export const routes = {
     method: 'POST',
     path: '/v1/agent/invocations/:invocationId/ack',
     params: z.object({ invocationId: InvocationId }),
+    query: z.object({ steers: InvocationId.optional() }),
     response: z.object({ invocation: Invocation }),
   },
   updateInvocation: {

@@ -431,7 +431,8 @@ export function buildHttpApp(deps: {
 
   app.post(routes.acknowledgeInvocation.path, async (c) => {
     const { invocationId } = parseWith(routes.acknowledgeInvocation.params, c.req.param());
-    return reply(c, routes.acknowledgeInvocation.response, { invocation: await service.acknowledgeInvocation(actor(c), invocationId) });
+    const { steers } = parseWith(routes.acknowledgeInvocation.query, c.req.query());
+    return reply(c, routes.acknowledgeInvocation.response, { invocation: await service.acknowledgeInvocation(actor(c), invocationId, steers) });
   });
 
   app.post(routes.updateInvocation.path, async (c) => {
