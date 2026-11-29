@@ -17,7 +17,7 @@
 FROM nousresearch/hermes-agent:v0.22.5
 
 # 2026-11-27: pin the adapter with its Hermes version so a new VM needs no network install.
-ADD https://github.com/rowboatlabs/hermes-rowboat.git#b2d98ad62de55d84be02a9aa080a600194d7434f /app/rowboat-platform
+ADD https://github.com/rowboatlabs/hermes-rowboat.git#7e8c74b6e718469030d8e335750021de62422fd0 /app/rowboat-platform
 COPY --from=rowboat-spaces . /app/rowboat-spaces
 COPY shim.py managed.py /app/
 

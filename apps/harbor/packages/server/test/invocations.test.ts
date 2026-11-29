@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes, type Invocation, type Member, type ServerFrame } from '@rowboat/spaces-protocol';
 import { AGENT_HOP_LIMIT } from '../src/policy.js';
 import type { RunningHarbor } from '../src/server.js';
@@ -416,6 +416,146 @@ describe('cancel and stop', () => {
   });
 });
 
+describe('steering a working turn (2026-11-05)', () => {
+  beforeEach(async () => {
+    await hermes.rest.post('/v1/agent/capabilities', { stop: true, steer: true });
+  });
+  afterEach(async () => {
+    await hermes.rest.post('/v1/agent/capabilities', { stop: false });
+  });
+  it('folds a mention into a working turn when the connector declared steer: delivered at once, marked steers, finished with it', async () => {
+    const first = await post('dev-harsh', `${mention(hermes.agent)} refactor the parser`);
+    const turn = first.invocations[0]!;
+    // Delivered but not acknowledged: nothing is running yet, so a second message queues as before.
+    const early = (await post('dev-harsh', `${mention(hermes.agent)} and the lexer`, { threadRoot: first.message.id })).invocations[0]!;
+    expect(early.state).toBe('queued');
+    await hermes.ack(turn.id);
+    const seen = hermes.delivered().length;
+    const steer = (await post('dev-harsh', `${mention(hermes.agent)} keep the public API`, { threadRoot: first.message.id })).invocations[0]!;
+    expect(steer).toMatchObject({ state: 'pending', steers: turn.id });
+    expect((await hermes.next(seen)).id).toBe(steer.id);
+    await hermes.ack(steer.id);
+    expect((await hermes.report(steer.id, { state: 'working', folded: true })).body.invocation.foldedAt).toBeTruthy();
+    // A folded steer is stopped with its turn, never on its own.
+    expect((await as('dev-harsh').post(`/v1/invocations/${steer.id}/cancel`)).status).toBe(400);
+    // Its listing shows both; the space's shows the steer as a working one that is not the turn.
+    const listed = (await hermes.rest.get('/v1/agent/invocations')).body.invocations as Invocation[];
+    expect(listed.map((i) => i.id).sort()).toEqual([turn.id, steer.id].sort());
+    // The turn ends: the steer went with it, and the one that queued before the steer is delivered next.
+    await hermes.report(steer.id, { state: 'done' });
+    await hermes.report(turn.id, { state: 'done' });
+    expect(await hermes.next(seen + 1)).toMatchObject({ id: early.id, state: 'pending' });
+    await hermes.report(early.id, { state: 'done' });
+  });
+
+  it('a steer still being folded in does not hold the queue: the turn’s end promotes the next, and a pending steer can be cancelled', async () => {
+    const first = await post('dev-harsh', `${mention(hermes.agent)} one`);
+    const turn = first.invocations[0]!;
+    await hermes.ack(turn.id);
+    const seen = hermes.delivered().length;
+    const steer = (await post('dev-harsh', `${mention(hermes.agent)} two`, { threadRoot: first.message.id })).invocations[0]!;
+    expect(steer).toMatchObject({ state: 'pending', steers: turn.id });
+    await hermes.ack(steer.id);
+    expect((await hermes.report(steer.id, { state: 'working', folded: true })).body.invocation.foldedAt).toBeTruthy();
+    const later = (await post('dev-harsh', `${mention(hermes.agent)} three`, { threadRoot: first.message.id })).invocations[0]!;
+    // Still the turn's invoker while the turn works: this one steers too.
+    expect(later).toMatchObject({ state: 'pending', steers: turn.id });
+    // Not yet acknowledged, so its invoker cancels it as any pending one.
+    expect((await as('dev-harsh').post(`/v1/invocations/${later.id}/cancel`)).body.invocation.state).toBe('cancelled');
+    await hermes.report(turn.id, { state: 'done' });
+    expect((await harbor.store.getInvocation(steer.id))!.state).toBe('done');
+    const fresh = (await post('dev-harsh', `${mention(hermes.agent)} four`, { threadRoot: first.message.id })).invocations[0]!;
+    expect(fresh).toMatchObject({ state: 'pending' });
+    expect(fresh.steers).toBeUndefined();
+    expect(hermes.delivered().slice(seen).map((i) => i.id)).toContain(fresh.id);
+    await hermes.report(fresh.id, { state: 'done' });
+  });
+
+  it('preserves posting order when a claimed or unclaimed correction misses its turn', async () => {
+    const first = await post('dev-harsh', `${mention(hermes.agent)} start`);
+    const root = first.message.id;
+    const turn = first.invocations[0]!;
+    await hermes.ack(turn.id);
+    const follow = async (body: string) => (await post('dev-harsh', `${mention(hermes.agent)} ${body}`, { threadRoot: root })).invocations[0]!;
+    const missed = await follow('first correction');
+    const declined = await follow('second correction');
+    expect((await hermes.rest.post(`/v1/agent/invocations/${declined.id}/ack?steers=${turn.id}`)).status).toBe(200);
+    expect((await hermes.report(declined.id, { state: 'queued', steers: turn.id })).body.invocation.state).toBe('queued');
+    await hermes.report(turn.id, { state: 'done' });
+    expect(await harbor.store.getInvocation(missed.id)).toMatchObject({ state: 'pending' });
+    expect((await harbor.store.getInvocation(missed.id))!.steers).toBeUndefined();
+    // 2026-11-29: an old frame cannot claim or requeue the independent turn it has become.
+    expect((await hermes.rest.post(`/v1/agent/invocations/${missed.id}/ack?steers=${turn.id}`)).status).toBe(400);
+    expect((await hermes.report(missed.id, { state: 'queued', steers: turn.id })).status).toBe(400);
+    expect((await harbor.store.getInvocation(declined.id))!.state).toBe('queued');
+    await hermes.ack(missed.id);
+    await hermes.report(missed.id, { state: 'done' });
+    expect((await harbor.store.getInvocation(declined.id))!.state).toBe('pending');
+    await hermes.report(declined.id, { state: 'done' });
+  });
+
+  it('can confirm or return a claimed correction after its parent ends', async () => {
+    const first = await post('dev-harsh', `${mention(hermes.agent)} start`);
+    const turn = first.invocations[0]!;
+    await hermes.ack(turn.id);
+    const follow = async (body: string) => (await post('dev-harsh', body, { threadRoot: first.message.id })).invocations[0]!;
+    const accepted = await follow('this reached Hermes');
+    const missed = await follow('this missed the live run');
+    await hermes.ack(accepted.id);
+    await hermes.ack(missed.id);
+    await hermes.report(turn.id, { state: 'done' });
+    expect((await harbor.store.getInvocation(accepted.id))!.state).toBe('working');
+    const confirmed = await hermes.report(accepted.id, { state: 'working', folded: true });
+    expect(confirmed.body.invocation).toMatchObject({ state: 'done', foldedAt: expect.any(String) });
+    expect((await hermes.report(accepted.id, { state: 'working', folded: true })).body.invocation).toEqual(confirmed.body.invocation);
+    expect((await hermes.report(missed.id, { state: 'queued', steers: turn.id })).body.invocation.state).toBe('pending');
+    await hermes.ack(missed.id);
+    // 2026-11-29: an old snapshot cannot fail the independent turn during restart reconciliation.
+    await hermes.report(missed.id, { state: 'failed', steers: turn.id, error: 'stale claim' });
+    expect((await harbor.store.getInvocation(missed.id))!.state).toBe('working');
+    await hermes.report(missed.id, { state: 'done' });
+  });
+
+  it('only the turn’s invoker or an admin steers; another member and an agent’s hand-off queue, and so does a stopping turn', async () => {
+    await as('dev-ramnique').post(`/v1/spaces/${spaceId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
+    const c = await addAgent('ramnique', 'Codex');
+    const codex = await Connector.start(c.agent, c.key);
+    try {
+      const first = await post('dev-harsh', `${mention(hermes.agent)} start`);
+      const turn = first.invocations[0]!;
+      await hermes.ack(turn.id);
+      const other = (await post('dev-gagan', `${mention(hermes.agent)} also this`, { threadRoot: first.message.id })).invocations[0]!;
+      expect(other.state).toBe('queued');
+      const handOff = await codex.rest.post(`/v1/spaces/${spaceId}/messages`, { threadRoot: first.message.id, body: `${mention(hermes.agent)} over to you`, actingMode: 'direct' });
+      expect(handOff.status).toBe(200);
+      expect(handOff.body.invocations[0]).toMatchObject({ state: 'queued' });
+      const onBehalf = (await post('dev-ramnique', `${mention(hermes.agent)} from the assistant`, {
+        threadRoot: first.message.id, actingMode: 'agent', agentName: 'Assistant',
+      })).invocations[0]!;
+      expect(onBehalf.state).toBe('queued');
+      const admin = (await post('dev-ramnique', `${mention(hermes.agent)} and this`, { threadRoot: first.message.id })).invocations[0]!;
+      expect(admin).toMatchObject({ state: 'pending', steers: turn.id });
+      await hermes.ack(admin.id);
+      await hermes.report(admin.id, { state: 'working', folded: true });
+      const inFlight = (await post('dev-harsh', `${mention(hermes.agent)} sent before stop`, { threadRoot: first.message.id })).invocations[0]!;
+      // A stop can win the race with the connector claiming a correction it already received.
+      await as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`);
+      expect((await hermes.rest.post(`/v1/agent/invocations/${inFlight.id}/ack?steers=${turn.id}`)).status).toBe(400);
+      const afterStop = (await post('dev-harsh', `${mention(hermes.agent)} wait`, { threadRoot: first.message.id })).invocations[0]!;
+      expect(afterStop.state).toBe('queued');
+      await hermes.report(turn.id, { state: 'cancelled' });
+      expect((await harbor.store.getInvocation(admin.id))!.state).toBe('cancelled');
+      // The queue drains in posting order: the other member's, the hand-off, then the one posted after Stop.
+      for (const id of [other.id, handOff.body.invocations[0].id as string, onBehalf.id, inFlight.id, afterStop.id]) {
+        expect((await harbor.store.getInvocation(id))!.state).toBe('pending');
+        await hermes.report(id, { state: 'done' });
+      }
+    } finally {
+      codex.close();
+    }
+  });
+});
+
 describe('options and capabilities', () => {
   it('carries the picked options to the invocation, and lets any member read what the connector declared', async () => {
     await hermes.rest.post('/v1/agent/capabilities', {
@@ -424,6 +564,7 @@ describe('options and capabilities', () => {
     const caps = await as('dev-gagan').get(`/v1/agents/${hermes.agent.id}/capabilities`);
     expect(caps.body.capabilities).toEqual({
       stop: false,
+      steer: false,
       options: [{ type: 'select', key: 'environment', label: 'Environment', choices: [{ id: 'env-api', label: 'payments-api' }] }],
     });
     const { invocations } = await post('dev-harsh', `${mention(hermes.agent)} fix the bug`, {
