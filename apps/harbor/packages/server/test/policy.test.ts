@@ -7,7 +7,6 @@ import {
   canSignIn,
   agentsManagedBy,
   canCancelQueuedInvocation,
-  canSteerInvocation,
   canStopInvocation,
   invocationRefusal,
   canAccessSpace,
@@ -275,10 +274,6 @@ describe('policy', () => {
     expect(canStopInvocation(person('ramnique', 'admin'), inv, true)).toBeNull();
     expect(canStopInvocation(person('gagan'), inv, true)).toMatchObject({ code: 'forbidden' });
     expect(canStopInvocation(person('harsh'), inv, false)).toMatchObject({ code: 'invalid_request' });
-    expect(canSteerInvocation(person('harsh'), inv, true)).toBeNull();
-    expect(canSteerInvocation(person('ramnique', 'admin'), inv, true)).toBeNull();
-    expect(canSteerInvocation(person('gagan'), inv, true)).toMatchObject({ code: 'forbidden' });
-    expect(canSteerInvocation(person('harsh'), inv, false)).toMatchObject({ code: 'invalid_request' });
   });
 });
 

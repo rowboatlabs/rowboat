@@ -115,7 +115,11 @@ async function main() {
     const exports = Object.entries(vars).map(([k, v]) => "export " + k + "='" + v.replaceAll("'", "'\\''") + "'").join('\n');
     execFileSync('docker', ['exec', '-i', vm, 'sh', '-c', 'umask 077 && cat > /etc/maritime-env.new && mv /etc/maritime-env.new /etc/maritime-env'], { input: exports });
   };
-  const harbor = await startHarbor({ store: db.store, seedMembers: [{ id: 'owner', displayName: 'Owner' }], hosting: { provider, tickMs: 300 } });
+  const harbor = await startHarbor({
+    store: db.store,
+    seedMembers: [{ id: 'owner', displayName: 'Owner' }, { id: 'teammate', displayName: 'Teammate' }],
+    hosting: { provider, tickMs: 300 },
+  });
   try {
     const api = restClient(harbor, 'dev-owner');
     const made = await api.post('/v1/agents/managed', { displayName: 'Watcher', kind: 'hermes' });
@@ -124,7 +128,7 @@ async function main() {
     assert.equal(agent.agentConnection, 'plugin');
     await until(async () => (await api.get('/v1/agents/' + agent.id + '/hosting')).body.hosting.status === 'ready' ? true : undefined, 'gateway readiness');
     const space = (await api.post('/v1/spaces', { name: 'Watcher check' })).body.space.id;
-    await api.post('/v1/spaces/' + space + '/members', { memberIds: [agent.id], actingMode: 'direct' });
+    await api.post('/v1/spaces/' + space + '/members', { memberIds: [agent.id, 'teammate'], actingMode: 'direct' });
     const request = await api.post('/v1/spaces/' + space + '/messages', {
       body: '[@Watcher](#member:' + agent.id + ') Start a watcher and report its result here.', actingMode: 'direct',
     });
@@ -145,10 +149,13 @@ async function main() {
     const root = asked.body.message.id;
     const turn = asked.body.invocations[0].id;
     await until(async () => steeringCalls.length ? true : undefined, 'Hermes entering the first model call');
-    const amended = await api.post('/v1/spaces/' + space + '/messages', {
-      body: correction, threadRoot: root, actingMode: 'direct',
+    const teammate = restClient(harbor, 'dev-teammate');
+    const amended = await teammate.post('/v1/spaces/' + space + '/messages', {
+      body: '[@Watcher](#member:' + agent.id + ') ' + correction, threadRoot: root, actingMode: 'direct',
     });
+    assert.equal(amended.status, 200);
     const steer = amended.body.invocations[0];
+    assert.equal(steer.trigger.authorId, 'teammate');
     assert.equal(steer.steers, turn);
     const states = async () => (await api.get('/v1/spaces/' + space + '/invocations?threadRootId=' + root)).body.invocations;
     await until(async () => (await states()).some((i: { id: string; foldedAt?: string }) =>
@@ -163,7 +170,7 @@ async function main() {
     assert.deepEqual(messages.filter(m => m.author.memberId === agent.id).map(m => m.body), [steeringReply]);
     assert.equal(platform.submits().length, 0);
     console.log('Managed Hermes connected, acknowledged, and posted its native watcher result in the same thread.');
-    console.log('A normal follow-up reached the model at the next tool boundary and the thread received one answer.');
+    console.log('A second team member’s follow-up reached the model at the next tool boundary and the thread received one answer.');
   } finally {
     releaseModel();
     if (launched) execFileSync('docker', ['rm', '-fv', vm], { stdio: 'ignore' });

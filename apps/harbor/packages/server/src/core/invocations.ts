@@ -17,7 +17,7 @@ import {
   type Space,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
-import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canSteerInvocation, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
+import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 
 // Invoking agent members (spec §8, 2026-09-30). Harbor decides and a
@@ -152,10 +152,9 @@ export class Invocations {
         if (!turn) invocation.state = 'pending';
         // One waiting on an approval is decided on its card: a mention queues (spec §8 part 4).
         else if (turn.state === 'waiting' && !(await this.hasOpenApproval(turn.id))) Object.assign(invocation, { state: 'pending', answers: turn.id });
-        // A working turn whose connector steers takes its invoker's or an admin's message at once (spec §8, 2026-11-05):
-        // never an agent's hand-off, and not once a stop is on its way.
-        else if (turn.state === 'working' && !turn.stopRequested && !ctx.agent && message.author.actingMode === 'direct'
-          && !secrets.length && !Object.keys(agentOptions?.[agentId] ?? {}).length && await this.maySteer(message.author.memberId, turn)) {
+        // 2026-11-29: the ordinary invocation check above authorizes steering for personal and team agents.
+        else if (turn.state === 'working' && !turn.stopRequested && !secrets.length
+          && !Object.keys(agentOptions?.[agentId] ?? {}).length && (await this.k.store.getAgentCapabilities(agentId))?.steer) {
           Object.assign(invocation, { state: 'pending', steers: turn.id });
         } else invocation.state = 'queued';
       }
@@ -164,14 +163,6 @@ export class Invocations {
       created.push(invocation);
     }
     return created;
-  }
-
-  /** Whether this person's message folds into the turn: its connector declared steer, and the rule allows them (2026-11-05). */
-  private async maySteer(authorId: string, turn: Invocation): Promise<boolean> {
-    const member = await this.k.store.getMember(authorId);
-    if (!member) return false;
-    const { steer } = (await this.k.store.getAgentCapabilities(turn.agentId)) ?? ConnectorCapabilities.parse({});
-    return canSteerInvocation(member, turn, steer) === null;
   }
 
   /**
