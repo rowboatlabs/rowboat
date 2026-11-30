@@ -57,8 +57,6 @@ export interface ConnectionsDeps {
   unseal(sealed: string, connectionId: string): string;
   /** Where the control plane delivers this org's events. */
   deliverUrl(): string;
-  /** The apps a space may connect: slugs, or `*` for every app that has triggers. */
-  apps: readonly string[] | '*';
 }
 
 export interface ConnectionsOptions {
@@ -67,13 +65,6 @@ export interface ConnectionsOptions {
   /** How often each active connection's authorisation is checked (default hourly). */
   accountCheckMs?: number;
 }
-
-/**
- * The apps a space may connect when the operator names none (2026-11-28, the
- * rollout in "channel has direct connections"): the two the rowboat space
- * tries first. HARBOR_CONNECTION_APPS widens it, `*` to every app.
- */
-export const DEFAULT_CONNECTION_APPS: readonly string[] = ['linear', 'github'];
 
 const DEFAULT_TICK_MS = 30_000;
 const DEFAULT_ACCOUNT_CHECK_MS = 60 * 60_000;
@@ -85,6 +76,11 @@ const MAX_ATTEMPTS = 3;
 export const EVENTS_KEPT = 300;
 const COUNT_WINDOW_MS = 7 * 24 * 3_600_000;
 const CATALOGUE_TTL_MS = 10 * 60_000;
+/** How long the list of apps is served before it is read again: apps gain triggers rarely, and reading it is some twenty calls. */
+const APPS_TTL_MS = 60 * 60_000;
+/** The most apps asked for at once, and the most pages read: a bound on a catalogue that never ends. */
+const APPS_PAGE = 100;
+const APPS_MAX_PAGES = 60;
 /** Largest event body taken: a trigger payload, not a file. */
 export const MAX_DELIVERY_BYTES = 512 * 1024;
 
@@ -97,7 +93,8 @@ export class Connections {
   private again = false;
   private lastAccountCheck = 0;
   private readonly refreshing = new Map<string, Promise<StoredConnection>>();
-  private readonly appCache = new Map<string, { at: number; app: BackendApp | undefined }>();
+  private catalogue: { at: number; apps: Map<string, BackendApp> } | undefined;
+  private loadingCatalogue: Promise<Map<string, BackendApp>> | undefined;
   private readonly triggerCache = new Map<string, { at: number; types: ConnectionTriggerType[] }>();
 
   constructor(
@@ -120,6 +117,8 @@ export class Connections {
     if (this.timer || !this.deps || this.k.readOnly) return;
     this.timer = setInterval(() => void this.tick(), this.options.tickMs ?? DEFAULT_TICK_MS);
     void this.tick();
+    // Read ahead, so the first admin to open the picker does not wait out twenty calls.
+    this.readApps().catch((e) => console.log('[harbor] connections: could not read the apps', (e as Error).message));
   }
 
   async stop(): Promise<void> {
@@ -131,19 +130,19 @@ export class Connections {
 
   // --- the catalogue ----------------------------------------------------------------
 
+  /**
+   * Every app a space can connect, most used first (2026-11-30, Arjun in
+   * "channel has direct connections": no list of chosen apps). What is left
+   * out is what cannot work here, never a choice: an app with no triggers has
+   * nothing to post, and one Composio provides no OAuth app for cannot be
+   * authorised from a link.
+   */
   async apps(ctx: ActorCtx, search?: string): Promise<{ apps: ConnectionApp[]; available: boolean }> {
     await this.k.requireOrgMember(ctx);
-    const deps = this.deps;
-    if (!deps) return { apps: [], available: false };
+    if (!this.deps) return { apps: [], available: false };
     const needle = search?.trim().toLowerCase() ?? '';
-    let found: BackendApp[];
-    if (deps.apps === '*') {
-      found = (await this.platform(() => deps.backend.apps(needle ? { search: needle } : {}))).items;
-    } else {
-      const named = await Promise.all(deps.apps.map((slug) => this.app(slug)));
-      found = named.filter((app): app is BackendApp => !!app && (!needle || app.slug.includes(needle) || app.name.toLowerCase().includes(needle)));
-    }
-    return { apps: found.filter(connectable).map(appOf), available: true };
+    const found = [...(await this.allApps()).values()].filter((app) => app.managedAuth && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)));
+    return { apps: found.map(appOf), available: true };
   }
 
   async triggerTypes(ctx: ActorCtx, app: string): Promise<ConnectionTriggerType[]> {
@@ -152,15 +151,38 @@ export class Connections {
     return this.typesOf(app);
   }
 
-  /** One app from the control plane, remembered for a few minutes: the catalogue changes rarely and is asked for on every open of the panel. */
-  private async app(slug: string): Promise<BackendApp | undefined> {
-    const deps = this.requireDeps();
-    const cached = this.appCache.get(slug);
-    if (cached && Date.now() - cached.at < CATALOGUE_TTL_MS) return cached.app;
-    const page = await this.platform(() => deps.backend.apps({ search: slug }));
-    const app = page.items.find((a) => a.slug.toLowerCase() === slug);
-    this.appCache.set(slug, { at: Date.now(), app });
-    return app;
+  /**
+   * The apps that have triggers, by slug. The control plane lists every
+   * Composio app a page at a time and cannot be asked for only these, so the
+   * whole list is read once and kept: the picker opens on what is kept, and a
+   * list past its hour is served as it is while a new one is read.
+   */
+  private async allApps(): Promise<Map<string, BackendApp>> {
+    if (this.catalogue && Date.now() - this.catalogue.at < APPS_TTL_MS) return this.catalogue.apps;
+    const reading = this.readApps();
+    if (!this.catalogue) return this.platform(() => reading);
+    reading.catch((e) => console.log('[harbor] connections: could not refresh the apps', (e as Error).message));
+    return this.catalogue.apps;
+  }
+
+  /** One read of the whole catalogue at a time, whoever asks. */
+  private readApps(): Promise<Map<string, BackendApp>> {
+    this.loadingCatalogue ??= (async () => {
+      const deps = this.requireDeps();
+      const apps = new Map<string, BackendApp>();
+      let cursor: string | undefined;
+      for (let page = 0; page < APPS_MAX_PAGES; page++) {
+        const read = await deps.backend.apps({ limit: APPS_PAGE, ...(cursor ? { cursor } : {}) });
+        for (const app of read.items) if (app.triggersCount > 0) apps.set(app.slug.toLowerCase(), app);
+        cursor = read.nextCursor;
+        if (!cursor) break;
+      }
+      this.catalogue = { at: Date.now(), apps };
+      return apps;
+    })().finally(() => {
+      this.loadingCatalogue = undefined;
+    });
+    return this.loadingCatalogue;
   }
 
   private async typesOf(app: string): Promise<ConnectionTriggerType[]> {
@@ -172,15 +194,11 @@ export class Connections {
     return types;
   }
 
-  /** The app, if a space here may connect it: on the operator's list, with triggers, and authorisable from a link. */
+  /** The app, if a space can connect it: one that has triggers and can be authorised from a link. */
   private async connectableApp(slug: string): Promise<BackendApp> {
-    const deps = this.requireDeps();
-    if (deps.apps !== '*' && !deps.apps.includes(slug)) throw new HarborError('invalid_request', `${slug} is not an app this server connects to spaces`);
-    const app = await this.app(slug);
-    if (!app) throw new HarborError('not_found', `no such app: ${slug}`);
-    if (!connectable(app)) {
-      throw new HarborError('invalid_request', app.triggersCount === 0 ? `${app.name} sends no events a space could receive` : `${app.name} cannot be authorised from a link yet`);
-    }
+    const app = (await this.allApps()).get(slug.toLowerCase());
+    if (!app) throw new HarborError('not_found', `${slug} is not an app that sends events a space could receive`);
+    if (!app.managedAuth) throw new HarborError('invalid_request', `${app.name} cannot be authorised from a link yet`);
     return app;
   }
 
@@ -679,8 +697,6 @@ export class Connections {
     }
   }
 }
-
-const connectable = (app: BackendApp): boolean => app.triggersCount > 0 && app.managedAuth;
 
 function appOf(app: BackendApp): ConnectionApp {
   return {

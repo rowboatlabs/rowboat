@@ -24,7 +24,7 @@ export interface BackendApp {
 
 export interface ConnectionsBackend {
   /** One page of the app catalogue, most used first. */
-  apps(opts?: { search?: string; cursor?: string }): Promise<{ items: BackendApp[]; nextCursor?: string }>;
+  apps(opts?: { search?: string; cursor?: string; limit?: number }): Promise<{ items: BackendApp[]; nextCursor?: string }>;
   triggerTypes(app: string): Promise<ConnectionTriggerType[]>;
   /** A hosted address where a person authorises the app for this connection. Billed to `customer`, so refused without credits. */
   link(ref: string, input: { customer: string; app: string }): Promise<{ accountId: string; redirectUrl: string }>;
@@ -94,6 +94,7 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
       const query = new URLSearchParams();
       if (opts.search) query.set('search', opts.search);
       if (opts.cursor) query.set('cursor', opts.cursor);
+      if (opts.limit) query.set('limit', String(opts.limit));
       const { data } = await call<{ items?: BackendApp[]; nextCursor?: string }>('GET', `/apps${query.size > 0 ? `?${query}` : ''}`);
       return { items: data.items ?? [], ...(data.nextCursor ? { nextCursor: data.nextCursor } : {}) };
     },

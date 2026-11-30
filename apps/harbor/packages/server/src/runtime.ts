@@ -6,7 +6,7 @@ import { bindAuth, type AuthDriver, type OrgAuth } from './auth.js';
 import { billingFromEnv, type BillingAccounts } from './billing.js';
 import { connectionsBackendFromEnv, type ConnectionsBackend } from './connections/backend.js';
 import { gatewayWriter, type UpdateWriter } from './connections/writer.js';
-import { DEFAULT_CONNECTION_APPS, type ConnectionsOptions } from './core/connections.js';
+import type { ConnectionsOptions } from './core/connections.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
@@ -63,15 +63,7 @@ export interface OrgRuntimeInput {
    * the control plane, billing and the model in tests, with faster clocks;
    * absent = from HARBOR_BILLING_URL and HARBOR_BILLING_KEY, and none without them.
    */
-  connections?: { backend: ConnectionsBackend; billing: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; writer: UpdateWriter; apps?: readonly string[] | '*' } & ConnectionsOptions;
-}
-
-/** The apps a space may connect: the operator's list (HARBOR_CONNECTION_APPS, comma-separated slugs, or `*` for all), else the default pair. */
-function connectionAppsFromEnv(): readonly string[] | '*' {
-  const raw = process.env.HARBOR_CONNECTION_APPS?.trim();
-  if (!raw) return DEFAULT_CONNECTION_APPS;
-  if (raw === '*') return '*';
-  return raw.split(',').map((slug) => slug.trim().toLowerCase()).filter(Boolean);
+  connections?: { backend: ConnectionsBackend; billing: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; writer: UpdateWriter } & ConnectionsOptions;
 }
 
 /** What space connections run on in production: the control plane's routes, billing's accounts and its LLM gateway, or nothing when the deployment names no control plane. */
@@ -79,7 +71,7 @@ function connectionsFromEnv(): OrgRuntimeInput['connections'] {
   const backend = connectionsBackendFromEnv();
   const billing = billingFromEnv();
   if (!backend || !billing) return undefined;
-  return { backend, billing, writer: gatewayWriter(billing.gatewayUrl), apps: connectionAppsFromEnv() };
+  return { backend, billing, writer: gatewayWriter(billing.gatewayUrl) };
 }
 
 /** The managed-hosting provider the deployment's own Maritime key makes, or none. */
@@ -163,7 +155,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   // Space connections (spec §8 Space connections, 2026-11-28): apps reached through the control plane, when the deployment has one.
   const connections = input.connections ?? connectionsFromEnv();
   if (connections) {
-    const { backend, billing, writer, apps, ...connectionOptions } = connections;
+    const { backend, billing, writer, ...connectionOptions } = connections;
     // The gateway key is sealed like a platform credential, bound to the org and to the connection, never to an agent's id.
     const scope = (connectionId: string) => `connection:${connectionId}`;
     service.attachConnections(
@@ -171,7 +163,6 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
         backend,
         billing,
         writer,
-        apps: apps ?? DEFAULT_CONNECTION_APPS,
         seal: (secret, connectionId) => seal(secret, input.orgId, scope(connectionId)),
         unseal: (sealed, connectionId) => unseal(sealed, input.orgId, scope(connectionId)),
         deliverUrl: () => `${orgUrl(service.org.address)}/v1/connections/events`,

@@ -26,6 +26,8 @@ const RAMNIQUE = '11111111-1111-4111-8111-111111111111';
 const LINEAR: BackendApp = { slug: 'linear', name: 'Linear', logo: 'https://logos.test/linear.svg', description: 'Issue tracking', triggersCount: 3, managedAuth: true };
 const GITHUB: BackendApp = { slug: 'github', name: 'GitHub', triggersCount: 46, managedAuth: true };
 const SHOPIFY: BackendApp = { slug: 'shopify', name: 'Shopify', triggersCount: 45, managedAuth: false };
+const ATTIO: BackendApp = { slug: 'attio', name: 'Attio', triggersCount: 0, managedAuth: true };
+const NOTION: BackendApp = { slug: 'notion', name: 'Notion', triggersCount: 8, managedAuth: true };
 const TYPES: ConnectionTriggerType[] = [
   { slug: 'LINEAR_ISSUE_CREATED_TRIGGER', name: 'Issue created', description: 'Fires when a new issue is created in a team', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
   { slug: 'LINEAR_COMMENT_EVENT_TRIGGER', name: 'Comment added', description: 'Fires when someone comments on an issue', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
@@ -33,7 +35,9 @@ const TYPES: ConnectionTriggerType[] = [
 
 /** rowboatx-backend's connection routes as Harbor sees them, with what it was asked to make. */
 class FakeBackend implements ConnectionsBackend {
-  readonly catalogue = [LINEAR, GITHUB, SHOPIFY];
+  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION];
+  /** How many pages of the catalogue were asked for. */
+  pages = 0;
   readonly accounts = new Map<string, { ref: string; status: string }>();
   readonly triggers = new Map<string, { ref: string; accountId: string; slug: string; config: Record<string, unknown>; deliverUrl: string; customer: string }>();
   readonly deleted: string[] = [];
@@ -41,9 +45,11 @@ class FakeBackend implements ConnectionsBackend {
   outOfCredits = false;
   private made = 0;
 
-  async apps(opts: { search?: string } = {}) {
-    const needle = opts.search?.toLowerCase() ?? '';
-    return { items: this.catalogue.filter((a) => !needle || a.slug.includes(needle) || a.name.toLowerCase().includes(needle)) };
+  /** Two apps a page, whatever is asked for: the whole list takes three reads. */
+  async apps(opts: { cursor?: string } = {}) {
+    this.pages++;
+    const from = Number(opts.cursor ?? 0);
+    return { items: this.catalogue.slice(from, from + 2), ...(from + 2 < this.catalogue.length ? { nextCursor: String(from + 2) } : {}) };
   }
   async triggerTypes(app: string) {
     return app === 'linear' ? TYPES : [];
@@ -221,7 +227,7 @@ beforeAll(async () => {
     ],
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
     graph: { jev, tickMs: 60_000 },
-    connections: { backend, billing, writer, apps: ['linear', 'github', 'shopify'], tickMs: 40, accountCheckMs: 60 },
+    connections: { backend, billing, writer, tickMs: 40, accountCheckMs: 60 },
   });
   await harbor.store.putIdentity(ISSUER, RAMNIQUE, 'ramnique');
   spaceId = ((await admin().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space.id;
@@ -244,14 +250,17 @@ beforeEach(() => {
 });
 
 describe('the catalogue', () => {
-  it('lists the apps a space can connect: on the operator\'s list, with triggers, authorisable from a link', async () => {
+  it('lists every app a space can connect: any with triggers that is authorisable from a link, read from the whole catalogue once', async () => {
     const all = (await gagan().get('/v1/connections/apps')).body as { apps: Array<{ slug: string }>; available: boolean };
     expect(all.available).toBe(true);
-    // Shopify is on the list but Composio provides no OAuth app for it, so a person could not authorise it from a link.
-    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'github']);
+    // No list of chosen apps. Attio has no triggers, so nothing to post; Composio provides no OAuth app for Shopify, so a person could not authorise it from a link.
+    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'github', 'notion']);
+    // The catalogue comes a page at a time; all of it was read, and it is kept, so searching asks for nothing more.
+    expect(backend.pages).toBe(3);
     expect(((await gagan().get('/v1/connections/apps?search=lin')).body as { apps: unknown[] }).apps).toEqual([
       { slug: 'linear', name: 'Linear', logo: 'https://logos.test/linear.svg', description: 'Issue tracking', triggersCount: 3 },
     ]);
+    expect(backend.pages).toBe(3);
   });
 
   it('gives an app\'s triggers with the config each needs, on both faces', async () => {
@@ -259,7 +268,8 @@ describe('the catalogue', () => {
     expect(rest.triggers.map((t) => t.slug)).toEqual(TYPES.map((t) => t.slug));
     expect(rest.triggers[0]!.config).toMatchObject({ required: ['team_id'] });
     expect(await call(agent, 'list_connection_triggers', { app: 'linear' })).toEqual(rest);
-    expect((await gagan().get('/v1/connections/apps/notion/triggers')).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/not an app this server connects/) });
+    expect((await gagan().get('/v1/connections/apps/attio/triggers')).body).toMatchObject({ code: 'not_found', message: 'attio is not an app that sends events a space could receive' });
+    expect((await gagan().get('/v1/connections/apps/nosuchapp/triggers')).status).toBe(404);
     expect((await gagan().get('/v1/connections/apps/shopify/triggers')).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/cannot be authorised from a link/) });
   });
 });
@@ -270,7 +280,8 @@ describe('connecting an app', () => {
     expect((await gagan().post(base(), body)).body).toMatchObject({ code: 'forbidden' });
     expect((await outsider().post(base(), body)).status).toBe(403);
     expect((await admin().post(`/v1/spaces/${dmId}/connections`, body)).body).toMatchObject({ code: 'invalid_request', message: 'a direct message has no connections' });
-    expect((await admin().post(base(), { app: 'notion', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    expect((await admin().post(base(), { app: 'attio', actingMode: 'direct' })).body).toMatchObject({ code: 'not_found' });
+    expect((await admin().post(base(), { app: 'shopify', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: 'Shopify cannot be authorised from a link yet' });
     // Gagan is promoted to see the billing rule alone: an admin with no Rowboat account has nothing to bill.
     await harbor.store.putMember({ ...(await harbor.store.getMember('gagan'))!, role: 'admin' });
     expect((await gagan().post(base(), body)).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/bills to the Rowboat account/) });
@@ -658,13 +669,13 @@ describe('the control plane\'s client', () => {
       return Response.json({ items: [LINEAR], nextCursor: 'c2', status: 'ACTIVE' });
     };
     const client = httpConnectionsBackend({ url: 'https://api.rowboat.test/', key: KEY, fetch: fake });
-    expect(await client.apps({ search: 'lin' })).toEqual({ items: [LINEAR], nextCursor: 'c2' });
+    expect(await client.apps({ search: 'lin', limit: 100 })).toEqual({ items: [LINEAR], nextCursor: 'c2' });
     expect(await client.link('01ARZ3NDEKTSV4RRFFQ69G5FAV', { customer: RAMNIQUE, app: 'linear' })).toEqual({ accountId: 'ca_1', redirectUrl: 'https://connect.test/x' });
     expect(await client.account('01ARZ3NDEKTSV4RRFFQ69G5FAV', 'ca_1')).toEqual({ status: 'ACTIVE' });
     expect(await client.account('01ARZ3NDEKTSV4RRFFQ69G5FAV', 'ca_gone')).toBeUndefined();
     await expect(client.createTrigger('01ARZ3NDEKTSV4RRFFQ69G5FAV', { customer: RAMNIQUE, accountId: 'ca_1', slug: 'S', config: {}, deliverUrl: 'https://o.test/v1/connections/events' })).rejects.toMatchObject({ status: 400, message: 'team_id is not a team' });
     expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual([
-      'GET https://api.rowboat.test/internal/composio/apps?search=lin',
+      'GET https://api.rowboat.test/internal/composio/apps?search=lin&limit=100',
       'POST https://api.rowboat.test/internal/composio/connections/01ARZ3NDEKTSV4RRFFQ69G5FAV/link',
       'GET https://api.rowboat.test/internal/composio/connections/01ARZ3NDEKTSV4RRFFQ69G5FAV/accounts/ca_1',
       'GET https://api.rowboat.test/internal/composio/connections/01ARZ3NDEKTSV4RRFFQ69G5FAV/accounts/ca_gone',
