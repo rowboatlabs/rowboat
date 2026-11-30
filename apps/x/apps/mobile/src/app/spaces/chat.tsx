@@ -3,8 +3,8 @@ import { reportMobileActivity } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type ListRenderItem, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -44,6 +44,10 @@ import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfil
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
+
+type StreamRow = { message: Message; newDay: boolean };
+const rowKey = (row: StreamRow) => row.message.id;
+const INITIAL_ROWS = 15;
 
 // One space's stream (S2): root messages newest at the bottom, live over the
 // org WS, composer to post. Long-press a row for reactions / reply-in-thread;
@@ -110,7 +114,13 @@ export default function SpaceChatScreen() {
   const [sending, setSending] = useState(false);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
   const [reactionsOnly, setReactionsOnly] = useState(false);
-  const listRef = useRef<ScrollView>(null);
+  // Virtualized (2026-11-30, #1449): a ScrollView mounted every loaded row at
+  // once; the list keeps a few screens around the viewport mounted.
+  const listRef = useRef<FlatList<StreamRow>>(null);
+  // The ScrollView's own scrollToEnd: FlatList's estimates the end from row
+  // metrics and stops short of the content's bottom padding.
+  // (Typed as an element in RN's .d.ts; it is the ScrollView.)
+  const scrollToEnd = useCallback((animated: boolean) => (listRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
   // Android's header is solid (spaces/_layout.tsx), so content already starts below it.
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
   // Bottom-anchored by hand (so iOS's soft scroll edge can run under the
@@ -150,8 +160,8 @@ export default function SpaceChatScreen() {
     if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
     atBottom.current = true;
     programmaticUntil.current = Date.now() + 800;
-    listRef.current?.scrollToEnd({ animated: true });
-  }, []);
+    scrollToEnd(true);
+  }, [scrollToEnd]);
   // Our own scrolls end with a momentum-end event too; only a finger's
   // scroll may change whether we're following the bottom.
   const programmaticUntil = useRef(0);
@@ -164,8 +174,8 @@ export default function SpaceChatScreen() {
   }, []);
   // After layout commits (a frame later), not mid-layout.
   const toEnd = useCallback(() => {
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
-  }, []);
+    requestAnimationFrame(() => scrollToEnd(false));
+  }, [scrollToEnd]);
   const onContentSizeChange = useCallback(() => {
     if (!positioned) {
       toEnd();
@@ -177,14 +187,14 @@ export default function SpaceChatScreen() {
       const settled = urls.length ? Promise.race([Promise.allSettled(urls.map((u) => fetchLinkPreview(u))), new Promise((r) => setTimeout(r, TAIL_WAIT_MS))]) : Promise.resolve();
       void settled.then(() =>
         requestAnimationFrame(() => {
-          listRef.current?.scrollToEnd({ animated: false });
+          scrollToEnd(false);
           requestAnimationFrame(() => setPositioned(true));
         }),
       );
       return;
     }
     if (atBottom.current && !dragging.current) toEnd();
-  }, [positioned, toEnd]);
+  }, [positioned, toEnd, scrollToEnd]);
   // The viewport changes size too — the composer and header settle after a
   // push transition, the keyboard comes and goes. Same rule: re-pin if following.
   const viewportHeight = useRef(0);
@@ -292,6 +302,10 @@ export default function SpaceChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
     [messages, blockedKey],
   );
+  const rows = useMemo(
+    () => visible.map((message, i): StreamRow => ({ message, newDay: i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(message.postedAt) })),
+    [visible],
+  );
 
   // Live: one socket for this screen's lifetime, replay from the last offset
   // the initial fetch saw (subscribe waits until that fetch lands).
@@ -371,8 +385,8 @@ export default function SpaceChatScreen() {
     atBottom.current = true;
     dragging.current = false;
     programmaticUntil.current = Date.now() + 800;
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60);
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 250);
+    setTimeout(() => scrollToEnd(false), 60);
+    setTimeout(() => scrollToEnd(false), 250);
     try {
       const { message, invocations: started } = await postMessageReliably(
         client,
@@ -429,19 +443,10 @@ export default function SpaceChatScreen() {
   );
   const canStop = useAgentsCanStop(client, org, runningAgents);
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
-  const linesFor = (message: Message) => {
-    const list = linesByMessage.get(message.id);
-    if (!list?.some((i) => i.state !== 'done')) return undefined;
-    return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
-  };
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
     setMessages((prev) => prev?.map((m) => (m.approval?.id === approval.id && m.approval.updatedAt <= approval.updatedAt ? { ...m, approval } : m)) ?? null);
   }, []);
-  const cardFor = (message: Message) =>
-    message.approval ? (
-      <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
-    ) : undefined;
   const vote = useCallback(
     (message: Message, answerIds: number[]) => {
       void (async () => {
@@ -605,6 +610,51 @@ export default function SpaceChatScreen() {
     setActionMessage(m);
   }, []);
 
+  const linesFor = useCallback(
+    (message: Message) => {
+      const list = linesByMessage.get(message.id);
+      if (!list?.some((i) => i.state !== 'done')) return undefined;
+      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+    },
+    [linesByMessage, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
+  );
+  const cardFor = useCallback(
+    (message: Message) =>
+      message.approval ? (
+        <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
+      ) : undefined,
+    [client, me, memberNames, members, patchApproval],
+  );
+  const renderRow: ListRenderItem<StreamRow> = useCallback(
+    ({ item: { message: m, newDay } }) => (
+      <>
+        {newDay ? <DayHeader iso={m.postedAt} /> : null}
+        <MessageRow
+          message={m}
+          org={org}
+          member={profiles.get(m.author.memberId)}
+          memberNames={memberNames}
+          fileNames={fileNames}
+          members={profiles}
+          me={me}
+          onToggleReaction={toggleReaction}
+          onOpenThread={openThread}
+          onLongPress={openActions}
+          onAddReaction={openReactions}
+          onVote={vote}
+          onRemoveVote={removeVote}
+          onEndPoll={endPoll}
+          onOpenAsset={openAssetLink}
+          onOpenBlob={openBlobLink}
+          onOpenMember={openProfile}
+          approvalCard={cardFor(m)}
+          invocationLines={linesFor(m)}
+        />
+      </>
+    ),
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, linesFor],
+  );
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -669,8 +719,18 @@ export default function SpaceChatScreen() {
           ) : null}
         </ScrollView>
       ) : (
-        <ScrollView
+        <FlatList
           ref={listRef}
+          data={rows}
+          renderItem={renderRow}
+          keyExtractor={rowKey}
+          // Mount the newest rows first; the reveal below pins the bottom.
+          initialNumToRender={INITIAL_ROWS}
+          initialScrollIndex={Math.max(0, rows.length - INITIAL_ROWS)}
+          // Rows above it aren't measured yet; the reveal pins the bottom anyway.
+          onScrollToIndexFailed={toEnd}
+          windowSize={9}
+          maxToRenderPerBatch={8}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -685,33 +745,7 @@ export default function SpaceChatScreen() {
           onLayout={onViewportLayout}
           onScroll={onScroll}
           scrollEventThrottle={100}
-        >
-          {visible.map((m, i) => (
-            <Fragment key={m.id}>
-              {i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(m.postedAt) ? <DayHeader iso={m.postedAt} /> : null}
-              <MessageRow
-                message={m}
-                org={org}
-                member={profiles.get(m.author.memberId)}
-                memberNames={memberNames} fileNames={fileNames}
-                members={profiles}
-                me={me}
-                onToggleReaction={toggleReaction}
-                onOpenThread={openThread}
-                onLongPress={openActions}
-                onAddReaction={openReactions}
-                onVote={vote}
-                onRemoveVote={removeVote}
-                onEndPoll={endPoll}
-                onOpenAsset={openAssetLink}
-                onOpenBlob={openBlobLink}
-                onOpenMember={openProfile}
-                approvalCard={cardFor(m)}
-                invocationLines={linesFor(m)}
-              />
-            </Fragment>
-          ))}
-        </ScrollView>
+        />
       )}
 
       {away && positioned ? (
