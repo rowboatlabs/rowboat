@@ -77,6 +77,7 @@ export function useHuddleListener(handlers: {
         sentSecondsRef.current = 0
         ws.onopen = () => {
             openedRef.current = true
+            console.info(`[huddle] speech-to-text: ${engine} connected`)
             const pending = pendingAudioRef.current
             pendingAudioRef.current = []
             for (const chunk of pending) sendAudio(ws, chunk)

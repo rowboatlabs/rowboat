@@ -149,6 +149,7 @@ export async function synthesizeSpeechStream(
     };
     console.log('[voice] streaming speech synthesis, text length:', text.length);
 
+    const asked = Date.now();
     let response = await request();
     if (response.status === 404 && opts?.live && !liveRouteMissing) {
         liveRouteMissing = true;
@@ -165,11 +166,15 @@ export async function synthesizeSpeechStream(
         throw new Error('TTS API returned no body');
     }
 
+    let heard = false;
     const reader = response.body.getReader();
     for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         if (value && value.byteLength > 0) {
+            // Which route a huddle's voice took, and how long to its first sound (2026-11-30).
+            if (opts?.live && !heard) console.log(`[huddle] voice: ${new URL(response.url || 'http://unknown').pathname.endsWith('/stream') ? 'streaming route' : 'old route'}, first audio in ${Date.now() - asked}ms`);
+            heard = true;
             onChunk(Buffer.from(value));
         }
     }
