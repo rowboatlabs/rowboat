@@ -1,6 +1,6 @@
 import { Image } from '@/components/sf-image';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StatusBar, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { onServer } from '@rowboat/spaces-protocol';
@@ -68,17 +68,7 @@ export function SpaceBlobImage({ src, org }: { src: string; org: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one token per mount; expiry is ~1h, image loads once
   }, [src]);
 
-  if (!link) {
-    // Non-blob image (external URL) — plain render.
-    return (
-      <>
-        <Pressable onPress={() => setOpen(true)}>
-          <Image source={{ uri: src }} style={{ width: '100%', height: 200, borderRadius: 10, marginVertical: 6 }} contentFit="contain" />
-        </Pressable>
-        <ImageViewer visible={open} source={{ uri: src }} onClose={() => setOpen(false)} />
-      </>
-    );
-  }
+  if (!link) return <ExternalImage src={src} />;
 
   // Message column ≈ screen minus avatar gutter + paddings; w/h hints give the
   // exact box so the layout never jumps when bytes land.
@@ -110,6 +100,59 @@ export function SpaceBlobImage({ src, org }: { src: string; org: string }) {
       </Pressable>
       <ImageViewer visible={open} source={source} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+// Shapes already seen, so a recycled row opens at its final size.
+const externalAspects = new Map<string, number>();
+const MAX_EXTERNAL_HEIGHT = 420;
+
+/**
+ * An image hosted elsewhere, as agents attach them (their platform's media URL,
+ * a chart service). The box is in points (2026-11-30): a markdown paragraph is
+ * a wrapping row, where width '100%' under an unsized Pressable is zero, so
+ * these images took up space and drew nothing. The URL carries no dimensions;
+ * the shape comes from the loaded bytes. One that never loads becomes its link,
+ * as on the desktop.
+ */
+function ExternalImage({ src }: { src: string }) {
+  const colors = useColors();
+  const { width: screenWidth } = useWindowDimensions();
+  const [aspect, setAspect] = useState<number | null>(externalAspects.get(src) ?? null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  if (failed) {
+    return (
+      <Text onPress={() => void Linking.openURL(src).catch(() => {})} style={{ fontSize: 16, lineHeight: 24, width: '100%', color: colors.label, textDecorationLine: 'underline' }}>
+        {src}
+      </Text>
+    );
+  }
+
+  const maxWidth = screenWidth - 76;
+  const shape = aspect ?? 16 / 9;
+  const width = Math.min(maxWidth, MAX_EXTERNAL_HEIGHT * shape);
+  return (
+    // A full row of the paragraph, so a narrow image never sits beside its text.
+    <View style={{ width: '100%' }}>
+      <Pressable onPress={() => setOpen(true)} style={{ width, maxWidth: '100%', aspectRatio: shape, marginVertical: 6 }}>
+        <Image
+          source={{ uri: src }}
+          style={{ flex: 1, borderRadius: 10, backgroundColor: colors.secondaryBackground }}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          recyclingKey={src}
+          onLoad={({ source }) => {
+            if (!source.width || !source.height) return;
+            externalAspects.set(src, source.width / source.height);
+            setAspect(source.width / source.height);
+          }}
+          onError={() => setFailed(true)}
+        />
+      </Pressable>
+      <ImageViewer visible={open} source={{ uri: src }} onClose={() => setOpen(false)} />
+    </View>
   );
 }
 
