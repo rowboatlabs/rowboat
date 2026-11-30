@@ -35,7 +35,7 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useProfiles } from '@/lib/spaces/profiles';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { ThreadOptionsSheet, type ThreadChange } from '@/components/thread-options';
@@ -66,22 +66,10 @@ export default function SpaceThreadScreen() {
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
-  const profiles = useProfiles(client, members);
+  const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
   const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
-  // File names by id (2026-10-28), so a bare file link in a message shows the
-  // file's name instead of its URL.
-  const [fileNames, setFileNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  useEffect(() => {
-    let cancelled = false;
-    client
-      .listAssets(space)
-      .then((list) => !cancelled && setFileNames(new Map(list.map((a) => [a.id, a.path]))))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [client, space]);
+  const fileNames = useFileNames(client, org, space);
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');

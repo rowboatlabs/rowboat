@@ -35,7 +35,7 @@ export default function FileHistoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [roster, setRoster] = useState<Map<string, Member>>(() => new Map());
-  const profiles = useProfiles(client, roster);
+  const profiles = useProfiles(client, org, roster);
   const names = useMemo(() => new Map([...profiles].map(([id, m]) => [id, m.displayName])), [profiles]);
   const [diff, setDiff] = useState<{ from: number; to: number; unified: string | null; restorable: number | null } | null>(null);
   const [restoring, setRestoring] = useState<number | null>(null);

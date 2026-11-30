@@ -32,11 +32,15 @@ import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
 
-/** Rows whose link cards must be in before a channel is revealed, and how long we'll wait. */
+/**
+ * Rows whose link cards must be in before a channel is revealed, and how long
+ * we'll wait. Cards already on disk paint with their rows; this only waits on
+ * new links, and 700ms held every first open of a busy space (2026-11-30, #1449).
+ */
 const TAIL_ROWS = 8;
-const TAIL_WAIT_MS = 700;
+const TAIL_WAIT_MS = 250;
 import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useProfiles } from '@/lib/spaces/profiles';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { useColors } from '@/theme/colors';
@@ -74,7 +78,7 @@ export default function SpaceChatScreen() {
   const streamCacheKey = `stream:${org}:${space}`;
   const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
-  const profiles = useProfiles(client, members);
+  const profiles = useProfiles(client, org, members);
   // A tapped name, avatar or mention opens that person's profile (2026-11-30).
   const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
   useEffect(() => {
@@ -97,19 +101,7 @@ export default function SpaceChatScreen() {
     return self ? `${self.displayName} (you)` : undefined;
   }, [direct, members, me]);
   const title = params.title ?? dmName ?? spaceInfo?.name;
-  // File names by id (2026-10-28), so a bare file link in a message shows the
-  // file's name instead of its URL.
-  const [fileNames, setFileNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  useEffect(() => {
-    let cancelled = false;
-    client
-      .listAssets(space)
-      .then((list) => !cancelled && setFileNames(new Map(list.map((a) => [a.id, a.path]))))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [client, space]);
+  const fileNames = useFileNames(client, org, space);
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');
@@ -264,9 +256,10 @@ export default function SpaceChatScreen() {
     client
       .listStream(space)
       .then(async (stream) => {
-        // Names first: rows painted with raw member ids reflow when the
-        // roster lands (a visible jump on a first open).
-        await rosterReq;
+        // Names first on a first open: rows painted with raw member ids
+        // reflow when the roster lands. A space seen before already has its
+        // roster cached, so the stream paints without waiting (2026-11-30, #1449).
+        if (!(await loadRoster(org, space))) await rosterReq;
         if (cancelled) return;
         const freshLast = stream.messages.at(-1)?.offset ?? 0;
         // Keep anything live delivered after the server's snapshot.
