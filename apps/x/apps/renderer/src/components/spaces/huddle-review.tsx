@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Loader2, Plus, X as XIcon } from 'lucide-react'
 import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
+import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/spaces/atoms'
 import { HuddleTitleBar } from '@/components/spaces/huddle-parts'
@@ -14,11 +15,14 @@ import { cn } from '@/lib/utils'
 /** `suggested`: picked out after the call, not agreed during it. */
 export type HuddleDraft = HuddleTask & { key: number; approved: boolean; suggested?: boolean }
 
-export function HuddleReview({ agentName, spaceName, summary, drafts, posting, onChange, onPost, onDiscard }: {
+export function HuddleReview({ agentName, spaceName, summary, drafts, reading, onRetry, posting, onChange, onPost, onDiscard }: {
     agentName: string
     spaceName: string
     summary: HuddleExtract['summary']
     drafts: HuddleDraft[]
+    /** The standup is still being read for the summary and anything missed, or couldn't be. */
+    reading: 'reading' | 'failed' | null
+    onRetry: () => void
     posting: boolean
     onChange: (drafts: HuddleDraft[]) => void
     onPost: (withTasks: boolean) => void
@@ -48,6 +52,17 @@ export function HuddleReview({ agentName, spaceName, summary, drafts, posting, o
                         </p>
                     </header>
 
+                    {reading === 'reading' && (
+                        <div role="status" className="rounded-xl bg-muted/50 p-4">
+                            <Shimmer className="text-[13px]" duration={1.6}>Writing the summary and looking for anything missed…</Shimmer>
+                        </div>
+                    )}
+                    {reading === 'failed' && (
+                        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-4 text-[13px] text-muted-foreground">
+                            Couldn’t write the summary. Your tasks are here, and can be approved without it.
+                            <Button size="sm" variant="outline" onClick={onRetry} disabled={posting}>Try again</Button>
+                        </div>
+                    )}
                     <SummaryView summary={summary} />
 
                     <section aria-label="Tasks" className="flex flex-col gap-2">
@@ -149,8 +164,8 @@ export function HuddleReview({ agentName, spaceName, summary, drafts, posting, o
 
             <footer className="flex shrink-0 items-center gap-2 border-t border-border/60 px-6 py-3">
                 <Button variant="ghost" onClick={onDiscard} disabled={posting} className="mr-auto text-muted-foreground">Discard</Button>
-                <Button variant="outline" onClick={() => onPost(false)} disabled={posting}>Post summary only</Button>
-                <Button onClick={() => onPost(true)} disabled={posting || approved.length === 0}>
+                <Button variant="outline" onClick={() => onPost(false)} disabled={posting || reading !== null}>Post summary only</Button>
+                <Button onClick={() => onPost(true)} disabled={posting || reading === 'reading' || approved.length === 0}>
                     {posting && <Loader2 className="size-4 animate-spin" />}
                     Approve {approved.length} {approved.length === 1 ? 'task' : 'tasks'}
                 </Button>

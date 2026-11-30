@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@/App.css'
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Phone } from 'lucide-react'
-import { transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
+import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Shimmer } from '@/components/ai-elements/shimmer'
@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils'
 // extractor reads it and the review approves the tasks; posting opens the
 // Huddle thread in the main window and closes this one. Closing the window
 // mid-call hangs up instead, so a long standup is never lost to a stray click.
+
+const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [] }
 
 type Step = 'start' | 'paste' | 'call' | 'extracting' | 'review' | 'posting'
 
@@ -54,8 +56,11 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const [step, setStep] = useState<Step>('start')
     const [transcript, setTranscript] = useState('')
     const [summary, setSummary] = useState<HuddleExtract['summary'] | null>(null)
+    // With a list from the call, the review opens on it while the standup is still being read (2026-11-30).
+    const [reading, setReading] = useState<'reading' | 'failed' | null>(null)
     // The list agreed in the call, kept for a read that has to be tried again.
     const liveTasksRef = useRef<HuddleLiveTask[]>([])
+    const droppedRef = useRef<string[]>([])
     const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
     const endCallRef = useRef<(() => void) | null>(null)
@@ -76,19 +81,19 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         return () => window.removeEventListener('beforeunload', onBeforeUnload)
     }, [step])
 
+    const read = (text: string) => window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: text, ...(liveTasksRef.current.length > 0 ? { tasks: liveTasksRef.current } : {}) })
+        // Taken off the list in the call: not suggested again.
+        .then((out) => ({ ...out, tasks: out.tasks.filter((t) => !droppedRef.current.some((title) => sameTask(title, t.title))) }))
+
+    /** With no list from the call, what is picked out is the list, as it always was. */
     const extract = async (text: string, back: Step) => {
         if (!text.trim()) return
         setStep('extracting')
         try {
-            const out = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: text, ...(liveTasksRef.current.length > 0 ? { tasks: liveTasksRef.current } : {}) })
+            const out = await read(text)
             setSummary(out.summary)
-            // The call's own list first, as agreed. What the extractor adds to it is a suggestion (2026-11-30);
-            // with no list, what it picked out is the list, as it always was.
-            const agreed = liveTasksRef.current.map(({ kind, title, detail, quote, asked }) => ({ kind, title, detail, quote, asked }))
-            setDrafts([
-                ...agreed.map((t) => ({ ...t, approved: true })),
-                ...out.tasks.map((t) => ({ ...t, approved: agreed.length === 0 || t.asked, ...(agreed.length > 0 ? { suggested: true } : {}) })),
-            ].map((t, key) => ({ ...t, key })))
+            setDrafts(out.tasks.map((t, key) => ({ ...t, key, approved: true })))
+            setReading(null)
             setStep('review')
         } catch (err) {
             // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
@@ -97,17 +102,44 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
     }
 
-    const hungUp = (lines: HuddleLine[], tasks: HuddleLiveTask[]) => {
+    /** The call's own list is on the review already; what reading it adds is a suggestion (2026-11-30). */
+    const addSuggestions = async (text: string) => {
+        setReading('reading')
+        try {
+            const out = await read(text)
+            setSummary(out.summary)
+            setDrafts((drafts) => {
+                const from = drafts.reduce((max, d) => Math.max(max, d.key), -1) + 1
+                const extras = out.tasks.filter((t) => !drafts.some((d) => sameTask(d.title, t.title)))
+                return [...drafts, ...extras.map((t, i) => ({ ...t, key: from + i, approved: t.asked, suggested: true }))]
+            })
+            setReading(null)
+        } catch (err) {
+            toast(err instanceof Error ? humanizeModelError(err.message) : 'Couldn’t read the standup', 'error')
+            setReading('failed')
+        }
+    }
+
+    const hungUp = (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => {
         endCallRef.current = null
         liveTasksRef.current = tasks
-        if (!lines.some((l) => l.who === 'you')) {
+        droppedRef.current = dropped
+        const spoke = lines.some((l) => l.who === 'you')
+        if (!spoke && tasks.length === 0) {
             setStep('start')
             return
         }
         const text = transcriptText(agent.name, lines)
-        // Kept, so a failed read can be retried from the paste screen.
+        // Kept, so a failed read can be retried.
         setTranscript(text)
-        void extract(text, 'paste')
+        if (tasks.length === 0) {
+            void extract(text, 'paste')
+            return
+        }
+        setSummary(EMPTY_SUMMARY)
+        setDrafts(tasks.map(({ kind, title, detail, quote, asked }, key) => ({ kind, title, detail, quote, asked, key, approved: true })))
+        setStep('review')
+        if (spoke) void addSuggestions(text)
     }
 
     const post = async (withTasks: boolean) => {
@@ -161,7 +193,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             <Phone className="size-4" /> Start huddle
                         </Button>
                         {!voice && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
-                        <button type="button" onClick={() => { liveTasksRef.current = []; setStep('paste') }} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
+                        <button type="button" onClick={() => { liveTasksRef.current = []; droppedRef.current = []; setStep('paste') }} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
                             Paste a transcript instead
                         </button>
                     </div>
@@ -212,6 +244,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         spaceName={spaceName}
                         summary={summary}
                         drafts={drafts}
+                        reading={reading}
+                        onRetry={() => void addSuggestions(transcript)}
                         posting={step === 'posting'}
                         onChange={setDrafts}
                         onPost={(withTasks) => void post(withTasks)}

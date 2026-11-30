@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ListPlus, ListX, Loader2, Lock, PencilLine, Search, Maximize2, Mic, MicOff, Minimize2, PhoneOff } from 'lucide-react'
-import type { HuddleLine, HuddleLiveTask, HuddleToolEvent } from '@x/shared/dist/huddle.js'
+import { sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleFace, HuddleStatus, HuddleTitleBar, type FaceState } from '@/components/spaces/huddle-parts'
+import { HuddlePanel, type HuddleAnswered, type HuddleCheckView } from '@/components/spaces/huddle-panel'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
@@ -36,6 +37,11 @@ import { cn } from '@/lib/utils'
 // Tools (2026-11-30): the talker looks things up, keeps the task list, and
 // asks the agent (core's huddle-tools.ts). What it does arrives as events,
 // as it does it; the call keeps the list and shows each one in the captions.
+//
+// Panel (2026-11-30, huddle-panel.tsx): what it is doing now, the task list
+// and its answers, beside the transcript. The person can stop a question and
+// change the list by hand; the talker is told what was dropped or stopped,
+// so it doesn't bring it back.
 
 type Status = 'starting' | 'listening' | 'thinking' | 'speaking'
 
@@ -56,6 +62,10 @@ const TAKEN_BACK_MS = 1500
 /** The reply being spoken: its line in the transcript, its sentences, and which have begun. */
 type Reply = { turn: number; line: number; queued: string[]; started: string[]; since: number; done?: boolean }
 type Check = { id: string; question: string; askedAt: number; nudges: number; doing?: string; stop: AbortController; posted?: { thread: HuddleQuestionThread; messageId: string } }
+/** A task taken off the list, and how many times the person had spoken by then. */
+type Dropped = HuddleLiveTask & { said: number }
+// What the talker is told it must not bring back: the latest few.
+const TOLD_BACK = 10
 /** Something the talker did, shown in the captions where it did it. */
 type Note = { id: string; at: number; kind: 'added' | 'edited' | 'removed' | 'lookup' | 'stopped'; text: string }
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
@@ -72,7 +82,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     briefing: string
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
-    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[]) => void
+    /** `dropped`: titles taken off the list, so they aren't suggested again. */
+    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
     endRef?: MutableRefObject<(() => void) | null>
 }) {
@@ -107,12 +118,17 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     const mutedRef = useRef(false)
     const lastEchoRef = useRef(0)
     // Answers back from the agent, waiting for a pause; and the questions still out.
-    const answersRef = useRef<HuddleLine[]>([])
-    const [checking, setChecking] = useState<string[]>([])
+    const answersRef = useRef<Array<{ id: string; line: HuddleLine }>>([])
+    const [checks, setChecks] = useState<HuddleCheckView[]>([])
+    const [answered, setAnswered] = useState<HuddleAnswered[]>([])
+    const stoppedRef = useRef<string[]>([])
     const checksRef = useRef<Check[]>([])
     const checkIdRef = useRef(0)
     const [tasks, setTasks] = useState<HuddleLiveTask[]>([])
     const tasksRef = useRef<HuddleLiveTask[]>([])
+    const [dropped, setDropped] = useState<Dropped[]>([])
+    const droppedRef = useRef<Dropped[]>([])
+    const byHandRef = useRef(0)
     const [notes, setNotes] = useState<Note[]>([])
     const seenEventsRef = useRef(new Set<string>())
     // This huddle's thread in the DM with the agent, once its first question is posted.
@@ -230,7 +246,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
 
     const showChecks = useCallback((next: Check[]) => {
         checksRef.current = next
-        setChecking(next.map((c) => c.question))
+        setChecks(next.map((c) => ({ id: c.id, question: c.question, askedAt: c.askedAt, ...(c.doing ? { doing: c.doing } : {}), ...(c.posted ? { thread: c.posted.thread } : {}) })))
     }, [])
 
     const ask = useCallback((question: string) => {
@@ -239,11 +255,13 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         if (checksRef.current.some((c) => isEcho(question, c.question))) return
         const check: Check = { id: `q${++checkIdRef.current}`, question, askedAt: Date.now(), nudges: 0, stop: new AbortController() }
         showChecks([...checksRef.current, check])
-        const done = (text: string) => {
+        const done = (state: 'answered' | 'failed', text: string) => {
             // Cancelled meanwhile: nobody wants it any more.
             if (!checksRef.current.includes(check)) return
             showChecks(checksRef.current.filter((c) => c !== check))
-            if (!endedRef.current) answersRef.current.push({ who: 'answer', text })
+            if (endedRef.current) return
+            answersRef.current.push({ id: check.id, line: { who: 'answer', text: `${question} — ${state === 'failed' ? `couldn’t check: ${text}` : text}` } })
+            setAnswered((all) => [...all, { id: check.id, question, state, text, told: false, ...(check.posted ? { thread: check.posted.thread } : {}) }])
         }
         const agent = { id: agentId, name: agentName }
         const signal = check.stop.signal
@@ -261,11 +279,12 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         void posted
             .then((p) => {
                 check.posted = { thread: p.thread, messageId: p.messageId }
+                showChecks(checksRef.current)
                 if (signal.aborted) void stopHuddleQuestion({ orgId, agent, ...check.posted }).catch(() => {})
-                return waitForHuddleAnswer({ orgId, agent, thread: p.thread, after: p.offset, messageId: p.messageId, signal, onDoing: (doing) => { check.doing = doing } })
+                return waitForHuddleAnswer({ orgId, agent, thread: p.thread, after: p.offset, messageId: p.messageId, signal, onDoing: (doing) => { check.doing = doing; showChecks(checksRef.current) } })
             })
-            .then((answer) => done(`${question} — ${answer}`))
-            .catch((err) => done(`${question} — couldn’t check: ${err instanceof Error ? err.message : 'no answer'}`))
+            .then((answer) => done('answered', answer))
+            .catch((err) => done('failed', err instanceof Error ? err.message : 'no answer'))
     }, [orgId, agentId, agentName, showChecks])
 
     const cancelCheck = useCallback((id: string): string | null => {
@@ -273,10 +292,49 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         if (!check) return null
         showChecks(checksRef.current.filter((c) => c !== check))
         check.stop.abort()
+        stoppedRef.current.push(check.question)
+        setAnswered((all) => [...all, { id, question: check.question, state: 'stopped', text: 'Stopped before it answered.', told: true, ...(check.posted ? { thread: check.posted.thread } : {}) }])
         // Posted already: the agent is told to stop. Otherwise it is told once it is.
         if (check.posted) void stopHuddleQuestion({ orgId, agent: { id: agentId, name: agentName }, ...check.posted }).catch(() => {})
         return check.question
     }, [orgId, agentId, agentName, showChecks])
+
+    const writeTasks = useCallback((next: HuddleLiveTask[]) => {
+        tasksRef.current = next
+        setTasks(next)
+        // One asked for again is no longer dropped.
+        const off = droppedRef.current.filter((d) => !next.some((t) => sameTask(t.title, d.title)))
+        if (off.length === droppedRef.current.length) return
+        droppedRef.current = off
+        setDropped(off)
+    }, [])
+
+    const dropTask = useCallback((id: string) => {
+        const task = tasksRef.current.find((t) => t.id === id)
+        if (!task) return
+        writeTasks(tasksRef.current.filter((t) => t !== task))
+        // Dropped with no name is an empty row cleared away.
+        if (!task.title.trim()) return
+        // An id of its own: the talker uses a dropped one again.
+        droppedRef.current = [...droppedRef.current, { ...task, id: `d${++byHandRef.current}`, said: linesRef.current.filter((l) => l.who === 'you').length }]
+        setDropped(droppedRef.current)
+    }, [writeTasks])
+
+    const editTask = (id: string, patch: Partial<HuddleLiveTask>) => writeTasks(tasksRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+    const addTask = (title: string) => writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind: 'pr', title, detail: '', quote: '', asked: true }])
+    const putBack = (id: string) => {
+        const back = droppedRef.current.find((d) => d.id === id)
+        if (!back) return
+        const { kind, title, detail, quote, asked } = back
+        writeTasks([...tasksRef.current, { id: `m${++byHandRef.current}`, kind, title, detail, quote, asked }])
+    }
+    const stopCheck = (id: string) => {
+        const question = cancelCheck(id)
+        if (question) setNotes((n) => [...n, { id: `stop-${id}`, at: linesRef.current.length, kind: 'stopped', text: `You stopped: ${question}` }])
+    }
+    const openThread = (thread: HuddleQuestionThread) => {
+        void window.ipc.invoke('huddle:openThread', { orgId, ...thread }).catch(() => toast('Couldn’t open the thread', 'error'))
+    }
 
     /** Something the talker did: once, however often it arrives, and even if its turn was then taken back. */
     const onEvent = useCallback((event: HuddleToolEvent) => {
@@ -292,8 +350,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         }
         const before = tasksRef.current
         const next = applyTaskEvent(before, event)
-        tasksRef.current = next
-        setTasks(next)
+        if (event.type === 'task_removed') dropTask(event.taskId)
+        else writeTasks(next)
         if (event.type === 'task_added') {
             if (next.length > before.length) note('added', `Added: ${event.task.title}`)
         } else {
@@ -302,7 +360,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
             if (event.type === 'task_removed') note('removed', `Removed: ${task.title}`)
             else note('edited', `Changed: ${next.find((t) => t.id === event.taskId)?.title ?? task.title}`)
         }
-    }, [ask, cancelCheck])
+    }, [ask, cancelCheck, dropTask, writeTasks])
     const onEventRef = useRef(onEvent)
     useEffect(() => { onEventRef.current = onEvent }, [onEvent])
     useEffect(() => window.ipc.on('huddle:tool', ({ event }) => onEventRef.current(event)), [])
@@ -332,7 +390,9 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
                 agentName, briefing, lines: linesRef.current, turnId,
                 ...(expect ? { expect } : {}),
                 ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
-                ...(tasksRef.current.length > 0 ? { tasks: tasksRef.current } : {}),
+                ...(named(tasksRef.current).length > 0 ? { tasks: named(tasksRef.current) } : {}),
+                ...(droppedRef.current.length > 0 ? { dropped: droppedRef.current.slice(-TOLD_BACK).map(({ title, said }) => ({ title, said })) } : {}),
+                ...(stoppedRef.current.length > 0 ? { stopped: stoppedRef.current.slice(-TOLD_BACK) } : {}),
                 ...(checksRef.current.length > 0 ? { checks: checksRef.current.map((c) => ({ id: c.id, question: c.question, seconds: Math.round((now - c.askedAt) / 1000), ...(c.doing ? { doing: c.doing } : {}) })) } : {}),
             })
             for (const event of events ?? []) onEvent(event)
@@ -377,7 +437,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         for (const c of checksRef.current) c.stop.abort()
         logTimings(timingsRef.current, listener.timing?.())
         // Answers that came back but weren't told yet still belong in the transcript.
-        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current], tasksRef.current)
+        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current.map((a) => a.line)], named(tasksRef.current), droppedRef.current.map((d) => d.title))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onHangUp, stopTurn, tts])
 
@@ -429,7 +489,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
             if (result === 'ok') { setStarted(true); return }
             toast(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key', 'error')
             endedRef.current = true
-            onHangUp([], [])
+            onHangUp([], [], [])
         })
         return () => { cancelled = true }
         // Start once, when the call opens.
@@ -458,7 +518,9 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
             const now = Date.now()
             if (answersRef.current.length > 0) {
                 if (now - lastHeardRef.current < PAUSE_MS) return
-                for (const line of answersRef.current.splice(0)) push(line)
+                const telling = answersRef.current.splice(0)
+                for (const { line } of telling) push(line)
+                setAnswered((all) => all.map((a) => (telling.some((t) => t.id === a.id) ? { ...a, told: true } : a)))
                 void takeTurnRef.current(false)
                 return
             }
@@ -525,13 +587,14 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
 
     // Full view (2026-11-25): the window decides by its width; the button asks main to maximize or restore.
     const wide = useHuddleWide()
+    const roomy = useHuddleWide(ROOMY_PX)
+    const [tab, setTab] = useState<'transcript' | 'panel'>('transcript')
     const titleBar = (
         <HuddleTitleBar
             title={`Huddle with ${agentName}`}
             detail={spaceName}
             divided={wide}
             right={<>
-                {tasks.length > 0 && <span className="text-xs tabular-nums text-muted-foreground" title={tasks.map((t) => t.title).join('\n')}>{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</span>}
                 <span title="Only you can see this until you hang up" className="text-muted-foreground"><Lock className="size-3.5" aria-label="Private until you hang up" /></span>
                 <span className="min-w-[38px] text-right text-xs tabular-nums text-muted-foreground" title="Huddles end at 30 minutes" aria-label={`${clock} left`}>{clock}</span>
                 <button
@@ -550,6 +613,24 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         <CallControls wide={wide} started={started} muted={muted} onMute={toggleMute} onHangUp={hangUp} />
     )
 
+    const panel = (
+        <HuddlePanel
+            agentName={agentName}
+            checks={checks}
+            tasks={tasks}
+            dropped={dropped}
+            answered={answered}
+            onStop={stopCheck}
+            onEdit={editTask}
+            onRemove={dropTask}
+            onPutBack={putBack}
+            onAdd={addTask}
+            onOpenThread={openThread}
+        />
+    )
+    const tabs = <CallTabs tab={tab} onTab={setTab} tasks={tasks.length} checks={checks.length} />
+    const questions = checks.map((c) => c.question)
+
     if (!wide) {
         return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -559,7 +640,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
                     <div className="text-[15px] font-semibold tracking-tight">{agentName}</div>
                     <HuddleStatus id={statusKey}>{statusText}</HuddleStatus>
                 </div>
-                <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={checking} />
+                {tabs}
+                {tab === 'panel' ? panel : <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={questions} />}
                 <div className="shrink-0 border-t border-border/60 px-6 py-4">{controls}</div>
             </div>
         )
@@ -573,7 +655,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         <div className="flex min-h-0 flex-1 flex-col">
             {titleBar}
             <motion.div
-                className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(340px,420px)]"
+                className={cn('grid min-h-0 flex-1', roomy ? 'grid-cols-[minmax(0,1fr)_minmax(320px,380px)_minmax(320px,380px)]' : 'grid-cols-[minmax(0,1fr)_minmax(340px,420px)]')}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.2 }}
@@ -605,18 +687,55 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
                         </div>
                     </div>
                     <div className="flex w-full shrink-0 flex-col items-center gap-4 px-10 pb-8">
-                        <CheckingList agentName={agentName} checking={checking} />
                         {controls}
                     </div>
                 </div>
-                <aside aria-label="Transcript" className="flex min-h-0 flex-col border-l border-border/60">
-                    <div className="flex h-11 shrink-0 items-center gap-2 px-6">
-                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Transcript</span>
-                        {started && <span className="size-1.5 animate-pulse rounded-full bg-red-500" aria-label="Live" title="Live" />}
-                    </div>
-                    <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={[]} />
-                </aside>
+                {roomy ? <>
+                    <aside aria-label="Transcript" className="flex min-h-0 min-w-0 flex-col border-l border-border/60">
+                        <div className="flex h-11 shrink-0 items-center gap-2 px-6">
+                            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Transcript</span>
+                            {started && <span className="size-1.5 animate-pulse rounded-full bg-red-500" aria-label="Live" title="Live" />}
+                        </div>
+                        <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={[]} />
+                    </aside>
+                    <aside aria-label="Tasks and checks" className="flex min-h-0 min-w-0 flex-col border-l border-border/60">{panel}</aside>
+                </> : (
+                    <aside aria-label="Call details" className="flex min-h-0 min-w-0 flex-col border-l border-border/60 pt-2">
+                        {tabs}
+                        {tab === 'panel' ? panel : <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={questions} />}
+                    </aside>
+                )}
             </motion.div>
+        </div>
+    )
+}
+
+// Full view past this width shows the transcript and the panel side by side; below it, one at a time.
+const ROOMY_PX = 1240
+
+/** A title being retyped by hand can be empty for a moment; nobody is told of that one. */
+const named = (tasks: readonly HuddleLiveTask[]) => tasks.filter((t) => t.title.trim())
+
+/** Transcript, or what the agent is doing and has on its list. */
+function CallTabs({ tab, onTab, tasks, checks }: { tab: 'transcript' | 'panel'; onTab: (tab: 'transcript' | 'panel') => void; tasks: number; checks: number }) {
+    const item = (value: 'transcript' | 'panel', label: string, extra?: ReactNode) => (
+        <button
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => onTab(value)}
+            className={cn('flex h-9 flex-1 items-center justify-center gap-1.5 border-b-2 text-xs font-medium transition-colors', tab === value ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+        >
+            {label}{extra}
+        </button>
+    )
+    return (
+        <div role="tablist" aria-label="Call details" className="flex shrink-0 border-b border-border/60 px-4">
+            {item('transcript', 'Transcript')}
+            {item('panel', 'Tasks & checks', <>
+                {tasks > 0 && <span className="rounded-full bg-muted px-1.5 py-px text-[11px] tabular-nums text-foreground" aria-label={`${tasks} ${tasks === 1 ? 'task' : 'tasks'}`}>{tasks}</span>}
+                {checks > 0 && <Loader2 className="size-3 animate-spin" aria-label={`${checks} being checked`} />}
+            </>)}
         </div>
     )
 }
@@ -675,33 +794,6 @@ function CallControls({ wide, started, muted, onMute, onHangUp }: { wide: boolea
                 </motion.button>
                 {label('Hang up')}
             </div>
-        </div>
-    )
-}
-
-/** Questions out with the agent, while it checks the code. */
-function CheckingList({ agentName, checking }: { agentName: string; checking: readonly string[] }) {
-    return (
-        <div className="flex w-full max-w-md flex-col gap-2">
-            <AnimatePresence initial={false}>
-                {checking.map((q) => (
-                    <motion.div
-                        key={q}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.18 }}
-                        role="status"
-                        className="flex items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-4 py-3 text-[13px] shadow-sm backdrop-blur"
-                    >
-                        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-                        <div className="min-w-0">
-                            <div className="font-medium">{agentName} is checking the code</div>
-                            <div className="truncate text-xs text-muted-foreground">{q}</div>
-                        </div>
-                    </motion.div>
-                ))}
-            </AnimatePresence>
         </div>
     )
 }

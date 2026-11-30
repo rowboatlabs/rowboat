@@ -29,7 +29,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 1. **Start.** Huddle button → the huddle window opens → pick one of your agents and start, or paste a transcript instead.
 2. **Talk.** Speech-to-text turns the person's speech into text. The talker answers in the agent's name, and text-to-speech speaks the reply. Captions show both sides. A question about code goes to the agent in the background while the conversation goes on.
 3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and any tasks the call's own list missed. Each task is a PR or an issue, with the quote it came from. Tasks are the person's: what the agent recalls from earlier sessions isn't one, what the person calls resolved is dropped, and a task quoting the agent's words rather than theirs is removed (`fromThePerson` in core's `huddle.ts`, 2026-11-30).
-4. **Review.** The person edits the list and approves it, or posts the summary alone.
+4. **Review.** It opens at once on the list from the call; the summary and any suggestions join it when the extractor is done. If that fails, the list can be approved without a summary, or the read tried again. The person edits the list and approves it, or posts the summary alone.
 5. **Hand off.** The summary becomes the root of a Session thread in the Space. The approved tasks go into that thread as a message to the agent.
 6. **Work.** The agent picks the tasks up the way it picks up any mention, works through them one at a time, marks each done in its reply, and posts PR links in the thread. The Session status dot shows whether it is working, needs you, or is idle.
 
@@ -48,12 +48,12 @@ The model keeps nothing between turns: every turn the desktop app sends the inst
 | `search_space`, `read_thread` | Reads messages in this Space, as the person |
 | `agent_status` | What the agent is running here, and what it lately finished or failed |
 | `last_huddle` | The last huddle's summary and tasks, and which the agent reported done |
-| `add_task`, `edit_task`, `remove_task` | The call's task list. A task needs the person's own words; the agent's, or words nobody said, are refused in code |
+| `add_task`, `edit_task`, `remove_task` | The call's task list, which the person also edits by hand. A task needs the person's own words; the agent's, or words nobody said, are refused in code |
 | `ask_agent`, `cancel_question` | A question to the agent in the background, and stopping one |
 
 A lookup gets six seconds and answers in words when it fails, so the call goes on. A turn takes at most four steps. What it does reaches the window as it does it (`huddle:tool`) and again with the result, counted once by id, and stands even if the person then talks over the turn. The list and the questions out are told to the talker after the transcript each turn, so the long part before them stays cached.
 
-At hang-up the list goes to the review first, approved. The extractor is told the list and returns only what it missed, marked Suggested and ticked only when asked for outright. With no list, what it picks out is the list.
+At hang-up the list goes to the review first, approved. The extractor is told the list and returns only what it missed, marked Suggested and ticked only when asked for outright. Nothing taken off the list in the call is suggested again. With no list, what it picks out is the list.
 
 **Questions about code go to the agent, in the background.** `ask_agent` posts the question in the owner's DM with the agent, with the last few lines of the talk, and the conversation carries on. The answer is the agent's reply in that thread, read every few seconds for up to five minutes; a run that fails or stops without one ends the wait and says why. What the agent is doing meanwhile comes from its invocation's activity: the talker is told, and "still on it" says it when a check runs long. Stopping a question cancels the agent's run. When the answer comes back, it is added to the transcript and the talker says it at the next pause, never over the person. Several questions can be out at once. The agent answers with its own access to its own repo, so the desktop needs no GitHub connection. The DM keeps the huddle private and reuses how agents are already invoked. It is read-only: the agent is told not to change anything, and the question carries the invocation option `huddle: question`, under which a local agent runs with reads allowed and everything else refused without asking (`isHuddleQuestion` in core's `local-agents.ts`); anything that changes something (a PR, an issue, a message) waits for the approved task list. An offline agent can't answer, and the talker says so.
 
@@ -101,7 +101,17 @@ Web cannot run the talker as it is: the web app has no local runtime and no voic
 
 ## The huddle window
 
-The huddle has a window of its own since 2026-11-25 (`apps/x/apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. Full view (the expand button, or maximizing the window) lays the call out in two panels: the agent, what is being said now and the controls on the left, the transcript on the right; it stays full for the review until restored. A repeated question to the agent while one is out is checked once. A huddle's questions share one thread in the DM (the first starts it, the rest reply in it), so a local agent answers them in one coding session and keeps what it already read.
+The huddle has a window of its own since 2026-11-25 (`apps/x/apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. Full view (the expand button, or maximizing the window) puts the agent, what is being said now and the controls on the left, and the transcript and the panel on the right, side by side when there is room and behind tabs when there is not; it stays full for the review until restored. A repeated question to the agent while one is out is checked once. A huddle's questions share one thread in the DM (the first starts it, the rest reply in it), so a local agent answers them in one coding session and keeps what it already read.
+
+**The panel** (2026-11-30, `components/spaces/huddle-panel.tsx`) shows what the agent is doing and what has been agreed, behind the Tasks & checks tab in the small window:
+
+| Part | Shows | The person can |
+|---|---|---|
+| Doing now | Questions out with the agent, what it is doing on each, and for how long | Stop one; open its thread |
+| Tasks so far | The list, with the words each task came from, and what was taken off it | Edit, switch PR/issue, remove, put back, add |
+| Answered | Each question's answer, why it has none, or that it was stopped | Open its thread |
+
+A thread opens in the main window and the call goes on (`huddle:openThread`). A change made by hand is on the list the talker gets with its next turn. It is also told what was taken off and what was stopped; a task taken off is refused in code until the person asks for it again in words said since. Nothing in the panel starts work.
 
 Mobile: huddles are desktop-only in v1. Spaces PRs for it say `Mobile: not needed — huddles are desktop-only in v1`; the summary and thread already show on the phone as ordinary messages.
 

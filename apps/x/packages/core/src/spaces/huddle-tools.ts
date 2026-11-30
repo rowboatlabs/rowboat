@@ -74,6 +74,10 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
                 if (twin) return `Already on the list as ${twin.id}. Use edit_task to change it.`;
                 if (tasks.size >= MAX_TASKS) return 'The list is full. Say so.';
                 if (!quoteIsTheirs(quote, yours, agents)) return "Not added: the quote has to be the person's own words from this call asking for it. If they haven't asked, ask them.";
+                // Off the list is off it until they ask again, in words said since (2026-11-30).
+                const off = (input.dropped ?? []).find((d) => sameTask(d.title, title));
+                const since = off ? input.lines.filter((l) => l.who === 'you').slice(off.said).map((l) => l.text) : [];
+                if (off && !quoteIsTheirs(quote, since, agents)) return 'Not added: they took this off the list. Only if they ask for it again.';
                 let n = 1;
                 for (const id of tasks.keys()) n = Math.max(n, Number(/^t(\d+)$/.exec(id)?.[1] ?? 0) + 1);
                 const task: HuddleLiveTask = { id: `t${n}`, kind, title: title.trim(), detail: detail?.trim() ?? '', quote: quote.trim(), asked: true };
@@ -207,9 +211,11 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
 }
 
 /** The task list and the questions out, as the talker is told them each turn; empty when there are none. */
-export function callState(input: Pick<HuddleTurnRequest, 'tasks' | 'checks'>): string {
+export function callState(input: Pick<HuddleTurnRequest, 'tasks' | 'checks' | 'dropped' | 'stopped'>): string {
     const parts: string[] = [];
     if (input.tasks && input.tasks.length > 0) parts.push(`Task list now: ${input.tasks.map((t) => `${t.id} (${t.kind === 'pr' ? 'PR' : 'issue'}) ${t.title}`).join('; ')}.`);
     if (input.checks && input.checks.length > 0) parts.push(`Questions out with the agent: ${input.checks.map((c) => `${c.id} "${clip(c.question, 120)}" (${c.seconds}s${c.doing ? `, now: ${clip(c.doing, 80)}` : ''})`).join('; ')}. Don't ask these again.`);
+    if (input.dropped && input.dropped.length > 0) parts.push(`Taken off the list: ${input.dropped.map((d) => d.title).join('; ')}. Don't add these back unless they ask again.`);
+    if (input.stopped && input.stopped.length > 0) parts.push(`Questions they stopped: ${input.stopped.map((q) => `"${clip(q, 120)}"`).join('; ')}. Don't ask these again unless they bring them up.`);
     return parts.join(' ');
 }

@@ -7,7 +7,7 @@ import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/components/ui/sonner', () => ({ Toaster: () => null }))
 vi.mock('./huddle-call', () => ({
-    HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[]) => void }) => {
+    HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[], dropped: string[]) => void }) => {
         h.hangUp = props.onHangUp
         h.callSpace = props.spaceId
         return null
@@ -19,7 +19,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[]) => void) }))
+const h = vi.hoisted(() => ({ voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -48,7 +48,7 @@ let current: HuddleWindowPayload | null = payload
 const invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
     if (channel === 'huddle:getPayload') return { payload: current }
     if (channel === 'huddle:setLayout' || channel === 'huddle:posted') return {}
-    if (channel === 'spaces:extractHuddle') return extract
+    if (channel === 'spaces:extractHuddle') return h.extract ? h.extract() : extract
     if (channel === 'spaces:postMessage') {
         posts.push(args)
         const id = args.threadRoot ? 'REPLY1' : 'ROOT1'
@@ -62,6 +62,7 @@ beforeEach(() => {
     posts.length = 0
     current = payload
     h.voice = true
+    h.extract = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
@@ -143,12 +144,12 @@ describe('HuddleWindow', () => {
 describe('a call’s own task list (2026-11-30)', () => {
     const live = [{ id: 't1', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'make it scroll', asked: true }]
     const lines = [{ who: 'you', text: 'Make the settings page scroll.' }]
-    const callAndHangUp = async (tasks: unknown[]) => {
+    const callAndHangUp = async (tasks: unknown[], dropped: string[] = [], said: unknown[] = lines) => {
         render(<HuddleWindow />)
         fireEvent.click(await screen.findByRole('button', { name: /Start huddle/ }))
         await waitFor(() => expect(h.hangUp).not.toBeNull())
         expect(h.callSpace).toBe('S1')
-        await act(async () => h.hangUp!(lines, tasks))
+        await act(async () => h.hangUp!(said, tasks, dropped))
         await screen.findByRole('button', { name: 'Post summary only' })
     }
     beforeEach(() => { h.hangUp = null })
@@ -171,6 +172,48 @@ describe('a call’s own task list (2026-11-30)', () => {
         expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: Make the settings page scroll.' })
         expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true'])
         expect(screen.queryByText(/Suggested/)).toBeNull()
+    })
+
+    it('opens the review on the list at once, and what is edited meanwhile stays', async () => {
+        let finish!: (v: unknown) => void
+        h.extract = () => new Promise((resolve) => { finish = resolve })
+        await callAndHangUp(live)
+        expect(screen.getByText(/Writing the summary/)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeDisabled()
+        fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Scroll all settings' } })
+        const add = screen.getByRole('textbox', { name: 'Add a task' })
+        fireEvent.change(add, { target: { value: 'Stop the flicker' } })
+        fireEvent.keyDown(add, { key: 'Enter' })
+        await act(async () => finish(extract))
+        // Added by hand while it read, so not suggested as well.
+        expect(screen.getAllByRole('textbox', { name: /Task \d title/ }).map((i) => (i as HTMLInputElement).value)).toEqual(['Scroll all settings', 'Stop the flicker', 'Android icons are wrong'])
+        expect(screen.queryByText(/Writing the summary/)).toBeNull()
+        expect(screen.getByText('Shipped the refresh fix')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Approve 3 tasks' })).toBeEnabled()
+    })
+
+    it('keeps the list when the standup can’t be read, to approve or try again', async () => {
+        h.extract = async () => { throw new Error('no credits') }
+        await callAndHangUp(live)
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t write the summary')
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Post summary only' })).toBeDisabled()
+        h.extract = null
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+        expect(await screen.findByText('Shipped the refresh fix')).toBeInTheDocument()
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('doesn’t suggest again what was taken off the list in the call', async () => {
+        await callAndHangUp(live, ['Stop flicker'])
+        await screen.findByText('Shipped the refresh fix')
+        expect(screen.getAllByRole('textbox', { name: /Task \d title/ }).map((i) => (i as HTMLInputElement).value)).toEqual(['Scroll the settings page', 'Android icons are wrong'])
+    })
+
+    it('reviews tasks added by hand in a call where nothing was said', async () => {
+        await callAndHangUp(live, [], [])
+        expect(invoke.mock.calls.some((c) => c[0] === 'spaces:extractHuddle')).toBe(false)
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeEnabled()
     })
 })
 

@@ -4291,6 +4291,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
     res: z.object({}),
   },
+  // A thread opened from the call (2026-11-30): in the main window, with the huddle left as it is.
+  'huddle:openThread': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
+  },
 
   // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.
   'spaces:setAgentSuper': {

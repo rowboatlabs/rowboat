@@ -74,6 +74,10 @@ export const HuddleTurnRequest = z.object({
     tasks: z.array(HuddleLiveTask).optional(),
     /** Questions still out with the agent. */
     checks: z.array(z.object({ id: z.string(), question: z.string(), seconds: z.number(), doing: z.string().optional() })).optional(),
+    /** Tasks taken off the list, by hand or by voice; `said`: how many times the person had spoken by then, so only asking again brings one back. */
+    dropped: z.array(z.object({ title: z.string(), said: z.number() })).optional(),
+    /** Questions the person stopped. */
+    stopped: z.array(z.string()).optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 

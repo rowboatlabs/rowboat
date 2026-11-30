@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js';
-import { huddleTools } from './huddle-tools.js';
+import { callState, huddleTools } from './huddle-tools.js';
 
 // The talker's tools (2026-11-30), with the org stubbed.
 
@@ -8,14 +8,14 @@ const NOW = Date.parse('2026-11-30T12:00:00Z');
 const task = (id: string, title: string): HuddleLiveTask => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true });
 const msg = (id: string, offset: number, author: string, body: string, extra: object = {}) => ({ id, offset, author: { memberId: author }, body, postedAt: '2026-11-30T11:30:00Z', ...extra });
 
-function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; client?: Record<string, unknown> } = {}) {
+function setup(opts: { lines?: HuddleLine[]; tasks?: HuddleLiveTask[]; checks?: Array<{ id: string; question: string; seconds: number }>; dropped?: Array<{ title: string; said: number }>; client?: Record<string, unknown> } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const lines = opts.lines ?? [
     { who: 'agent', text: 'Last time Arjun flagged that people are not showing up in DMs.' },
     { who: 'you', text: 'That is resolved. Can you make the settings page scroll, and yes, look at the icons.' },
   ];
   const tools = huddleTools({
-    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks },
+    input: { agentName: 'Atlas', briefing: '', lines, where: { orgId: 'O', spaceId: 'S', agentId: 'A' }, tasks: opts.tasks, checks: opts.checks, dropped: opts.dropped },
     lines,
     client: opts.client === undefined ? undefined : { listMembers: async () => [{ id: 'M', displayName: 'Arjun' }], ...opts.client } as never,
     emit: (e) => events.push(e),
@@ -45,6 +45,26 @@ describe('the task list', () => {
     await run('add_task', { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' });
     expect(await run('add_task', { kind: 'pr', title: 'Make settings page scroll', quote: 'make the settings page scroll' })).toMatch(/Already on the list as t1/);
     expect(events).toHaveLength(1);
+  });
+
+  it('keeps off the list what was taken off it, until the person asks again (2026-11-30)', async () => {
+    const lines: HuddleLine[] = [{ who: 'you', text: 'Make the settings page scroll.' }, { who: 'agent', text: 'Added.' }];
+    const add = { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' };
+    const dropped = [{ title: 'Make settings page scroll', said: 1 }];
+    const before = setup({ lines, dropped });
+    expect(await before.run('add_task', add)).toMatch(/took this off the list/);
+    expect(before.events).toEqual([]);
+    const on = setup({ lines: [...lines, { who: 'you', text: 'Next, the icons are a bit off.' }], dropped });
+    expect(await on.run('add_task', add)).toMatch(/took this off the list/);
+    const after = setup({ lines: [...lines, { who: 'you', text: 'Actually, put the settings scroll back.' }], dropped });
+    expect(await after.run('add_task', { ...add, quote: 'put the settings scroll back' })).toMatch(/Added/);
+  });
+
+  it('tells the talker what was taken off and stopped', () => {
+    const said = callState({ dropped: [{ title: 'Android icons', said: 2 }], stopped: ['Why does it flicker?'] });
+    expect(said).toContain('Taken off the list: Android icons.');
+    expect(said).toContain('Questions they stopped: "Why does it flicker?"');
+    expect(callState({})).toBe('');
   });
 
   it('edits and removes by id, and says which ids there are', async () => {

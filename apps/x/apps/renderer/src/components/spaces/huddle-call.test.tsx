@@ -68,7 +68,7 @@ let slow: Promise<{ reply: string; events?: unknown[] }> | null = null
 const invoke = vi.fn(async (channel: string, args?: unknown) => {
     if (channel === 'spaces:huddleTurn') return slow ?? { reply, events: [...events, ...(question ? [{ id: `ask-${question}`, type: 'asked', question }] : [])] }
     if (channel === 'huddle:clip') return { audioBase64: encodeURIComponent((args as { text: string }).text), mimeType: 'audio/mpeg' }
-    if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded') return {}
+    if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded' || channel === 'huddle:openThread') return {}
     throw new Error(`unexpected ${channel}`)
 })
 
@@ -122,7 +122,7 @@ describe('HuddleCall', () => {
         expect(onHangUp).toHaveBeenCalledWith([
             { who: 'you', text: 'The thread pane flickers.' },
             { who: 'agent', text: 'Got it. Is that on web too?' },
-        ], [])
+        ], [], [])
     })
 
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
@@ -264,7 +264,7 @@ describe('HuddleCall', () => {
             await act(async () => finish({ reply: 'The pane. It flickers.' }))
             expect(h.spoken).toEqual(['The pane.', 'It flickers.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [], [])
         })
 
         it('keeps the sentences it finished when talked over, and drops the rest of the turn', async () => {
@@ -353,7 +353,7 @@ describe('HuddleCall', () => {
             await pass(8000)
             expect(h.clips).toEqual(['Okay, let me see.', 'Just a second, I’m still with you.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [], [])
         })
 
         it('says nothing extra when the reply is quick', async () => {
@@ -519,7 +519,7 @@ describe('HuddleCall', () => {
             events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll the settings page') }, { id: 'e2', type: 'task_added', task: task('t2', 'Android icons') }]
             await say('Make the settings page scroll and fix the icons.', 1)
             expect(screen.getByText('Added: Scroll the settings page')).toBeInTheDocument()
-            expect(screen.getByText('2 tasks')).toBeInTheDocument()
+            expect(screen.getByLabelText('2 tasks')).toBeInTheDocument()
             expect(turns()[0]).toMatchObject({ where: { orgId: 'org-1', spaceId: 'S1', agentId: 'A1' } })
             expect(turns()[0]).not.toHaveProperty('tasks')
 
@@ -527,7 +527,7 @@ describe('HuddleCall', () => {
             await say('Drop the icons, and make the other an issue.', 2)
             expect((turns()[1] as unknown as { tasks: Array<{ id: string }> }).tasks.map((t) => t.id)).toEqual(['t1', 't2'])
             expect(screen.getByText('Removed: Android icons')).toBeInTheDocument()
-            expect(screen.getByText('1 task')).toBeInTheDocument()
+            expect(screen.getByLabelText('1 task')).toBeInTheDocument()
             hangUp()
             expect(onHangUp.mock.calls[0]![1]).toEqual([{ ...task('t1', 'Scroll the settings page'), kind: 'issue' }])
         })
@@ -541,10 +541,10 @@ describe('HuddleCall', () => {
             act(() => h.handlers!.onUtterance('Make the settings page scroll.'))
             await waitFor(() => expect(turns()).toHaveLength(1))
             act(() => h.tool!({ turnId: turns()[0]!.turnId, event: added }))
-            expect(screen.getByText('1 task')).toBeInTheDocument()
+            expect(screen.getByLabelText('1 task')).toBeInTheDocument()
             act(() => h.handlers!.onInterim('and also'))
             await act(async () => finish({ reply: 'Added.', events: [added] }))
-            expect(screen.getByText('1 task')).toBeInTheDocument()
+            expect(screen.getByLabelText('1 task')).toBeInTheDocument()
             expect(screen.getAllByText('Added: Scroll the settings page')).toHaveLength(1)
             hangUp()
             expect(onHangUp.mock.calls[0]![1]).toHaveLength(1)
@@ -621,6 +621,161 @@ describe('HuddleCall', () => {
             } finally {
                 vi.useRealTimers()
             }
+        })
+    })
+
+    describe('panel (2026-11-30)', () => {
+        const task = (id: string, title: string) => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true })
+        type Sent = { tasks?: Array<{ id: string; kind: string; title: string }>; dropped?: unknown; stopped?: unknown }
+        const sent = (n: number) => turns()[n] as unknown as Sent
+        const begin = async (onHangUp = vi.fn()) => {
+            render(<HuddleCall orgId="org-1" spaceId="S1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await ready()
+            return onHangUp
+        }
+        const say = async (text: string, n: number) => {
+            act(() => h.handlers!.onUtterance(text))
+            await waitFor(() => expect(turns()).toHaveLength(n))
+            await act(async () => {})
+        }
+        const openPanel = () => fireEvent.click(screen.getByRole('tab', { name: /Tasks & checks/ }))
+
+        it('changes the list by hand; the talker and the review get it as changed', async () => {
+            const onHangUp = await begin()
+            reply = 'Added.'
+            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll the settings page') }, { id: 'e2', type: 'task_added', task: task('t2', 'Android icons') }]
+            await say('Make the settings page scroll and fix the icons.', 1)
+            openPanel()
+            fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Scroll all settings' } })
+            fireEvent.click(screen.getAllByRole('button', { name: 'Issue' })[0]!)
+            fireEvent.click(screen.getByRole('button', { name: 'Remove task 2' }))
+            const add = screen.getByRole('textbox', { name: 'Add a task' })
+            fireEvent.change(add, { target: { value: 'Dark mode logo' } })
+            fireEvent.keyDown(add, { key: 'Enter' })
+            expect(screen.getAllByTestId('huddle-live-task')).toHaveLength(2)
+            events = []
+            await say('What else.', 2)
+            expect(sent(1).tasks).toMatchObject([{ id: 't1', kind: 'issue', title: 'Scroll all settings' }, { title: 'Dark mode logo' }])
+            expect(sent(1).dropped).toEqual([{ title: 'Android icons', said: 1 }])
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1].map((t: { title: string }) => t.title)).toEqual(['Scroll all settings', 'Dark mode logo'])
+            expect(onHangUp.mock.calls[0]![2]).toEqual(['Android icons'])
+        })
+
+        it('puts back a task taken off by voice or by hand', async () => {
+            const onHangUp = await begin()
+            reply = 'Okay.'
+            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Android icons') }]
+            await say('Fix the icons.', 1)
+            events = [{ id: 'e2', type: 'task_removed', taskId: 't1' }]
+            await say('Drop that.', 2)
+            openPanel()
+            fireEvent.click(screen.getByRole('button', { name: 'Put back: Android icons' }))
+            expect(screen.queryByRole('button', { name: /Put back/ })).toBeNull()
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1]).toMatchObject([{ title: 'Android icons', quote: 'do it' }])
+            expect(onHangUp.mock.calls[0]![2]).toEqual([])
+        })
+
+        it('does not bring back by its late result a task just removed by hand', async () => {
+            const onHangUp = await begin()
+            let finish!: (r: { reply: string; events: unknown[] }) => void
+            slow = new Promise((resolve) => { finish = resolve })
+            const added = { id: 'T:0', type: 'task_added', task: task('t1', 'Android icons') }
+            act(() => h.handlers!.onUtterance('Fix the icons.'))
+            await waitFor(() => expect(turns()).toHaveLength(1))
+            act(() => h.tool!({ turnId: turns()[0]!.turnId, event: added }))
+            openPanel()
+            fireEvent.click(screen.getByRole('button', { name: 'Remove task 1' }))
+            await act(async () => finish({ reply: 'Added.', events: [added] }))
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1]).toEqual([])
+        })
+
+        it('gives an emptied title back, and never tells the talker of a nameless task', async () => {
+            const onHangUp = await begin()
+            reply = 'Added.'
+            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Android icons') }]
+            await say('Fix the icons.', 1)
+            openPanel()
+            const title = screen.getByRole('textbox', { name: 'Task 1 title' })
+            fireEvent.focus(title)
+            fireEvent.change(title, { target: { value: '' } })
+            events = []
+            await say('And then.', 2)
+            expect(sent(1).tasks).toBeUndefined()
+            fireEvent.blur(title)
+            expect(title).toHaveValue('Android icons')
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1]).toHaveLength(1)
+        })
+
+        it('shows what the agent is doing, opens its thread, and stops it', async () => {
+            h.answer = new Promise(() => {})
+            await begin()
+            reply = 'Let me check.'
+            question = 'Why does the pane flicker?'
+            await say('Why does the pane flicker?', 1)
+            await waitFor(() => expect(h.asked).toHaveLength(1))
+            openPanel()
+            act(() => h.doing!('Read pane.tsx'))
+            expect(screen.getByRole('status', { name: 'Checking: Why does the pane flicker?' })).toHaveTextContent('Read pane.tsx')
+            fireEvent.click(screen.getByRole('button', { name: /Open thread/ }))
+            expect(invoke).toHaveBeenCalledWith('huddle:openThread', { orgId: 'org-1', spaceId: 'DM1', rootMessageId: 'Q1' })
+            fireEvent.click(screen.getByRole('button', { name: 'Stop checking: Why does the pane flicker?' }))
+            expect(h.stopped).toEqual(['M1'])
+            expect(screen.queryByRole('region', { name: 'Doing now' })).toBeNull()
+            expect(screen.getByTestId('huddle-answer')).toHaveTextContent('Stopped before it answered.')
+            question = undefined
+            await say('Anyway.', 2)
+            expect(sent(1).stopped).toEqual(['Why does the pane flicker?'])
+        })
+
+        it('shows an answer when it comes, and that it is told at the next pause', async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true })
+            try {
+                let answer!: (t: string) => void
+                h.answer = new Promise((resolve) => { answer = resolve })
+                await begin()
+                reply = 'Let me check.'
+                question = 'Is it throttled?'
+                await say('Is it throttled?', 1)
+                await waitFor(() => expect(h.asked).toHaveLength(1))
+                question = undefined
+                openPanel()
+                await act(async () => answer('No, it updates on every event.'))
+                expect(screen.getByTestId('huddle-answer')).toHaveTextContent('No, it updates on every event.')
+                expect(screen.getByText('Told at the next pause')).toBeInTheDocument()
+                await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+                expect(screen.queryByText('Told at the next pause')).toBeNull()
+                fireEvent.click(screen.getByRole('button', { name: /Open thread/ }))
+                expect(invoke).toHaveBeenCalledWith('huddle:openThread', { orgId: 'org-1', spaceId: 'DM1', rootMessageId: 'Q1' })
+            } finally {
+                vi.useRealTimers()
+            }
+        })
+
+        it('shows why a question has no answer', async () => {
+            h.answer = Promise.reject(new Error('Atlas is offline'))
+            h.answer.catch(() => {})
+            await begin()
+            reply = 'Let me check.'
+            question = 'Why?'
+            await say('Why does it flicker?', 1)
+            openPanel()
+            expect(await screen.findByTestId('huddle-answer')).toHaveTextContent('Atlas is offline')
+        })
+
+        it('sits beside the transcript when there is room, and behind a tab when there is not', async () => {
+            await begin()
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 })
+            act(() => { window.dispatchEvent(new Event('resize')) })
+            expect(screen.getByRole('tab', { name: /Tasks & checks/ })).toBeInTheDocument()
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
+            act(() => { window.dispatchEvent(new Event('resize')) })
+            expect(screen.queryByRole('tab')).toBeNull()
+            expect(screen.getByRole('complementary', { name: 'Tasks and checks' })).toBeInTheDocument()
+            expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
         })
     })
 })
