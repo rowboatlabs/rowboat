@@ -557,7 +557,9 @@ export const createCalendarEntry = tool({
     'scheduled or recurring work too, so people can see what you do and when. An entry is a record only: ' +
     'nothing runs and nobody is reminded when it starts, so add your own entry once the schedule that will ' +
     'actually run it exists. `start` and `end` are ISO 8601 instants with an offset ' +
-    '(2026-12-01T09:00:00-08:00); for an all-day entry pass allDay and dates (YYYY-MM-DD, end = its last day). ' +
+    '(2026-12-01T09:00:00-08:00). Leave `end` out for work that starts at a time and takes as long as it ' +
+    'takes, which is most of what an agent schedules; give one only when the length is real, as a meeting\'s ' +
+    'is. For an all-day entry pass allDay and dates (YYYY-MM-DD, end = its last day, or left out for one day). ' +
     '`timeZone` is the IANA zone the times are meant in (the person\'s if you know it, else UTC); a repeat ' +
     'keeps its wall-clock time in that zone. `recurrence` repeats it: {freq: daily|weekly|monthly, interval?, ' +
     'weekdays? (weekly; 0 = Sunday to 6 = Saturday), until? (YYYY-MM-DD)}. `attendees` tags members of the ' +
@@ -573,7 +575,7 @@ export const updateCalendarEntry = tool({
   name: 'update_calendar_entry',
   description:
     'Change a calendar entry (entryId from list_calendar_entries, or the `calendarEntry` on its card): pass ' +
-    'only what changes; null clears the description or the repeat. Any member may change any entry. A ' +
+    'only what changes; null clears the description, the repeat, or the end time. Any member may change any entry. A ' +
     'repeating entry changes as a whole series. A new time, or newly tagged members, is told in the ' +
     "entry's thread to the tagged members it concerns. Keep your own entries current: move or delete one " +
     'when the plan changes.',

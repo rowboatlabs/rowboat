@@ -2120,7 +2120,8 @@ export class PgStore implements Store {
         entry.spaceId,
         entry.id,
         entry.start,
-        entry.end,
+        // An entry with no end (2026-11-30) is over when it starts, as far as the range cut goes.
+        entry.end ?? entry.start,
         entry.recurrence !== undefined,
         entry.recurrence?.until ?? null,
         entry.deletedAt !== undefined,

@@ -103,7 +103,7 @@ export class Calendar {
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
     const acting = actingOf(input);
-    const times = timesOf({ allDay: input.allDay ?? false, start: input.start, end: input.end, timeZone: input.timeZone, ...(input.recurrence ? { recurrence: input.recurrence } : {}) });
+    const times = timesOf({ allDay: input.allDay ?? false, start: input.start, ...(input.end !== undefined ? { end: input.end } : {}), timeZone: input.timeZone, ...(input.recurrence ? { recurrence: input.recurrence } : {}) });
 
     const batch = this.feed.newBatch();
     const result = await this.k.lockedAs(ctx, spaceId, async () => {
@@ -146,10 +146,12 @@ export class Calendar {
       if (current.deletedAt) throw new HarborError('invalid_request', 'this calendar entry was deleted');
 
       const recurrence = input.recurrence === null ? undefined : (input.recurrence ?? current.recurrence);
+      // null takes a timed entry's end away (2026-11-30); left out, it stays as it is.
+      const end = input.end === null ? undefined : (input.end ?? current.end);
       const times = timesOf({
         allDay: input.allDay ?? current.allDay,
         start: input.start ?? current.start,
-        end: input.end ?? current.end,
+        ...(end !== undefined ? { end } : {}),
         timeZone: input.timeZone ?? current.timeZone,
         ...(recurrence ? { recurrence } : {}),
       });
@@ -164,7 +166,7 @@ export class Calendar {
       }
 
       const at = this.k.now();
-      const { description: _description, recurrence: _recurrence, ...kept } = current;
+      const { description: _description, recurrence: _recurrence, end: _end, ...kept } = current;
       let entry: CalendarEntry = { ...kept, title, ...(description ? { description } : {}), ...times, attendees, updatedBy: by, updatedAt: at };
       // A new time concerns everyone it tags; new tags alone concern only them.
       const told = (moved ? attendees : added).filter((id) => id !== ctx.memberId);

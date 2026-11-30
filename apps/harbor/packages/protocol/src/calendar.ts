@@ -69,7 +69,11 @@ const entryFields = {
   title: z.string().trim().min(1).max(200),
   /** Markdown. */
   description: z.string().trim().max(4_000),
-  /** An all-day entry takes dates (YYYY-MM-DD), `end` being its last day; a timed one takes instants. */
+  /**
+   * An all-day entry takes dates (YYYY-MM-DD), `end` being its last day; a
+   * timed one takes instants. `end` may be left out (2026-11-30): a timed
+   * entry then only starts at a time, and an all-day one is that one day.
+   */
   allDay: z.boolean(),
   start: z.union([CalendarInstant, z.iso.date()]),
   end: z.union([CalendarInstant, z.iso.date()]),
@@ -89,7 +93,7 @@ export const NewCalendarEntry = z.object({
   description: entryFields.description.optional(),
   allDay: entryFields.allDay.optional(),
   start: entryFields.start,
-  end: entryFields.end,
+  end: entryFields.end.optional(),
   timeZone: entryFields.timeZone,
   recurrence: entryFields.recurrence.optional(),
   attendees: entryFields.attendees.optional(),
@@ -99,13 +103,13 @@ export const NewCalendarEntry = z.object({
 });
 export type NewCalendarEntry = z.infer<typeof NewCalendarEntry>;
 
-/** What changes on an entry: only the fields present. `null` clears the description or the repeat. */
+/** What changes on an entry: only the fields present. `null` clears the description, the repeat, or a timed entry's end. */
 export const CalendarEntryPatch = z.object({
   title: entryFields.title.optional(),
   description: entryFields.description.nullable().optional(),
   allDay: entryFields.allDay.optional(),
   start: entryFields.start.optional(),
-  end: entryFields.end.optional(),
+  end: entryFields.end.nullable().optional(),
   timeZone: entryFields.timeZone.optional(),
   recurrence: entryFields.recurrence.nullable().optional(),
   attendees: entryFields.attendees.optional(),
@@ -117,8 +121,8 @@ export type CalendarEntryPatch = z.infer<typeof CalendarEntryPatch>;
 /** The most a calendar read spans, in days: a year's view and its edges. */
 export const CALENDAR_RANGE_DAYS_MAX = 400;
 
-/** One time an entry happens: the entry itself, or one turn of its repeat. Shaped like the entry's own `start` and `end`. */
-export const CalendarOccurrence = z.object({ entryId: CalendarEntryId, start: z.string(), end: z.string() });
+/** One time an entry happens: the entry itself, or one turn of its repeat. Shaped like the entry's own `start` and `end`, so with no `end` when the entry has none. */
+export const CalendarOccurrence = z.object({ entryId: CalendarEntryId, start: z.string(), end: z.string().optional() });
 export type CalendarOccurrence = z.infer<typeof CalendarOccurrence>;
 
 export type CalendarTimes = Pick<CalendarEntry, 'allDay' | 'start' | 'end' | 'timeZone' | 'recurrence'>;
@@ -127,22 +131,28 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * An entry's times as Harbor keeps them, or why it cannot: a timed entry's
- * instants in UTC with the end after the start, an all-day entry's dates
- * with the end no earlier, and weekdays only on a weekly repeat.
+ * instants in UTC with the end, when it has one, after the start, an
+ * all-day entry's dates with the end no earlier (the start itself when left
+ * out), and weekdays only on a weekly repeat.
  */
 export function normalizeCalendarTimes(times: CalendarTimes): { ok: true; times: CalendarTimes } | { ok: false; problem: string } {
   const { allDay, timeZone } = times;
   let { start, end } = times;
   if (allDay) {
+    end ??= start;
     if (!DATE_RE.test(start) || !DATE_RE.test(end)) return { ok: false, problem: 'an all-day entry takes dates (YYYY-MM-DD) for start and end' };
     if (end < start) return { ok: false, problem: 'end is before start' };
   } else {
-    if (DATE_RE.test(start) || DATE_RE.test(end)) return { ok: false, problem: 'a timed entry takes instants for start and end; pass allDay for dates' };
-    const [from, to] = [Date.parse(start), Date.parse(end)];
-    if (Number.isNaN(from) || Number.isNaN(to)) return { ok: false, problem: 'start and end must be ISO 8601 instants' };
-    if (to <= from) return { ok: false, problem: 'end must be after start' };
+    if (DATE_RE.test(start) || (end !== undefined && DATE_RE.test(end))) return { ok: false, problem: 'a timed entry takes instants for start and end; pass allDay for dates' };
+    const from = Date.parse(start);
+    if (Number.isNaN(from)) return { ok: false, problem: 'start must be an ISO 8601 instant' };
     start = new Date(from).toISOString();
-    end = new Date(to).toISOString();
+    if (end !== undefined) {
+      const to = Date.parse(end);
+      if (Number.isNaN(to)) return { ok: false, problem: 'end must be an ISO 8601 instant' };
+      if (to <= from) return { ok: false, problem: 'end must be after start' };
+      end = new Date(to).toISOString();
+    }
   }
   const recurrence = times.recurrence;
   if (recurrence?.weekdays && recurrence.freq !== 'weekly') return { ok: false, problem: 'weekdays belong to a weekly repeat' };
@@ -152,7 +162,7 @@ export function normalizeCalendarTimes(times: CalendarTimes): { ok: true; times:
     times: {
       allDay,
       start,
-      end,
+      ...(end !== undefined ? { end } : {}),
       timeZone,
       ...(recurrence ? { recurrence: { ...recurrence, ...(recurrence.weekdays ? { weekdays: [...new Set(recurrence.weekdays)].sort((a, b) => a - b) } : {}) } } : {}),
     },
@@ -207,7 +217,8 @@ function* repeatDates(first: string, recurrence: CalendarRecurrence | undefined,
 /**
  * The times an entry happens that overlap [from, to), in order. A timed
  * occurrence keeps the entry's wall-clock time in its zone and its length; an
- * all-day one covers its dates in that zone. At most `max`.
+ * all-day one covers its dates in that zone. One with no end is the instant
+ * it starts, and happens in the range when that instant is in it. At most `max`.
  */
 export function expandOccurrences(
   entry: Pick<CalendarEntry, 'id' | 'allDay' | 'start' | 'end' | 'timeZone' | 'recurrence'>,
@@ -220,8 +231,8 @@ export function expandOccurrences(
   const zone = entry.timeZone;
   const first = firstDate(entry);
   const wallTime = entry.allDay ? '00:00:00' : timeInZone(new Date(entry.start), zone);
-  const lengthMs = entry.allDay ? 0 : Date.parse(entry.end) - Date.parse(entry.start);
-  const lengthDays = entry.allDay ? daysBetween(entry.start, entry.end) : Math.ceil(lengthMs / 86_400_000);
+  const lengthMs = entry.allDay || entry.end === undefined ? 0 : Date.parse(entry.end) - Date.parse(entry.start);
+  const lengthDays = entry.allDay ? daysBetween(entry.start, entry.end ?? entry.start) : Math.ceil(lengthMs / 86_400_000);
   // The first date worth looking at: one that could still reach into the range.
   const notBefore = nextDate(dateInZone(new Date(lower), zone), -lengthDays - 1);
   const out: CalendarOccurrence[] = [];
@@ -239,10 +250,11 @@ export function expandOccurrences(
       // The entry itself keeps its exact instant; later turns keep its wall-clock time.
       startsAt = date === first ? Date.parse(entry.start) : zonedToUtc(`${date}T${wallTime}`, zone).getTime();
       endsAt = startsAt + lengthMs;
-      occurrence = { entryId: entry.id, start: new Date(startsAt).toISOString(), end: new Date(endsAt).toISOString() };
+      occurrence = { entryId: entry.id, start: new Date(startsAt).toISOString(), ...(entry.end !== undefined ? { end: new Date(endsAt).toISOString() } : {}) };
     }
     if (startsAt >= upper) break;
-    if (endsAt > lower) {
+    // An instant is in a half-open range from its first moment; anything with a length, once some of it is.
+    if (endsAt > startsAt ? endsAt > lower : startsAt >= lower) {
       out.push(occurrence);
       if (out.length >= max) break;
     }
@@ -279,8 +291,9 @@ export function describeRecurrence(entry: Pick<CalendarEntry, 'allDay' | 'start'
 
 /**
  * An entry's time in words, in `timeZone` (its own by default): "Mon, Nov 30,
- * 9:00 – 9:30 AM PST", "Mon, Nov 30 – Wed, Dec 2" for all-day, then how it
- * repeats. The year is named when it is not `now`'s.
+ * 9:00 – 9:30 AM PST", "Mon, Nov 30, starts 9:00 AM PST" with no end, "Mon,
+ * Nov 30 – Wed, Dec 2" for all-day, then how it repeats. The year is named
+ * when it is not `now`'s.
  */
 export function describeCalendarWhen(entry: CalendarTimes, opts: { timeZone?: string; now?: Date } = {}): string {
   const zone = opts.timeZone ?? entry.timeZone;
@@ -295,19 +308,24 @@ export function describeCalendarWhen(entry: CalendarTimes, opts: { timeZone?: st
     }).format(at);
   let when: string;
   if (entry.allDay) {
-    const [start, end] = [new Date(`${entry.start}T12:00:00Z`), new Date(`${entry.end}T12:00:00Z`)];
-    when = entry.start === entry.end ? day(start, 'UTC') : `${day(start, 'UTC')} – ${day(end, 'UTC')}`;
+    const last = entry.end ?? entry.start;
+    const [start, end] = [new Date(`${entry.start}T12:00:00Z`), new Date(`${last}T12:00:00Z`)];
+    when = entry.start === last ? day(start, 'UTC') : `${day(start, 'UTC')} – ${day(end, 'UTC')}`;
   } else {
-    const [start, end] = [new Date(entry.start), new Date(entry.end)];
+    const start = new Date(entry.start);
     // Intl puts a narrow no-break space before AM/PM; a plain one reads the same and matches what people type.
     const time = (at: Date): string => new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(at).replace(/\u202f/g, ' ');
     const zoneName =
       new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', timeZoneName: 'short' }).formatToParts(start).find((p) => p.type === 'timeZoneName')?.value ?? zone;
-    const sameDay = dateInZone(start, zone) === dateInZone(end, zone);
-    const sameHalf = sameDay && time(start).slice(-2) === time(end).slice(-2);
-    when = sameDay
-      ? `${day(start, zone)}, ${sameHalf ? time(start).replace(/\s?[AP]M$/, '') : time(start)} – ${time(end)} ${zoneName}`
-      : `${day(start, zone)}, ${time(start)} – ${day(end, zone)}, ${time(end)} ${zoneName}`;
+    if (entry.end === undefined) when = `${day(start, zone)}, starts ${time(start)} ${zoneName}`;
+    else {
+      const end = new Date(entry.end);
+      const sameDay = dateInZone(start, zone) === dateInZone(end, zone);
+      const sameHalf = sameDay && time(start).slice(-2) === time(end).slice(-2);
+      when = sameDay
+        ? `${day(start, zone)}, ${sameHalf ? time(start).replace(/\s?[AP]M$/, '') : time(start)} – ${time(end)} ${zoneName}`
+        : `${day(start, zone)}, ${time(start)} – ${day(end, zone)}, ${time(end)} ${zoneName}`;
+    }
   }
   const repeats = describeRecurrence(entry);
   return repeats ? `${when}, ${repeats}` : when;

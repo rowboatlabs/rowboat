@@ -774,7 +774,11 @@ export type CalendarRecurrence = z.infer<typeof CalendarRecurrence>;
  * fact on the log.
  *
  * A timed entry's `start` and `end` are UTC instants; an all-day entry's are
- * dates, `end` being its last day. `threadRoot` is the one thread about it:
+ * dates, `end` being its last day. A timed entry may have no `end`
+ * (2026-11-30, "channel calendar" in rowboat): most of what agents put here
+ * is work that starts at a time, not a meeting with a length, and a made-up
+ * end would be a claim nobody made. It then says only when it starts; an
+ * all-day entry always has its last day. `threadRoot` is the one thread about it:
  * the card Harbor posts when the entry tags someone else, the thread it was
  * asked for in, or the card posted with the first update. A deleted entry
  * keeps its row so its card can say so.
@@ -787,7 +791,7 @@ export const CalendarEntry = z.object({
   description: z.string().min(1).max(4_000).optional(),
   allDay: z.boolean(),
   start: z.string(),
-  end: z.string(),
+  end: z.string().optional(),
   /** The zone the times were meant in: recurrence expands in it, and Harbor's text names times in it. */
   timeZone: TimeZone,
   recurrence: CalendarRecurrence.optional(),

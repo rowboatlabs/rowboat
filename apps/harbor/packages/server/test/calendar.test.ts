@@ -83,12 +83,28 @@ describe('occurrences', () => {
     expect(expandOccurrences(entry, '2026-11-30T18:30:00Z', '2026-11-30T19:00:00Z')).toHaveLength(1);
   });
 
+  it('an entry with no end happens at the instant it starts, alone or on each turn of its repeat', () => {
+    const { end: _end, ...rest } = times('2027-03-12T17:00:00.000Z', '2027-03-12T17:30:00.000Z', { recurrence: { freq: 'daily', interval: 1 } });
+    const entry = rest as CalendarEntry;
+    // No end on the occurrences either, and 09:00 stays 09:00 across the change to PDT.
+    expect(expandOccurrences(entry, '2027-03-13T00:00:00Z', '2027-03-15T00:00:00Z')).toEqual([
+      { entryId: entry.id, start: '2027-03-13T17:00:00.000Z' },
+      { entryId: entry.id, start: '2027-03-14T16:00:00.000Z' },
+    ]);
+    // The range is half-open: an instant on its first moment is in it, one on its last is not.
+    expect(expandOccurrences(entry, '2027-03-12T17:00:00Z', '2027-03-12T17:00:01Z')).toHaveLength(1);
+    expect(expandOccurrences(entry, '2027-03-12T16:00:00Z', '2027-03-12T17:00:00Z')).toEqual([]);
+  });
+
   it('refuses times that mean nothing, and keeps instants in UTC', () => {
     const base = { allDay: false, timeZone: 'UTC' };
     expect(normalizeCalendarTimes({ ...base, start: '2026-12-01T09:00:00-08:00', end: '2026-12-01T09:30:00-08:00' })).toEqual({
       ok: true,
       times: { ...base, start: '2026-12-01T17:00:00.000Z', end: '2026-12-01T17:30:00.000Z' },
     });
+    // No end is a time of its own; an all-day entry without one is that one day.
+    expect(normalizeCalendarTimes({ ...base, start: '2026-12-01T09:00:00-08:00' })).toEqual({ ok: true, times: { ...base, start: '2026-12-01T17:00:00.000Z' } });
+    expect(normalizeCalendarTimes({ ...base, allDay: true, start: '2026-12-01' })).toEqual({ ok: true, times: { ...base, allDay: true, start: '2026-12-01', end: '2026-12-01' } });
     expect(normalizeCalendarTimes({ ...base, start: '2026-12-01T10:00:00Z', end: '2026-12-01T10:00:00Z' })).toMatchObject({ ok: false });
     expect(normalizeCalendarTimes({ ...base, start: '2026-12-01', end: '2026-12-02' })).toMatchObject({ ok: false });
     expect(normalizeCalendarTimes({ ...base, allDay: true, start: '2026-12-02', end: '2026-12-01' })).toMatchObject({ ok: false });
@@ -102,6 +118,9 @@ describe('occurrences', () => {
     const now = new Date('2026-11-28T00:00:00Z');
     expect(describeCalendarWhen(times('2026-12-01T17:00:00.000Z', '2026-12-01T17:30:00.000Z'), { now })).toBe('Tue, Dec 1, 9:00 – 9:30 AM PST');
     expect(describeCalendarWhen(times('2026-12-01T19:30:00.000Z', '2026-12-01T21:00:00.000Z'), { now })).toBe('Tue, Dec 1, 11:30 AM – 1:00 PM PST');
+    expect(describeCalendarWhen({ allDay: false, start: '2026-12-01T17:00:00.000Z', timeZone: 'America/Los_Angeles', recurrence: { freq: 'daily', interval: 1 } }, { now })).toBe(
+      'Tue, Dec 1, starts 9:00 AM PST, daily',
+    );
     expect(describeCalendarWhen(times('2027-03-01T17:00:00.000Z', '2027-03-01T18:00:00.000Z', { recurrence: { freq: 'weekly', interval: 1, weekdays: [1, 2, 3, 4, 5] } }), { now })).toBe(
       'Mon, Mar 1, 2027, 9:00 – 10:00 AM PST, every weekday',
     );
@@ -326,6 +345,54 @@ describe('an entry that tags no one else', () => {
     const roots = new Set(posts.map((p) => (p.body.message as Message).threadRoot));
     expect(roots.size).toBe(1);
     expect((await stream()).filter((m) => m.calendarEntry?.id === entry.id)).toHaveLength(1);
+  });
+});
+
+describe('an entry with no end', () => {
+  it('is created with a start alone, says when it starts, and reads back without an end', async () => {
+    const r = await arjun().post(calendar(), { title: 'Dependency sweep', start: '2026-12-07T06:00:00Z', timeZone: 'UTC', attendees: ['tushar'], actingMode: 'direct' });
+    expect(r.status).toBe(200);
+    const { entry, message } = routes.createCalendarEntry.response.parse(r.body);
+    expect(entry).toMatchObject({ allDay: false, start: '2026-12-07T06:00:00.000Z' });
+    expect(entry.end).toBeUndefined();
+    expect(message!.body).toContain('📅 **Dependency sweep** · Mon, Dec 7, starts 6:00 AM UTC');
+    const read = await listed('2026-12-07T00:00:00Z', '2026-12-08T00:00:00Z');
+    expect(read.occurrences.filter((o) => o.entryId === entry.id)).toEqual([{ entryId: entry.id, start: '2026-12-07T06:00:00.000Z' }]);
+    // The stored row stands for itself: what a later read finds is the same entry.
+    expect((await harbor.store.getCalendarEntry(spaceId, entry.id))?.end).toBeUndefined();
+  });
+
+  it('gains an end, loses it with null, and keeps what it has when the patch says nothing', async () => {
+    const { entry } = await create({ title: 'Ends come and go', start: '2026-12-08T09:00:00Z', end: undefined, timeZone: 'UTC', attendees: ['tushar'] });
+    expect(entry.end).toBeUndefined();
+
+    const given = await update(entry.id, { end: '2026-12-08T10:00:00Z' });
+    expect(given.entry.end).toBe('2026-12-08T10:00:00.000Z');
+    expect(given.message!.body).toContain('moved to Tue, Dec 8, 9:00 – 10:00 AM UTC');
+
+    const retitled = await update(entry.id, { title: 'Still ends at ten' });
+    expect(retitled.entry.end).toBe('2026-12-08T10:00:00.000Z');
+
+    const taken = await update(entry.id, { end: null });
+    expect(taken.entry.end).toBeUndefined();
+    expect(taken.message!.body).toContain('moved to Tue, Dec 8, starts 9:00 AM UTC');
+    expect((await harbor.store.getCalendarEntry(spaceId, entry.id))?.end).toBeUndefined();
+
+    // Asking again for no end changes nothing.
+    const events = (await calendarEvents()).length;
+    expect((await update(entry.id, { end: null })).message).toBeUndefined();
+    expect(await calendarEvents()).toHaveLength(events);
+  });
+
+  it('an all-day entry without an end is that one day; an agent leaves the end out through its tool', async () => {
+    const day = await create({ title: 'Freeze', allDay: true, start: '2026-12-10', end: undefined });
+    expect(day.entry).toMatchObject({ allDay: true, start: '2026-12-10', end: '2026-12-10' });
+
+    const written = await call<{ entry: CalendarEntry }>(scoutTools, 'create_calendar_entry', { spaceId, title: 'Nightly sweep', start: '2026-12-11T02:00:00Z', timeZone: 'UTC', recurrence: { freq: 'daily' } });
+    expect(written.entry.end).toBeUndefined();
+    const cleared = await call<{ entry: CalendarEntry }>(scoutTools, 'update_calendar_entry', { spaceId, entryId: day.entry.id, allDay: false, start: '2026-12-10T09:00:00Z', end: null });
+    expect(cleared.entry).toMatchObject({ allDay: false, start: '2026-12-10T09:00:00.000Z' });
+    expect(cleared.entry.end).toBeUndefined();
   });
 });
 
