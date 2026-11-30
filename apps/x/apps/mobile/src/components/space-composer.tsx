@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { shrinkPhoto } from '@/lib/spaces/shrink-photo';
 import * as Haptics from 'expo-haptics';
 import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -206,11 +207,12 @@ export const SpaceComposer = forwardRef<SpaceComposerHandle, {
     setUploading(true);
     try {
       const video = asset.type === 'video';
-      const md = await onPickMedia({
+      const picked = {
         uri: asset.uri,
         mime: asset.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),
         name: asset.fileName ?? `${video ? 'video' : 'photo'}-${Date.now()}`,
-      });
+      };
+      const md = await onPickMedia(video ? picked : await shrinkPhoto({ ...picked, width: asset.width, height: asset.height }));
       setAttachments((prev) => [...prev, { key: `${Date.now()}`, uri: asset.uri, md, video }]);
     } finally {
       setUploading(false);
