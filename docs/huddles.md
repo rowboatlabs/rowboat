@@ -2,8 +2,6 @@
 
 A huddle is a voice call in a Space between a person and an agent: a standup. They talk about what got done and what is broken, the agent picks up the work that came out of it, the person approves the list, and the agent does it.
 
-Planned 2026-11-24. Nothing here is built yet; when it is, this file becomes the behavior doc and the plan sections go.
-
 ## v1 scope
 
 | Question | v1 | Later |
@@ -25,11 +23,10 @@ Planned 2026-11-24. Nothing here is built yet; when it is, this file becomes the
 | Who can start one | The agent's owner, since background questions go in the owner's DM with it, and a DM with an agent is its owner's alone ([Harbor spec §4](../apps/harbor/SPEC.md)) | Anyone who can @ the agent |
 | Offline local agent | The huddle still works; approved tasks wait until its machine is back | — |
 | Billing | Free | To be decided |
-| Beta | A branch the team checks out before it merges to main | — |
 
 ## Flow
 
-1. **Start.** Huddle button → pick an agent with @ → the call view opens.
+1. **Start.** Huddle button → the huddle window opens → pick one of your agents and start, or paste a transcript instead.
 2. **Talk.** Speech-to-text turns the person's speech into text. The talker answers in the agent's name, and text-to-speech speaks the reply. Captions show both sides. A question about code goes to the agent in the background while the conversation goes on.
 3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and a list of tasks. Each task is a PR or an issue, with the quote it came from.
 4. **Review.** The person edits the list and approves it, or posts the summary alone.
@@ -38,7 +35,7 @@ Planned 2026-11-24. Nothing here is built yet; when it is, this file becomes the
 
 ## Architecture
 
-The talker is **the newest Gemini Flash on Rowboat's model gateway, whichever agent is in the huddle** (3.8 Flash if the gateway has it, else what it serves; `google/gemini-3.5-flash` is the newest the app names today), wearing that agent's name, personality and recent work. It is not the coding agent itself, because a coding agent takes seconds to minutes per reply. The extractor is **GPT 5.6 Terra on the same gateway** (`gpt-5.6-terra`): one structured-output call at hang-up that takes the transcript and returns the summary and the tasks. It was Sonnet 5.5 until 2026-11-25, when the gateway turned out not to serve 5.5 and to send Sonnet 5's structured-output calls to a broken Azure key. It picks its model itself rather than through a task-model slot, because a slot inherits the assistant model and wouldn't guarantee this one: Terra if the gateway serves it, else the newest Sonnet it does, and the assistant model when the person isn't signed in to Rowboat. A settings slot comes when someone needs to change it.
+The talker is **the newest Gemini Flash on Rowboat's model gateway, whichever agent is in the huddle** (3.8 Flash if the gateway has it, else what it serves), wearing that agent's name, personality and recent work. It is not the coding agent itself, because a coding agent takes seconds to minutes per reply. The extractor is **GPT 5.6 Terra on the same gateway** (`gpt-5.6-terra`): one structured-output call at hang-up that takes the transcript and returns the summary and the tasks. It was Sonnet 5.5 until 2026-11-25, when the gateway turned out not to serve 5.5 and to send Sonnet 5's structured-output calls to a broken Azure key. It picks its model itself rather than through a task-model slot, because a slot inherits the assistant model and wouldn't guarantee this one: Terra if the gateway serves it, else the newest Sonnet it does, and the assistant model when the person isn't signed in to Rowboat. A settings slot comes when someone needs to change it.
 
 **The talker's context is loaded when the call starts, not while it talks.** In one go, from what the Space already shows (`lib/huddle-briefing.ts`): the agent's title and instructions, the last 40 messages in the Space's stream, its open Sessions, and the summary of the last huddle with this agent. During the call its history is the transcript so far, kept in the desktop app.
 
@@ -50,12 +47,12 @@ The model keeps nothing between turns: every turn the desktop app sends the inst
 
 1. The mic stays open, with echo cancelling on so the agent doesn't hear its own voice.
 2. Deepgram (`nova-3`, through Rowboat) turns speech into words as you speak, and they appear as captions.
-3. About a second of quiet ends your turn. This is new: today's voice mode is push-to-talk, where letting go of the key ends the turn.
+3. About a second of quiet ends your turn.
 4. The talker reads the transcript so far and either replies or stays quiet. Most turns it only listens, and it speaks when something is unclear, when it is asked, or when an answer from the agent is waiting.
 5. Its reply (one or two sentences, made whole rather than streamed, since Flash writes that in well under a second) is split into sentences, and the first goes to the voice at once.
-6. ElevenLabs (`eleven_flash_v2_5`, through Rowboat) streams the audio to the speaker (today's `voice:tts-chunk` stream in `useVoiceTTS.ts`).
+6. ElevenLabs (`eleven_flash_v2_5`, through Rowboat) streams the audio to the speaker (the `voice:tts-chunk` stream in `useVoiceTTS.ts`).
 
-If you start talking while it speaks, the audio stops and its reply is cut where you interrupted (new). The mic stays open while it speaks so you can cut in, so it also hears the agent whenever echo cancelling misses: words that mostly match what the agent is saying count as echo, and three or more words that don't count as you cutting in (`lib/huddle-voice.ts`). Where it was cut is estimated from how long it had been speaking. The goal is its first word within about 1.5 seconds of your last.
+If you start talking while it speaks, the audio stops and its reply is cut where you interrupted. The mic stays open while it speaks so you can cut in, so it also hears the agent whenever echo cancelling misses: words that mostly match what the agent is saying count as echo, and three or more words that don't count as you cutting in (`lib/huddle-voice.ts`). Where it was cut is estimated from how long it had been speaking. The goal is its first word within about 1.5 seconds of your last.
 
 **No orchestrator in v1.** The agent you @ when you start is the one that does the work, so the tasks message mentions it and nothing needs routing. A super agent can't hand work to a local agent ([Harbor spec §4](../apps/harbor/SPEC.md)), so it couldn't reach a Claude Code agent on your machine anyway. With several agents later, the review screen picks the agent per task first.
 
@@ -73,41 +70,9 @@ If you start talking while it speaks, the audio stops and its reply is cut where
 
 Web cannot run the talker as it is: the web app has no local runtime and no voice ([WEB.md](../apps/x/apps/renderer/WEB.md)). Web support means moving the talker and the extractor to a server.
 
-## Phases
+## The huddle window
 
-Three phases, as stacked branches (`feat/huddles-phase-1` to `-3`). Each starts only once the one before passes its check. The hand-off comes first, because the risk is the agent acting correctly on what was said, not the audio.
-
-### Phase 1 — Hand-off, no voice
-
-- A Huddle button in the Space header opens a dialog: pick one of your agents, paste a standup transcript.
-- The extractor returns the summary and the tasks.
-- The review screen: edit, untick, remove or add tasks; Approve, or post the summary alone.
-- Approve posts the summary as the root of a Session thread, then the approved tasks in that thread as one message to the agent, asking it to work through them one at a time and mark each done in its reply.
-
-**Check:** a pasted 5-minute standup becomes an approved task list, and the agent opens a real PR and files a real issue from it, posting the links in the thread.
-
-### Phase 2 — The voice call
-
-- The call view: open mic with echo cancelling, live captions, hang up, 30 minutes at most.
-- End of turn after about a second of quiet; barge-in.
-- The talker (newest Gemini Flash) with the briefing loaded at start, replying or staying quiet; sentence-by-sentence text-to-speech.
-- Hang up feeds the transcript into phase 1's extractor and review screen; the paste box stays as a fallback.
-
-**Check:** a 5-minute spoken standup with the agent ends in the same approved list and PR as phase 1, and the agent's first word usually comes within about 1.5 seconds of yours.
-
-### Phase 3 — Questions to the agent, task status
-
-- The talker's one tool: ask the agent, read-only, in the owner's DM with it, in the background; the answer is spoken at the next pause.
-- Local Claude Code agents have edits blocked for those questions.
-- The task card in the thread shows each task's status from the agent's replies.
-
-**Check:** during a call, a question about the code is answered without stopping the conversation, and the task card tracks each task to done.
-
-### After phase 3 — The huddle window
-
-All three phases passed live on 2026-11-25. The huddle then moved out of the dialog into a window of its own (`apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. Full view (the expand button, or maximizing the window) lays the call out in two panels: the agent, what is being said now and the controls on the left, the transcript on the right; it stays full for the review until restored. A repeated question to the agent while one is out is checked once. A huddle's questions share one thread in the DM (the first starts it, the rest reply in it), so a local agent answers them in one coding session and keeps what it already read.
-
-The v1 demo, at the end of phase 3: start a huddle, talk for about 5 minutes about what shipped and what is broken, ask one question about the code, hang up, see 3 suggested tasks, approve 2, and the agent opens 2 PRs and posts the links in the thread.
+The huddle has a window of its own since 2026-11-25 (`apps/x/apps/main/src/huddle-window.ts`): the Huddle button opens it with your agents in the space and their briefings. It starts on the agent and a Start button (or paste), floats above other windows during the call, grows for the review, and closes after posting, opening the Huddle thread in the main window. Closing it mid-call hangs up rather than dropping the call. Full view (the expand button, or maximizing the window) lays the call out in two panels: the agent, what is being said now and the controls on the left, the transcript on the right; it stays full for the review until restored. A repeated question to the agent while one is out is checked once. A huddle's questions share one thread in the DM (the first starts it, the rest reply in it), so a local agent answers them in one coding session and keeps what it already read.
 
 Mobile: huddles are desktop-only in v1. Spaces PRs for it say `Mobile: not needed — huddles are desktop-only in v1`; the summary and thread already show on the phone as ordinary messages.
 
