@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { Member, Message } from '@rowboat/spaces-protocol';
 
@@ -442,6 +442,25 @@ export const MessageRow = memo(function MessageRow({
     }),
     [colors.label, org],
   );
+  // Stable, so the body's markdown isn't re-parsed when the row re-renders (#1449).
+  const onLinkPress = useCallback(
+    (url: string) => {
+      if (url.startsWith(MEMBER_HREF)) {
+        if (!pending) onOpenMember?.(url.slice(MEMBER_HREF.length));
+        return false;
+      }
+      const blob = parseBlobLink(url);
+      if (blob && onOpenBlob) {
+        onOpenBlob({ ...blob, url });
+        return false;
+      }
+      const link = parseAssetLink(url);
+      if (!link || !onOpenAsset) return true;
+      onOpenAsset(link);
+      return false;
+    },
+    [pending, onOpenMember, onOpenBlob, onOpenAsset],
+  );
 
   // Deleted messages are filtered out by the screens (Slack); one that still
   // has replies stays as a placeholder so its thread remains reachable.
@@ -530,27 +549,7 @@ export const MessageRow = memo(function MessageRow({
           />
         ) : (
           <>
-            <MessageBody
-              body={body}
-              org={org}
-              fileNames={fileNames}
-              rules={imageRule}
-              onLinkPress={(url) => {
-                if (url.startsWith(MEMBER_HREF)) {
-                  if (!pending) onOpenMember?.(url.slice(MEMBER_HREF.length));
-                  return false;
-                }
-                const blob = parseBlobLink(url);
-                if (blob && onOpenBlob) {
-                  onOpenBlob({ ...blob, url });
-                  return false;
-                }
-                const link = parseAssetLink(url);
-                if (!link || !onOpenAsset) return true;
-                onOpenAsset(link);
-                return false;
-              }}
-            />
+            <MessageBody body={body} org={org} fileNames={fileNames} rules={imageRule} onLinkPress={onLinkPress} />
             <MessageLinkPreviews body={message.body} />
           </>
         )}
