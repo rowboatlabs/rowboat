@@ -6,7 +6,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
-import { HuddleExtract, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
+import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -4236,7 +4236,8 @@ export const ipcSchemas = {
   // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
   // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
   'spaces:extractHuddle': {
-    req: z.object({ agentName: z.string(), transcript: z.string() }),
+    // `tasks`: the list agreed in the call (2026-11-30); what comes back is only what it missed.
+    req: z.object({ agentName: z.string(), transcript: z.string(), tasks: z.array(HuddleLiveTask).optional() }),
     res: HuddleExtract,
   },
   // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
@@ -4251,6 +4252,11 @@ export const ipcSchemas = {
   // answer is on its way ("Okay, let me see"), made once per voice and kept on disk.
   'huddle:sentence': {
     req: z.object({ turnId: z.string(), text: z.string() }),
+    res: z.null(),
+  },
+  // What the talker did, as it does it: a task on the list, a lookup, a question for the agent.
+  'huddle:tool': {
+    req: z.object({ turnId: z.string(), event: HuddleToolEvent }),
     res: z.null(),
   },
   'huddle:cancelTurn': {

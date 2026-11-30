@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils'
 // huddle window since 2026-11-25): the summary, then the tasks the extractor
 // picked out, each approved, edited or dropped before anything is posted.
 
-export type HuddleDraft = HuddleTask & { key: number; approved: boolean }
+/** `suggested`: picked out after the call, not agreed during it. */
+export type HuddleDraft = HuddleTask & { key: number; approved: boolean; suggested?: boolean }
 
 export function HuddleReview({ agentName, spaceName, summary, drafts, posting, onChange, onPost, onDiscard }: {
     agentName: string
@@ -102,6 +103,7 @@ export function HuddleReview({ agentName, spaceName, summary, drafts, posting, o
                                             rows={2}
                                             className="resize-none rounded-sm bg-transparent text-[13px] leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring/40"
                                         />
+                                        {d.suggested && <span className="w-fit rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Suggested · not agreed in the call</span>}
                                         {d.quote && (
                                             <p className="border-l-2 border-border pl-2.5 text-xs italic leading-relaxed text-muted-foreground">
                                                 “{d.quote}”{d.asked && <span className="not-italic"> · you asked for this</span>}

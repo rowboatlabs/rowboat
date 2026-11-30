@@ -278,6 +278,9 @@ export const spacesIpcHandlers: SpacesHandlers = {
         onSentence: (text) => {
           if (!controller.signal.aborted && !event.sender.isDestroyed()) event.sender.send('huddle:sentence', { turnId, text });
         },
+        onEvent: (toolEvent) => {
+          if (!event.sender.isDestroyed()) event.sender.send('huddle:tool', { turnId, event: toolEvent });
+        },
       });
     } finally {
       huddleTurns.delete(turnId);

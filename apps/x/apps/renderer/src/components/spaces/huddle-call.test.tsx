@@ -11,6 +11,10 @@ const h = vi.hoisted(() => ({
     spoken: [] as string[],
     cancels: 0,
     clips: [] as string[],
+    stopped: [] as string[],
+    askedWith: [] as number[],
+    doing: null as null | ((a: string) => void),
+    tool: null as null | ((e: { turnId: string; event: unknown }) => void),
     connected: true,
     onItemStart: null as null | ((t: string) => void),
     sentence: null as null | ((e: { turnId: string; text: string }) => void),
@@ -22,12 +26,15 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/lib/huddle-ask', () => ({
-    postHuddleQuestion: async (input: { question: string; thread?: { spaceId: string; rootMessageId: string } }) => {
+    spokenDoing: (a: string) => (a === 'Read pane.tsx' ? 'Still on it, I’m reading pane.tsx now.' : ''),
+    stopHuddleQuestion: async (input: { messageId: string }) => { h.stopped.push(input.messageId) },
+    postHuddleQuestion: async (input: { question: string; lines?: unknown[]; thread?: { spaceId: string; rootMessageId: string } }) => {
         h.asked.push(input.question)
+        h.askedWith.push(input.lines?.length ?? 0)
         h.threads.push(input.thread?.rootMessageId)
-        return { thread: input.thread ?? { spaceId: 'DM1', rootMessageId: `Q${h.asked.length}` }, offset: h.asked.length }
+        return { thread: input.thread ?? { spaceId: 'DM1', rootMessageId: `Q${h.asked.length}` }, offset: h.asked.length, messageId: `M${h.asked.length}` }
     },
-    waitForHuddleAnswer: () => h.answer,
+    waitForHuddleAnswer: (input: { onDoing?: (a: string) => void }) => { h.doing = input.onDoing ?? null; return h.answer },
 }))
 vi.mock('@/hooks/use-huddle-listener', () => ({
     useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
@@ -54,10 +61,12 @@ afterEach(cleanup)
 
 let reply = ''
 let question: string | undefined
+/** What a turn did, besides asking. */
+let events: unknown[] = []
 /** Set to hold a turn's answer back. */
-let slow: Promise<{ reply: string; question?: string }> | null = null
+let slow: Promise<{ reply: string; events?: unknown[] }> | null = null
 const invoke = vi.fn(async (channel: string, args?: unknown) => {
-    if (channel === 'spaces:huddleTurn') return slow ?? { reply, ...(question ? { question } : {}) }
+    if (channel === 'spaces:huddleTurn') return slow ?? { reply, events: [...events, ...(question ? [{ id: `ask-${question}`, type: 'asked', question }] : [])] }
     if (channel === 'huddle:clip') return { audioBase64: encodeURIComponent((args as { text: string }).text), mimeType: 'audio/mpeg' }
     if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded') return {}
     throw new Error(`unexpected ${channel}`)
@@ -75,6 +84,9 @@ beforeEach(() => {
     question = undefined
     slow = null
     h.clips = []
+    h.stopped = []
+    h.askedWith = []
+    events = []
     h.connected = true
     h.sentence = null
     vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -82,6 +94,7 @@ beforeEach(() => {
         invoke,
         on: (channel: string, fn: NonNullable<typeof h.sentence>) => {
             if (channel === 'huddle:sentence') h.sentence = fn
+            if (channel === 'huddle:tool') h.tool = fn as never
             return () => {}
         },
     }
@@ -109,7 +122,7 @@ describe('HuddleCall', () => {
         expect(onHangUp).toHaveBeenCalledWith([
             { who: 'you', text: 'The thread pane flickers.' },
             { who: 'agent', text: 'Got it. Is that on web too?' },
-        ])
+        ], [])
     })
 
     it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
@@ -251,7 +264,7 @@ describe('HuddleCall', () => {
             await act(async () => finish({ reply: 'The pane. It flickers.' }))
             expect(h.spoken).toEqual(['The pane.', 'It flickers.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }], [])
         })
 
         it('keeps the sentences it finished when talked over, and drops the rest of the turn', async () => {
@@ -340,7 +353,7 @@ describe('HuddleCall', () => {
             await pass(8000)
             expect(h.clips).toEqual(['Okay, let me see.', 'Just a second, I’m still with you.'])
             hangUp()
-            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }])
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }], [])
         })
 
         it('says nothing extra when the reply is quick', async () => {
@@ -484,6 +497,130 @@ describe('HuddleCall', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
             await pass(10_000)
             expect(turns()).toHaveLength(1)
+        })
+    })
+
+    describe('tools (2026-11-30)', () => {
+        const task = (id: string, title: string) => ({ id, kind: 'pr', title, detail: '', quote: 'do it', asked: true })
+        const begin = async (onHangUp = vi.fn()) => {
+            render(<HuddleCall orgId="org-1" spaceId="S1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await ready()
+        }
+        const say = async (text: string, n: number) => {
+            act(() => h.handlers!.onUtterance(text))
+            await waitFor(() => expect(turns()).toHaveLength(n))
+            await act(async () => {})
+        }
+
+        it('keeps the list as the talker changes it, shows it, sends it each turn, and hands it over', async () => {
+            const onHangUp = vi.fn()
+            await begin(onHangUp)
+            reply = 'Added.'
+            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll the settings page') }, { id: 'e2', type: 'task_added', task: task('t2', 'Android icons') }]
+            await say('Make the settings page scroll and fix the icons.', 1)
+            expect(screen.getByText('Added: Scroll the settings page')).toBeInTheDocument()
+            expect(screen.getByText('2 tasks')).toBeInTheDocument()
+            expect(turns()[0]).toMatchObject({ where: { orgId: 'org-1', spaceId: 'S1', agentId: 'A1' } })
+            expect(turns()[0]).not.toHaveProperty('tasks')
+
+            events = [{ id: 'e3', type: 'task_removed', taskId: 't2' }, { id: 'e4', type: 'task_edited', taskId: 't1', patch: { kind: 'issue' } }]
+            await say('Drop the icons, and make the other an issue.', 2)
+            expect((turns()[1] as unknown as { tasks: Array<{ id: string }> }).tasks.map((t) => t.id)).toEqual(['t1', 't2'])
+            expect(screen.getByText('Removed: Android icons')).toBeInTheDocument()
+            expect(screen.getByText('1 task')).toBeInTheDocument()
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1]).toEqual([{ ...task('t1', 'Scroll the settings page'), kind: 'issue' }])
+        })
+
+        it('counts something that arrives live and again with the result once, and keeps it if the turn is taken back', async () => {
+            const onHangUp = vi.fn()
+            await begin(onHangUp)
+            let finish!: (r: { reply: string; events: unknown[] }) => void
+            slow = new Promise((resolve) => { finish = resolve })
+            const added = { id: 'T:0', type: 'task_added', task: task('t1', 'Scroll the settings page') }
+            act(() => h.handlers!.onUtterance('Make the settings page scroll.'))
+            await waitFor(() => expect(turns()).toHaveLength(1))
+            act(() => h.tool!({ turnId: turns()[0]!.turnId, event: added }))
+            expect(screen.getByText('1 task')).toBeInTheDocument()
+            act(() => h.handlers!.onInterim('and also'))
+            await act(async () => finish({ reply: 'Added.', events: [added] }))
+            expect(screen.getByText('1 task')).toBeInTheDocument()
+            expect(screen.getAllByText('Added: Scroll the settings page')).toHaveLength(1)
+            hangUp()
+            expect(onHangUp.mock.calls[0]![1]).toHaveLength(1)
+        })
+
+        it('shows a lookup where it happened', async () => {
+            await begin()
+            reply = 'Arjun reported it.'
+            events = [{ id: 'l1', type: 'lookup', label: 'Searched the space for “icons”' }]
+            await say('Who reported the icons?', 1)
+            expect(screen.getByText('Searched the space for “icons”')).toBeInTheDocument()
+        })
+
+        it('asks with what was just said, tells the talker what is out, and stops one it no longer wants', async () => {
+            h.answer = new Promise(() => {})
+            await begin()
+            reply = 'Let me check.'
+            question = 'Why does the pane flicker?'
+            await say('Why does the pane flicker?', 1)
+            await waitFor(() => expect(h.asked).toHaveLength(1))
+            expect(h.askedWith[0]).toBeGreaterThan(0)
+            act(() => h.doing!('Read pane.tsx'))
+            question = undefined
+            events = [{ id: 'c1', type: 'cancelled', questionId: 'q1' }]
+            await say('Never mind that.', 2)
+            expect((turns()[1] as unknown as { checks: unknown[] }).checks).toEqual([{ id: 'q1', question: 'Why does the pane flicker?', seconds: expect.any(Number), doing: 'Read pane.tsx' }])
+            expect(h.stopped).toEqual(['M1'])
+            expect(document.body).not.toHaveTextContent('Checking the code')
+            expect(screen.getByText('Stopped checking: Why does the pane flicker?')).toBeInTheDocument()
+        })
+
+        it('tells a cancelled question’s late answer to nobody', async () => {
+            let answer!: (t: string) => void
+            h.answer = new Promise((resolve) => { answer = resolve })
+            const onHangUp = vi.fn()
+            await begin(onHangUp)
+            reply = 'Let me check.'
+            question = 'Why?'
+            await say('Why does it flicker?', 1)
+            await waitFor(() => expect(h.asked).toHaveLength(1))
+            question = undefined
+            reply = 'Okay.'
+            events = [{ id: 'c1', type: 'cancelled', questionId: 'q1' }]
+            await say('Never mind.', 2)
+            await act(async () => answer('Late.'))
+            hangUp()
+            expect(JSON.stringify(onHangUp.mock.calls[0]![0])).not.toContain('Late.')
+        })
+
+        it('says it heard when it acted without a word', async () => {
+            await begin()
+            await waitFor(() => expect(invoke.mock.calls.filter((c) => c[0] === 'huddle:clip')).toHaveLength(11))
+            reply = ''
+            events = [{ id: 'e1', type: 'task_added', task: task('t1', 'Scroll') }]
+            await say('Make it scroll.', 1)
+            expect(h.clips).toHaveLength(1)
+        })
+
+        it('says what the agent is really doing when a check runs long', async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true })
+            try {
+                h.answer = new Promise(() => {})
+                await begin()
+                for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(5) })
+                reply = 'Let me check.'
+                question = 'Why?'
+                await say('Why does it flicker?', 1)
+                await waitFor(() => expect(h.asked).toHaveLength(1))
+                act(() => h.doing!('Read pane.tsx'))
+                question = undefined
+                await act(async () => { await vi.advanceTimersByTimeAsync(27_000) })
+                expect(h.clips).toEqual(['Still looking into it, give me a few seconds.'])
+                expect(h.spoken).toContain('Still on it, I’m reading pane.tsx now.')
+            } finally {
+                vi.useRealTimers()
+            }
         })
     })
 })

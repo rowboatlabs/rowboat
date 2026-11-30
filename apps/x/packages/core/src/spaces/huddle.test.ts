@@ -13,11 +13,27 @@ const h = vi.hoisted(() => ({
   talkReply: '',
   talkPieces: null as string[] | null,
   talkError: null as unknown,
+  tools: null as null | Record<string, { execute: (args: unknown) => Promise<string> }>,
+  /** Set to script a turn: text pieces, and tool calls that run. */
+  script: null as null | Array<string | { tool: string; args: unknown }>,
+  results: [] as string[],
+  client: undefined as unknown,
 }));
+vi.mock('./orgs.js', () => ({ getClient: () => { if (!h.client) throw new Error('unknown org'); return h.client; } }));
 vi.mock('ai', () => ({
-  streamText: (args: { instructions: string; messages: Array<{ role: string; content: string }>; abortSignal?: AbortSignal }) => {
+  isStepCount: (n: number) => n,
+  tool: (t: unknown) => t,
+  streamText: (args: { instructions: string; messages: Array<{ role: string; content: string }>; abortSignal?: AbortSignal; tools: typeof h.tools }) => {
     h.talks.push({ system: args.instructions, messages: args.messages });
+    h.tools = args.tools;
     const stream = (async function* () {
+      for (const step of h.script ?? []) {
+        if (typeof step === 'string') { yield { type: 'text-delta', text: step }; continue; }
+        yield { type: 'tool-call', toolName: step.tool };
+        h.results.push(await h.tools![step.tool]!.execute(step.args));
+        yield { type: 'finish-step' };
+      }
+      if (h.script) { yield { type: 'finish-step' }; return; }
       for (const text of h.talkPieces ?? [h.talkReply]) {
         if (args.abortSignal?.aborted) { yield { type: 'abort' }; return; }
         yield { type: 'text-delta', text };
@@ -44,7 +60,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, huddleTurn, fromThePerson, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
+import { extractHuddle, huddleTurn, fromThePerson, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -60,6 +76,9 @@ beforeEach(() => {
   h.talks.length = 0;
   h.talkPieces = null;
   h.talkError = null;
+  h.script = null;
+  h.results = [];
+  h.client = undefined;
   h.signedIn = true;
   h.gatewayIds = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-5.5', 'gpt-5.6-terra', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite'];
   h.reply = reply;
@@ -193,7 +212,7 @@ describe('streamed replies (2026-11-30)', () => {
     expect(out).toEqual({ reply: 'The thread pane. Is v1.2 on web too? Okay' });
   });
 
-  it('never speaks SILENT or the ASK line, even cut into pieces', async () => {
+  it('never speaks SILENT, even cut into pieces', async () => {
     const heard: string[] = [];
     const run = async (pieces: string[]) => {
       heard.length = 0;
@@ -202,14 +221,8 @@ describe('streamed replies (2026-11-30)', () => {
     };
     expect(await run(['SI', 'LE', 'NT', '.', '\n'])).toEqual({ reply: '' });
     expect(heard).toEqual([]);
-    expect(await run(['Let me look.', '\nA', 'SK', ': Is the observer throttled? Or ', 'debounced?'])).toEqual({
-      reply: 'Let me look.', question: 'Is the observer throttled? Or debounced?',
-    });
-    expect(heard).toEqual(['Let me look.']);
-    expect(await run(['ASK: Is it ', 'throttled?'])).toEqual({ reply: '', question: 'Is it throttled?' });
-    expect(heard).toEqual([]);
-    // Words that only start like them are spoken.
-    expect((await run(['Silently', ' failing. ', '\nAsk', ' me later.'])).reply).toBe('Silently failing. Ask me later.');
+    // Words that only start like it are spoken.
+    expect((await run(['Silently', ' failing. ', 'Ask', ' me later.'])).reply).toBe('Silently failing. Ask me later.');
   });
 
   it('is told when the person is waiting for it, after the transcript', async () => {
@@ -244,10 +257,9 @@ describe('streamed replies (2026-11-30)', () => {
   it('cuts the same sentences one character at a time', () => {
     const t = new TalkerStream();
     const out: string[] = [];
-    for (const c of '**Done.** See [#1402](https://x/1402). It "works." Next\nASK: what now?') out.push(...t.push(c));
-    const end = t.end();
-    expect([...out, ...end.rest]).toEqual(['Done.', 'See #1402.', 'It "works."', 'Next']);
-    expect(end.question).toBe('what now?');
+    for (const c of '**Done.** See [#1402](https://x/1402). It "works." Next') out.push(...t.push(c));
+    expect([...out, ...t.flush()]).toEqual(['Done.', 'See #1402.', 'It "works."', 'Next']);
+    expect(t.flush()).toEqual([]);
   });
 });
 
@@ -258,18 +270,81 @@ describe('spoken', () => {
   });
 });
 
-describe('background questions (phase 3)', () => {
-  it('pulls the ASK line out of the reply', () => {
-    expect(parseTalker('Let me check that.\nASK: Does ThreadResizeHandle throttle its observer?')).toEqual({
-      reply: 'Let me check that.',
-      question: 'Does ThreadResizeHandle throttle its observer?',
-    });
-    expect(parseTalker('Got it.')).toEqual({ reply: 'Got it.' });
-  });
-
+describe('answers (phase 3)', () => {
   it('gives the talker what came back as an answer to tell', async () => {
     h.talkReply = 'It does not, so that is likely the flicker.';
     await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'Is it throttled?' }, { who: 'answer', text: 'No throttle in thread-resize-handle.tsx.' }] });
     expect(h.talks[0]!.messages[1]).toEqual({ role: 'user', content: 'Answer from checking: No throttle in thread-resize-handle.tsx.' });
+  });
+});
+
+describe('tools in a turn (2026-11-30)', () => {
+  const lines = [{ who: 'you' as const, text: 'Why does the pane flicker? And make the settings page scroll.' }];
+
+  it('says its few words before the tool, reports what it did as it does it, and once more with the result', async () => {
+    h.script = ['Sure, let me look', { tool: 'ask_agent', args: { question: 'Why does the pane flicker?' } }, 'Meanwhile, ', 'what else?'];
+    const order: string[] = [];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines, turnId: 'T1' }, { onSentence: (s) => order.push(s), onEvent: (e) => order.push(e.type) });
+    expect(order).toEqual(['Sure, let me look', 'asked', 'Meanwhile, what else?']);
+    expect(out).toEqual({
+      reply: 'Sure, let me look Meanwhile, what else?',
+      events: [{ id: 'T1:0', type: 'asked', question: 'Why does the pane flicker?' }],
+    });
+  });
+
+  it('can act without a word, and SILENT beside a tool is not spoken', async () => {
+    h.script = ['SILENT', { tool: 'add_task', args: { kind: 'pr', title: 'Scroll the settings page', quote: 'make the settings page scroll' } }, 'Added.'];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
+    expect(out.reply).toBe('Added.');
+    expect(out.events).toMatchObject([{ type: 'task_added', task: { id: 't1', asked: true } }]);
+  });
+
+  it('does nothing more once the person has talked over it', async () => {
+    const controller = new AbortController();
+    h.script = ['Sure.', { tool: 'ask_agent', args: { question: 'x?' } }];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines }, { signal: controller.signal, onSentence: () => controller.abort() });
+    expect(out.events).toBeUndefined();
+  });
+
+  it('tells the talker the list and the questions out, after the transcript', async () => {
+    h.talkReply = 'Okay.';
+    await huddleTurn({
+      agentName: 'Atlas', briefing: '', lines, expect: 'reply',
+      tasks: [{ id: 't1', kind: 'pr', title: 'Fix the flicker', detail: '', quote: 'fix it', asked: true }],
+      checks: [{ id: 'q1', question: 'Where is the pane?', seconds: 12, doing: 'Read pane.tsx' }],
+    });
+    const state = h.talks[0]!.messages[1]!.content;
+    expect(state).toContain('t1 (PR) Fix the flicker');
+    expect(state).toContain('q1 "Where is the pane?" (12s, now: Read pane.tsx)');
+    expect(h.talks[0]!.messages[2]!.content).toMatch(/waiting/);
+  });
+
+  it('has lookups only where it knows the space, and talks on when the org is unknown', async () => {
+    h.talkReply = 'Okay.';
+    const where = { orgId: 'O', spaceId: 'S', agentId: 'A' };
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
+    expect(Object.keys(h.tools!)).not.toContain('search_space');
+    expect((await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where })).reply).toBe('Okay.');
+    expect(Object.keys(h.tools!)).not.toContain('search_space');
+    h.client = {};
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where });
+    expect(Object.keys(h.tools!).sort()).toEqual(['add_task', 'agent_status', 'ask_agent', 'cancel_question', 'edit_task', 'last_huddle', 'read_thread', 'remove_task', 'search_space']);
+  });
+});
+
+describe('extracting what the call missed (2026-11-30)', () => {
+  it('is told the agreed list and never returns it again', async () => {
+    h.reply = { summary: { done: [], broken: [], asked: [] }, tasks: [
+      { kind: 'pr', title: 'Make settings page scroll', detail: '', quote: 'make the settings page scroll', asked: true },
+      { kind: 'issue', title: 'File the icon bug', detail: '', quote: 'file the icon bug', asked: true },
+    ] };
+    const out = await extractHuddle({
+      agentName: 'Atlas',
+      transcript: 'You: make the settings page scroll and file the icon bug\nAtlas: Added.',
+      tasks: [{ id: 't1', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'x', asked: true }],
+    });
+    expect(h.calls[0]!.prompt).toContain('Already on the task list');
+    expect(h.calls[0]!.prompt).toContain('- Scroll the settings page');
+    expect(out.tasks.map((t) => t.title)).toEqual(['File the icon bug']);
   });
 });

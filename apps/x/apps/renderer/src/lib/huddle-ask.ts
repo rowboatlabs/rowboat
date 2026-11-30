@@ -1,3 +1,4 @@
+import type { HuddleLine } from '@x/shared/dist/huddle.js'
 import { mentionToken } from '@x/shared/dist/spaces.js'
 import { invokeSpace } from '@/lib/spaces-invoke'
 
@@ -18,11 +19,18 @@ const MAX_ANSWER_CHARS = 4000
 
 export type HuddleAgentRef = { id: string; name: string }
 
-export function huddleQuestionBody(agent: HuddleAgentRef, question: string): string {
+/** What was just said, so a question that leans on it still makes sense (2026-11-30). */
+const CONTEXT_LINES = 8
+const CONTEXT_CHARS = 1500
+
+export function huddleQuestionBody(agent: HuddleAgentRef, question: string, lines: readonly HuddleLine[] = []): string {
+    const recent = lines.filter((l) => l.who !== 'answer').slice(-CONTEXT_LINES)
+        .map((l) => `${l.who === 'you' ? 'Me' : agent.name}: ${l.text}`).join('\n').slice(-CONTEXT_CHARS)
     return [
         `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} a question from our huddle. Answer in a few plain sentences.`,
         'This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
         question.trim(),
+        ...(recent ? [`For context, the last of what we said (speech-to-text, so words may be off):\n${recent.replace(/^/gm, '> ')}`] : []),
     ].join('\n\n')
 }
 
@@ -41,34 +49,73 @@ export type HuddleQuestionThread = { spaceId: string; rootMessageId: string }
  * read (2026-11-25, the user: "ideally, we want the messages to be sent in
  * the same session").
  */
-export async function postHuddleQuestion(input: { orgId: string; agent: HuddleAgentRef; question: string; thread?: HuddleQuestionThread }): Promise<{ thread: HuddleQuestionThread; offset: number }> {
+export async function postHuddleQuestion(input: { orgId: string; agent: HuddleAgentRef; question: string; lines?: readonly HuddleLine[]; thread?: HuddleQuestionThread }): Promise<{ thread: HuddleQuestionThread; offset: number; messageId: string }> {
     const { orgId, agent } = input
     const spaceId = input.thread?.spaceId ?? (await window.ipc.invoke('spaces:openDirect', { orgId, memberId: agent.id })).space.id
     const { message } = await invokeSpace('spaces:postMessage', {
         orgId,
         spaceId,
-        body: huddleQuestionBody(agent, input.question),
+        body: huddleQuestionBody(agent, input.question, input.lines),
         ...(input.thread ? { threadRoot: input.thread.rootMessageId } : {}),
         agentOptions: { [agent.id]: { ...HUDDLE_QUESTION_OPTION } },
     })
-    return { thread: input.thread ?? { spaceId, rootMessageId: message.id }, offset: message.offset }
+    return { thread: input.thread ?? { spaceId, rootMessageId: message.id }, offset: message.offset, messageId: message.id }
 }
 
-/** The agent's first reply in the thread after the question, or a rejection when it doesn't answer in time. */
-export async function waitForHuddleAnswer(input: { orgId: string; agent: HuddleAgentRef; thread: HuddleQuestionThread; after: number; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
+/**
+ * The agent's first reply in the thread after the question, or a rejection
+ * when it doesn't answer in time, or its run ends without one. `onDoing`
+ * hears what it is doing meanwhile (2026-11-30).
+ */
+export async function waitForHuddleAnswer(input: { orgId: string; agent: HuddleAgentRef; thread: HuddleQuestionThread; after: number; messageId?: string; onDoing?: (activity: string) => void; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
     const { orgId, agent, thread, signal } = input
     const deadline = Date.now() + (input.timeoutMs ?? TIMEOUT_MS)
+    let doing = ''
     while (Date.now() < deadline) {
         await wait(input.pollMs ?? POLL_MS, signal)
+        // The run first: one seen finished has its reply in the thread read after it.
+        const run = await questionRun(orgId, agent, thread, input.messageId)
         const page = await window.ipc.invoke('spaces:listThread', { orgId, spaceId: thread.spaceId, rootMessageId: thread.rootMessageId }).catch(() => null)
+        if (signal?.aborted) throw new Error('The huddle ended')
         const reply = page?.messages.find((m) => m.author.memberId === agent.id && m.offset > input.after && m.body.trim())
         if (reply) return reply.body.trim().slice(0, MAX_ANSWER_CHARS)
+        if (run && page && ['failed', 'cancelled', 'refused'].includes(run.state)) {
+            throw new Error(run.error ?? run.refusal?.message ?? `${agent.name} stopped without answering`)
+        }
+        if (run?.activity && run.activity !== doing) {
+            doing = run.activity
+            input.onDoing?.(doing)
+        }
     }
     throw new Error(`${agent.name} didn’t answer in time; its machine may be offline`)
 }
 
+/** The agent's run on a question, when the org can say. */
+async function questionRun(orgId: string, agent: HuddleAgentRef, thread: HuddleQuestionThread, messageId?: string) {
+    if (!messageId) return null
+    const listed = await window.ipc.invoke('spaces:listInvocations', { orgId, spaceId: thread.spaceId, threadRootId: thread.rootMessageId }).catch(() => null)
+    return listed?.invocations.find((i) => i.agentId === agent.id && i.trigger.messageId === messageId) ?? null
+}
+
+/** Stops the agent's run on a question nobody wants answered any more. */
+export async function stopHuddleQuestion(input: { orgId: string; agent: HuddleAgentRef; thread: HuddleQuestionThread; messageId: string }): Promise<void> {
+    const run = await questionRun(input.orgId, input.agent, input.thread, input.messageId)
+    if (!run || ['done', 'failed', 'cancelled', 'refused'].includes(run.state)) return
+    await window.ipc.invoke('spaces:cancelInvocation', { orgId: input.orgId, invocationId: run.id })
+}
+
+/** What the agent is doing, as a line to say: its activity names tools and paths, which nobody wants read out. */
+export function spokenDoing(activity: string): string {
+    const file = /([\w.-]+\.[a-z]{1,5})\b/i.exec(activity.split('/').pop() ?? '')?.[1]
+    if (/^read/i.test(activity)) return file ? `Still on it, I’m reading ${file} now.` : 'Still on it, I’m reading the code now.'
+    if (/\b(?:grep|search|find|glob|rg|list)\b/i.test(activity)) return 'Still on it, I’m searching the code now.'
+    if (/\b(?:bash|terminal|run|git|gh|npm|pnpm)\b/i.test(activity)) return 'Still on it, I’m running a check now.'
+    if (/\b(?:fetch|web|browse)\b/i.test(activity)) return 'Still on it, I’m looking something up now.'
+    return ''
+}
+
 /** Asks the agent in its owner's DM (in `thread` when given) and resolves with its reply. */
 export async function askAgent(input: { orgId: string; agent: HuddleAgentRef; question: string; thread?: HuddleQuestionThread; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<string> {
-    const { thread, offset } = await postHuddleQuestion(input)
-    return waitForHuddleAnswer({ ...input, thread, after: offset })
+    const { thread, offset, messageId } = await postHuddleQuestion(input)
+    return waitForHuddleAnswer({ ...input, thread, after: offset, messageId })
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
@@ -6,13 +6,20 @@ import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/components/ui/sonner', () => ({ Toaster: () => null }))
+vi.mock('./huddle-call', () => ({
+    HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[]) => void }) => {
+        h.hangUp = props.onHangUp
+        h.callSpace = props.spaceId
+        return null
+    },
+}))
 vi.mock('@/hooks/use-voice-available', () => ({ useVoiceInputAvailable: () => h.voice }))
 vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ voice: true }))
+const h = vi.hoisted(() => ({ voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[]) => void) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -130,6 +137,40 @@ describe('HuddleWindow', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Remove task 1' }))
         await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
         expect(screen.getByRole('button', { name: 'Approve 2 tasks' })).toBeInTheDocument()
+    })
+})
+
+describe('a call’s own task list (2026-11-30)', () => {
+    const live = [{ id: 't1', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'make it scroll', asked: true }]
+    const lines = [{ who: 'you', text: 'Make the settings page scroll.' }]
+    const callAndHangUp = async (tasks: unknown[]) => {
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: /Start huddle/ }))
+        await waitFor(() => expect(h.hangUp).not.toBeNull())
+        expect(h.callSpace).toBe('S1')
+        await act(async () => h.hangUp!(lines, tasks))
+        await screen.findByRole('button', { name: 'Post summary only' })
+    }
+    beforeEach(() => { h.hangUp = null })
+
+    it('comes first and approved; what the extractor adds is a suggestion, ticked only when asked for', async () => {
+        await callAndHangUp(live)
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: Make the settings page scroll.', tasks: live })
+        expect(screen.getAllByRole('textbox', { name: /Task \d title/ }).map((i) => (i as HTMLInputElement).value)).toEqual(['Scroll the settings page', 'Stop the flicker', 'Android icons are wrong'])
+        expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true'])
+        expect(screen.getAllByText('Suggested · not agreed in the call')).toHaveLength(2)
+        // What is posted carries no marks of where it came from.
+        fireEvent.click(screen.getByRole('button', { name: 'Approve 2 tasks' }))
+        await waitFor(() => expect(posts).toHaveLength(2))
+        expect(posts[1]!.body).toContain('1. **PR:** Scroll the settings page')
+        expect(posts[1]!.body).toContain('2. **Issue:** Android icons are wrong')
+    })
+
+    it('without one, what was picked out is the list, as before', async () => {
+        await callAndHangUp([])
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: Make the settings page scroll.' })
+        expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true'])
+        expect(screen.queryByText(/Suggested/)).toBeNull()
     })
 })
 

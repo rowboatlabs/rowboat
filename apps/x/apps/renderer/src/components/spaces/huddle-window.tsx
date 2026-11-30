@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@/App.css'
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Phone } from 'lucide-react'
-import { transcriptText, type HuddleExtract, type HuddleLine, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
+import { transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Shimmer } from '@/components/ai-elements/shimmer'
@@ -54,6 +54,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const [step, setStep] = useState<Step>('start')
     const [transcript, setTranscript] = useState('')
     const [summary, setSummary] = useState<HuddleExtract['summary'] | null>(null)
+    // The list agreed in the call, kept for a read that has to be tried again.
+    const liveTasksRef = useRef<HuddleLiveTask[]>([])
     const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
     const endCallRef = useRef<(() => void) | null>(null)
@@ -78,9 +80,15 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         if (!text.trim()) return
         setStep('extracting')
         try {
-            const out = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: text })
+            const out = await window.ipc.invoke('spaces:extractHuddle', { agentName: agent.name, transcript: text, ...(liveTasksRef.current.length > 0 ? { tasks: liveTasksRef.current } : {}) })
             setSummary(out.summary)
-            setDrafts(out.tasks.map((t, i) => ({ ...t, key: i, approved: true })))
+            // The call's own list first, as agreed. What the extractor adds to it is a suggestion (2026-11-30);
+            // with no list, what it picked out is the list, as it always was.
+            const agreed = liveTasksRef.current.map(({ kind, title, detail, quote, asked }) => ({ kind, title, detail, quote, asked }))
+            setDrafts([
+                ...agreed.map((t) => ({ ...t, approved: true })),
+                ...out.tasks.map((t) => ({ ...t, approved: agreed.length === 0 || t.asked, ...(agreed.length > 0 ? { suggested: true } : {}) })),
+            ].map((t, key) => ({ ...t, key })))
             setStep('review')
         } catch (err) {
             // The gateway refuses with a bare 403 when credits run out (2026-11-25); say so.
@@ -89,8 +97,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
     }
 
-    const hungUp = (lines: HuddleLine[]) => {
+    const hungUp = (lines: HuddleLine[], tasks: HuddleLiveTask[]) => {
         endCallRef.current = null
+        liveTasksRef.current = tasks
         if (!lines.some((l) => l.who === 'you')) {
             setStep('start')
             return
@@ -152,7 +161,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             <Phone className="size-4" /> Start huddle
                         </Button>
                         {!voice && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
-                        <button type="button" onClick={() => setStep('paste')} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
+                        <button type="button" onClick={() => { liveTasksRef.current = []; setStep('paste') }} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
                             Paste a transcript instead
                         </button>
                     </div>
@@ -181,7 +190,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
 
             {step === 'call' && (
                 <HuddleStep id="call">
-                    <HuddleCall orgId={orgId} agentId={agent.id} agentName={agent.name} spaceName={spaceName} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
+                    <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} spaceName={spaceName} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
                 </HuddleStep>
             )}
 
