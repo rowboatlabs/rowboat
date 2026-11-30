@@ -490,13 +490,18 @@ export const MessageRow = memo(function MessageRow({
         {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
       </View>
       <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>
-            {name}
-            {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>{time}</Text>
-          {message.editedAt ? <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>(edited)</Text> : null}
+        {/* The pill stays out of the baseline row (2026-11-30): with a bordered box
+            in it Yoga measures the row 2.3pt taller than it lays it out, and every
+            session in a stream left that much blank space under its last message. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
+              {name}
+              {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>{time}</Text>
+            {message.editedAt ? <Text style={{ fontSize: 12, color: colors.tertiaryLabel }}>(edited)</Text> : null}
+          </View>
           <SessionPill message={message} />
         </View>
         {message.approval && approvalCard ? (
