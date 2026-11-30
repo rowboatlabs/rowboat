@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { Check, ListPlus, ListX, Loader2, Lock, PencilLine, Search, Maximize2, Mic, MicOff, Minimize2, PhoneOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent } from '@x/shared/dist/huddle.js'
-import { Shimmer } from '@/components/ai-elements/shimmer'
-import { HuddleFace, HuddleStatus, HuddleTitleBar, type FaceState } from '@/components/spaces/huddle-parts'
-import { HuddlePanel, type HuddleAnswered, type HuddleCheckView } from '@/components/spaces/huddle-panel'
-import { useHuddleWide } from '@/hooks/use-huddle-wide'
+import { HuddleStage, type HuddleNote, type HuddleStatusName } from '@/components/spaces/huddle-stage'
+import type { HuddleAnswered, HuddleCheckView } from '@/components/spaces/huddle-panel'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
 import { useVoiceTTS } from '@/hooks/useVoiceTTS'
@@ -15,7 +11,6 @@ import { postHuddleQuestion, spokenDoing, stopHuddleQuestion, waitForHuddleAnswe
 import { applyTaskEvent } from '@/lib/huddle-live-tasks'
 import { toast } from '@/lib/toast'
 import { humanizeModelError } from '@/lib/billing-error'
-import { cn } from '@/lib/utils'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): the call. One turn: the
 // person speaks, a second of quiet ends it, the talker (a fast model speaking
@@ -38,12 +33,9 @@ import { cn } from '@/lib/utils'
 // asks the agent (core's huddle-tools.ts). What it does arrives as events,
 // as it does it; the call keeps the list and shows each one in the captions.
 //
-// Panel (2026-11-30, huddle-panel.tsx): what it is doing now, the task list
-// and its answers, beside the transcript. The person can stop a question and
-// change the list by hand; the talker is told what was dropped or stopped,
-// so it doesn't bring it back.
-
-type Status = 'starting' | 'listening' | 'thinking' | 'speaking'
+// By hand (2026-11-30): the person can stop a question and change the list;
+// the talker is told what was dropped or stopped, so it doesn't bring it
+// back. What it all looks like is huddle-stage.tsx.
 
 // Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
 const PAUSE_MS = 1500
@@ -66,19 +58,15 @@ type Check = { id: string; question: string; askedAt: number; nudges: number; do
 type Dropped = HuddleLiveTask & { said: number }
 // What the talker is told it must not bring back: the latest few.
 const TOLD_BACK = 10
-/** Something the talker did, shown in the captions where it did it. */
-type Note = { id: string; at: number; kind: 'added' | 'edited' | 'removed' | 'lookup' | 'stopped'; text: string }
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
 type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
 
-export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, briefing, keyterms, onHangUp, endRef }: {
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the talker has none. */
     spaceId?: string
     agentId: string
     agentName: string
-    /** Shown in the title bar. */
-    spaceName?: string
     briefing: string
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
@@ -97,7 +85,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     const [muted, setMuted] = useState(false)
     const [started, setStarted] = useState(false)
     const [elapsed, setElapsed] = useState(0)
-    // What is sounding now, for full view: a reply's sentence or a quick line.
+    // What is sounding now: a reply's sentence or a quick line.
     const [saying, setSaying] = useState('')
     const clip = useHuddleClips(started)
     const turnRef = useRef(0)
@@ -118,7 +106,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     const mutedRef = useRef(false)
     const lastEchoRef = useRef(0)
     // Answers back from the agent, waiting for a pause; and the questions still out.
-    const answersRef = useRef<Array<{ id: string; line: HuddleLine }>>([])
+    const answersRef = useRef<HuddleLine[]>([])
     const [checks, setChecks] = useState<HuddleCheckView[]>([])
     const [answered, setAnswered] = useState<HuddleAnswered[]>([])
     const stoppedRef = useRef<string[]>([])
@@ -129,7 +117,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     const [dropped, setDropped] = useState<Dropped[]>([])
     const droppedRef = useRef<Dropped[]>([])
     const byHandRef = useRef(0)
-    const [notes, setNotes] = useState<Note[]>([])
+    const [notes, setNotes] = useState<HuddleNote[]>([])
     const seenEventsRef = useRef(new Set<string>())
     // This huddle's thread in the DM with the agent, once its first question is posted.
     const threadRef = useRef<Promise<HuddleQuestionThread> | null>(null)
@@ -260,8 +248,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
             if (!checksRef.current.includes(check)) return
             showChecks(checksRef.current.filter((c) => c !== check))
             if (endedRef.current) return
-            answersRef.current.push({ id: check.id, line: { who: 'answer', text: `${question} — ${state === 'failed' ? `couldn’t check: ${text}` : text}` } })
-            setAnswered((all) => [...all, { id: check.id, question, state, text, told: false, ...(check.posted ? { thread: check.posted.thread } : {}) }])
+            answersRef.current.push({ who: 'answer', text: `${question} — ${state === 'failed' ? `couldn’t check: ${text}` : text}` })
+            setAnswered((all) => [...all, { id: check.id, question, state, text, ...(check.posted ? { thread: check.posted.thread } : {}) }])
         }
         const agent = { id: agentId, name: agentName }
         const signal = check.stop.signal
@@ -293,7 +281,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         showChecks(checksRef.current.filter((c) => c !== check))
         check.stop.abort()
         stoppedRef.current.push(check.question)
-        setAnswered((all) => [...all, { id, question: check.question, state: 'stopped', text: 'Stopped before it answered.', told: true, ...(check.posted ? { thread: check.posted.thread } : {}) }])
+        setAnswered((all) => [...all, { id, question: check.question, state: 'stopped', text: 'Stopped before it answered.', ...(check.posted ? { thread: check.posted.thread } : {}) }])
         // Posted already: the agent is told to stop. Otherwise it is told once it is.
         if (check.posted) void stopHuddleQuestion({ orgId, agent: { id: agentId, name: agentName }, ...check.posted }).catch(() => {})
         return check.question
@@ -340,7 +328,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     const onEvent = useCallback((event: HuddleToolEvent) => {
         if (endedRef.current || seenEventsRef.current.has(event.id)) return
         seenEventsRef.current.add(event.id)
-        const note = (kind: Note['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }])
+        const note = (kind: HuddleNote['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }])
         if (event.type === 'asked') return ask(event.question)
         if (event.type === 'lookup') return note('lookup', event.label)
         if (event.type === 'cancelled') {
@@ -437,7 +425,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
         for (const c of checksRef.current) c.stop.abort()
         logTimings(timingsRef.current, listener.timing?.())
         // Answers that came back but weren't told yet still belong in the transcript.
-        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current.map((a) => a.line)], named(tasksRef.current), droppedRef.current.map((d) => d.title))
+        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current], named(tasksRef.current), droppedRef.current.map((d) => d.title))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onHangUp, stopTurn, tts])
 
@@ -518,9 +506,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
             const now = Date.now()
             if (answersRef.current.length > 0) {
                 if (now - lastHeardRef.current < PAUSE_MS) return
-                const telling = answersRef.current.splice(0)
-                for (const { line } of telling) push(line)
-                setAnswered((all) => all.map((a) => (telling.some((t) => t.id === a.id) ? { ...a, told: true } : a)))
+                for (const line of answersRef.current.splice(0)) push(line)
                 void takeTurnRef.current(false)
                 return
             }
@@ -574,171 +560,45 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, spaceName, brie
     // Once heard, a lost socket is a reconnect; its words are kept meanwhile.
     const [wasConnected, setWasConnected] = useState(false)
     if (listener.connected && !wasConnected) setWasConnected(true)
-    const status: Status = !started || !listener.connected ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
+    const status: HuddleStatusName = !started || !listener.connected ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
     // Counts down to the 30-minute cap, so the limit is in view.
     const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
     const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
-    const face: FaceState = status === 'starting' ? 'idle' : status
-    const statusText = status === 'starting' ? (wasConnected ? 'Reconnecting…' : 'Connecting…')
-        : status === 'thinking' ? <Shimmer duration={1.6}>Thinking…</Shimmer>
-        : status === 'speaking' ? 'Speaking'
-        : muted ? 'You’re muted' : 'Listening'
-    const statusKey = muted && status === 'listening' ? 'muted' : status
 
-    // Full view (2026-11-25): the window decides by its width; the button asks main to maximize or restore.
-    const wide = useHuddleWide()
-    const roomy = useHuddleWide(ROOMY_PX)
-    const [tab, setTab] = useState<'transcript' | 'panel'>('transcript')
-    const titleBar = (
-        <HuddleTitleBar
-            title={`Huddle with ${agentName}`}
-            detail={spaceName}
-            divided={wide}
-            right={<>
-                <span title="Only you can see this until you hang up" className="text-muted-foreground"><Lock className="size-3.5" aria-label="Private until you hang up" /></span>
-                <span className="min-w-[38px] text-right text-xs tabular-nums text-muted-foreground" title="Huddles end at 30 minutes" aria-label={`${clock} left`}>{clock}</span>
-                <button
-                    type="button"
-                    onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => {})}
-                    aria-label={wide ? 'Exit full view' : 'Full view'}
-                    title={wide ? 'Exit full view' : 'Full view'}
-                    className="-mr-1 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                    {wide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                </button>
-            </>}
-        />
-    )
-    const controls = (
-        <CallControls wide={wide} started={started} muted={muted} onMute={toggleMute} onHangUp={hangUp} />
-    )
-
-    const panel = (
-        <HuddlePanel
-            agentName={agentName}
-            checks={checks}
-            tasks={tasks}
-            dropped={dropped}
-            answered={answered}
-            onStop={stopCheck}
-            onEdit={editTask}
-            onRemove={dropTask}
-            onPutBack={putBack}
-            onAdd={addTask}
-            onOpenThread={openThread}
-        />
-    )
-    const tabs = <CallTabs tab={tab} onTab={setTab} tasks={tasks.length} checks={checks.length} />
-    const questions = checks.map((c) => c.question)
-
-    if (!wide) {
-        return (
-            <div className="flex min-h-0 flex-1 flex-col">
-                {titleBar}
-                <div className="flex shrink-0 flex-col items-center gap-2 pb-4 pt-2">
-                    <HuddleFace id={agentId} name={agentName} state={face} />
-                    <div className="text-[15px] font-semibold tracking-tight">{agentName}</div>
-                    <HuddleStatus id={statusKey}>{statusText}</HuddleStatus>
-                </div>
-                {tabs}
-                {tab === 'panel' ? panel : <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={questions} />}
-                <div className="shrink-0 border-t border-border/60 px-6 py-4">{controls}</div>
-            </div>
-        )
-    }
-
-    // What is being said right now, large under the face: your words as they
-    // come in, or the agent's line while it speaks.
-    const now = interim ? { who: 'you' as const, text: interim } : status === 'speaking' && saying ? { who: 'agent' as const, text: saying } : null
+    // The orb moves with whoever is talking: the agent's voice, else the mic.
+    const ttsLevel = tts.getLevel
+    const micLevel = listener.getLevel
+    const level = useCallback(() => (audibleRef.current ? ttsLevel() : micLevel()), [ttsLevel, micLevel])
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            {titleBar}
-            <motion.div
-                className={cn('grid min-h-0 flex-1', roomy ? 'grid-cols-[minmax(0,1fr)_minmax(320px,380px)_minmax(320px,380px)]' : 'grid-cols-[minmax(0,1fr)_minmax(340px,420px)]')}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.2 }}
-            >
-                <div className="relative flex min-h-0 flex-col bg-[radial-gradient(ellipse_at_50%_38%,var(--muted)_0%,transparent_62%)]">
-                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-10">
-                        <HuddleFace id={agentId} name={agentName} state={face} size="xl" />
-                        <div className="text-2xl font-semibold tracking-tight">{agentName}</div>
-                        <HuddleStatus id={statusKey}>{statusText}</HuddleStatus>
-                        <div className="mt-4 flex h-24 w-full max-w-2xl items-start justify-center text-center">
-                            <AnimatePresence mode="wait" initial={false}>
-                                {now ? (
-                                    <motion.p
-                                        key={now.who}
-                                        initial={{ opacity: 0, y: 4 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0 }}
-                                        transition={{ duration: 0.18 }}
-                                        className={cn('line-clamp-3 text-lg leading-relaxed', now.who === 'you' ? 'text-muted-foreground' : 'text-foreground/90')}
-                                    >
-                                        {now.text}
-                                    </motion.p>
-                                ) : (
-                                    <motion.p key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-[13px] text-muted-foreground">
-                                        Open mic · {agentName} speaks up when something is unclear
-                                    </motion.p>
-                                )}
-                            </AnimatePresence>
-                        </div>
-                    </div>
-                    <div className="flex w-full shrink-0 flex-col items-center gap-4 px-10 pb-8">
-                        {controls}
-                    </div>
-                </div>
-                {roomy ? <>
-                    <aside aria-label="Transcript" className="flex min-h-0 min-w-0 flex-col border-l border-border/60">
-                        <div className="flex h-11 shrink-0 items-center gap-2 px-6">
-                            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Transcript</span>
-                            {started && <span className="size-1.5 animate-pulse rounded-full bg-red-500" aria-label="Live" title="Live" />}
-                        </div>
-                        <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={[]} />
-                    </aside>
-                    <aside aria-label="Tasks and checks" className="flex min-h-0 min-w-0 flex-col border-l border-border/60">{panel}</aside>
-                </> : (
-                    <aside aria-label="Call details" className="flex min-h-0 min-w-0 flex-col border-l border-border/60 pt-2">
-                        {tabs}
-                        {tab === 'panel' ? panel : <Captions agentName={agentName} lines={lines} notes={notes} interim={interim} checking={questions} />}
-                    </aside>
-                )}
-            </motion.div>
-        </div>
+        <HuddleStage
+            agentId={agentId}
+            agentName={agentName}
+            status={status}
+            reconnecting={wasConnected}
+            started={started}
+            muted={muted}
+            clock={clock}
+            lines={lines}
+            notes={notes}
+            interim={interim}
+            saying={saying}
+            checks={checks}
+            answered={answered}
+            tasks={tasks}
+            dropped={dropped}
+            taskActions={{ onEdit: editTask, onRemove: dropTask, onPutBack: putBack, onAdd: addTask }}
+            level={level}
+            onStop={stopCheck}
+            onOpenThread={openThread}
+            onMute={toggleMute}
+            onHangUp={hangUp}
+        />
     )
 }
-
-// Full view past this width shows the transcript and the panel side by side; below it, one at a time.
-const ROOMY_PX = 1240
 
 /** A title being retyped by hand can be empty for a moment; nobody is told of that one. */
 const named = (tasks: readonly HuddleLiveTask[]) => tasks.filter((t) => t.title.trim())
-
-/** Transcript, or what the agent is doing and has on its list. */
-function CallTabs({ tab, onTab, tasks, checks }: { tab: 'transcript' | 'panel'; onTab: (tab: 'transcript' | 'panel') => void; tasks: number; checks: number }) {
-    const item = (value: 'transcript' | 'panel', label: string, extra?: ReactNode) => (
-        <button
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => onTab(value)}
-            className={cn('flex h-9 flex-1 items-center justify-center gap-1.5 border-b-2 text-xs font-medium transition-colors', tab === value ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-        >
-            {label}{extra}
-        </button>
-    )
-    return (
-        <div role="tablist" aria-label="Call details" className="flex shrink-0 border-b border-border/60 px-4">
-            {item('transcript', 'Transcript')}
-            {item('panel', 'Tasks & checks', <>
-                {tasks > 0 && <span className="rounded-full bg-muted px-1.5 py-px text-[11px] tabular-nums text-foreground" aria-label={`${tasks} ${tasks === 1 ? 'task' : 'tasks'}`}>{tasks}</span>}
-                {checks > 0 && <Loader2 className="size-3 animate-spin" aria-label={`${checks} being checked`} />}
-            </>)}
-        </div>
-    )
-}
 
 /** True when the agent's last line was a question, so what they say next is its answer. */
 function answersAgent(lines: readonly HuddleLine[]): boolean {
@@ -753,137 +613,4 @@ function logTimings(turns: readonly TurnTiming[], stt?: { engine: string; wordLa
         return xs.length > 0 ? `${xs[Math.floor(xs.length / 2)]}ms` : '–'
     }
     console.info(`[huddle] ${turns.length} turns · speech-to-text ${stt?.engine ?? '–'}, words ${stt?.wordLagMs ?? '–'}ms behind · after you stop: first sentence ${median('sentence')}, first sound ${median('sound')}, quick line ${median('quick')}`)
-}
-
-/** Mute and hang up. In full view they're larger and labelled. */
-function CallControls({ wide, started, muted, onMute, onHangUp }: { wide: boolean; started: boolean; muted: boolean; onMute: () => void; onHangUp: () => void }) {
-    const round = wide ? 'size-14' : 'size-11'
-    const icon = wide ? 'size-5' : 'size-[18px]'
-    const label = (text: string) => wide && <span className="text-[11px] text-muted-foreground">{text}</span>
-    return (
-        <div className={cn('flex items-start justify-center', wide ? 'gap-8' : 'gap-4')}>
-            <div className="flex flex-col items-center gap-1.5">
-                <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={onMute}
-                    disabled={!started}
-                    aria-label={muted ? 'Unmute' : 'Mute'}
-                    aria-pressed={muted}
-                    title={muted ? 'Unmute' : 'Mute'}
-                    className={cn(
-                        'grid place-items-center rounded-full transition-colors disabled:opacity-40', round,
-                        muted ? 'bg-foreground text-background' : 'bg-muted text-foreground hover:bg-muted/70',
-                    )}
-                >
-                    {muted ? <MicOff className={icon} /> : <Mic className={icon} />}
-                </motion.button>
-                {label(muted ? 'Unmute' : 'Mute')}
-            </div>
-            <div className="flex flex-col items-center gap-1.5">
-                <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={onHangUp}
-                    disabled={!started}
-                    aria-label="Hang up"
-                    title="Hang up"
-                    className={cn('grid place-items-center rounded-full bg-red-500 text-white transition-colors hover:bg-red-600 disabled:opacity-40', wide ? 'h-14 w-20' : 'h-11 w-16')}
-                >
-                    <PhoneOff className={icon} />
-                </motion.button>
-                {label('Hang up')}
-            </div>
-        </div>
-    )
-}
-
-type Group = { who: 'you' | 'agent'; text: string } | { who: 'answer'; question: string } | { who: 'note'; note: Note }
-
-/** Lines in a row from the same speaker read as one turn; what the talker did sits where it did it. */
-function groupLines(lines: readonly HuddleLine[], notes: readonly Note[]): Group[] {
-    const out: Group[] = []
-    const notesAt = (i: number) => { for (const note of notes) if (note.at === i) out.push({ who: 'note', note }) }
-    lines.forEach((l, i) => {
-        notesAt(i)
-        if (l.who === 'answer') {
-            out.push({ who: 'answer', question: l.text.split(' — ')[0] ?? l.text })
-            return
-        }
-        const last = out[out.length - 1]
-        if (last && last.who === l.who) last.text = `${last.text} ${l.text}`
-        else out.push({ who: l.who, text: l.text })
-    })
-    for (const note of notes) if (note.at >= lines.length) out.push({ who: 'note', note })
-    return out
-}
-
-const NOTE_ICONS = { added: ListPlus, edited: PencilLine, removed: ListX, lookup: Search, stopped: ListX } as const
-
-function NoteRow({ note }: { note: Note }) {
-    const Icon = NOTE_ICONS[note.kind]
-    return (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
-            <Icon className={cn('size-3.5 shrink-0', note.kind === 'added' && 'text-foreground')} />
-            <span className={cn('truncate', note.kind === 'added' && 'text-foreground/90')} title={note.text}>{note.text}</span>
-        </motion.div>
-    )
-}
-
-/** The live transcript: speaker, then what they said; it follows the newest line unless you scroll up. */
-function Captions({ agentName, lines, notes, interim, checking }: { agentName: string; lines: readonly HuddleLine[]; notes: readonly Note[]; interim: string; checking: readonly string[] }) {
-    const groups = useMemo(() => groupLines(lines, notes), [lines, notes])
-    const scrollRef = useRef<HTMLDivElement>(null)
-    const pinnedRef = useRef(true)
-    useLayoutEffect(() => {
-        const el = scrollRef.current
-        if (el && pinnedRef.current) el.scrollTop = el.scrollHeight
-    }, [groups, interim, checking])
-    const lastIsYou = groups[groups.length - 1]?.who === 'you'
-    const empty = groups.length === 0 && !interim
-
-    return (
-        <section aria-label="Captions" className="relative min-h-0 flex-1">
-            <div
-                ref={scrollRef}
-                onScroll={(e) => {
-                    const el = e.currentTarget
-                    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-                }}
-                className="h-full overflow-y-auto px-6 pb-4 pt-2 [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
-            >
-                {empty && (
-                    <p className="pt-6 text-center text-[13px] leading-relaxed text-muted-foreground">
-                        Start talking: what got done,<br />what’s broken, and what’s next.
-                    </p>
-                )}
-                {groups.map((g, i) => g.who === 'note' ? <NoteRow key={i} note={g.note} /> : g.who === 'answer' ? (
-                    <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
-                        <Check className="size-3.5 shrink-0" />
-                        <span className="truncate">Checked the code: {g.question}</span>
-                    </motion.div>
-                ) : (
-                    <motion.div key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="mb-4">
-                        <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.who === 'you' ? 'You' : agentName}</div>
-                        <p className="text-[14px] leading-relaxed text-foreground/90">
-                            {g.text}
-                            {interim && i === groups.length - 1 && lastIsYou && <span className="text-muted-foreground"> {interim}</span>}
-                        </p>
-                    </motion.div>
-                ))}
-                {interim && !lastIsYou && (
-                    <div className="mb-4">
-                        <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">You</div>
-                        <p className="text-[14px] leading-relaxed text-muted-foreground">{interim}</p>
-                    </div>
-                )}
-                {checking.map((q) => (
-                    <motion.div key={q} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                        <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                        <span className="truncate"><span className="font-medium text-foreground/80">Checking the code</span> · {q}</span>
-                    </motion.div>
-                ))}
-            </div>
-        </section>
-    )
 }

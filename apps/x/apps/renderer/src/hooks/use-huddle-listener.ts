@@ -43,6 +43,7 @@ export function useHuddleListener(handlers: {
     const runRef = useRef(0)
     const lostTurnRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const mutedRef = useRef(false)
+    const levelRef = useRef(0)
     const wsRef = useRef<WebSocket | null>(null)
     const streamRef = useRef<MediaStream | null>(null)
     const ctxRef = useRef<AudioContext | null>(null)
@@ -219,6 +220,9 @@ export function useHuddleListener(handlers: {
             const float32 = e.inputBuffer.getChannelData(0)
             // Muted sends silence, not your voice: Deepgram drops a stream with nothing on it.
             const int16 = new Int16Array(float32.length)
+            let sum = 0
+            for (const x of float32) sum += x * x
+            levelRef.current = mutedRef.current ? 0 : Math.min(1, Math.sqrt(sum / float32.length) * 6)
             for (let i = 0; !mutedRef.current && i < float32.length; i++) {
                 const s = Math.max(-1, Math.min(1, float32[i]))
                 int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff
@@ -258,5 +262,8 @@ export function useHuddleListener(handlers: {
         return { engine: engineRef.current, wordLagMs: lags.length > 0 ? Math.round(lags[Math.floor(lags.length / 2)]!) : null }
     }, [])
 
-    return { start, stop, setMuted, listening, connected, timing }
+    /** How loud the mic is now, 0 to 1; none while muted. */
+    const getLevel = useCallback(() => (activeRef.current ? levelRef.current : 0), [])
+
+    return { start, stop, setMuted, listening, connected, timing, getLevel }
 }

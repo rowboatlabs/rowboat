@@ -116,7 +116,7 @@ describe('extractHuddle', () => {
   });
 
   it('refuses an empty transcript', async () => {
-    await expect(extractHuddle({ agentName: 'Atlas', transcript: '   ' })).rejects.toThrow(/Paste/);
+    await expect(extractHuddle({ agentName: 'Atlas', transcript: '   ' })).rejects.toThrow(/nothing to read/);
   });
 });
 
@@ -154,7 +154,7 @@ describe('tasks are the person’s (2026-11-30)', () => {
     expect(run(task('Invented', 'rewrite the billing service in rust'), task('No words', ''), task('Asked', '', true))).toEqual(['Asked']);
   });
 
-  it('leaves a pasted standup alone: it doesn’t say who spoke', () => {
+  it('leaves a transcript alone that doesn’t say who spoke', () => {
     const out = { summary: { done: [], broken: [], asked: [] }, tasks: [task('Stop the flicker', 'it flickers')] };
     expect(fromThePerson(out, 'I shipped the fix.\nthe pane flickers now')).toBe(out);
   });

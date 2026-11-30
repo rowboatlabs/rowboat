@@ -18,9 +18,10 @@ import { dispatchUrl } from "./deeplink.js";
 type Layout = "lobby" | "call" | "review";
 
 const SIZES: Record<Layout, { width: number; height: number; minWidth: number; minHeight: number }> = {
-    lobby: { width: 400, height: 560, minWidth: 360, minHeight: 480 },
+    // The start is the call's size, so starting moves nothing (2026-12-01).
+    lobby: { width: 400, height: 720, minWidth: 360, minHeight: 560 },
     // Tall enough for the panel under the face (2026-11-30).
-    call: { width: 400, height: 720, minWidth: 360, minHeight: 520 },
+    call: { width: 400, height: 720, minWidth: 360, minHeight: 560 },
     review: { width: 600, height: 760, minWidth: 480, minHeight: 560 },
 };
 
@@ -58,8 +59,8 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
         title: "Huddle",
         titleBarStyle: "hiddenInset",
         trafficLightPosition: { x: 14, y: 16 },
-        // The app's own background per theme, so nothing flashes before the first paint.
-        backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#ffffff",
+        // The window's own background per theme (renderer styles/huddle.css), so nothing flashes before the first paint.
+        backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#fbfbfc",
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,

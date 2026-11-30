@@ -111,7 +111,7 @@ const huddleModel = () => gatewayModel(pickExtractor);
 
 export async function extractHuddle(input: { agentName: string; transcript: string; tasks?: readonly HuddleLiveTask[] }): Promise<HuddleExtractT> {
     const transcript = input.transcript.trim().slice(0, MAX_TRANSCRIPT_CHARS);
-    if (!transcript) throw new Error('Paste the standup first.');
+    if (!transcript) throw new Error('There is nothing to read.');
 
     const { model: modelId, provider: providerName, effort } = await huddleModel();
     const providerConfig = await resolveProviderConfig(providerName);
@@ -135,7 +135,7 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
 /**
  * Drops tasks whose quote is the agent's words rather than the person's
  * (2026-11-30). The prompt says so too; this holds whatever the model does.
- * Only for a call's transcript, which says who spoke; a pasted one doesn't.
+ * Only where the transcript says who spoke and both did.
  */
 export function fromThePerson(out: HuddleExtractT, transcript: string): HuddleExtractT {
     const lines = transcript.split('\n');

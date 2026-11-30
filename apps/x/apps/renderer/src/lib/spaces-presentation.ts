@@ -37,10 +37,15 @@ const AVATAR_PALETTE = [
     'bg-violet-600 text-white',
 ] as const
 
-export function avatarColorClass(id: string): string {
+/** Which of the palette's colours is this member's; the huddle's orb shares it (lib/huddle-orb.ts). */
+export function avatarIndex(id: string): number {
     let hash = 0
     for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]!
+    return Math.abs(hash) % AVATAR_PALETTE.length
+}
+
+export function avatarColorClass(id: string): string {
+    return AVATAR_PALETTE[avatarIndex(id)]!
 }
 
 // ---------------------------------------------------------------------------
