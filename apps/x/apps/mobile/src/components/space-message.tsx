@@ -20,6 +20,7 @@ import { blobLinkName, isVideoName } from '@/lib/spaces/open-blob';
 import { PIN_EMOJI, pinnedByMe } from '@/lib/spaces/pins';
 import { isPending } from '@/lib/spaces/send';
 import { MessageVideo } from '@/components/blob-video';
+import { sessionKind } from '@/lib/spaces/session';
 
 /** The contract's file link: https://<org>/s/<spaceId>/a/<assetId> (the label is the file's name at write time). */
 const ASSET_LINK_RE = /^https:\/\/([^/?#]+)\/s\/([^/?#]+)\/a\/([^/?#]+)$/;
@@ -294,22 +295,23 @@ export function DayHeader({ iso }: { iso: string }) {
 
 /**
  * A session's pill on its first message's name line, as on desktop (#1321,
- * 2026-11-07): "Session", or "Ended" once it is archived.
+ * 2026-11-07): "Session" ("Huddle" for a huddle's), or "Ended" once it is archived.
  */
 export function SessionPill({ message }: { message: Message }) {
   const colors = useColors();
   if (!message.session || message.threadRoot !== undefined) return null;
   const ended = !!message.archived;
+  const kind = sessionKind(message.session);
   return (
     <View
       accessibilityRole="text"
-      accessibilityLabel={ended ? 'Session, ended' : 'Session'}
+      accessibilityLabel={ended ? `${kind}, ended` : kind}
       style={{
         alignSelf: 'center', borderWidth: 1, borderColor: colors.separator, borderRadius: 9,
         paddingHorizontal: 6, height: 18, justifyContent: 'center',
       }}
     >
-      <Text style={{ fontSize: 11, fontWeight: '500', color: colors.secondaryLabel }}>{ended ? 'Ended' : 'Session'}</Text>
+      <Text style={{ fontSize: 11, fontWeight: '500', color: colors.secondaryLabel }}>{ended ? 'Ended' : kind}</Text>
     </View>
   );
 }

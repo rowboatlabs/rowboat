@@ -15,3 +15,13 @@ export function sessionTitleFromBody(body: string): string {
   const label = line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim();
   return (label || 'Session').slice(0, 200);
 }
+
+// A huddle's thread is a session whose title starts "Huddle with <agent>"
+// (desktop lib/huddle-session.ts, 2026-11-25). The phone names it a Huddle
+// wherever it would say Session (2026-11-30).
+const HUDDLE_TITLE_PREFIX = 'Huddle with ';
+
+/** What a session's thread is called: 'Huddle' for a huddle's, otherwise 'Session'. */
+export function sessionKind(session: { title: string }): 'Huddle' | 'Session' {
+  return session.title.startsWith(HUDDLE_TITLE_PREFIX) ? 'Huddle' : 'Session';
+}

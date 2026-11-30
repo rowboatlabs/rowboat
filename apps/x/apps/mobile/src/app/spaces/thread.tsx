@@ -32,7 +32,7 @@ import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob'
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
-import { sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
+import { sessionKind, sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { SpacesClient } from '@/lib/spaces/client';
 import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
@@ -576,7 +576,7 @@ export default function SpaceThreadScreen() {
           // under it (2026-11-13): a title line above the root message repeated the
           // root's own text, since a session is usually named after it.
           headerTitle: () => {
-            const kind = topic ? 'Discussion' : rootMessage?.session ? 'Session' : 'Thread';
+            const kind = topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
             const named = topic?.title ?? rootMessage?.session?.title;
             return (
               <View style={{ alignItems: 'center', maxWidth: 220 }}>
