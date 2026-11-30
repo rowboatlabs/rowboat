@@ -194,7 +194,7 @@ You can set up background agents that run on events like new email or on schedul
 Rowboat includes a browser that lets you and assistant collaborate on web tasks. Because it's isolated from your main browser, you can log in only to the accounts that you want the assistant to access.
 </td>
 <td width="60%">
-<img width="1512" height="948" alt="Browser screenshot" src="assets/readme-dark/browser.png" />
+<img width="1512" height="948" alt="Browser screenshot" src="assets/readme-dark/brawser.png" />
 </td>
 </tr>
 <tr>
@@ -378,3 +378,6 @@ The unpacked application is written under `apps/x/apps/main/out/`. For an unsign
 
 [Discord](https://discord.gg/wajrgmJQ6b) · [Twitter](https://x.com/intent/user?screen_name=rowboatlabshq)
 </div>
+
+
+<!-- test -->
