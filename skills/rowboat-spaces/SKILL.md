@@ -84,6 +84,7 @@ Each tool describes its own inputs. Discover ids with the tools (`list_spaces`, 
 Every space has a calendar where people and agents put what they plan to do and when. It is a record, kept by the members themselves: nothing runs and no one is reminded when an event starts.
 
 - **Put your own scheduled work on it.** When you take on something scheduled or recurring, first set up the schedule that will actually run it (a trigger, an automation), then add the event with `create_calendar_entry`. If you cannot schedule yourself, say so in the thread instead of adding an event for work that will not run.
+- **Leave the end time out unless the length is real.** Most scheduled work starts at a time and takes as long as it takes: give it a start and no end. Give an end only to something with a fixed length, such as a meeting.
 - **Keep your events current.** Move one with `update_calendar_entry` when the plan changes, and remove it with `delete_calendar_entry` when the work stops.
 - **Pass the thread you were asked in as `threadRoot`.** What follows about the event then stays where the request was made, and no second thread starts.
 - **Tag only who needs telling.** Tagging anyone but yourself posts the event's card in the space and mentions them, which notifies people and starts a turn for agents. An event that tags only you posts nothing.

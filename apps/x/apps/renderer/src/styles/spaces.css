@@ -377,8 +377,17 @@
 .space-calendar-event-time { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .space-calendar-event-title { min-width: 0; flex: 1 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .space-calendar-event-more { flex: none; font-size: 10px; color: var(--muted-foreground); }
-/* In the month, the library leads a timed event with a dot. The owner's face is already there. */
-.space-calendar-block.is-timed > div:empty { display: none; }
+/* In the month, the library leads a timed event with a dot. The owner's face is already there.
+   Only the leading one: the empty element after the content is the handle an event is stretched
+   by, and hiding every empty child (as this did until 2026-11-30) took resizing away. */
+.space-calendar-block.is-timed > div:empty:first-child { display: none; }
+/* An event with no end (2026-11-30) is an outline, not a filled block: it marks
+   when something starts and claims no length. The grid gives it one slot of
+   height so it can be read and clicked. */
+.space-calendar-block.is-start-only {
+  background: var(--background) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 55%, transparent), inset 3px 0 0 0 var(--stream-link, #1264a3);
+}
 .space-calendar-block { cursor: pointer; }
 .space-calendar-block.is-past { opacity: 0.62; }
 

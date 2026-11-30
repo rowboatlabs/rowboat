@@ -4446,7 +4446,8 @@ export const ipcSchemas = {
       description: z.string().optional(),
       allDay: z.boolean().optional(),
       start: z.string(),
-      end: z.string(),
+      /** Left out, a timed event only starts at a time (2026-11-30). */
+      end: z.string().optional(),
       timeZone: z.string(),
       recurrence: z.custom<SpacesTypes.CalendarRecurrence>().optional(),
       attendees: z.array(z.string()).optional(),
@@ -4463,7 +4464,8 @@ export const ipcSchemas = {
       description: z.string().nullable().optional(),
       allDay: z.boolean().optional(),
       start: z.string().optional(),
-      end: z.string().optional(),
+      /** null takes a timed event's end away. */
+      end: z.string().nullable().optional(),
       timeZone: z.string().optional(),
       recurrence: z.custom<SpacesTypes.CalendarRecurrence>().nullable().optional(),
       attendees: z.array(z.string()).optional(),

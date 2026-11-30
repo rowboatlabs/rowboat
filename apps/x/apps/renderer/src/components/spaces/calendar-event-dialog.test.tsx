@@ -59,6 +59,30 @@ describe('the event dialog', () => {
         expect(screen.queryByLabelText('Repeat until')).not.toBeInTheDocument()
     })
 
+    it('an event that only starts at a time shows no end until one is added, and saves without one', async () => {
+        const { onSave } = mount({ initial: draftForRange(new Date(2026, 11, 1, 9, 0), null, false, 'arjun') })
+        expect(screen.queryByLabelText('End time')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('End date')).not.toBeInTheDocument()
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Nightly sweep' } })
+        // The end, once added, starts an hour after the start as it stands now.
+        fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '14:00' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Add end time' }))
+        expect(screen.getByLabelText('End time')).toHaveValue('15:00')
+        expect(screen.queryByRole('button', { name: 'Add end time' })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Remove end time' }))
+        expect(screen.queryByLabelText('End time')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+        await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nightly sweep', startTime: '14:00', hasEnd: false })))
+    })
+
+    it('all day always has its last day, with nothing to remove', () => {
+        mount({ initial: draftForRange(new Date(2026, 11, 1, 9, 0), null, false, 'arjun') })
+        fireEvent.click(screen.getByRole('switch', { name: 'All day' }))
+        expect(screen.getByLabelText('End date')).toHaveValue('2026-12-01')
+        expect(screen.queryByRole('button', { name: 'Remove end time' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Add end time' })).not.toBeInTheDocument()
+    })
+
     it('keeps the dialog and what was typed when saving fails', async () => {
         const onSave = vi.fn(async () => { throw new Error('tushar is not a member of this space') })
         const { onClose } = mount({ onSave })

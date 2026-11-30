@@ -43,7 +43,7 @@ vi.mock('@/hooks/use-spaces', () => ({ useSpaceLive: () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 
 import { toast } from '@/lib/toast'
-import { resetCalendarStore } from '@/lib/spaces-calendar'
+import { resetCalendarStore, withoutEnd } from '@/lib/spaces-calendar'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceCalendarView } from './space-calendar-view'
 
@@ -62,8 +62,16 @@ const entry = (patch: Partial<spaces.CalendarEntry> = {}): spaces.CalendarEntry 
 let listed: spaces.CalendarEntry[]
 const invoke = vi.fn(async (channel: string, args: Record<string, unknown>): Promise<unknown> => {
     if (channel === 'spaces:listCalendar') return { entries: listed, occurrences: [] }
-    if (channel === 'spaces:updateCalendarEntry') return { entry: { ...listed[0]!, ...args, updatedAt: new Date().toISOString() }, message: { id: 'M9' } }
-    if (channel === 'spaces:createCalendarEntry') return { entry: entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZN', title: String(args.title), start: String(args.start), end: String(args.end) }) }
+    if (channel === 'spaces:updateCalendarEntry') {
+        // As Harbor answers: the fields sent, and no end at all once it is taken away with null.
+        const { end, ...patch } = args
+        const updated = { ...(end === null ? withoutEnd(listed[0]!) : listed[0]!), ...patch, ...(typeof end === 'string' ? { end } : {}), updatedAt: new Date().toISOString() }
+        return { entry: updated, message: { id: 'M9' } }
+    }
+    if (channel === 'spaces:createCalendarEntry') {
+        const created = withoutEnd(entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZN', title: String(args.title), start: String(args.start) }))
+        return { entry: { ...created, ...(typeof args.end === 'string' ? { end: args.end } : {}) } }
+    }
     if (channel === 'spaces:deleteCalendarEntry') return { entry: { ...listed[0]!, deletedAt: new Date().toISOString() } }
     if (channel === 'spaces:postMessage') return { message: { id: 'M2', threadRoot: 'ROOT' } }
     throw new Error(`unexpected ${channel}`)
@@ -142,7 +150,7 @@ describe('the Calendar tab', () => {
         expect(toast).toHaveBeenCalledWith('This space is archived', 'error')
     })
 
-    it('a stretch selected on the grid opens a new event over it; a day clicked in the month starts at nine', async () => {
+    it('a stretch dragged out on the grid opens a new event over it, with the end that was drawn', async () => {
         await mount()
         act(() => (grid.props.select as (info: unknown) => void)({ start: at(3, 14), end: at(3, 15, 30), allDay: false, view: { type: 'timeGridWeek' } }))
         expect(await screen.findByRole('dialog', { name: 'New event' })).toBeInTheDocument()
@@ -153,11 +161,79 @@ describe('the Calendar tab', () => {
         await waitFor(() => expect(calls('spaces:createCalendarEntry')).toHaveLength(1))
         expect(calls('spaces:createCalendarEntry')[0]).toMatchObject({ title: 'Planning', allDay: false, start: at(3, 14).toISOString(), end: at(3, 15, 30).toISOString(), attendees: ['arjun'] })
         expect(calls('spaces:createCalendarEntry')[0]).toHaveProperty('timeZone')
+        // A click is not a short drag: the grid only calls a stretch a selection once the pointer has moved.
+        expect(grid.props.selectMinDistance).toBeGreaterThan(0)
+    })
+
+    it('a click on the grid opens a new event that only starts then, and it is created with no end', async () => {
+        await mount()
+        const click = grid.props.dateClick as (info: unknown) => void
+        act(() => click({ date: at(3, 14, 30), allDay: false, view: { type: 'timeGridWeek' } }))
+        expect(await screen.findByLabelText('Start time')).toHaveValue('14:30')
+        expect(screen.queryByLabelText('End time')).not.toBeInTheDocument()
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Nightly sweep' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+        await waitFor(() => expect(calls('spaces:createCalendarEntry')).toHaveLength(1))
+        expect(calls('spaces:createCalendarEntry')[0]).toMatchObject({ title: 'Nightly sweep', allDay: false, start: at(3, 14, 30).toISOString() })
+        expect(calls('spaces:createCalendarEntry')[0]).not.toHaveProperty('end')
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-        act(() => (grid.props.select as (info: unknown) => void)({ start: at(5, 0), end: at(6, 0), allDay: true, view: { type: 'dayGridMonth' } }))
+        // A day in the month has no hour to click: nine o'clock, as a start.
+        act(() => click({ date: at(5, 0), allDay: true, view: { type: 'dayGridMonth' } }))
         expect(await screen.findByLabelText('Start time')).toHaveValue('09:00')
         expect(screen.getByLabelText('Start date')).toHaveValue('2026-12-05')
+        expect(screen.queryByLabelText('End time')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+        // The all-day row of the week is a day, not a time.
+        act(() => click({ date: at(6, 0), allDay: true, view: { type: 'timeGridWeek' } }))
+        expect(await screen.findByLabelText('End date')).toHaveValue('2026-12-06')
+        expect(screen.queryByLabelText('Start time')).not.toBeInTheDocument()
+    })
+
+    it('an event with no end keeps none when dragged, gets one when stretched, and loses its dates’ end when dropped on an hour', async () => {
+        const task = withoutEnd(entry({ start: at(1, 9).toISOString() }))
+        listed = [task]
+        await mount()
+        const moved = (kind: 'eventDrop' | 'eventResize', event: Record<string, unknown>) => act(() => (grid.props[kind] as (info: unknown) => void)({
+            event: { extendedProps: { entry: listed[0] }, ...event },
+            oldEvent: { start: at(1, 9), end: null, allDay: false, extendedProps: { entry: listed[0] } },
+            revert: vi.fn(),
+        }))
+        // The grid hands a dragged block no end when it has none of its own.
+        moved('eventDrop', { start: at(2, 11), end: null, allDay: false })
+        await waitFor(() => expect(calls('spaces:updateCalendarEntry')).toHaveLength(1))
+        expect(calls('spaces:updateCalendarEntry')[0]).toEqual({ orgId: 'org', spaceId: 'S1', entryId: task.id, start: at(2, 11).toISOString() })
+
+        moved('eventResize', { start: at(1, 9), end: at(1, 10, 30), allDay: false })
+        await waitFor(() => expect(calls('spaces:updateCalendarEntry')).toHaveLength(2))
+        expect(calls('spaces:updateCalendarEntry')[1]).toEqual({ orgId: 'org', spaceId: 'S1', entryId: task.id, start: at(1, 9).toISOString(), end: at(1, 10, 30).toISOString() })
+
+        // An all-day event dropped on an hour starts then: the drop named a time, not a length.
+        listed = [entry({ id: '01HZZZZZZZZZZZZZZZZZZZZZZD', allDay: true, start: '2026-12-01', end: '2026-12-02' })]
+        moved('eventDrop', { start: at(3, 15), end: null, allDay: false })
+        await waitFor(() => expect(calls('spaces:updateCalendarEntry')).toHaveLength(3))
+        expect(calls('spaces:updateCalendarEntry')[2]).toEqual({ orgId: 'org', spaceId: 'S1', entryId: listed[0]!.id, allDay: false, start: at(3, 15).toISOString(), end: null })
+    })
+
+    it('folds a crowded slot: two side by side, the rest behind "+N more", and no end means half an hour of height', async () => {
+        await mount()
+        expect(grid.props.eventMaxStack).toBe(2)
+        expect(grid.props.defaultTimedEventDuration).toEqual({ minutes: 30 })
+        const classOf = grid.props.eventClass as (info: unknown) => string
+        const task = withoutEnd(entry())
+        expect(classOf({ event: { allDay: false, extendedProps: { entry: task } }, isPast: false })).toContain('is-start-only')
+        expect(classOf({ event: { allDay: false, extendedProps: { entry: entry() } }, isPast: false })).not.toContain('is-start-only')
+    })
+
+    it('a chip says its time in the month, and leaves it to the gutter in the week and day', async () => {
+        await mount()
+        const draw = grid.props.eventContent as (info: unknown) => React.ReactElement
+        const info = (type: string) => ({ event: { title: 'Roadmap review', start: at(1, 15), end: at(1, 16), allDay: false, extendedProps: { entry: entry() } }, isStart: true, view: { type } })
+        const chip = (type: string) => render(<SpaceMembersProvider members={names}>{draw(info(type))}</SpaceMembersProvider>).container
+        expect(chip('dayGridMonth')).toHaveTextContent('3 PM')
+        expect(chip('timeGridWeek')).not.toHaveTextContent('3 PM')
+        expect(chip('timeGridDay')).toHaveTextContent('Roadmap review')
     })
 
     it('draws the stretch being selected, which has no event behind it yet, as its times alone', async () => {

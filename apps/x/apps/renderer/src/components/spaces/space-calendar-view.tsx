@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FullCalendar from '@fullcalendar/react'
-import type { CalendarRef, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo } from '@fullcalendar/react'
+import type { CalendarRef, DateClickInfo, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo, EventDropInfo, EventResizeDoneInfo } from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
 import classicThemePlugin from '@fullcalendar/react/themes/classic'
@@ -53,6 +53,19 @@ function storedView(): GridView {
     return 'dayGridMonth'
 }
 
+/**
+ * How tall an event with no end is drawn in the week and day views, in
+ * minutes (2026-11-30): one slot, enough for a line of text and a click.
+ * Drawing only. Harbor keeps no end for it.
+ */
+const NO_END_MINUTES = 30
+/**
+ * How many events share a column side by side before the rest fold into
+ * "+N more" (2026-11-30). Five agents starting at nine each got a fifth of a
+ * day's column, which is an avatar and nothing else; two still read.
+ */
+const SIDE_BY_SIDE_MAX = 2
+
 /** The entry behind a block on the grid. */
 const entryOf = (event: EventApi): Entry => (event.extendedProps as { entry: Entry }).entry
 
@@ -60,7 +73,7 @@ const entryOf = (event: EventApi): Entry => (event.extendedProps as { entry: Ent
 function endOf(event: EventApi): Date {
     if (event.end) return event.end
     const start = event.start ?? new Date()
-    return new Date(start.getTime() + (event.allDay ? 86_400_000 : 3_600_000))
+    return new Date(start.getTime() + (event.allDay ? 86_400_000 : NO_END_MINUTES * 60_000))
 }
 
 /** What a block shows: whose it is, when it starts, and its title. */
@@ -82,7 +95,8 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
         <span data-entry={entry.id} className="space-calendar-event">
             <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-[3px] text-[8px]" />
             {more > 0 && <span className="space-calendar-event-more">+{more}</span>}
-            {!info.event.allDay && info.event.start && info.isStart && <span className="space-calendar-event-time">{shortTime(info.event.start)}</span>}
+            {/* The week and day views say the hour in their gutter; in a narrow column the chip's own "9 AM" cost a third of the title. */}
+            {!info.event.allDay && info.event.start && info.isStart && !info.view.type.startsWith('timeGrid') && <span className="space-calendar-event-time">{shortTime(info.event.start)}</span>}
             <span className="space-calendar-event-title">{info.event.title}</span>
         </span>
     )
@@ -200,7 +214,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
             told(await invokeSpace('spaces:createCalendarEntry', {
                 orgId, spaceId: space.id,
                 title: draft.title.trim(), ...(description ? { description } : {}),
-                allDay: times.allDay, start: times.start, end: times.end, timeZone: viewerTimeZone(),
+                allDay: times.allDay, start: times.start, ...(times.end ? { end: times.end } : {}), timeZone: viewerTimeZone(),
                 ...(times.recurrence ? { recurrence: times.recurrence } : {}),
                 attendees: draft.attendees,
             }), 'Event created')
@@ -212,30 +226,39 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         setDetails(null)
     }
 
-    /** A block was dragged or stretched: the entry, and for a repeat the whole series, moves with it. */
-    const onMoved = (info: { event: EventApi; oldEvent: EventApi; revert: () => void }) => {
+    /** A block was dragged, or `stretched` by its edge: the entry, and for a repeat the whole series, moves with it. */
+    const onMoved = (info: { event: EventApi; oldEvent: EventApi; revert: () => void }, stretched: boolean) => {
         const entry = entryOf(info.event)
         const [was, now] = [{ start: info.oldEvent.start ?? new Date(), end: endOf(info.oldEvent) }, { start: info.event.start ?? new Date(), end: endOf(info.event) }]
-        let patch: { allDay?: boolean; start: string; end: string; recurrence?: spaces.CalendarRecurrence }
-        if (info.event.allDay === entry.allDay) patch = movedTimes(entry, was, now)
+        let patch: { allDay?: boolean; start: string; end?: string | null; recurrence?: spaces.CalendarRecurrence }
+        if (info.event.allDay === entry.allDay) patch = movedTimes(entry, was, now, stretched)
         // Dropped from the all-day row onto an hour, or the other way: it takes the kind of where it landed.
         else if (info.event.allDay) patch = { allDay: true, start: localDate(now.start), end: localDate(new Date(now.end.getTime() - 86_400_000)) }
-        else patch = { allDay: false, start: now.start.toISOString(), end: now.end.toISOString() }
+        // On an hour it starts then, with no end: the drop named a time, not a length.
+        else patch = { allDay: false, start: now.start.toISOString(), end: null }
         invokeSpace('spaces:updateCalendarEntry', { orgId, spaceId: space.id, entryId: entry.id, ...patch }).then(
             (written) => told(written, 'Event moved'),
             (err: unknown) => { info.revert(); toast(err instanceof Error ? err.message : 'Could not move the event', 'error') },
         )
     }
 
+    /** A stretch dragged out on the grid: an event over it, with the end that was drawn. */
     const onSelect = (info: DateSelectInfo) => {
-        const oneDay = info.end.getTime() - info.start.getTime() <= 86_400_000
-        // A day clicked in the month is where a meeting goes, not an all-day event: nine o'clock, as a start.
-        if (info.allDay && oneDay && info.view.type === 'dayGridMonth') {
-            const start = new Date(info.start)
+        setDialog({ draft: draftForRange(info.start, info.end, info.allDay, selfMemberId) })
+    }
+
+    /** A click on the grid names a moment, not a length (2026-11-30): an event that starts then. */
+    const onDateClick = (info: DateClickInfo) => {
+        if (info.view.type === 'dayGridMonth') {
+            // A day in the month has no hour to click: nine o'clock, as a start.
+            const start = new Date(info.date)
             start.setHours(9, 0, 0, 0)
-            setDialog({ draft: draftForRange(start, new Date(start.getTime() + 3_600_000), false, selfMemberId) })
+            setDialog({ draft: draftForRange(start, null, false, selfMemberId) })
+        } else if (info.allDay) {
+            // The all-day row of the week and day views: that day.
+            setDialog({ draft: draftForRange(info.date, new Date(info.date.getTime() + 86_400_000), true, selfMemberId) })
         } else {
-            setDialog({ draft: draftForRange(info.start, info.end, info.allDay, selfMemberId) })
+            setDialog({ draft: draftForRange(info.date, null, false, selfMemberId) })
         }
     }
 
@@ -245,7 +268,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         const start = new Date()
         if (view === 'timeGridDay') start.setFullYear(shown.getFullYear(), shown.getMonth(), shown.getDate())
         start.setHours(start.getHours() + 1, 0, 0, 0)
-        setDialog({ draft: draftForRange(start, new Date(start.getTime() + 3_600_000), false, selfMemberId) })
+        setDialog({ draft: draftForRange(start, null, false, selfMemberId) })
     }
 
     const onEventClick = (info: EventClickInfo) => {
@@ -299,18 +322,26 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     height="100%"
                     events={events}
                     eventContent={(info: EventDisplayInfo) => <EventBlock info={info} />}
-                    eventClass={(info: EventDisplayInfo) => cn('space-calendar-block', info.event.allDay ? 'is-all-day' : 'is-timed', info.isPast && 'is-past')}
+                    eventClass={(info: EventDisplayInfo) => {
+                        const entry = (info.event.extendedProps as { entry?: Entry }).entry
+                        return cn('space-calendar-block', info.event.allDay ? 'is-all-day' : 'is-timed', entry && !entry.allDay && !entry.end && 'is-start-only', info.isPast && 'is-past')
+                    }}
+                    defaultTimedEventDuration={{ minutes: NO_END_MINUTES }}
+                    eventMaxStack={SIDE_BY_SIDE_MAX}
                     datesSet={onDatesSet}
                     nowIndicator
                     dayMaxEvents
                     scrollTime="08:00:00"
                     selectable={writable}
                     selectMirror
+                    // A click is not a short drag: it goes to dateClick and makes an event with no end.
+                    selectMinDistance={5}
                     editable={writable}
                     select={onSelect}
+                    {...(writable ? { dateClick: onDateClick } : {})}
                     eventClick={onEventClick}
-                    eventDrop={onMoved}
-                    eventResize={onMoved}
+                    eventDrop={(info: EventDropInfo) => onMoved(info, false)}
+                    eventResize={(info: EventResizeDoneInfo) => onMoved(info, true)}
                 />
             </div>
 

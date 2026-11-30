@@ -7,7 +7,7 @@ vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 import { CalendarCard } from './calendar-card'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
-import { noteCalendarEntries, resetCalendarStore } from '@/lib/spaces-calendar'
+import { noteCalendarEntries, resetCalendarStore, withoutEnd } from '@/lib/spaces-calendar'
 
 // A calendar event's card on its message (2026-11-28).
 
@@ -56,6 +56,12 @@ describe('the calendar card', () => {
         expect(screen.getByText('Go through new issues')).toBeInTheDocument()
         expect(screen.getByRole('list', { name: 'For' })).toHaveTextContent('Arjun')
         expect(screen.getByRole('list', { name: 'For' })).toHaveTextContent('OSS PM')
+    })
+
+    it('an event with no end says when it starts, and nothing about a length', () => {
+        mount(withoutEnd(entry))
+        expect(screen.getByText(/Tue, Dec 1, starts 9:00 AM/)).toBeInTheDocument()
+        expect(screen.queryByText(/–/)).not.toBeInTheDocument()
     })
 
     it('follows the entry as it changes: a card posted before a move shows the new time', () => {

@@ -5,7 +5,7 @@ import type { spaces } from '@x/shared'
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 
 import {
-    draftForRange, draftFromEntry, draftTimes, gridEvents, localDate, movedTimes, newerEntry, noteCalendarEntries, reconcileCalendarRange, resetCalendarStore, useCalendarEntries,
+    draftForRange, draftFromEntry, draftTimes, gridEvents, localDate, movedTimes, newerEntry, noteCalendarEntries, reconcileCalendarRange, resetCalendarStore, useCalendarEntries, withoutEnd,
 } from './spaces-calendar'
 
 // The calendar store and the arithmetic between the grid, the form and what
@@ -84,11 +84,47 @@ describe('blocks on the grid', () => {
     })
 })
 
+describe('an event with no end', () => {
+    const startOnly = withoutEnd(base)
+
+    it('is a block with no end of its own, which the grid draws at its default height', () => {
+        const [block] = gridEvents([startOnly], new Date('2026-12-01T00:00:00Z'), new Date('2026-12-02T00:00:00Z'))
+        expect(block).toMatchObject({ start: '2026-12-01T17:00:00.000Z', allDay: false })
+        expect(block).not.toHaveProperty('end')
+    })
+
+    it('a click on the grid drafts one, and it asks Harbor for a start and no end', () => {
+        const draft = draftForRange(new Date(2026, 11, 1, 9, 0), null, false, 'me')
+        // The end waits an hour on, for "Add end time".
+        expect(draft).toMatchObject({ hasEnd: false, startTime: '09:00', endDate: '2026-12-01', endTime: '10:00' })
+        expect(draftTimes(draft)).toEqual({ ok: true, allDay: false, start: new Date(2026, 11, 1, 9, 0).toISOString(), end: null, recurrence: null })
+        // Whatever the waiting end says, it cannot stop a start-only event from saving.
+        expect(draftTimes({ ...draft, endTime: '08:00' })).toMatchObject({ ok: true, end: null })
+        expect(draftTimes({ ...draft, hasEnd: true, endTime: '08:00' })).toMatchObject({ ok: false })
+        // All day, it has its last day whatever the flag says.
+        expect(draftTimes({ ...draft, allDay: true })).toMatchObject({ ok: true, allDay: true, start: '2026-12-01', end: '2026-12-01' })
+    })
+
+    it('edits as start-only, and one with an end says so', () => {
+        expect(draftFromEntry(startOnly)).toMatchObject({ hasEnd: false })
+        expect(draftFromEntry(base)).toMatchObject({ hasEnd: true })
+        expect(draftFromEntry(entry({ allDay: true, start: '2026-12-09', end: '2026-12-11' }))).toMatchObject({ hasEnd: true, endDate: '2026-12-11' })
+    })
+
+    it('dragged, it moves and still has no end; stretched, it takes the length drawn', () => {
+        const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute)
+        const task = { ...startOnly, start: at(1, 9).toISOString() }
+        // The grid draws it half an hour tall: that is the block's end, not the event's.
+        expect(movedTimes(task, { start: at(1, 9), end: at(1, 9, 30) }, { start: at(3, 14), end: at(3, 14, 30) })).toEqual({ start: at(3, 14).toISOString() })
+        expect(movedTimes(task, { start: at(1, 9), end: at(1, 9, 30) }, { start: at(1, 9), end: at(1, 10, 30) }, true)).toEqual({ start: at(1, 9).toISOString(), end: at(1, 10, 30).toISOString() })
+    })
+})
+
 describe('the event form', () => {
     it('a stretch of the grid becomes a draft for it, tagged with the person creating it', () => {
         const start = new Date(2026, 11, 1, 9, 0)
         const timed = draftForRange(start, new Date(2026, 11, 1, 10, 30), false, 'me')
-        expect(timed).toMatchObject({ allDay: false, startDate: '2026-12-01', endDate: '2026-12-01', startTime: '09:00', endTime: '10:30', repeat: 'none', attendees: ['me'] })
+        expect(timed).toMatchObject({ allDay: false, hasEnd: true, startDate: '2026-12-01', endDate: '2026-12-01', startTime: '09:00', endTime: '10:30', repeat: 'none', attendees: ['me'] })
         // The grid's all-day end is the day after the last.
         const days = draftForRange(new Date(2026, 11, 1), new Date(2026, 11, 4), true, undefined)
         expect(days).toMatchObject({ allDay: true, startDate: '2026-12-01', endDate: '2026-12-03', attendees: [] })

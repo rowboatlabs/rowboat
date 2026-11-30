@@ -250,6 +250,14 @@ describe('SpacesClient', () => {
     const update = await ramnique.postMessage(spaceId, { calendarEntryId: written.entry.id, body: 'room changed', actingMode: 'direct' });
     expect(update.message.threadRoot).toBe(written.entry.threadRoot);
 
+    // Taking the end away leaves an entry that only starts at a time; one can be made that way too.
+    const endless = await gagan.updateCalendarEntry(spaceId, written.entry.id, { end: null });
+    expect(endless.entry.end).toBeUndefined();
+    const task = await ramnique.createCalendarEntry(spaceId, { title: 'Nightly sweep', start: '2026-12-03T02:00:00Z', timeZone: 'UTC' });
+    expect(task.entry.end).toBeUndefined();
+    expect((await gagan.listCalendarEntries(spaceId, '2026-12-03T00:00:00Z', '2026-12-04T00:00:00Z')).occurrences).toEqual([{ entryId: task.entry.id, start: '2026-12-03T02:00:00.000Z' }]);
+    await ramnique.deleteCalendarEntry(spaceId, task.entry.id);
+
     const gone = await ramnique.deleteCalendarEntry(spaceId, written.entry.id);
     expect(gone.entry.deletedAt).toBeDefined();
     expect((await gagan.listCalendarEntries(spaceId, '2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z')).entries).toEqual([]);

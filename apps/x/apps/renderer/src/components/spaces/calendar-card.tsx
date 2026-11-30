@@ -3,7 +3,7 @@ import { spaces } from '@x/shared'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
-import { noteCalendarEntries, useCalendarEntry, viewerTimeZone } from '@/lib/spaces-calendar'
+import { noteCalendarEntries, useCalendarEntry, viewerTimeZone, withoutEnd } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
 
 // A calendar event as people read it (2026-11-28, harbor spec §7 The space
@@ -23,7 +23,7 @@ function firstDay(entry: Entry): Date {
 
 /** The event's time in words, without its repeat (which has a line of its own), on the reader's clock. */
 function eventWhen(entry: Entry): string {
-    return spaces.describeCalendarWhen({ allDay: entry.allDay, start: entry.start, end: entry.end, timeZone: entry.timeZone }, { timeZone: viewerTimeZone() })
+    return spaces.describeCalendarWhen({ allDay: entry.allDay, start: entry.start, ...(entry.end ? { end: entry.end } : {}), timeZone: entry.timeZone }, { timeZone: viewerTimeZone() })
 }
 
 function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
@@ -43,7 +43,8 @@ function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
  */
 export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occurrence?: spaces.CalendarOccurrence }) {
     const names = useMemberNames()
-    const entry = occurrence ? { ...whole, start: occurrence.start, end: occurrence.end } : whole
+    // One turn of a repeat has the entry's own shape: no end when the entry has none.
+    const entry: Entry = occurrence ? { ...withoutEnd(whole), start: occurrence.start, ...(occurrence.end ? { end: occurrence.end } : {}) } : whole
     const cancelled = entry.deletedAt !== undefined
     const repeats = spaces.describeRecurrence(whole)
     return (

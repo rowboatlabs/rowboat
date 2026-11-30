@@ -169,6 +169,17 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
         set({ startDate, endDate: end.toISOString().slice(0, 10) })
     }
 
+    // An all-day event always has its last day; a timed one has an end only once one is added.
+    const showEnd = draft.allDay || draft.hasEnd
+    // The end starts an hour after the start as it now stands, not as it was when the dialog opened.
+    const addEnd = () => {
+        const from = new Date(`${draft.startDate}T${draft.startTime}`)
+        if (Number.isNaN(from.getTime())) return set({ hasEnd: true })
+        const to = new Date(from.getTime() + 3_600_000)
+        const pad = (n: number) => String(n).padStart(2, '0')
+        set({ hasEnd: true, endDate: `${to.getFullYear()}-${pad(to.getMonth() + 1)}-${pad(to.getDate())}`, endTime: `${pad(to.getHours())}:${pad(to.getMinutes())}` })
+    }
+
     const run = async (kind: 'save' | 'delete', act: () => Promise<void>) => {
         setBusy(kind)
         setError(null)
@@ -193,16 +204,28 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" className="h-10 text-[15px] font-medium" onChange={(e) => set({ title: e.target.value })} />
 
                     <div className="flex flex-col gap-2">
-                        {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range. */}
+                        {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
+                            A timed event starts with the first row alone (2026-11-30): most of what goes here is work
+                            that begins at a time, and an end is added only when the length is real. */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
                             <span className="pr-1 text-sm text-muted-foreground">Starts</span>
                             <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-sm" onChange={(e) => setStartDate(e.target.value)} />
                             {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-sm" onChange={(e) => set({ startTime: e.target.value })} />}
-                            <span />
-                            <span className="pr-1 text-sm text-muted-foreground">Ends</span>
-                            <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-sm" onChange={(e) => set({ endDate: e.target.value })} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-sm" onChange={(e) => set({ endTime: e.target.value })} />}
-                            <span />
+                            {showEnd ? <span /> : (
+                                <Button type="button" variant="ghost" size="sm" className="h-8 justify-self-start px-2 text-[13px] font-normal text-[var(--stream-link)] hover:text-[var(--stream-link)]" onClick={addEnd}>
+                                    <Plus className="size-3.5" />Add end time
+                                </Button>
+                            )}
+                            {showEnd && <>
+                                <span className="pr-1 text-sm text-muted-foreground">Ends</span>
+                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-sm" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-sm" onChange={(e) => set({ endTime: e.target.value })} />}
+                                {draft.allDay ? <span /> : (
+                                    <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-start text-muted-foreground" aria-label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
+                                        <X className="size-3.5" />
+                                    </Button>
+                                )}
+                            </>}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                             <label className="flex cursor-pointer items-center gap-2 text-sm">

@@ -118,6 +118,13 @@ export function reconcileCalendarRange(orgId: string, spaceId: string, from: Dat
     for (const listener of listeners) listener()
 }
 
+/** The entry with no end: one that only starts at a time (2026-11-30). */
+export function withoutEnd(entry: Entry): Entry {
+    const copy = { ...entry }
+    delete copy.end
+    return copy
+}
+
 /** Forget everything: tests, and nothing else. */
 export function resetCalendarStore(): void {
     bySpace.clear()
@@ -132,8 +139,8 @@ export interface GridEvent {
     id: string
     title: string
     start: string
-    /** For an all-day block, the day after its last: the library's ends are exclusive. */
-    end: string
+    /** For an all-day block, the day after its last: the library's ends are exclusive. Absent for an event with no end, which the grid draws at its own default height. */
+    end?: string
     allDay: boolean
     /** The entry, and this turn of it in the entry's own shape: an all-day `end` is its last day. */
     extendedProps: { entry: Entry; occurrence: spaces.CalendarOccurrence }
@@ -149,7 +156,7 @@ export function gridEvents(entries: readonly Entry[], from: Date, to: Date): Gri
                 id: `${entry.id}@${occurrence.start}`,
                 title: entry.title,
                 start: occurrence.start,
-                end: entry.allDay ? spaces.nextDate(occurrence.end) : occurrence.end,
+                ...(entry.allDay ? { end: spaces.nextDate(occurrence.end ?? occurrence.start) } : occurrence.end ? { end: occurrence.end } : {}),
                 allDay: entry.allDay,
                 extendedProps: { entry, occurrence },
             })
@@ -173,6 +180,8 @@ export interface EventDraft {
     /** HH:MM. Ignored when all-day. */
     startTime: string
     endTime: string
+    /** A timed event may only start at a time (2026-11-30): then `endDate` and `endTime` wait, filled in, for "Add end time". An all-day event always has its last day. */
+    hasEnd: boolean
     repeat: RepeatChoice
     /** YYYY-MM-DD, or empty for a repeat that never ends. */
     until: string
@@ -200,9 +209,15 @@ function repeatOf(recurrence: spaces.CalendarRecurrence | undefined): RepeatChoi
     return recurrence.freq
 }
 
-/** A draft for a new event over a stretch of the grid. An all-day stretch's `end` is the day after its last, as the grid gives it. */
-export function draftForRange(start: Date, end: Date, allDay: boolean, self: string | undefined): EventDraft {
-    const last = allDay ? new Date(end.getTime() - 86_400_000) : end
+/**
+ * A draft for a new event at a moment on the grid, or over a stretch of it.
+ * With no `end` it only starts then: a click names a time, a drag a length.
+ * An all-day stretch's `end` is the day after its last, as the grid gives it.
+ */
+export function draftForRange(start: Date, end: Date | null, allDay: boolean, self: string | undefined): EventDraft {
+    // The end an "Add end time" starts from: an hour on.
+    const until = end ?? new Date(start.getTime() + (allDay ? 86_400_000 : 3_600_000))
+    const last = allDay ? new Date(until.getTime() - 86_400_000) : until
     return {
         title: '',
         description: '',
@@ -210,7 +225,8 @@ export function draftForRange(start: Date, end: Date, allDay: boolean, self: str
         startDate: localDate(start),
         endDate: localDate(last < start ? start : last),
         startTime: allDay ? '09:00' : localTime(start),
-        endTime: allDay ? '10:00' : localTime(end),
+        endTime: allDay ? '10:00' : localTime(until),
+        hasEnd: allDay || end !== null,
         repeat: 'none',
         until: '',
         attendees: self ? [self] : [],
@@ -219,36 +235,44 @@ export function draftForRange(start: Date, end: Date, allDay: boolean, self: str
 
 /** A draft holding an entry as it stands, its times on the viewer's clock. */
 export function draftFromEntry(entry: Entry): EventDraft {
-    const [start, end] = entry.allDay ? [new Date(`${entry.start}T00:00:00`), new Date(`${entry.end}T00:00:00`)] : [new Date(entry.start), new Date(entry.end)]
+    const start = entry.allDay ? new Date(`${entry.start}T00:00:00`) : new Date(entry.start)
+    // With no end, the one "Add end time" would start from: an hour on.
+    const end = entry.allDay ? new Date(`${entry.end ?? entry.start}T00:00:00`) : entry.end ? new Date(entry.end) : new Date(start.getTime() + 3_600_000)
     return {
         title: entry.title,
         description: entry.description ?? '',
         allDay: entry.allDay,
         startDate: entry.allDay ? entry.start : localDate(start),
-        endDate: entry.allDay ? entry.end : localDate(end),
+        endDate: entry.allDay ? (entry.end ?? entry.start) : localDate(end),
         startTime: entry.allDay ? '09:00' : localTime(start),
         endTime: entry.allDay ? '10:00' : localTime(end),
+        hasEnd: entry.allDay || entry.end !== undefined,
         repeat: repeatOf(entry.recurrence),
         until: entry.recurrence?.until ?? '',
         attendees: [...entry.attendees],
     }
 }
 
-/** What a draft asks Harbor for, or why it cannot be saved. `previous` keeps a repeat's own interval and weekdays when its kind is unchanged. */
-export function draftTimes(draft: EventDraft, previous?: Entry): { ok: true; allDay: boolean; start: string; end: string; recurrence: spaces.CalendarRecurrence | null } | { ok: false; problem: string } {
+/** What a draft asks Harbor for, or why it cannot be saved: `end` null for an event that only starts at a time. `previous` keeps a repeat's own interval and weekdays when its kind is unchanged. */
+export function draftTimes(draft: EventDraft, previous?: Entry): { ok: true; allDay: boolean; start: string; end: string | null; recurrence: spaces.CalendarRecurrence | null } | { ok: false; problem: string } {
     let start: string
-    let end: string
+    let end: string | null
     if (draft.allDay) {
         if (!draft.startDate || !draft.endDate) return { ok: false, problem: 'Pick a date' }
         if (draft.endDate < draft.startDate) return { ok: false, problem: 'The end is before the start' }
         start = draft.startDate
         end = draft.endDate
     } else {
-        const [from, to] = [new Date(`${draft.startDate}T${draft.startTime}`), new Date(`${draft.endDate}T${draft.endTime}`)]
-        if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return { ok: false, problem: 'Pick a date and time' }
-        if (to <= from) return { ok: false, problem: 'The end must be after the start' }
+        const from = new Date(`${draft.startDate}T${draft.startTime}`)
+        if (Number.isNaN(from.getTime())) return { ok: false, problem: 'Pick a date and time' }
         start = from.toISOString()
-        end = to.toISOString()
+        end = null
+        if (draft.hasEnd) {
+            const to = new Date(`${draft.endDate}T${draft.endTime}`)
+            if (Number.isNaN(to.getTime())) return { ok: false, problem: 'Pick a date and time' }
+            if (to <= from) return { ok: false, problem: 'The end must be after the start' }
+            end = to.toISOString()
+        }
     }
     if (draft.repeat !== 'none' && draft.until && draft.until < draft.startDate) return { ok: false, problem: 'The repeat ends before the event starts' }
     const until = draft.until ? { until: draft.until } : {}
@@ -268,29 +292,35 @@ export function draftTimes(draft: EventDraft, previous?: Entry): { ok: true; all
  * Where an entry lands when one of its blocks is dragged or stretched on
  * the grid. The whole series moves with it: its first start shifts by what
  * the block moved, and a weekly repeat's weekdays turn by the same days, or
- * the block would spring back to a day the repeat still names.
+ * the block would spring back to a day the repeat still names. An event
+ * with no end keeps none when dragged, and gets the one drawn (`now.end`)
+ * when `stretched`: pulling its edge is how a length is given on the grid.
  */
 export function movedTimes(
     entry: Entry,
     was: { start: Date; end: Date },
     now: { start: Date; end: Date },
-): { start: string; end: string; recurrence?: spaces.CalendarRecurrence } {
+    stretched = false,
+): { start: string; end?: string; recurrence?: spaces.CalendarRecurrence } {
     const days = Math.round((new Date(localDate(now.start)).getTime() - new Date(localDate(was.start)).getTime()) / 86_400_000)
     let start: string
-    let end: string
+    let end: string | undefined
     if (entry.allDay) {
         // The grid's all-day ends are exclusive; an entry's `end` is its last day.
         const lengthWas = Math.round((was.end.getTime() - was.start.getTime()) / 86_400_000)
         const lengthNow = Math.round((now.end.getTime() - now.start.getTime()) / 86_400_000)
         start = spaces.nextDate(entry.start, days)
-        end = spaces.nextDate(entry.end, days + (lengthNow - lengthWas))
+        end = spaces.nextDate(entry.end ?? entry.start, days + (lengthNow - lengthWas))
     } else {
         start = new Date(Date.parse(entry.start) + (now.start.getTime() - was.start.getTime())).toISOString()
-        end = new Date(Date.parse(entry.end) + (now.end.getTime() - was.end.getTime())).toISOString()
+        if (entry.end) end = new Date(Date.parse(entry.end) + (now.end.getTime() - was.end.getTime())).toISOString()
+        // The block's own start and end, carried to the entry's first turn.
+        else if (stretched) end = new Date(Date.parse(start) + (now.end.getTime() - now.start.getTime())).toISOString()
     }
+    const times = { start, ...(end ? { end } : {}) }
     const weekdays = entry.recurrence?.weekdays
-    if (!entry.recurrence || !weekdays || days % 7 === 0) return { start, end }
-    return { start, end, recurrence: { ...entry.recurrence, weekdays: weekdays.map((d) => (((d + days) % 7) + 7) % 7).sort((a, b) => a - b) } }
+    if (!entry.recurrence || !weekdays || days % 7 === 0) return times
+    return { ...times, recurrence: { ...entry.recurrence, weekdays: weekdays.map((d) => (((d + days) % 7) + 7) % 7).sort((a, b) => a - b) } }
 }
 
 /** "9:00 AM", or "9 AM" on the hour: what a block on the grid has room for. */
