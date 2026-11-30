@@ -1,0 +1,149 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MotionGlobalConfig } from 'motion/react'
+import type { spaces } from '@x/shared'
+import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
+
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/components/ui/sonner', () => ({ Toaster: () => null }))
+vi.mock('@/hooks/use-voice-available', () => ({ useVoiceInputAvailable: () => h.voice }))
+vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
+vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
+vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
+vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
+
+const h = vi.hoisted(() => ({ voice: true }))
+
+import { HuddleWindow } from './huddle-window'
+import { huddleWindowAgents } from '@/lib/huddle-briefing'
+
+// The huddle window (2026-11-25): start, paste or call, review, post. Posting
+// opens the Huddle thread in the main window and closes this one.
+
+beforeAll(() => { MotionGlobalConfig.skipAnimations = true })
+afterEach(cleanup)
+
+const payload: HuddleWindowPayload = {
+    orgId: 'org-1', selfMemberId: 'gagan', spaceId: 'S1', spaceName: 'general',
+    agents: [{ id: 'AGENT1', name: 'Atlas', briefing: 'Merged #1402.' }, { id: 'AGENT3', name: 'Scout', briefing: '' }],
+}
+
+const extract = {
+    summary: { done: ['Shipped the refresh fix'], broken: ['Thread pane flickers'], asked: [] },
+    tasks: [
+        { kind: 'pr', title: 'Stop the flicker', detail: 'Throttle the observer.', quote: 'it flickers', asked: false },
+        { kind: 'issue', title: 'Android icons are wrong', detail: '', quote: 'file an issue', asked: true },
+    ],
+}
+
+const posts: Array<Record<string, unknown>> = []
+let current: HuddleWindowPayload | null = payload
+const invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
+    if (channel === 'huddle:getPayload') return { payload: current }
+    if (channel === 'huddle:setLayout' || channel === 'huddle:posted') return {}
+    if (channel === 'spaces:extractHuddle') return extract
+    if (channel === 'spaces:postMessage') {
+        posts.push(args)
+        const id = args.threadRoot ? 'REPLY1' : 'ROOT1'
+        return { message: { id, offset: posts.length }, invocations: [] }
+    }
+    throw new Error(`unexpected ${channel}`)
+})
+
+beforeEach(() => {
+    invoke.mockClear()
+    posts.length = 0
+    current = payload
+    h.voice = true
+    ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
+})
+
+const pasteAndRead = async (text: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Paste a transcript instead' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Standup transcript' }), { target: { value: text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pick out tasks' }))
+    await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
+}
+
+describe('HuddleWindow', () => {
+    it('starts on the first agent and lets you pick another', async () => {
+        render(<HuddleWindow />)
+        expect(await screen.findByRole('heading', { name: 'Huddle with Atlas' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('radio', { name: 'Scout' }))
+        expect(screen.getByRole('heading', { name: 'Huddle with Scout' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled()
+    })
+
+    it('offers pasting when voice isn’t set up', async () => {
+        h.voice = false
+        render(<HuddleWindow />)
+        expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeDisabled()
+        expect(screen.getByText(/Voice needs a Rowboat sign-in/)).toBeInTheDocument()
+    })
+
+    it('says so when the huddle is gone', async () => {
+        current = null
+        render(<HuddleWindow />)
+        expect(await screen.findByText(/This huddle has ended/)).toBeInTheDocument()
+    })
+
+    it('picks out tasks, lets you edit and untick them, posts the approved ones and opens the thread', async () => {
+        render(<HuddleWindow />)
+        await pasteAndRead('I shipped the fix. It flickers.')
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'I shipped the fix. It flickers.' })
+        expect(invoke).toHaveBeenCalledWith('huddle:setLayout', { layout: 'review' })
+        expect(screen.getByText('Shipped the refresh fix')).toBeInTheDocument()
+
+        fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Stop the thread pane flicker' } })
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Approve task 2' }))
+        expect(screen.getByText('1 of 2 approved')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Approve 1 task' }))
+
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('huddle:posted', { orgId: 'org-1', spaceId: 'S1', rootMessageId: 'ROOT1' }))
+        expect(posts).toHaveLength(2)
+        expect(posts[0]).toMatchObject({ orgId: 'org-1', spaceId: 'S1', session: { title: expect.stringMatching(/^Huddle with Atlas · /) } })
+        expect(posts[0]!.body).toContain('**Still broken**\n- Thread pane flickers')
+        expect(posts[1]).toMatchObject({ threadRoot: 'ROOT1' })
+        const tasksBody = posts[1]!.body as string
+        expect(tasksBody.startsWith('[@Atlas](#member:AGENT1)')).toBe(true)
+        expect(tasksBody).toContain('1. **PR:** Stop the thread pane flicker')
+        expect(tasksBody).not.toContain('Android')
+    })
+
+    it('posts the summary alone without mentioning the agent', async () => {
+        render(<HuddleWindow />)
+        await pasteAndRead('standup')
+        fireEvent.click(screen.getByRole('button', { name: 'Post summary only' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('huddle:posted', expect.objectContaining({ rootMessageId: 'ROOT1' })))
+        expect(posts).toHaveLength(1)
+        expect(posts[0]!.body).not.toContain('#member:')
+    })
+
+    it('adds a task the extractor missed, switches a kind, and removes one', async () => {
+        render(<HuddleWindow />)
+        await pasteAndRead('standup')
+        const add = screen.getByRole('textbox', { name: 'Add a task' })
+        fireEvent.change(add, { target: { value: 'Add the Mobile line to the PR template' } })
+        fireEvent.keyDown(add, { key: 'Enter' })
+        expect(screen.getAllByTestId('huddle-task')).toHaveLength(3)
+        expect(screen.getByRole('button', { name: 'Approve 3 tasks' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Remove task 1' }))
+        await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
+        expect(screen.getByRole('button', { name: 'Approve 2 tasks' })).toBeInTheDocument()
+    })
+})
+
+describe('huddleWindowAgents', () => {
+    const me = { id: 'gagan', displayName: 'Gagan', kind: 'human' } as spaces.Member
+    const atlas = { id: 'AGENT1', displayName: 'Atlas', kind: 'agent', ownerId: 'gagan' } as spaces.Member
+    const theirs = { id: 'AGENT2', displayName: 'Scout', kind: 'agent', ownerId: 'arjun' } as spaces.Member
+    const gone = { id: 'AGENT4', displayName: 'Old', kind: 'agent', ownerId: 'gagan', removedAt: '2026-11-01' } as spaces.Member
+    it('offers only your own agents that are still here, each with a briefing', () => {
+        const agents = huddleWindowAgents({
+            members: [me, atlas, theirs, gone], selfMemberId: 'gagan', roots: [], names: new Map(),
+            label: (m) => m.displayName, departed: (m) => !!m.removedAt,
+        })
+        expect(agents.map((a) => a.name)).toEqual(['Atlas'])
+        expect(agents[0]!.briefing).toContain('Atlas')
+    })
+})

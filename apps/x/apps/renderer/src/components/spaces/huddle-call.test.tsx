@@ -1,0 +1,196 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Huddles phase 2 (2026-11-24, docs/huddles.md): the call's turn-taking, with
+// the mic and the voice stubbed. A finished turn goes to the talker; its reply
+// is spoken sentence by sentence; talking over it stops it and keeps only what
+// it said; echo of its own words is ignored; hanging up hands over the lines.
+
+const h = vi.hoisted(() => ({
+    handlers: null as null | { onInterim: (t: string) => void; onUtterance: (t: string) => void; onStolen: () => void },
+    spoken: [] as string[],
+    cancels: 0,
+    ttsState: 'idle' as 'idle' | 'speaking',
+    asked: [] as string[],
+    threads: [] as Array<string | undefined>,
+    answer: Promise.resolve(''),
+}))
+
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/huddle-ask', () => ({
+    postHuddleQuestion: async (input: { question: string; thread?: { spaceId: string; rootMessageId: string } }) => {
+        h.asked.push(input.question)
+        h.threads.push(input.thread?.rootMessageId)
+        return { thread: input.thread ?? { spaceId: 'DM1', rootMessageId: `Q${h.asked.length}` }, offset: h.asked.length }
+    },
+    waitForHuddleAnswer: () => h.answer,
+}))
+vi.mock('@/hooks/use-huddle-listener', () => ({
+    useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
+        h.handlers = handlers
+        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true }
+    },
+}))
+vi.mock('@/hooks/useVoiceTTS', () => ({
+    useVoiceTTS: () => ({
+        state: h.ttsState,
+        speak: (t: string) => { h.spoken.push(t) },
+        cancel: () => { h.cancels++ },
+        speakUrl: vi.fn(),
+        getLevel: () => 0,
+    }),
+}))
+
+import { HuddleCall } from './huddle-call'
+
+afterEach(cleanup)
+
+let reply = ''
+let question: string | undefined
+const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'spaces:huddleTurn') return { reply, ...(question ? { question } : {}) }
+    throw new Error(`unexpected ${channel}`)
+})
+
+beforeEach(() => {
+    invoke.mockClear()
+    h.spoken = []
+    h.cancels = 0
+    h.ttsState = 'idle'
+    h.asked = []
+    h.threads = []
+    // The floating call's width; jsdom's default (1024) would be full view.
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
+    question = undefined
+    ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
+})
+
+describe('HuddleCall', () => {
+    it('answers a finished turn with the briefing and transcript, sentence by sentence, and hands the lines over on hang up', async () => {
+        const onHangUp = vi.fn()
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="Merged #1402." onHangUp={onHangUp} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+
+        reply = 'Got it. Is that on web too?'
+        act(() => h.handlers!.onUtterance('The thread pane flickers.'))
+        await waitFor(() => expect(h.spoken).toEqual(['Got it.', 'Is that on web too?']))
+        expect(invoke).toHaveBeenCalledWith('spaces:huddleTurn', {
+            agentName: 'Atlas', briefing: 'Merged #1402.', lines: [{ who: 'you', text: 'The thread pane flickers.' }],
+        })
+        expect(screen.getByText('Is that on web too?', { exact: false })).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
+        expect(onHangUp).toHaveBeenCalledWith([
+            { who: 'you', text: 'The thread pane flickers.' },
+            { who: 'agent', text: 'Got it. Is that on web too?' },
+        ])
+    })
+
+    it('counts down from 30 minutes while the call re-renders (2026-11-25: it was stuck)', async () => {
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        expect(screen.getByLabelText('30:00 left')).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByLabelText(/^29:5[0-8] left$/)).toBeInTheDocument(), { timeout: 3500 })
+    })
+
+    it('lays out in two panels in full view, and the button goes back (2026-11-25)', async () => {
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        expect(screen.queryByRole('complementary', { name: 'Transcript' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Full view' }))
+        expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: true })
+
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
+        act(() => { window.dispatchEvent(new Event('resize')) })
+        expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
+        expect(screen.getByText(/Open mic · Atlas speaks up/)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full view' }))
+        expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: false })
+    })
+
+    it('stays quiet when the talker says nothing', async () => {
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = ''
+        act(() => h.handlers!.onUtterance('So yesterday I mostly did reviews.'))
+        await waitFor(() => expect(invoke).toHaveBeenCalled())
+        expect(h.spoken).toEqual([])
+    })
+
+    it('stops when talked over and ignores its own words coming back', async () => {
+        const onHangUp = vi.fn()
+        const { rerender } = render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'I merged the refresh fix yesterday and I am looking at the flicker next.'
+        act(() => h.handlers!.onUtterance('What did you do?'))
+        await waitFor(() => expect(h.spoken.length).toBeGreaterThan(0))
+
+        h.ttsState = 'speaking'
+        rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        act(() => h.handlers!.onUtterance('merged the refresh fix yesterday'))
+        expect(invoke).toHaveBeenCalledTimes(1)
+
+        act(() => h.handlers!.onInterim('wait hold on a second'))
+        expect(h.cancels).toBe(1)
+
+        fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
+        const lines = onHangUp.mock.calls[0]![0] as Array<{ who: string; text: string }>
+        expect(lines[1]!.who).toBe('agent')
+        expect(lines[1]!.text.endsWith('…')).toBe(true)
+    })
+
+    it('asks a huddle’s questions in one thread, so the agent answers them in one session (2026-11-25)', async () => {
+        h.answer = new Promise(() => {})
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'Let me check.'
+        question = 'Where is the thread pane rendered?'
+        act(() => h.handlers!.onUtterance('Where do we render the thread pane?'))
+        await waitFor(() => expect(h.asked).toHaveLength(1))
+        question = 'Is the Android icon set generated at build time?'
+        act(() => h.handlers!.onUtterance('And the Android icons, are they generated?'))
+        await waitFor(() => expect(h.asked).toHaveLength(2))
+        expect(h.threads).toEqual([undefined, 'Q1'])
+    })
+
+    it('checks a question once when the talker asks it again while it is still out (2026-11-25)', async () => {
+        h.answer = new Promise(() => {})
+        render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+        reply = 'Let me check.'
+        question = 'How are messages rendered in the iOS app?'
+        act(() => h.handlers!.onUtterance('How do we render messages?'))
+        await waitFor(() => expect(h.asked).toHaveLength(1))
+        question = 'How does the iOS app render messages?'
+        act(() => h.handlers!.onUtterance('Can you check how we render them now?'))
+        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+        expect(h.asked).toHaveLength(1)
+    })
+
+    it('checks a code question with the agent in the background and tells the answer at the next pause (phase 3)', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            const onHangUp = vi.fn()
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+            let answer!: (text: string) => void
+            h.answer = new Promise((resolve) => { answer = resolve })
+            reply = 'Let me check.'
+            question = 'Is the resize observer throttled?'
+            act(() => h.handlers!.onUtterance('Is the observer throttled?'))
+            await waitFor(() => expect(h.asked).toEqual(['Is the resize observer throttled?']))
+            expect(document.body).toHaveTextContent(/Checking the code · Is the resize observer throttled\?/)
+
+            question = undefined
+            reply = 'It isn’t throttled, so that’s likely the flicker.'
+            await act(async () => { answer('No, it updates on every event.') })
+            await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+            await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+            const lines = (invoke.mock.calls[1] as unknown as [string, { lines: Array<{ who: string; text: string }> }])[1].lines
+            expect(lines[lines.length - 1]).toEqual({ who: 'answer', text: 'Is the resize observer throttled? — No, it updates on every event.' })
+            await waitFor(() => expect(h.spoken).toContain('It isn’t throttled, so that’s likely the flicker.'))
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+})

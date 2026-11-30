@@ -188,6 +188,13 @@ export function optionsFor(choices: CodeAgentModelOptions): InvocationOption[] {
   return [...select('model', 'Model', choices.models), ...select('effort', 'Effort', choices.efforts)];
 }
 
+/** The option a huddle's background question carries (lib/huddle-ask.ts in the renderer). */
+export const HUDDLE_QUESTION_OPTION = 'huddle';
+
+export function isHuddleQuestion(invocation: Pick<Invocation, 'options'>): boolean {
+  return invocation.options?.[HUDDLE_QUESTION_OPTION] === 'question';
+}
+
 const MAX_BODY = 65_536;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -393,15 +400,19 @@ class LocalAgentRunner {
       const picked = (key: string) => (typeof invocation.options?.[key] === 'string' ? (invocation.options[key] as string) : undefined);
       const model = picked('model');
       const effort = picked('effort');
+      // A question sent from a voice huddle (docs/huddles.md, phase 3, 2026-11-24) is read-only: reads
+      // run on their own, and anything that would change something is refused without asking, so
+      // nothing happens that its owner didn't approve.
+      const readOnly = isHuddleQuestion(invocation);
       const result = await manager.runPrompt({
         runId: `spaces-local-${this.agentId}-${threadRootId}`,
         agent: ENGINE[record.kind],
         cwd: record.cwd,
         prompt,
-        policy: record.policy,
+        policy: readOnly ? 'auto-approve-reads' : record.policy,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        ask: (ask) => this.ask(invocation, ask, signal),
+        ask: readOnly ? async () => 'reject' : (ask) => this.ask(invocation, ask, signal),
         onEvent: (event) => {
           reply.add(event);
           const next = activityOf(event);

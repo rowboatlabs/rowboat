@@ -1,4 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { HUDDLE_TASKS_MARKER } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
@@ -1036,6 +1038,12 @@ export function ThreadPane({
                 dense
             />,
         )
+        // Huddles phase 3 (2026-11-24): a huddle's tasks message carries its task card.
+        if (message.body.includes(HUDDLE_TASKS_MARKER)) {
+            rows.push(<HuddleTaskCard key={`${message.id}:tasks`} message={message} replies={visibleReplies} />)
+            prev = undefined
+            continue
+        }
         prev = message
     }
 
