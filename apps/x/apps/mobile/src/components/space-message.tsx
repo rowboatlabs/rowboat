@@ -167,6 +167,7 @@ export function chipMentions(body: string, memberNames: ReadonlyMap<string, stri
 }
 
 const MENTION_HREF_RE = /^#(member:|here$|rowboat$)/;
+export const MEMBER_HREF = '#member:';
 // The link blue the reply chips already use, and a faint wash of it behind mentions.
 const LINK_BLUE = '#0a84ff';
 
@@ -174,10 +175,10 @@ type LinkNode = { key: string; attributes: { href?: string }; content?: string; 
 const nodeText = (node: LinkNode): string => node.content || (node.children ?? []).map(nodeText).join('');
 
 /** A mention chip: blue on a faint blue wash, small rounded corners (an inline view, so the corners round). */
-function MentionChip({ label }: { label: string }) {
+function MentionChip({ label, onPress }: { label: string; onPress?: () => void }) {
   return (
     <View style={{ backgroundColor: 'rgba(10,132,255,0.13)', borderRadius: 4, borderCurve: 'continuous', paddingHorizontal: 3, transform: [{ translateY: 4 }] }}>
-      <Text style={{ fontSize: 16, lineHeight: 20, color: LINK_BLUE }}>{label}</Text>
+      <Text onPress={onPress} style={{ fontSize: 16, lineHeight: 20, color: LINK_BLUE }}>{label}</Text>
     </View>
   );
 }
@@ -190,7 +191,7 @@ function MentionChip({ label }: { label: string }) {
 export function fileLinkRule(labelColor: string) {
   return (node: LinkNode, children: ReactNode, _parent: unknown, styles: { link?: object }, onLinkPress?: (url: string) => boolean) => {
     const href = String(node.attributes.href ?? '');
-    if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} />;
+    if (MENTION_HREF_RE.test(href)) return <MentionChip key={node.key} label={nodeText(node)} onPress={href.startsWith(MEMBER_HREF) ? () => onLinkPress?.(href) : undefined} />;
     const file = parseAssetLink(href) !== null;
     return (
       <Text
@@ -370,6 +371,7 @@ export const MessageRow = memo(function MessageRow({
   onEndPoll,
   onOpenAsset,
   onOpenBlob,
+  onOpenMember,
   approvalCard,
   invocationLines,
   org,
@@ -401,6 +403,8 @@ export const MessageRow = memo(function MessageRow({
   onOpenAsset?: (link: { host: string; spaceId: string; assetId: string; label: string }) => void;
   /** A tapped attachment (https://<org>/s/<spaceId>/b/<hash>?name=…) — the screen downloads and opens it. */
   onOpenBlob?: (link: { host: string; spaceId: string; hash: string; url: string }) => void;
+  /** A tapped author (avatar or name) or mention — the screen opens their profile. */
+  onOpenMember?: (memberId: string) => void;
   /** An agent's approval card (2026-11-13): replaces the body, which is its text fallback. Pass only for a message with `approval`. */
   approvalCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
@@ -413,6 +417,11 @@ export const MessageRow = memo(function MessageRow({
   // A send not yet confirmed (2026-11-13): faded, and no actions — it has no
   // real id for reactions, edits, deletes or a thread yet.
   const pending = isPending(message);
+  const openAuthor = pending || !onOpenMember ? undefined : () => onOpenMember(message.author.memberId);
+  const longPress = pending ? undefined : () => {
+    if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onLongPress(message);
+  };
   const time = new Date(message.postedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   // Wire member addresses ("@01ABC…") → bold display names, code spans untouched.
   const body = useMemo(
@@ -467,10 +476,7 @@ export const MessageRow = memo(function MessageRow({
     <Pressable
       // Tap opens the thread (Slack); long-press keeps the action sheet.
       onPress={onOpenThread && !pending ? () => onOpenThread(message) : undefined}
-      onLongPress={pending ? undefined : () => {
-        if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        onLongPress(message);
-      }}
+      onLongPress={longPress}
       delayLongPress={250}
       style={({ pressed }) => ({
         flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 6,
@@ -478,7 +484,14 @@ export const MessageRow = memo(function MessageRow({
         opacity: pending ? 0.6 : 1,
       })}
     >
-      <View
+      {/* The author's avatar and name open their profile (2026-11-30); the rest of the row is the thread's. */}
+      <Pressable
+        accessibilityLabel={`${name}’s profile`}
+        hitSlop={4}
+        disabled={!openAuthor}
+        onPress={openAuthor}
+        onLongPress={longPress}
+        delayLongPress={250}
         style={{
           width: 34, height: 34, borderRadius: 8, borderCurve: 'continuous', marginTop: 2,
           alignItems: 'center', justifyContent: 'center', backgroundColor: avatarColor(message.author.memberId, dark), overflow: 'hidden',
@@ -488,14 +501,14 @@ export const MessageRow = memo(function MessageRow({
           {(name[0] ?? '?').toUpperCase()}
         </Text>
         {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 34, height: 34 }} /> : null}
-      </View>
+      </Pressable>
       <View style={{ flex: 1 }}>
         {/* The pill stays out of the baseline row (2026-11-30): with a bordered box
             in it Yoga measures the row 2.3pt taller than it lays it out, and every
             session in a stream left that much blank space under its last message. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
+            <Text onPress={openAuthor} onLongPress={longPress} suppressHighlighting style={{ fontSize: 15, fontWeight: '600', color: colors.label, flexShrink: 1 }}>
               {name}
               {agent ? <Text style={{ fontWeight: '400', color: colors.tertiaryLabel }}>  (agent)</Text> : null}
             </Text>
@@ -523,6 +536,10 @@ export const MessageRow = memo(function MessageRow({
               fileNames={fileNames}
               rules={imageRule}
               onLinkPress={(url) => {
+                if (url.startsWith(MEMBER_HREF)) {
+                  if (!pending) onOpenMember?.(url.slice(MEMBER_HREF.length));
+                  return false;
+                }
                 const blob = parseBlobLink(url);
                 if (blob && onOpenBlob) {
                   onOpenBlob({ ...blob, url });

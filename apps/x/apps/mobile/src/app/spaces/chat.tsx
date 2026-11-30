@@ -9,6 +9,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
+import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { onServer, type Approval, type Invocation, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
@@ -74,6 +75,8 @@ export default function SpaceChatScreen() {
   const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   const profiles = useProfiles(client, members);
+  // A tapped name, avatar or mention opens that person's profile (2026-11-30).
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
   useEffect(() => {
     if (params.title || spaceInfo) return;
     let cancelled = false;
@@ -694,6 +697,7 @@ export default function SpaceChatScreen() {
                 onEndPoll={endPoll}
                 onOpenAsset={openAssetLink}
                 onOpenBlob={openBlobLink}
+                onOpenMember={openProfile}
                 approvalCard={cardFor(m)}
                 invocationLines={linesFor(m)}
               />

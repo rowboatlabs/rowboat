@@ -57,6 +57,7 @@ export const MATERIAL_FOR_SF: Record<string, AndroidSymbol> = {
   'line.3.horizontal.decrease.circle': 'filter_list',
   'line.3.horizontal.decrease.circle.fill': 'filter_list',
   link: 'link',
+  person: 'person',
   lock: 'lock',
   magnifyingglass: 'search',
   megaphone: 'campaign',

@@ -12,6 +12,7 @@ import { peekRoster, peekValue, saveRoster, saveValue } from '@/lib/spaces/cache
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { markSpacesChanged, canInvite, useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
 import { isDeparted, memberLabel } from '@/lib/spaces/profiles';
+import { openMember } from '@/lib/spaces/open-member';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
@@ -180,6 +181,9 @@ export default function MembersScreen() {
     return acts;
   };
 
+  // Everyone's row opens their profile (2026-11-30); an admin's menu starts with it.
+  const openProfile = (m: RosterMember) => openMember({ org: params.org, me: params.me, id: m.id, member: m });
+
   const memberMenu = (m: RosterMember, acts: ReturnType<typeof actsOn>) => {
     const title = m.displayName;
     if (process.env.EXPO_OS === 'ios') {
@@ -191,11 +195,17 @@ export default function MembersScreen() {
       );
       return;
     }
-    // Android has no action sheet; an alert holds the (at most two) acts and Cancel.
-    Alert.alert(title, undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      ...acts.map((a) => ({ text: a.label, style: a.destructive ? ('destructive' as const) : ('default' as const), onPress: a.run })),
-    ]);
+    // Android has no action sheet, and its alert holds three buttons at most:
+    // Cancel gives way to a third act, and tapping outside closes it.
+    Alert.alert(
+      title,
+      undefined,
+      [
+        ...(acts.length < 3 ? [{ text: 'Cancel', style: 'cancel' as const }] : []),
+        ...acts.map((a) => ({ text: a.label, style: a.destructive ? ('destructive' as const) : ('default' as const), onPress: a.run })),
+      ],
+      { cancelable: true },
+    );
   };
 
   // --- the space itself (desktop space-admin-dialogs.tsx) -------------------
@@ -313,12 +323,12 @@ export default function MembersScreen() {
       {sorted.length > 0 ? (
         <Group
           label={`${sorted.length} ${sorted.length === 1 ? 'member' : 'members'}`}
-          footer={isAdmin ? 'Tap someone to make them an admin or remove them. Roles apply across the organization.' : undefined}
+          footer={isAdmin ? 'Tap someone to see their profile, make them an admin or remove them. Roles apply across the organization.' : undefined}
         >
           {sorted.map((m, i) => {
             const acts = actsOn(m);
             return (
-              <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, acts) : undefined}>
+              <Row key={m.id} first={i === 0} disabled={busy} onPress={acts.length > 0 ? () => memberMenu(m, [{ label: 'View profile', run: () => openProfile(m) }, ...acts]) : () => openProfile(m)}>
                 <Avatar id={m.id} name={m.displayName} size={28} url={m.avatarUrl} />
                 <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>
                   {memberLabel(m)}
@@ -329,7 +339,7 @@ export default function MembersScreen() {
                 ) : m.role === 'admin' ? (
                   <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Admin</Text>
                 ) : null}
-                {acts.length > 0 ? <Glyph icon="sf:ellipsis" tint={colors.tertiaryLabel} /> : null}
+                {acts.length > 0 ? <Glyph icon="sf:ellipsis" tint={colors.tertiaryLabel} /> : <Chevron />}
               </Row>
             );
           })}

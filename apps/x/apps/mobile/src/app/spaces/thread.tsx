@@ -8,6 +8,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
+import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Topic } from '@rowboat/spaces-protocol';
 
@@ -16,7 +17,7 @@ import { spaces } from '@x/shared';
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
-import { DayHeader, MessageActionSheet, MessageBody, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -66,6 +67,8 @@ export default function SpaceThreadScreen() {
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   const profiles = useProfiles(client, members);
+  // A tapped name, avatar or mention opens that person's profile (2026-11-30).
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
   // File names by id (2026-10-28), so a bare file link in a message shows the
   // file's name instead of its URL.
   const [fileNames, setFileNames] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -620,7 +623,7 @@ export default function SpaceThreadScreen() {
               onVote={vote}
               onRemoveVote={removeVote}
               onEndPoll={endPoll}
-              onOpenAsset={openAssetLink} onOpenBlob={openBlobLink}
+              onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
               approvalCard={cardFor(rootMessage)}
               invocationLines={linesFor(rootMessage)}
             />
@@ -652,7 +655,7 @@ export default function SpaceThreadScreen() {
           {visibleReplies?.map((m, i) => (
             <Fragment key={m.id}>
               {dayKey((i === 0 ? rootMessage : visibleReplies[i - 1])?.postedAt ?? m.postedAt) !== dayKey(m.postedAt) ? <DayHeader iso={m.postedAt} /> : null}
-              <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink}
+              <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
                 onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
                 approvalCard={cardFor(m)} invocationLines={linesFor(m)} />
             </Fragment>
@@ -743,7 +746,7 @@ export default function SpaceThreadScreen() {
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, approvalCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -759,6 +762,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   onEndPoll: (message: Message) => void;
   onOpenAsset?: (link: { host: string; spaceId: string; assetId: string; label: string }) => void;
   onOpenBlob?: (link: { host: string; spaceId: string; hash: string; url: string }) => void;
+  onOpenMember: (memberId: string) => void;
   /** As on MessageRow (2026-11-13): an approval card in place of the body, and the agent lines under it. */
   approvalCard?: ReactNode;
   invocationLines?: ReactNode;
@@ -790,7 +794,9 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
       style={{ paddingHorizontal: 16, paddingTop: 4 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-        <View
+        <Pressable
+          accessibilityLabel={`${name}’s profile`}
+          onPress={() => onOpenMember(message.author.memberId)}
           style={{
             width: 40, height: 40, borderRadius: 10, borderCurve: 'continuous',
             alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground, overflow: 'hidden',
@@ -798,10 +804,10 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         >
           <Text style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
           {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
-        </View>
+        </Pressable>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+            <Text onPress={() => onOpenMember(message.author.memberId)} suppressHighlighting style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
             <SessionPill message={message} />
           </View>
           <Text style={{ fontSize: 13, color: colors.tertiaryLabel }}>{stamp}</Text>
@@ -819,6 +825,10 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
             fileNames={fileNames}
             rules={imageRule}
             onLinkPress={(url) => {
+              if (url.startsWith(MEMBER_HREF)) {
+                onOpenMember(url.slice(MEMBER_HREF.length));
+                return false;
+              }
               const blob = parseBlobLink(url);
               if (blob && onOpenBlob) {
                 onOpenBlob({ ...blob, url });
