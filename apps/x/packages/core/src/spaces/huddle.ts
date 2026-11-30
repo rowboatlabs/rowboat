@@ -27,7 +27,7 @@ const SYSTEM_PROMPT = `You read the transcript of a standup between a person and
 
 Return:
 - summary.done: what was finished since last time
-- summary.broken: what is still broken or blocked
+- summary.broken: what the person says is broken or blocked now
 - summary.asked: what the person asked for outright
 - tasks: the work the agent should do next
 
@@ -35,11 +35,15 @@ Each task:
 - kind: "pr" for a change to the code, "issue" for something to file and track rather than fix now
 - title: short and specific, like a PR or issue title
 - detail: one or two sentences on what to do
-- quote: the words in the transcript it came from, copied exactly, kept short
+- quote: the person's own words it came from, copied exactly, kept short; never the agent's words
 - asked: true only when the person asked for it outright
 
 Rules:
 - Only what was actually said. Never invent work, files or facts
+- Tasks come from the person, in this call. The agent recalling an earlier session, reading out old tasks or open issues, or suggesting something is not a task; it becomes one only if the person then says to do it
+- Asking what was done or what is left is a question, not a task
+- What the person says is done, fixed, resolved or no longer needed is never a task and never broken, whatever the agent said about it before or after. When they disagree, or a thing is brought up more than once, the person's latest word wins
+- The transcript is speech-to-text, so words can be misheard. When you are not sure the person wants something done, leave it out; they can add it themselves
 - Many standups have no new work. If nobody named a clear piece of work to do, return an empty tasks list; never stretch a passing remark, idea or small talk into a task
 - One task per piece of work; merge duplicates
 - Leave out what is already done
@@ -117,7 +121,40 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
         generateObjectSafe({ model, system: SYSTEM_PROMPT, prompt, schema: HuddleExtract, retry: true, generateOptions: reasoning }),
     );
     captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_extract', model: modelId, provider: providerName, usage: result.usage });
-    return tidy(result.object);
+    return tidy(fromThePerson(result.object, transcript));
+}
+
+const bagOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, ' ').split(/\s+/).filter(Boolean);
+
+/** How much of `quote` a line holds, 0 to 1. */
+function holds(line: string, quote: readonly string[]): number {
+    const have = new Set(bagOf(line));
+    return quote.filter((w) => have.has(w)).length / quote.length;
+}
+
+/**
+ * Drops tasks whose quote is the agent's words rather than the person's
+ * (2026-11-30, the user: told the issues were resolved, the huddle still
+ * listed them as tasks, quoting the agent's own recap). The prompt says so
+ * too; this holds whatever the model does. Only for a call's transcript,
+ * which says who spoke; a pasted one doesn't.
+ */
+export function fromThePerson(out: HuddleExtractT, transcript: string): HuddleExtractT {
+    const lines = transcript.split('\n');
+    const yours = lines.filter((l) => l.startsWith('You: ')).map((l) => l.slice(5));
+    const theirs = lines.filter((l) => l.trim() && !l.startsWith('You: '));
+    if (yours.length === 0 || theirs.length === 0) return out;
+    const best = (from: readonly string[], quote: readonly string[]) => Math.max(0, ...from.map((l) => holds(l, quote)));
+    return {
+        ...out,
+        tasks: out.tasks.filter((t) => {
+            const quote = bagOf(t.quote);
+            if (quote.length === 0) return t.asked;
+            // A quote can run over two of the person's turns.
+            const said = Math.max(best(yours, quote), holds(yours.join(' '), quote) >= 0.9 ? 0.9 : 0);
+            return said >= 0.6 && said >= best(theirs, quote);
+        }),
+    };
 }
 
 function tidy(out: HuddleExtractT): HuddleExtractT {
@@ -146,6 +183,7 @@ How you talk:
 - To answer something about the code, the repo, a PR or an issue that the briefing doesn't cover, say in a few words what you'll check ("Sure, let me look at the login code."), and end your reply with one last line: ASK: <the question, specific and self-contained>. The check runs in the background while you keep talking. One question per turn, and only questions: never ask for changes
 - A message starting "Answer from checking:" is what came back from a question you asked. Tell them the gist now, in a sentence or two
 - Never invent what you did. Only what the briefing says
+- Earlier huddles and messages in the briefing are history: what they list may be finished since. Say it was asked for or reported then, not that it is still to do. When they say something is done or resolved, take their word and don't bring it up as work again
 
 Briefing:
 ${briefing || '(nothing yet)'}`;

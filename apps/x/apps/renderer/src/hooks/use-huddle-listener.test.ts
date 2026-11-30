@@ -1,3 +1,4 @@
+import { StrictMode, useEffect } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -30,6 +31,8 @@ class FakeSocket {
     say(message: unknown) { this.onmessage?.({ data: JSON.stringify(message) }) }
 }
 
+let mics = 0
+let stopped = 0
 let mic: ((e: { inputBuffer: { getChannelData: () => Float32Array } }) => void) | null = null
 const hear = (value = 0.5) => mic!({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(value) } })
 const turn = (event: string, index: number, transcript: string, end = 0.1) => ({ type: 'TurnInfo', event, turn_index: index, transcript, audio_window_end: end })
@@ -37,17 +40,20 @@ const turn = (event: string, index: number, transcript: string, end = 0.1) => ({
 beforeEach(() => {
     FakeSocket.all = []
     mic = null
+    mics = 0
+    stopped = 0
     vi.stubGlobal('WebSocket', FakeSocket)
     vi.stubGlobal('AudioContext', class {
         destination = {}
         createMediaStreamSource() { return { connect: () => {} } }
         createScriptProcessor() {
+            mics++
             const node = { connect: () => {}, disconnect: () => {}, set onaudioprocess(fn: typeof mic) { mic = fn } }
             return node
         }
         async close() {}
     })
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }) } })
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => { stopped++ } }] }) } })
     vi.spyOn(console, 'info').mockImplementation(() => {})
     ;(window as unknown as { ipc: unknown }).ipc = { invoke: async (c: string) => (c === 'voice:getConfig' ? { deepgram: { apiKey: 'own' } } : { granted: true }) }
     vi.useFakeTimers()
@@ -191,6 +197,73 @@ describe('useHuddleListener', () => {
         ws.say(turn('Update', 0, 'So the pane', ws.sent.length * 0.1))
         for (let i = 0; i < 10; i++) hear(0)
         expect(ws.sent).toHaveLength(now + 11)
+    })
+
+    it('opens one mic and one socket when mounted twice, as React does in dev (2026-11-30: two fed one stream)', async () => {
+        const { result } = renderHook(() => {
+            const listener = useHuddleListener({ onInterim: () => {}, onUtterance: () => {}, onStolen: () => {} })
+            const { start } = listener
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            useEffect(() => { void start() }, [])
+            return listener
+        }, { wrapper: StrictMode })
+        await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+        const live = FakeSocket.all.filter((s) => s.readyState !== 3)
+        expect(live).toHaveLength(1)
+        expect(mics).toBe(1)
+        // The first mount's mic, if it got that far, was let go.
+        expect(stopped).toBeLessThanOrEqual(1)
+        act(() => live[0]!.open())
+        hear()
+        expect(live[0]!.sent).toHaveLength(1)
+        expect(result.current.connected).toBe(true)
+    })
+
+    it('lets go of a mic that arrives after the call was closed', async () => {
+        let give!: (s: unknown) => void
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => new Promise((resolve) => { give = resolve }) } })
+        const { result } = renderHook(() => useHuddleListener({ onInterim: () => {}, onUtterance: () => {}, onStolen: () => {} }))
+        let outcome: string | undefined
+        act(() => { void result.current.start().then((r) => { outcome = r }) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+        act(() => result.current.stop())
+        await act(async () => { give({ getTracks: () => [{ stop: () => { stopped++ } }] }) })
+        expect(outcome).toBe('stopped')
+        expect(stopped).toBe(1)
+        expect(mics).toBe(0)
+        expect(FakeSocket.all.filter((s) => s.readyState !== 3)).toHaveLength(0)
+    })
+
+    it('ignores an old socket: it neither speaks nor takes the working one down', async () => {
+        const { heard, result } = await begin()
+        const old = FakeSocket.all[0]!
+        act(() => old.open())
+        await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+        act(() => old.drop())
+        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+        const ws = FakeSocket.all[1]!
+        act(() => ws.open())
+        act(() => old.drop())
+        old.say(turn('EndOfTurn', 5, 'Ghost.'))
+        expect(result.current.connected).toBe(true)
+        expect(heard.utterance).toEqual([])
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        expect(FakeSocket.all).toHaveLength(2)
+    })
+
+    it('answers a turn the connection was lost in, when nothing more is said', async () => {
+        const { heard } = await begin()
+        const first = FakeSocket.all[0]!
+        act(() => first.open())
+        first.say(turn('Update', 0, 'Have those been fixed'))
+        act(() => first.drop())
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+        act(() => FakeSocket.all[1]!.open())
+        expect(heard.utterance).toEqual([])
+        await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+        expect(heard.utterance).toEqual(['Have those been fixed'])
+        FakeSocket.all[1]!.say(turn('EndOfTurn', 0, 'Next.'))
+        expect(heard.utterance).toEqual(['Have those been fixed', 'Next.'])
     })
 
     it('stays closed after hanging up', async () => {

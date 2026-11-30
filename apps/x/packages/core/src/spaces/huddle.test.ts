@@ -44,7 +44,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, huddleTurn, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
+import { extractHuddle, huddleTurn, fromThePerson, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -98,6 +98,52 @@ describe('extractHuddle', () => {
 
   it('refuses an empty transcript', async () => {
     await expect(extractHuddle({ agentName: 'Atlas', transcript: '   ' })).rejects.toThrow(/Paste/);
+  });
+});
+
+describe('tasks are the person’s (2026-11-30)', () => {
+  const task = (title: string, quote: string, asked = false) => ({ kind: 'pr' as const, title, detail: '', quote, asked });
+  const call = [
+    'You: What was done in the last session?',
+    'sparta-ios: Last time, the goal was creating the Discord-inspired card mockup in the UI.',
+    'sparta-ios: Also, Arjun flagged that people aren\'t showing up in DMs and images aren\'t working on mobile.',
+    'You: Those issues have been resolved. A new update has been deployed.',
+    'sparta-ios: Should I look at the push notification sound next?',
+    'You: Yes, do that. And can you make the settings page scroll?',
+  ].join('\n');
+  const run = (...tasks: ReturnType<typeof task>[]) =>
+    fromThePerson({ summary: { done: [], broken: [], asked: [] }, tasks }, call).tasks.map((t) => t.title);
+
+  it('drops what the agent recalled, as in the reported huddle', () => {
+    expect(run(
+      task('Create the Discord-inspired card mockup', 'the goal was creating the Discord-inspired card mockup in the UI'),
+      task('Fix missing people in DMs', 'people aren\'t showing up in DMs'),
+      task('Fix mobile image loading', 'images aren\'t working on mobile'),
+    )).toEqual([]);
+  });
+
+  it('keeps what the person asked for, and what they said yes to', () => {
+    expect(run(
+      task('Scroll the settings page', 'can you make the settings page scroll', true),
+      task('Push notification sound', 'Yes, do that', true),
+      task('Deploy', 'issues have been resolved. A new update'),
+      task('Across two turns', 'a new update has been deployed yes do that'),
+    )).toEqual(['Scroll the settings page', 'Push notification sound', 'Deploy', 'Across two turns']);
+  });
+
+  it('drops words nobody said, and keeps a quoteless task only when it was asked for', () => {
+    expect(run(task('Invented', 'rewrite the billing service in rust'), task('No words', ''), task('Asked', '', true))).toEqual(['Asked']);
+  });
+
+  it('leaves a pasted standup alone: it doesn’t say who spoke', () => {
+    const out = { summary: { done: [], broken: [], asked: [] }, tasks: [task('Stop the flicker', 'it flickers')] };
+    expect(fromThePerson(out, 'I shipped the fix.\nthe pane flickers now')).toBe(out);
+  });
+
+  it('is applied to what the extractor returns', async () => {
+    h.reply = { summary: { done: [], broken: [], asked: [] }, tasks: [task('Old', 'people aren\'t showing up in DMs'), task('New', 'make the settings page scroll', true)] };
+    expect((await extractHuddle({ agentName: 'sparta-ios', transcript: call })).tasks.map((t) => t.title)).toEqual(['New']);
+    expect(h.calls[0]!.system).toContain('the person\'s latest word wins');
   });
 });
 

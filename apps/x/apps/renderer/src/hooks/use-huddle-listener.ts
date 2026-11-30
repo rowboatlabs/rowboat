@@ -17,6 +17,8 @@ import { acquireVoice, releaseVoice } from '@/lib/voice-ownership'
 
 // About ten seconds of words said while a lost socket reconnects.
 const MAX_PENDING = 160
+// After reconnecting, this long without a word ends a turn the last socket was lost in.
+const LOST_TURN_MS = 2000
 
 export const HUDDLE_VOICE_HOLDER = '__huddle__'
 
@@ -37,6 +39,9 @@ export function useHuddleListener(handlers: {
     const handlersRef = useRef(handlers)
     useEffect(() => { handlersRef.current = handlers })
     const activeRef = useRef(false)
+    // Which start this is: stop() ends every one before it, finished or not.
+    const runRef = useRef(0)
+    const lostTurnRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const mutedRef = useRef(false)
     const wsRef = useRef<WebSocket | null>(null)
     const streamRef = useRef<MediaStream | null>(null)
@@ -84,15 +89,26 @@ export function useHuddleListener(handlers: {
         readerRef.current = reader
         catchUpRef.current.reset()
         const startedAt = Date.now()
+        // Only the socket in use is listened to; an older one says nothing and takes nothing down.
+        const current = () => wsRef.current === ws
         ws.onopen = () => {
+            if (!current()) { ws.close(); return }
             openedRef.current = true
             setConnected(true)
             console.info(`[huddle] speech-to-text: ${engine} connected in ${Date.now() - startedAt}ms, ${pendingAudioRef.current.length} chunks waiting`)
             const pending = pendingAudioRef.current
             pendingAudioRef.current = []
             for (const chunk of pending) sendAudio(ws, chunk)
+            // A turn the last socket was lost in: if they were done, nothing more comes to finish it.
+            if (lostTurnRef.current) clearTimeout(lostTurnRef.current)
+            lostTurnRef.current = setTimeout(() => {
+                const lost = carryRef.current
+                carryRef.current = ''
+                if (lost && activeRef.current) handlersRef.current.onUtterance(lost)
+            }, LOST_TURN_MS)
         }
         ws.onmessage = (event) => {
+            if (!current()) return
             const message = JSON.parse(event.data as string) as Record<string, unknown>
             // Deepgram's own words for why it is about to hang up; never what was said.
             if (message.type === 'Error') console.warn('[huddle] speech-to-text error:', message.code, message.description)
@@ -109,6 +125,8 @@ export function useHuddleListener(handlers: {
                     console.info(`[huddle] captions ${behind.toFixed(1)}s behind, catching up`)
                 }
             }
+            // Still talking: their own turn will end.
+            if ((read.interim || read.utterance) && lostTurnRef.current) clearTimeout(lostTurnRef.current)
             if (read.interim) handlersRef.current.onInterim(withCarry(read.interim))
             if (read.utterance) {
                 const text = withCarry(read.utterance)
@@ -117,6 +135,7 @@ export function useHuddleListener(handlers: {
             }
         }
         ws.onclose = (event) => {
+            if (!current()) return
             wsRef.current = null
             setConnected(false)
             if (activeRef.current) console.warn(`[huddle] speech-to-text: ${engine} closed after ${Math.round((Date.now() - startedAt) / 1000)}s, code ${event?.code ?? '–'} ${event?.reason ?? ''}`)
@@ -139,7 +158,9 @@ export function useHuddleListener(handlers: {
     useEffect(() => { connectRef.current = connect }, [connect])
 
     const stop = useCallback(() => {
+        runRef.current++
         activeRef.current = false
+        if (lostTurnRef.current) clearTimeout(lostTurnRef.current)
         processorRef.current?.disconnect()
         processorRef.current = null
         void ctxRef.current?.close()
@@ -158,15 +179,27 @@ export function useHuddleListener(handlers: {
         setListening(false)
     }, [])
 
-    const start = useCallback(async (): Promise<'ok' | 'mic-denied' | 'unavailable'> => {
+    // 'stopped': it was stopped, or started again, while it waited. Every wait
+    // is checked: React mounts twice in dev, and two starts that both went
+    // through fed two mics into one stream, which garbled the words, put the
+    // captions seconds behind and left sockets to time out (2026-11-30).
+    const start = useCallback(async (): Promise<'ok' | 'mic-denied' | 'unavailable' | 'stopped'> => {
         if (activeRef.current) return 'ok'
+        const run = ++runRef.current
         const mic = await window.ipc.invoke('voice:ensureMicAccess', null).catch(() => ({ granted: true }))
+        if (run !== runRef.current) return 'stopped'
         if (!mic.granted) return 'mic-denied'
-        authRef.current = await resolveAuth().catch(() => null)
-        if (!authRef.current) return 'unavailable'
+        const auth = await resolveAuth().catch(() => null)
+        if (run !== runRef.current) return 'stopped'
+        if (!auth) return 'unavailable'
+        authRef.current = auth
         const stream = await navigator.mediaDevices
             .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
             .catch(() => null)
+        if (run !== runRef.current) {
+            stream?.getTracks().forEach((t) => t.stop())
+            return 'stopped'
+        }
         if (!stream) return 'mic-denied'
 
         acquireVoice(HUDDLE_VOICE_HOLDER, () => {

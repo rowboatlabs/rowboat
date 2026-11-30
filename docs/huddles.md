@@ -28,7 +28,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 
 1. **Start.** Huddle button → the huddle window opens → pick one of your agents and start, or paste a transcript instead.
 2. **Talk.** Speech-to-text turns the person's speech into text. The talker answers in the agent's name, and text-to-speech speaks the reply. Captions show both sides. A question about code goes to the agent in the background while the conversation goes on.
-3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and a list of tasks. Each task is a PR or an issue, with the quote it came from.
+3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and a list of tasks. Each task is a PR or an issue, with the quote it came from. Tasks are the person's: what the agent recalls from earlier sessions isn't one, what the person calls resolved is dropped, and a task quoting the agent's words rather than theirs is removed (`fromThePerson` in core's `huddle.ts`, 2026-11-30).
 4. **Review.** The person edits the list and approves it, or posts the summary alone.
 5. **Hand off.** The summary becomes the root of a Session thread in the Space. The approved tasks go into that thread as a message to the agent.
 6. **Work.** The agent picks the tasks up the way it picks up any mention, works through them one at a time, marks each done in its reply, and posts PR links in the thread. The Session status dot shows whether it is working, needs you, or is idle.

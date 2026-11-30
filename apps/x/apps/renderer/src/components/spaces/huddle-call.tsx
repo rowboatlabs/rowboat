@@ -332,7 +332,7 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
     useEffect(() => {
         let cancelled = false
         void listener.start().then((result) => {
-            if (cancelled) return
+            if (cancelled || result === 'stopped') return
             if (result === 'ok') { setStarted(true); return }
             toast(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key', 'error')
             endedRef.current = true
