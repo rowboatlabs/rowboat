@@ -181,7 +181,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
 
             {step === 'call' && (
                 <HuddleStep id="call">
-                    <HuddleCall orgId={orgId} agentId={agent.id} agentName={agent.name} spaceName={spaceName} briefing={agent.briefing} onHangUp={hungUp} endRef={endCallRef} />
+                    <HuddleCall orgId={orgId} agentId={agent.id} agentName={agent.name} spaceName={spaceName} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
                 </HuddleStep>
             )}
 

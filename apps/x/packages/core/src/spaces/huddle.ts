@@ -1,5 +1,5 @@
 import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
-import { generateText } from 'ai';
+import { streamText } from 'ai';
 import { isSignedIn } from '../account/account.js';
 import { createLanguageModel } from '../models/models.js';
 import { getDefaultModelAndProvider, resolveProviderConfig, type ModelSelection } from '../models/defaults.js';
@@ -140,9 +140,10 @@ const TALKER_SYSTEM = (agentName: string, briefing: string) => `You are ${agentN
 How you talk:
 - Like a teammate on a call: one or two short spoken sentences. No lists, no markdown, no code, no links
 - Most turns, just listen. Reply with exactly SILENT when they are reporting, thinking aloud, or not finished
+- When you are asked something, start with a short first sentence that answers it or says what you'll do, so they hear you at once
 - Speak when something is unclear and you would need it to do the work, when you are asked something, or when asked what you have been doing (use the briefing)
 - Never start work during the call, and never say you have: the work starts after they approve the tasks
-- To answer something about the code, the repo, a PR or an issue that the briefing doesn't cover, say in a few words that you'll check, and end your reply with one last line: ASK: <the question, specific and self-contained>. The check runs in the background while you keep talking. One question per turn, and only questions: never ask for changes
+- To answer something about the code, the repo, a PR or an issue that the briefing doesn't cover, say in a few words what you'll check ("Sure, let me look at the login code."), and end your reply with one last line: ASK: <the question, specific and self-contained>. The check runs in the background while you keep talking. One question per turn, and only questions: never ask for changes
 - A message starting "Answer from checking:" is what came back from a question you asked. Tell them the gist now, in a sentence or two
 - Never invent what you did. Only what the briefing says
 
@@ -153,7 +154,15 @@ const MAX_LINES = 400;
 
 const talkerModel = () => gatewayModel(pickFlash);
 
-export async function huddleTurn(input: HuddleTurnRequest): Promise<HuddleTurnResult> {
+/**
+ * One turn. The reply is streamed (2026-11-30) and handed over a sentence at
+ * a time, so the first is spoken while the rest are still being written. A
+ * stopped turn (the person talked over it) resolves with what it got out.
+ */
+export async function huddleTurn(
+    input: HuddleTurnRequest,
+    opts: { onSentence?: (text: string) => void; signal?: AbortSignal } = {},
+): Promise<HuddleTurnResult> {
     const lines = input.lines.slice(-MAX_LINES);
     if (lines.length === 0) return { reply: '' };
     const { model: modelId, provider: providerName, effort } = await talkerModel();
@@ -165,11 +174,91 @@ export async function huddleTurn(input: HuddleTurnRequest): Promise<HuddleTurnRe
         ? { role: 'assistant' as const, content: l.text }
         : { role: 'user' as const, content: l.who === 'answer' ? `Answer from checking: ${l.text}` : l.text });
 
-    const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_talker' }, () =>
-        generateText({ model, system: TALKER_SYSTEM(name, input.briefing.trim()), messages, maxOutputTokens: 400, ...reasoning }),
-    );
-    captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_talker', model: modelId, provider: providerName, usage: result.usage });
-    return parseTalker(result.text);
+    const talk = new TalkerStream();
+    const said: string[] = [];
+    const say = (sentences: string[]) => {
+        for (const s of sentences) {
+            said.push(s);
+            opts.onSentence?.(s);
+        }
+    };
+    await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_talker' }, async () => {
+        const result = streamText({
+            model,
+            instructions: TALKER_SYSTEM(name, input.briefing.trim()),
+            messages,
+            maxOutputTokens: 400,
+            ...(opts.signal ? { abortSignal: opts.signal } : {}),
+            ...reasoning,
+            // Errors are read off the stream below; the default prints them.
+            onError: () => {},
+        });
+        for await (const part of result.stream) {
+            if (part.type === 'text-delta') say(talk.push(part.text));
+            // streamText reports a failed call on the stream rather than throwing it.
+            else if (part.type === 'error') {
+                if (opts.signal?.aborted) return;
+                throw part.error instanceof Error ? part.error : new Error(String(part.error));
+            }
+            else if (part.type === 'abort') return;
+        }
+        captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_talker', model: modelId, provider: providerName, usage: await result.usage });
+    });
+    if (opts.signal?.aborted) return { reply: said.join(' ') };
+    const { rest, question } = talk.end();
+    say(rest);
+    return { reply: said.join(' '), ...(question ? { question } : {}) };
+}
+
+/**
+ * Cuts the talker's streamed text into sentences to speak. Held back until
+ * they can't be something else: SILENT, which says nothing, and the ASK line,
+ * which is a question for the agent and never spoken.
+ */
+export class TalkerStream {
+    private text = '';
+    private taken = 0;
+
+    /** The sentences finished by this piece of text. */
+    push(piece: string): string[] {
+        this.text += piece;
+        const ready = this.speakable();
+        if (couldBeSilent(this.text)) return [];
+        const out: string[] = [];
+        const end = /[.!?]["'”’)*_]*(?=\s)/g;
+        end.lastIndex = this.taken;
+        for (let m = end.exec(ready); m; m = end.exec(ready)) {
+            const s = spoken(ready.slice(this.taken, end.lastIndex));
+            this.taken = end.lastIndex;
+            if (s) out.push(s);
+        }
+        return out;
+    }
+
+    /** What is left once the text is whole, and the question on its ASK line. */
+    end(): { rest: string[]; question?: string } {
+        const { reply, question } = parseTalker(this.text);
+        if (!reply) return { rest: [], ...(question ? { question } : {}) };
+        const tail = spoken(this.speakable(true).slice(this.taken));
+        this.taken = this.text.length;
+        return { rest: tail ? [tail] : [], ...(question ? { question } : {}) };
+    }
+
+    /** The text before any ASK line, without a last line that might become one. */
+    private speakable(whole = false): string {
+        const ask = /^[ \t]*ASK:/im.exec(this.text);
+        if (ask) return this.text.slice(0, ask.index);
+        if (whole) return this.text;
+        const start = this.text.lastIndexOf('\n') + 1;
+        const line = this.text.slice(start).trimStart().toUpperCase();
+        return 'ASK:'.startsWith(line) ? this.text.slice(0, start) : this.text;
+    }
+}
+
+/** True while a reply is, or could still turn out to be, just SILENT. */
+function couldBeSilent(text: string): boolean {
+    const t = text.trim().toUpperCase();
+    return 'SILENT.'.startsWith(t) || t === 'SILENT!';
 }
 
 /** The reply to speak, and the ASK line's question pulled out of it (phase 3, 2026-11-24). */

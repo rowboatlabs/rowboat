@@ -2778,6 +2778,8 @@ export const ipcSchemas = {
     req: z.object({
       requestId: z.string(),
       text: z.string(),
+      // A live call (huddles, 2026-11-30): Rowboat's streaming voice route.
+      live: z.boolean().optional(),
     }),
     res: z.object({
       ok: z.boolean(),
@@ -4243,6 +4245,21 @@ export const ipcSchemas = {
     req: HuddleTurnRequest,
     // Phase 3 (2026-11-24): a question for the agent to check in the background, when it needs one.
     res: HuddleTurnResult,
+  },
+  // Faster huddles (2026-11-30): the talker's reply a sentence at a time, so the first is spoken while
+  // the rest are written; a turn the person talked over is stopped; and the short lines said while an
+  // answer is on its way ("Okay, let me see"), made once per voice and kept on disk.
+  'huddle:sentence': {
+    req: z.object({ turnId: z.string(), text: z.string() }),
+    res: z.null(),
+  },
+  'huddle:cancelTurn': {
+    req: z.object({ turnId: z.string() }),
+    res: z.object({}),
+  },
+  'huddle:clip': {
+    req: z.object({ text: z.string().min(1).max(200) }),
+    res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
   },
   // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
   // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the

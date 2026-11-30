@@ -11,11 +11,20 @@ const h = vi.hoisted(() => ({
   reply: null as unknown,
   talks: [] as Array<{ system: string; messages: Array<{ role: string; content: string }> }>,
   talkReply: '',
+  talkPieces: null as string[] | null,
+  talkError: null as unknown,
 }));
 vi.mock('ai', () => ({
-  generateText: async (args: { system: string; messages: Array<{ role: string; content: string }> }) => {
-    h.talks.push({ system: args.system, messages: args.messages });
-    return { text: h.talkReply, usage: {} };
+  streamText: (args: { instructions: string; messages: Array<{ role: string; content: string }>; abortSignal?: AbortSignal }) => {
+    h.talks.push({ system: args.instructions, messages: args.messages });
+    const stream = (async function* () {
+      for (const text of h.talkPieces ?? [h.talkReply]) {
+        if (args.abortSignal?.aborted) { yield { type: 'abort' }; return; }
+        yield { type: 'text-delta', text };
+      }
+      if (h.talkError) yield { type: 'error', error: h.talkError };
+    })();
+    return { stream, usage: Promise.resolve({}) };
   },
 }));
 vi.mock('../models/structured.js', () => ({
@@ -35,7 +44,7 @@ vi.mock('../models/reasoning.js', () => ({ directCallReasoningOptions: async () 
 vi.mock('../analytics/usage.js', () => ({ captureLlmUsage: () => {} }));
 vi.mock('../analytics/use_case.js', () => ({ withUseCase: (_: unknown, fn: () => unknown) => fn() }));
 
-import { extractHuddle, huddleTurn, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken } from './huddle.js';
+import { extractHuddle, huddleTurn, parseTalker, pickExtractor, pickFlash, pickSonnet, spoken, TalkerStream } from './huddle.js';
 
 const reply = {
   summary: { done: [' Shipped the refresh fix '], broken: ['Thread pane flickers', ''], asked: ['File the Android icon issue'] },
@@ -49,6 +58,8 @@ beforeEach(() => {
   h.calls.length = 0;
   h.created.length = 0;
   h.talks.length = 0;
+  h.talkPieces = null;
+  h.talkError = null;
   h.signedIn = true;
   h.gatewayIds = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-sonnet-5.5', 'gpt-5.6-terra', 'google/gemini-3.5-flash', 'google/gemini-3.5-flash-lite'];
   h.reply = reply;
@@ -122,6 +133,64 @@ describe('huddleTurn', () => {
     expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [{ who: 'you', text: 'So, um' }] })).toEqual({ reply: '' });
     expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toEqual({ reply: '' });
     expect(h.talks).toHaveLength(1);
+  });
+});
+
+describe('streamed replies (2026-11-30)', () => {
+  const lines = [{ who: 'you' as const, text: 'What broke?' }];
+
+  it('hands each sentence over as it is finished, whatever the pieces', async () => {
+    h.talkPieces = ['The thr', 'ead pane. Is ', 'v1.2 on web too? ', 'Ok', 'ay'];
+    const heard: string[] = [];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines }, { onSentence: (s) => heard.push(s) });
+    expect(heard).toEqual(['The thread pane.', 'Is v1.2 on web too?', 'Okay']);
+    expect(out).toEqual({ reply: 'The thread pane. Is v1.2 on web too? Okay' });
+  });
+
+  it('never speaks SILENT or the ASK line, even cut into pieces', async () => {
+    const heard: string[] = [];
+    const run = async (pieces: string[]) => {
+      heard.length = 0;
+      h.talkPieces = pieces;
+      return huddleTurn({ agentName: 'Atlas', briefing: '', lines }, { onSentence: (s) => heard.push(s) });
+    };
+    expect(await run(['SI', 'LE', 'NT', '.', '\n'])).toEqual({ reply: '' });
+    expect(heard).toEqual([]);
+    expect(await run(['Let me look.', '\nA', 'SK', ': Is the observer throttled? Or ', 'debounced?'])).toEqual({
+      reply: 'Let me look.', question: 'Is the observer throttled? Or debounced?',
+    });
+    expect(heard).toEqual(['Let me look.']);
+    expect(await run(['ASK: Is it ', 'throttled?'])).toEqual({ reply: '', question: 'Is it throttled?' });
+    expect(heard).toEqual([]);
+    // Words that only start like them are spoken.
+    expect((await run(['Silently', ' failing. ', '\nAsk', ' me later.'])).reply).toBe('Silently failing. Ask me later.');
+  });
+
+  it('stops where the person talked over it', async () => {
+    h.talkPieces = ['One. ', 'Two. ', 'Three. '];
+    const controller = new AbortController();
+    const heard: string[] = [];
+    const out = await huddleTurn({ agentName: 'Atlas', briefing: '', lines }, {
+      signal: controller.signal,
+      onSentence: (s) => { heard.push(s); controller.abort(); },
+    });
+    expect(heard).toEqual(['One.']);
+    expect(out).toEqual({ reply: 'One.' });
+  });
+
+  it('throws what the stream reports, so the call can say why', async () => {
+    h.talkPieces = [];
+    h.talkError = new Error('Forbidden');
+    await expect(huddleTurn({ agentName: 'Atlas', briefing: '', lines })).rejects.toThrow('Forbidden');
+  });
+
+  it('cuts the same sentences one character at a time', () => {
+    const t = new TalkerStream();
+    const out: string[] = [];
+    for (const c of '**Done.** See [#1402](https://x/1402). It "works." Next\nASK: what now?') out.push(...t.push(c));
+    const end = t.end();
+    expect([...out, ...end.rest]).toEqual(['Done.', 'See #1402.', 'It "works."', 'Next']);
+    expect(end.question).toBe('what now?');
   });
 });
 

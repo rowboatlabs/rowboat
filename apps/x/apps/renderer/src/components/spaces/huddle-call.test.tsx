@@ -10,6 +10,9 @@ const h = vi.hoisted(() => ({
     handlers: null as null | { onInterim: (t: string) => void; onUtterance: (t: string) => void; onStolen: () => void },
     spoken: [] as string[],
     cancels: 0,
+    clips: [] as string[],
+    onItemStart: null as null | ((t: string) => void),
+    sentence: null as null | ((e: { turnId: string; text: string }) => void),
     ttsState: 'idle' as 'idle' | 'speaking',
     asked: [] as string[],
     threads: [] as Array<string | undefined>,
@@ -28,17 +31,20 @@ vi.mock('@/lib/huddle-ask', () => ({
 vi.mock('@/hooks/use-huddle-listener', () => ({
     useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
         h.handlers = handlers
-        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true }
+        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true, timing: () => ({ engine: 'flux', wordLagMs: 250 }) }
     },
 }))
 vi.mock('@/hooks/useVoiceTTS', () => ({
-    useVoiceTTS: () => ({
-        state: h.ttsState,
-        speak: (t: string) => { h.spoken.push(t) },
-        cancel: () => { h.cancels++ },
-        speakUrl: vi.fn(),
-        getLevel: () => 0,
-    }),
+    useVoiceTTS: (options: { onItemStart: (t: string) => void }) => {
+        h.onItemStart = options.onItemStart
+        return {
+            state: h.ttsState,
+            speak: (t: string) => { h.spoken.push(t) },
+            cancel: () => { h.cancels++ },
+            speakUrl: (_url: string, t: string) => { h.clips.push(t) },
+            getLevel: () => 0,
+        }
+    },
 }))
 
 import { HuddleCall } from './huddle-call'
@@ -47,8 +53,12 @@ afterEach(cleanup)
 
 let reply = ''
 let question: string | undefined
-const invoke = vi.fn(async (channel: string) => {
-    if (channel === 'spaces:huddleTurn') return { reply, ...(question ? { question } : {}) }
+/** Set to hold a turn's answer back. */
+let slow: Promise<{ reply: string; question?: string }> | null = null
+const invoke = vi.fn(async (channel: string, args?: unknown) => {
+    if (channel === 'spaces:huddleTurn') return slow ?? { reply, ...(question ? { question } : {}) }
+    if (channel === 'huddle:clip') return { audioBase64: encodeURIComponent((args as { text: string }).text), mimeType: 'audio/mpeg' }
+    if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded') return {}
     throw new Error(`unexpected ${channel}`)
 })
 
@@ -62,8 +72,22 @@ beforeEach(() => {
     // The floating call's width; jsdom's default (1024) would be full view.
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     question = undefined
-    ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
+    slow = null
+    h.clips = []
+    h.sentence = null
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    ;(window as unknown as { ipc: unknown }).ipc = {
+        invoke,
+        on: (channel: string, fn: NonNullable<typeof h.sentence>) => {
+            if (channel === 'huddle:sentence') h.sentence = fn
+            return () => {}
+        },
+    }
 })
+
+const turns = () => invoke.mock.calls.filter((c) => c[0] === 'spaces:huddleTurn').map((c) => c[1] as { turnId: string; lines: Array<{ who: string; text: string }> })
+const ready = () => waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
+const hangUp = () => fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
 
 describe('HuddleCall', () => {
     it('answers a finished turn with the briefing and transcript, sentence by sentence, and hands the lines over on hang up', async () => {
@@ -75,7 +99,7 @@ describe('HuddleCall', () => {
         act(() => h.handlers!.onUtterance('The thread pane flickers.'))
         await waitFor(() => expect(h.spoken).toEqual(['Got it.', 'Is that on web too?']))
         expect(invoke).toHaveBeenCalledWith('spaces:huddleTurn', {
-            agentName: 'Atlas', briefing: 'Merged #1402.', lines: [{ who: 'you', text: 'The thread pane flickers.' }],
+            agentName: 'Atlas', briefing: 'Merged #1402.', lines: [{ who: 'you', text: 'The thread pane flickers.' }], turnId: expect.any(String),
         })
         expect(screen.getByText('Is that on web too?', { exact: false })).toBeInTheDocument()
 
@@ -113,7 +137,7 @@ describe('HuddleCall', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: /Hang up/ })).toBeEnabled())
         reply = ''
         act(() => h.handlers!.onUtterance('So yesterday I mostly did reviews.'))
-        await waitFor(() => expect(invoke).toHaveBeenCalled())
+        await waitFor(() => expect(turns()).toHaveLength(1))
         expect(h.spoken).toEqual([])
     })
 
@@ -127,8 +151,9 @@ describe('HuddleCall', () => {
 
         h.ttsState = 'speaking'
         rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+        act(() => h.onItemStart!('I merged the refresh fix yesterday and I am looking at the flicker next.'))
         act(() => h.handlers!.onUtterance('merged the refresh fix yesterday'))
-        expect(invoke).toHaveBeenCalledTimes(1)
+        expect(turns()).toHaveLength(1)
 
         act(() => h.handlers!.onInterim('wait hold on a second'))
         expect(h.cancels).toBe(1)
@@ -163,7 +188,7 @@ describe('HuddleCall', () => {
         await waitFor(() => expect(h.asked).toHaveLength(1))
         question = 'How does the iOS app render messages?'
         act(() => h.handlers!.onUtterance('Can you check how we render them now?'))
-        await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(turns()).toHaveLength(2))
         expect(h.asked).toHaveLength(1)
     })
 
@@ -185,12 +210,193 @@ describe('HuddleCall', () => {
             reply = 'It isn’t throttled, so that’s likely the flicker.'
             await act(async () => { answer('No, it updates on every event.') })
             await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
-            await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
-            const lines = (invoke.mock.calls[1] as unknown as [string, { lines: Array<{ who: string; text: string }> }])[1].lines
+            await waitFor(() => expect(turns()).toHaveLength(2))
+            const lines = turns()[1]!.lines
             expect(lines[lines.length - 1]).toEqual({ who: 'answer', text: 'Is the resize observer throttled? — No, it updates on every event.' })
             await waitFor(() => expect(h.spoken).toContain('It isn’t throttled, so that’s likely the flicker.'))
         } finally {
             vi.useRealTimers()
         }
+    })
+
+    describe('streamed replies (2026-11-30)', () => {
+        it('speaks each sentence as it is written, as one line, and not again when the turn ends', async () => {
+            const onHangUp = vi.fn()
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await ready()
+            let finish!: (r: { reply: string }) => void
+            slow = new Promise((resolve) => { finish = resolve })
+            act(() => h.handlers!.onUtterance('What broke?'))
+            await waitFor(() => expect(turns()).toHaveLength(1))
+            const { turnId } = turns()[0]!
+            act(() => h.sentence!({ turnId, text: 'The pane.' }))
+            expect(h.spoken).toEqual(['The pane.'])
+            act(() => h.sentence!({ turnId: 'another', text: 'Not mine.' }))
+            act(() => h.sentence!({ turnId, text: 'It flickers.' }))
+            await act(async () => finish({ reply: 'The pane. It flickers.' }))
+            expect(h.spoken).toEqual(['The pane.', 'It flickers.'])
+            hangUp()
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'What broke?' }, { who: 'agent', text: 'The pane. It flickers.' }])
+        })
+
+        it('keeps the sentences it finished when talked over, and drops the rest of the turn', async () => {
+            const onHangUp = vi.fn()
+            const view = <HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />
+            const { rerender } = render(view)
+            await ready()
+            slow = new Promise(() => {})
+            act(() => h.handlers!.onUtterance('What broke?'))
+            await waitFor(() => expect(turns()).toHaveLength(1))
+            const { turnId } = turns()[0]!
+            act(() => { h.sentence!({ turnId, text: 'The pane.' }); h.sentence!({ turnId, text: 'It flickers whenever you resize it.' }) })
+            h.ttsState = 'speaking'
+            rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing=" " onHangUp={onHangUp} />)
+            act(() => { h.onItemStart!('The pane.'); h.onItemStart!('It flickers whenever you resize it.') })
+            act(() => h.handlers!.onInterim('wait'))
+            expect(h.cancels).toBe(1)
+            expect(invoke).toHaveBeenCalledWith('huddle:cancelTurn', { turnId })
+            act(() => h.sentence!({ turnId, text: 'Too late.' }))
+            expect(h.spoken).not.toContain('Too late.')
+            hangUp()
+            const lines = onHangUp.mock.calls[0]![0] as Array<{ who: string; text: string }>
+            expect(lines[1]).toEqual({ who: 'agent', text: 'The pane. It…' })
+            // What they were saying when they hung up is kept.
+            expect(lines[2]).toEqual({ who: 'you', text: 'wait' })
+        })
+
+        it('takes back a turn when the person goes on talking before it is answered', async () => {
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+            await ready()
+            slow = new Promise(() => {})
+            act(() => h.handlers!.onUtterance('So the pane'))
+            await waitFor(() => expect(turns()).toHaveLength(1))
+            act(() => h.handlers!.onInterim('flickers'))
+            expect(invoke).toHaveBeenCalledWith('huddle:cancelTurn', { turnId: turns()[0]!.turnId })
+            act(() => h.handlers!.onUtterance('flickers on resize.'))
+            await waitFor(() => expect(turns()).toHaveLength(2))
+            expect(turns()[1]!.lines.map((l) => l.text)).toEqual(['So the pane', 'flickers on resize.'])
+        })
+
+        it('carries on through "yeah, okay", but takes it as the answer to its question', async () => {
+            const { rerender } = render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+            await ready()
+            reply = 'I merged it.'
+            act(() => h.handlers!.onUtterance('What did you do?'))
+            await waitFor(() => expect(h.spoken).toEqual(['I merged it.']))
+            h.ttsState = 'speaking'
+            rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing=" " onHangUp={vi.fn()} />)
+            act(() => { h.handlers!.onInterim('yeah okay'); h.handlers!.onUtterance('Yeah, okay.') })
+            expect(h.cancels).toBe(0)
+            expect(turns()).toHaveLength(1)
+
+            h.ttsState = 'idle'
+            rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+            reply = 'Is it on web too?'
+            act(() => h.handlers!.onUtterance('Anything else to ask me about this one?'))
+            await waitFor(() => expect(h.spoken).toContain('Is it on web too?'))
+            h.ttsState = 'speaking'
+            rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing=" " onHangUp={vi.fn()} />)
+            act(() => h.handlers!.onUtterance('Yes.'))
+            await waitFor(() => expect(turns()).toHaveLength(3))
+        })
+    })
+
+    describe('quick responses (2026-11-30)', () => {
+        const begin = async (onHangUp = vi.fn()) => {
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={onHangUp} />)
+            await ready()
+            // One clip after another, each a few ticks.
+            for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(5) })
+            expect(invoke.mock.calls.filter((c) => c[0] === 'huddle:clip')).toHaveLength(11)
+        }
+        const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+        beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+        afterEach(() => { vi.useRealTimers() })
+
+        it('says a quick line when a question takes longer than a moment, and keeps it out of the transcript', async () => {
+            const onHangUp = vi.fn()
+            await begin(onHangUp)
+            slow = new Promise(() => {})
+            act(() => h.handlers!.onUtterance('Why does the pane flicker?'))
+            await pass(500)
+            expect(h.clips).toEqual([])
+            await pass(300)
+            expect(h.clips).toEqual(['Okay, let me see.'])
+            await pass(8000)
+            expect(h.clips).toEqual(['Okay, let me see.', 'Just a second, I’m still with you.'])
+            hangUp()
+            expect(onHangUp).toHaveBeenCalledWith([{ who: 'you', text: 'Why does the pane flicker?' }])
+        })
+
+        it('says nothing extra when the reply is quick', async () => {
+            await begin()
+            reply = 'It re-renders.'
+            act(() => h.handlers!.onUtterance('Why does the pane flicker?'))
+            await pass(10_000)
+            expect(h.spoken).toEqual(['It re-renders.'])
+            expect(h.clips).toEqual([])
+        })
+
+        it('stays quiet while the person is only reporting, or has started talking again', async () => {
+            await begin()
+            slow = new Promise(() => {})
+            act(() => h.handlers!.onUtterance('Yesterday I mostly did reviews.'))
+            await pass(9000)
+            expect(h.clips).toEqual([])
+            act(() => h.handlers!.onUtterance('Can you check the pane?'))
+            await pass(300)
+            act(() => h.handlers!.onInterim('I mean the'))
+            await pass(2000)
+            expect(h.clips).toEqual([])
+        })
+
+        it('hands back the floor when it said it would see and had nothing to add', async () => {
+            await begin()
+            let finish!: (r: { reply: string }) => void
+            slow = new Promise((resolve) => { finish = resolve })
+            act(() => h.handlers!.onUtterance('What else did I do?'))
+            await pass(800)
+            await act(async () => finish({ reply: '' }))
+            expect(h.clips).toEqual(['Okay, let me see.', 'Okay, go on.'])
+        })
+
+        it('says so when it couldn’t answer a question', async () => {
+            await begin()
+            slow = Promise.reject(new Error('Not enough credits'))
+            slow.catch(() => {})
+            act(() => h.handlers!.onUtterance('What broke?'))
+            await pass(100)
+            expect(h.clips).toEqual(['Sorry, I couldn’t answer that just now.'])
+        })
+
+        it('says it is still looking while a check runs and the room is quiet, then stops', async () => {
+            await begin()
+            let answer!: (text: string) => void
+            h.answer = new Promise((resolve) => { answer = resolve })
+            reply = 'Let me look at the pane code.'
+            question = 'Why does the thread pane flicker?'
+            act(() => h.handlers!.onUtterance('Why does the pane flicker?'))
+            await waitFor(() => expect(h.asked).toHaveLength(1))
+            await pass(6000)
+            expect(h.clips).toEqual([])
+            // Talking about something else: no interruptions.
+            act(() => h.handlers!.onInterim('meanwhile I fixed the icons'))
+            await pass(3000)
+            expect(h.clips).toEqual([])
+            reply = ''
+            question = undefined
+            act(() => h.handlers!.onUtterance('Meanwhile I fixed the icons.'))
+            await pass(5000)
+            expect(h.clips).toEqual(['Still looking into it, give me a few seconds.'])
+            await pass(13_000)
+            expect(h.clips).toHaveLength(2)
+            expect(h.clips[1]).toBe('Still on it, this one is taking a bit longer.')
+            reply = 'It re-renders on every event.'
+            await act(async () => { answer('No throttle.') })
+            await pass(2000)
+            expect(h.spoken).toContain('It re-renders on every event.')
+            await pass(60_000)
+            expect(h.clips).toHaveLength(2)
+        })
     })
 })

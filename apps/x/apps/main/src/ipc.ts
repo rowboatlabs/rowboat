@@ -1176,6 +1176,7 @@ export function setupIpcHandlers() {
       setHuddleExpanded(args.expanded);
       return {};
     },
+    'huddle:clip': async (_event, args) => voice.synthesizeCachedClip(args.text),
     'huddle:posted': async (_event, args) => {
       huddlePosted(args);
       return {};
@@ -2709,7 +2710,7 @@ export function setupIpcHandlers() {
       return voice.synthesizeSpeech(args.text);
     },
     'voice:synthesizeStreamStart': async (event, args) => {
-      const { requestId, text } = args;
+      const { requestId, text, live } = args;
       const sender = event.sender;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
@@ -2728,6 +2729,7 @@ export function setupIpcHandlers() {
             }
           },
           controller.signal,
+          { live },
         )
         .then(() => {
           if (!sender.isDestroyed()) {

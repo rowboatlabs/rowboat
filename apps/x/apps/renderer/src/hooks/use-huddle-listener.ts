@@ -2,29 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDeepgramListenUrl } from '@/lib/deepgram-listen-url'
 import { useRowboatAccount } from '@/hooks/useRowboatAccount'
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config'
+import { STT_SAMPLE_RATE, sttParams, sttReader, type SttEngine, type SttReader } from '@/lib/huddle-stt'
 import { acquireVoice, releaseVoice } from '@/lib/voice-ownership'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): the open mic. Today's voice
 // mode is push-to-talk, where letting go of the key ends the turn; a huddle
-// listens the whole call and a turn ends after about a second of quiet, on
-// Deepgram's UtteranceEnd. The mic keeps streaming while the agent speaks so
+// listens the whole call and the speech-to-text says when a turn ends. Since
+// 2026-11-30 that is Deepgram Flux (lib/huddle-stt.ts), with Nova when the
+// server can't take Flux. The mic keeps streaming while the agent speaks so
 // the person can cut in; the call view tells echo from the person
 // (lib/huddle-voice.ts). The socket and auth are the same as voice mode's
 // (useVoiceMode.ts): Rowboat's Deepgram proxy when signed in, else a local key.
-
-const DEEPGRAM_PARAMS = new URLSearchParams({
-    model: 'nova-3',
-    encoding: 'linear16',
-    sample_rate: '16000',
-    channels: '1',
-    interim_results: 'true',
-    smart_format: 'true',
-    punctuate: 'true',
-    language: 'en',
-    endpointing: '300',
-    utterance_end_ms: '1000',
-    vad_events: 'true',
-})
 
 export const HUDDLE_VOICE_HOLDER = '__huddle__'
 
@@ -33,11 +21,11 @@ type Auth = { type: 'rowboat'; url: string; token: string } | { type: 'local'; a
 export function useHuddleListener(handlers: {
     /** Words of the turn so far, as they arrive. */
     onInterim: (text: string) => void
-    /** A finished turn, after about a second of quiet. */
+    /** A finished turn. */
     onUtterance: (text: string) => void
     /** Something else took the mic (another call or push-to-talk). */
     onStolen: () => void
-}) {
+}, keyterms: readonly string[] = []) {
     const { refresh: refreshRowboatAccount } = useRowboatAccount()
     const [listening, setListening] = useState(false)
     const handlersRef = useRef(handlers)
@@ -48,7 +36,14 @@ export function useHuddleListener(handlers: {
     const streamRef = useRef<MediaStream | null>(null)
     const ctxRef = useRef<AudioContext | null>(null)
     const processorRef = useRef<ScriptProcessorNode | null>(null)
-    const bufferRef = useRef('')
+    const engineRef = useRef<SttEngine>('flux')
+    const openedRef = useRef(false)
+    const readerRef = useRef<SttReader | null>(null)
+    // Words of a turn the socket was lost in the middle of.
+    const carryRef = useRef('')
+    const sentSecondsRef = useRef(0)
+    const lagsRef = useRef<number[]>([])
+    const keytermsRef = useRef(keyterms)
     const pendingAudioRef = useRef<ArrayBuffer[]>([])
     const authRef = useRef<Auth | null>(null)
 
@@ -61,42 +56,59 @@ export function useHuddleListener(handlers: {
         return voice?.deepgram ? { type: 'local', apiKey: voice.deepgram.apiKey } : null
     }, [refreshRowboatAccount])
 
+    const sendAudio = useCallback((ws: WebSocket, chunk: ArrayBuffer) => {
+        ws.send(chunk)
+        sentSecondsRef.current += chunk.byteLength / 2 / STT_SAMPLE_RATE
+    }, [])
+
     const connectRef = useRef<() => void>(() => {})
     const connect = useCallback(() => {
         const auth = authRef.current
         if (!auth || !activeRef.current) return
+        const engine = engineRef.current
+        const version = engine === 'flux' ? 'v2' : 'v1'
+        const params = sttParams(engine, keytermsRef.current)
         const ws = auth.type === 'rowboat'
-            ? new WebSocket(buildDeepgramListenUrl(auth.url, DEEPGRAM_PARAMS), ['bearer', auth.token])
-            : new WebSocket(`wss://api.deepgram.com/v1/listen?${DEEPGRAM_PARAMS.toString()}`, ['token', auth.apiKey])
+            ? new WebSocket(buildDeepgramListenUrl(auth.url, params, version), ['bearer', auth.token])
+            : new WebSocket(buildDeepgramListenUrl('wss://api.deepgram.com', params, version).replace('/deepgram/', '/'), ['token', auth.apiKey])
         wsRef.current = ws
+        const reader = sttReader(engine)
+        readerRef.current = reader
+        sentSecondsRef.current = 0
         ws.onopen = () => {
+            openedRef.current = true
             const pending = pendingAudioRef.current
             pendingAudioRef.current = []
-            for (const chunk of pending) ws.send(chunk)
+            for (const chunk of pending) sendAudio(ws, chunk)
         }
         ws.onmessage = (event) => {
-            const data = JSON.parse(event.data as string)
-            if (data.type === 'UtteranceEnd') {
-                const text = bufferRef.current.trim()
-                bufferRef.current = ''
-                if (text) handlersRef.current.onUtterance(text)
-                return
-            }
-            const transcript: string | undefined = data.channel?.alternatives?.[0]?.transcript
-            if (!transcript) return
-            if (data.is_final) {
-                bufferRef.current = bufferRef.current ? `${bufferRef.current} ${transcript}` : transcript
-                handlersRef.current.onInterim(bufferRef.current)
-            } else {
-                handlersRef.current.onInterim(bufferRef.current ? `${bufferRef.current} ${transcript}` : transcript)
+            const read = reader.read(JSON.parse(event.data as string))
+            if (!read) return
+            const withCarry = (text: string) => (carryRef.current ? `${carryRef.current} ${text}` : text)
+            if (read.audioEnd !== undefined && read.interim) lagsRef.current.push((sentSecondsRef.current - read.audioEnd) * 1000)
+            if (read.interim) handlersRef.current.onInterim(withCarry(read.interim))
+            if (read.utterance) {
+                const text = withCarry(read.utterance)
+                carryRef.current = ''
+                handlersRef.current.onUtterance(text)
             }
         }
         ws.onclose = () => {
             wsRef.current = null
+            const lost = reader.take()
+            if (lost) carryRef.current = carryRef.current ? `${carryRef.current} ${lost}` : lost
+            if (!activeRef.current) return
+            // Never opened in this call: a server without the Flux route (2026-11-30).
+            if (!openedRef.current && engine === 'flux') {
+                console.info('[huddle] Flux isn’t available; using Nova')
+                engineRef.current = 'nova'
+                connectRef.current()
+                return
+            }
             // A huddle is long-lived: reconnect rather than go deaf mid-call.
-            if (activeRef.current) setTimeout(() => { if (activeRef.current && !wsRef.current) connectRef.current() }, 1000)
+            setTimeout(() => { if (activeRef.current && !wsRef.current) connectRef.current() }, 1000)
         }
-    }, [])
+    }, [sendAudio])
     useEffect(() => { connectRef.current = connect }, [connect])
 
     const stop = useCallback(() => {
@@ -112,7 +124,7 @@ export function useHuddleListener(handlers: {
             wsRef.current.close()
             wsRef.current = null
         }
-        bufferRef.current = ''
+        carryRef.current = ''
         pendingAudioRef.current = []
         releaseVoice(HUDDLE_VOICE_HOLDER)
         setListening(false)
@@ -137,21 +149,21 @@ export function useHuddleListener(handlers: {
         streamRef.current = stream
         connect()
 
-        const ctx = new AudioContext({ sampleRate: 16000 })
+        const ctx = new AudioContext({ sampleRate: STT_SAMPLE_RATE })
         ctxRef.current = ctx
         const source = ctx.createMediaStreamSource(stream)
         const processor = ctx.createScriptProcessor(1024, 1, 1)
         processorRef.current = processor
         processor.onaudioprocess = (e) => {
-            if (mutedRef.current) return
             const float32 = e.inputBuffer.getChannelData(0)
+            // Muted sends silence, not your voice: Deepgram drops a stream with nothing on it.
             const int16 = new Int16Array(float32.length)
-            for (let i = 0; i < float32.length; i++) {
+            for (let i = 0; !mutedRef.current && i < float32.length; i++) {
                 const s = Math.max(-1, Math.min(1, float32[i]))
                 int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff
             }
             const ws = wsRef.current
-            if (ws?.readyState === WebSocket.OPEN) ws.send(int16.buffer)
+            if (ws?.readyState === WebSocket.OPEN) sendAudio(ws, int16.buffer)
             else {
                 pendingAudioRef.current.push(int16.buffer)
                 if (pendingAudioRef.current.length > 500) pendingAudioRef.current.shift()
@@ -161,15 +173,26 @@ export function useHuddleListener(handlers: {
         processor.connect(ctx.destination)
         setListening(true)
         return 'ok'
-    }, [connect, resolveAuth, stop])
+    }, [connect, resolveAuth, sendAudio, stop])
 
     const setMuted = useCallback((muted: boolean) => {
         mutedRef.current = muted
         // Muting drops what was half-heard, so it never ends up a turn.
-        if (muted) bufferRef.current = ''
+        if (!muted) return
+        carryRef.current = ''
+        readerRef.current?.drop()
+        const ws = wsRef.current
+        // Flux would otherwise wait out the turn it was in the middle of.
+        if (engineRef.current === 'flux' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ForceEndTurn' }))
     }, [])
 
     useEffect(() => stop, [stop])
 
-    return { start, stop, setMuted, listening }
+    /** For the call's timing log: which engine, and how far words came behind the audio. */
+    const timing = useCallback(() => {
+        const lags = [...lagsRef.current].sort((a, b) => a - b)
+        return { engine: engineRef.current, wordLagMs: lags.length > 0 ? Math.round(lags[Math.floor(lags.length / 2)]!) : null }
+    }, [])
+
+    return { start, stop, setMuted, listening, timing }
 }

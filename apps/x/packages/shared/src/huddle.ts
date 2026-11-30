@@ -45,6 +45,8 @@ export const HuddleTurnRequest = z.object({
     /** Built once when the call starts: who the agent is and what it has been doing. */
     briefing: z.string(),
     lines: z.array(HuddleLine),
+    /** Set to hear each sentence as it is written ('huddle:sentence'), and to stop the turn (2026-11-30). */
+    turnId: z.string().optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
@@ -71,5 +73,7 @@ export const HuddleWindowPayload = z.object({
     spaceId: z.string(),
     spaceName: z.string(),
     agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string() })).min(1),
+    /** Names the speech-to-text should know how to spell (2026-11-30): people, agents, repos. */
+    keyterms: z.array(z.string()).optional(),
 });
 export type HuddleWindowPayload = z.infer<typeof HuddleWindowPayload>;

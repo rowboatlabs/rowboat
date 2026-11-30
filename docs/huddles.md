@@ -22,7 +22,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 | Reporting | Progress and PR links in the huddle's thread; the agent marks each task done in its reply | Spoken at the next standup too |
 | Who can start one | The agent's owner, since background questions go in the owner's DM with it, and a DM with an agent is its owner's alone ([Harbor spec §4](../apps/harbor/SPEC.md)) | Anyone who can @ the agent |
 | Offline local agent | The huddle still works; approved tasks wait until its machine is back | — |
-| Billing | Free | To be decided |
+| Billing | Speech-to-text, voice and model calls use the person's Rowboat credits; a huddle itself has no charge | To be decided |
 
 ## Flow
 
@@ -45,14 +45,29 @@ The model keeps nothing between turns: every turn the desktop app sends the inst
 
 **The speech loop**, one turn of talking:
 
-1. The mic stays open, with echo cancelling on so the agent doesn't hear its own voice.
-2. Deepgram (`nova-3`, through Rowboat) turns speech into words as you speak, and they appear as captions.
-3. About a second of quiet ends your turn.
+1. The mic stays open, with echo cancelling on so the agent doesn't hear its own voice. Muted sends silence.
+2. Deepgram Flux (`flux-general-en`, through Rowboat's `/deepgram/v2/listen`) turns speech into words as you speak, about every quarter second, and they appear as captions. It is given the names in the Space to spell (people, agents, linked repos). On a server without that route the call moves to Nova (`nova-3`, what dictation and meetings use), which is slower to show words and to end a turn (`lib/huddle-stt.ts`, 2026-11-30).
+3. Flux says when you have finished; on Nova it is about a second of quiet. If you go on talking before the reply starts, that turn is taken back and your next full one is answered.
 4. The talker reads the transcript so far and either replies or stays quiet. Most turns it only listens, and it speaks when something is unclear, when it is asked, or when an answer from the agent is waiting.
-5. Its reply (one or two sentences, made whole rather than streamed, since Flash writes that in well under a second) is split into sentences, and the first goes to the voice at once.
-6. ElevenLabs (`eleven_flash_v2_5`, through Rowboat) streams the audio to the speaker (the `voice:tts-chunk` stream in `useVoiceTTS.ts`).
+5. Its reply is streamed and cut into sentences (`TalkerStream` in core's `huddle.ts`), and the first goes to the voice at once. `SILENT` and the `ASK:` line are held back, never spoken.
+6. ElevenLabs (`eleven_flash_v2_5`, through Rowboat's streaming voice route, or the older one on a server without it) streams the audio to the speaker (the `voice:tts-chunk` stream in `useVoiceTTS.ts`).
 
-If you start talking while it speaks, the audio stops and its reply is cut where you interrupted. The mic stays open while it speaks so you can cut in, so it also hears the agent whenever echo cancelling misses: words that mostly match what the agent is saying count as echo, and three or more words that don't count as you cutting in (`lib/huddle-voice.ts`). Where it was cut is estimated from how long it had been speaking. The goal is its first word within about 1.5 seconds of your last.
+**Quick responses** (2026-11-30, `lib/huddle-quick.ts`): silence after a question feels like a dropped call, so the agent says a short line while the answer is on its way.
+
+| When | Line |
+|---|---|
+| No reply 0.7 s after a question or request | "Okay, let me see." |
+| Still none at 8 s | "Just a second, I'm still with you." |
+| A check is out 8 s, and the room has been quiet for 4 | "Still looking into it, give me a few seconds." |
+| At 25 s, then every 30 s | "Still on it, this one is taking a bit longer." |
+| It said it would see, and had nothing to add | "Okay, go on." |
+| A question it couldn't answer | "Sorry, I couldn't answer that just now." |
+
+They are never said while you are only reporting, over you, or when the reply came first, and a "looking" line only while a check really is running. They are not in the transcript, so the extractor never reads one as work. Each is made once per voice and kept in the work directory's `cache/huddle-clips`, so it plays with no server call; one that isn't ready is not said.
+
+Each call logs its median delays to the huddle window's console at hang-up (words behind the audio; first sentence, first sound and quick line after you stop), and never what was said.
+
+If you start talking while it speaks, the audio stops and its reply is cut where you interrupted. The mic stays open while it speaks so you can cut in, so it also hears the agent whenever echo cancelling misses: words that mostly match what the agent is saying count as echo, and three or more words that don't, or one like "wait", count as you cutting in (`lib/huddle-voice.ts`). "Yeah" or "okay" doesn't stop it, and is your answer when it was finishing a question. The transcript keeps the sentences it had finished, and an estimate of the one it was in. The goal is its first word within about 1.5 seconds of your last.
 
 **No orchestrator in v1.** The agent you @ when you start is the one that does the work, so the tasks message mentions it and nothing needs routing. A super agent can't hand work to a local agent ([Harbor spec §4](../apps/harbor/SPEC.md)), so it couldn't reach a Claude Code agent on your machine anyway. With several agents later, the review screen picks the agent per task first.
 

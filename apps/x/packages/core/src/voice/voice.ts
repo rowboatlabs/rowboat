@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { isSignedIn } from '../account/account.js';
@@ -35,18 +36,22 @@ export async function getVoiceConfig(): Promise<VoiceConfig> {
     };
 }
 
-async function resolveTtsEndpoint(streaming: boolean, voiceIdOverride?: string): Promise<{ url: string; headers: Record<string, string> }> {
+// Rowboat's streaming voice route, for huddles (2026-11-30). A backend that
+// doesn't have it yet answers 404 once; the rest of this run uses the old one.
+let liveRouteMissing = false;
+
+async function resolveTtsEndpoint(streaming: boolean, voiceIdOverride?: string, live = false): Promise<{ url: string; headers: Record<string, string> }> {
     const config = await getVoiceConfig();
     const signedIn = await isSignedIn();
 
     if (signedIn) {
         const voiceId = voiceIdOverride || config.elevenlabs?.voiceId || DEFAULT_VOICE_ID;
         const accessToken = await getAccessToken();
-        // The proxy has no dedicated /stream route — the same endpoint is
-        // used and the body is consumed progressively; if the proxy buffers,
-        // streaming degrades to today's full-body latency, never worse.
+        // Outside huddles the same endpoint is used and the body is consumed
+        // progressively; if the proxy buffers, streaming degrades to the
+        // full-body latency, never worse.
         return {
-            url: `${API_URL}/v1/voice/text-to-speech/${voiceId}`,
+            url: `${API_URL}/v1/voice/text-to-speech/${voiceId}${live && streaming && !liveRouteMissing ? '/stream' : ''}`,
             headers: {
                 'Authorization': `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
@@ -104,6 +109,30 @@ export async function synthesizeSpeech(text: string, opts?: { voiceId?: string; 
 }
 
 /**
+ * A short line in the huddle voice, kept on disk by voice, model and words
+ * (2026-11-30): the lines said while an answer is on its way are the same
+ * every huddle, so each is paid for once and plays with no server call.
+ */
+export async function synthesizeCachedClip(text: string): Promise<{ audioBase64: string; mimeType: string }> {
+    const config = await getVoiceConfig();
+    const voiceId = config.elevenlabs?.voiceId || DEFAULT_VOICE_ID;
+    const key = createHash('sha256').update(JSON.stringify([voiceId, ttsRequestBody(text)])).digest('hex').slice(0, 32);
+    const dir = path.join(WorkDir, 'cache', 'huddle-clips');
+    const file = path.join(dir, `${key}.mp3`);
+    const kept = await fs.readFile(file).catch(() => null);
+    if (kept && kept.length > 0) return { audioBase64: kept.toString('base64'), mimeType: 'audio/mpeg' };
+
+    const made = await synthesizeSpeech(text);
+    // Whole or not at all: a crash mid-write must not leave half a clip to play.
+    const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    await fs.mkdir(dir, { recursive: true })
+        .then(() => fs.writeFile(temp, Buffer.from(made.audioBase64, 'base64')))
+        .then(() => fs.rename(temp, file))
+        .catch((err: unknown) => console.warn('[voice] could not keep a huddle clip:', err));
+    return made;
+}
+
+/**
  * Streaming synthesis: invokes `onChunk` with MP3 bytes as they arrive so
  * playback can start on the first chunk. Resolves when the stream ends;
  * rejects on HTTP/stream errors. Abort via the provided signal.
@@ -112,16 +141,20 @@ export async function synthesizeSpeechStream(
     text: string,
     onChunk: (chunk: Buffer) => void,
     signal?: AbortSignal,
+    opts?: { live?: boolean },
 ): Promise<void> {
-    const { url, headers } = await resolveTtsEndpoint(true);
+    const request = async () => {
+        const { url, headers } = await resolveTtsEndpoint(true, undefined, opts?.live);
+        return fetch(url, { method: 'POST', headers, body: ttsRequestBody(text), signal: signal ?? null });
+    };
     console.log('[voice] streaming speech synthesis, text length:', text.length);
 
-    const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: ttsRequestBody(text),
-        signal: signal ?? null,
-    });
+    let response = await request();
+    if (response.status === 404 && opts?.live && !liveRouteMissing) {
+        liveRouteMissing = true;
+        await response.body?.cancel().catch(() => {});
+        response = await request();
+    }
 
     if (!response.ok) {
         const errText = await response.text().catch(() => 'Unknown error');
