@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { spaces } from '@x/shared'
-import { isBargeIn, isEcho, sentences, spokenSoFar } from './huddle-voice'
-import { buildHuddleBriefing } from './huddle-briefing'
+import { hearsEcho, isBackchannel, isBargeIn, isEcho, sentences, spokenSoFar, spokenUpTo } from './huddle-voice'
+import { buildHuddleBriefing, huddleKeyterms } from './huddle-briefing'
 
 // Huddles phase 2 (2026-11-24): echo, barge-in and the briefing.
 
@@ -12,6 +12,26 @@ describe('huddle voice rules', () => {
         expect(isBargeIn('merged the refresh fix yesterday', speaking)).toBe(false)
         expect(isBargeIn('wait, hold on a second', speaking)).toBe(true)
         expect(isBargeIn('uh', speaking)).toBe(false)
+    })
+
+    it('lets "wait" cut in alone and "yeah, okay" pass (2026-11-30)', () => {
+        const speaking = 'I merged the refresh fix yesterday.'
+        expect(isBargeIn('wait', speaking)).toBe(true)
+        expect(isBargeIn('yeah okay got it', speaking)).toBe(false)
+        expect(isBackchannel('Mm, right.')).toBe(true)
+        expect(isBackchannel('right, and the icons')).toBe(false)
+        expect(isBackchannel('')).toBe(false)
+    })
+
+    it('hears the person when a turn that began as echo becomes theirs (2026-11-30)', () => {
+        const speaking = 'I merged the refresh fix yesterday and I am looking at the flicker next'
+        expect(hearsEcho('merged the refresh fix yesterday and I am', speaking)).toBe(true)
+        expect(hearsEcho('merged the refresh fix yesterday and I am no hold on please', speaking)).toBe(false)
+    })
+
+    it('keeps the sentences finished before a cut, and part of the one it was in (2026-11-30)', () => {
+        expect(spokenUpTo([], 0, 1000)).toBe('')
+        expect(spokenUpTo(['One two.', 'three four five six'], 0, 1000)).toBe('One two. three four…')
     })
 
     it('keeps only what was said before a cut, and splits sentences', () => {
@@ -41,5 +61,18 @@ describe('buildHuddleBriefing', () => {
         expect(briefing).toContain('Open sessions in this space:\n- fix thread nav')
         expect(briefing).toContain('- 2026-11-23 You: Opened [#1402](https://x) for @Gagan')
         expect(briefing).not.toContain('Someone')
+    })
+})
+
+describe('huddleKeyterms (2026-11-30)', () => {
+    it('names the agents, the repos linked here, the space and the people', () => {
+        const member = (displayName: string, removed = false) => ({ displayName, removed }) as unknown as spaces.Member
+        expect(huddleKeyterms({
+            agents: [{ name: 'Atlas' }],
+            members: [member('Gagan'), member('Old', true)],
+            roots: [{ body: 'see https://github.com/rowboatlabs/rowboat/pull/1 and https://github.com/rowboatlabs/rowboat/pull/2' } as spaces.Message],
+            spaceName: 'general',
+            departed: (m) => (m as unknown as { removed: boolean }).removed,
+        })).toEqual(['Atlas', 'rowboat', 'general', 'Gagan'])
     })
 })

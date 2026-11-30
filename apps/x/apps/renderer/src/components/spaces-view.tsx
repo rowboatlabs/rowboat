@@ -25,7 +25,8 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { huddleWindowAgents } from '@/lib/huddle-briefing'
+import { huddleKeyterms, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { cleanKeyterms } from '@/lib/huddle-stt'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
@@ -487,7 +488,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             toast('Add one of your agents to this space to huddle with it', 'info')
             return
         }
-        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents })
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, keyterms: cleanKeyterms(huddleKeyterms({ agents, members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast('Couldn’t open the huddle', 'error'))
     }
 

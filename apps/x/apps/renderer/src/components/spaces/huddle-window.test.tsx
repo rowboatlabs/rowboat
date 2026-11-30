@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MotionGlobalConfig } from 'motion/react'
 import type { spaces } from '@x/shared'
@@ -6,18 +6,25 @@ import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/components/ui/sonner', () => ({ Toaster: () => null }))
+vi.mock('./huddle-call', () => ({
+    HuddleCall: (props: { spaceId: string; onHangUp: (lines: unknown[], tasks: unknown[], dropped: string[]) => void }) => {
+        h.hangUp = props.onHangUp
+        h.callSpace = props.spaceId
+        return null
+    },
+}))
 vi.mock('@/hooks/use-voice-available', () => ({ useVoiceInputAvailable: () => h.voice }))
 vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ voice: true }))
+const h = vi.hoisted(() => ({ voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
 
-// The huddle window (2026-11-25): start, paste or call, review, post. Posting
+// The huddle window (2026-11-25): start, call, review, post. Posting
 // opens the Huddle thread in the main window and closes this one.
 
 beforeAll(() => { MotionGlobalConfig.skipAnimations = true })
@@ -41,7 +48,7 @@ let current: HuddleWindowPayload | null = payload
 const invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
     if (channel === 'huddle:getPayload') return { payload: current }
     if (channel === 'huddle:setLayout' || channel === 'huddle:posted') return {}
-    if (channel === 'spaces:extractHuddle') return extract
+    if (channel === 'spaces:extractHuddle') return h.extract ? h.extract() : extract
     if (channel === 'spaces:postMessage') {
         posts.push(args)
         const id = args.threadRoot ? 'REPLY1' : 'ROOT1'
@@ -55,13 +62,16 @@ beforeEach(() => {
     posts.length = 0
     current = payload
     h.voice = true
+    h.extract = null
+    h.hangUp = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
-const pasteAndRead = async (text: string) => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Paste a transcript instead' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Standup transcript' }), { target: { value: text } })
-    fireEvent.click(screen.getByRole('button', { name: 'Pick out tasks' }))
+/** A call that was only talk: no list was kept, so what is picked out is the list. */
+const talkAndRead = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Start huddle' }))
+    await waitFor(() => expect(h.hangUp).not.toBeNull())
+    await act(async () => h.hangUp!([{ who: 'you', text: 'I shipped the fix. It flickers.' }], [], []))
     await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
 }
 
@@ -74,7 +84,7 @@ describe('HuddleWindow', () => {
         expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled()
     })
 
-    it('offers pasting when voice isn’t set up', async () => {
+    it('can’t start when voice isn’t set up', async () => {
         h.voice = false
         render(<HuddleWindow />)
         expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeDisabled()
@@ -89,14 +99,14 @@ describe('HuddleWindow', () => {
 
     it('picks out tasks, lets you edit and untick them, posts the approved ones and opens the thread', async () => {
         render(<HuddleWindow />)
-        await pasteAndRead('I shipped the fix. It flickers.')
-        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'I shipped the fix. It flickers.' })
+        await talkAndRead()
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: I shipped the fix. It flickers.' })
         expect(invoke).toHaveBeenCalledWith('huddle:setLayout', { layout: 'review' })
         expect(screen.getByText('Shipped the refresh fix')).toBeInTheDocument()
 
         fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Stop the thread pane flicker' } })
         fireEvent.click(screen.getByRole('checkbox', { name: 'Approve task 2' }))
-        expect(screen.getByText('1 of 2 approved')).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'One thing to do.' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Approve 1 task' }))
 
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('huddle:posted', { orgId: 'org-1', spaceId: 'S1', rootMessageId: 'ROOT1' }))
@@ -112,7 +122,7 @@ describe('HuddleWindow', () => {
 
     it('posts the summary alone without mentioning the agent', async () => {
         render(<HuddleWindow />)
-        await pasteAndRead('standup')
+        await talkAndRead()
         fireEvent.click(screen.getByRole('button', { name: 'Post summary only' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('huddle:posted', expect.objectContaining({ rootMessageId: 'ROOT1' })))
         expect(posts).toHaveLength(1)
@@ -121,7 +131,7 @@ describe('HuddleWindow', () => {
 
     it('adds a task the extractor missed, switches a kind, and removes one', async () => {
         render(<HuddleWindow />)
-        await pasteAndRead('standup')
+        await talkAndRead()
         const add = screen.getByRole('textbox', { name: 'Add a task' })
         fireEvent.change(add, { target: { value: 'Add the Mobile line to the PR template' } })
         fireEvent.keyDown(add, { key: 'Enter' })
@@ -130,6 +140,104 @@ describe('HuddleWindow', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Remove task 1' }))
         await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
         expect(screen.getByRole('button', { name: 'Approve 2 tasks' })).toBeInTheDocument()
+    })
+})
+
+describe('a call’s own task list (2026-11-30)', () => {
+    const live = [{ id: 't1', kind: 'pr', title: 'Scroll the settings page', detail: '', quote: 'make it scroll', asked: true }]
+    const lines = [{ who: 'you', text: 'Make the settings page scroll.' }]
+    const callAndHangUp = async (tasks: unknown[], dropped: string[] = [], said: unknown[] = lines) => {
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('button', { name: /Start huddle/ }))
+        await waitFor(() => expect(h.hangUp).not.toBeNull())
+        expect(h.callSpace).toBe('S1')
+        await act(async () => h.hangUp!(said, tasks, dropped))
+        await screen.findByRole('button', { name: 'Post summary only' })
+    }
+    beforeEach(() => { h.hangUp = null })
+    const titles = () => screen.getAllByRole('textbox', { name: /Task \d title/ }).map((i) => (i as HTMLTextAreaElement).value)
+
+    it('comes first and approved; what the extractor adds is offered under it, unless it was asked for', async () => {
+        await callAndHangUp(live)
+        expect(await screen.findByText('Shipped the refresh fix')).toBeInTheDocument()
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: Make the settings page scroll.', tasks: live })
+        expect(titles()).toEqual(['Scroll the settings page', 'Android icons are wrong'])
+        expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true'])
+        expect(screen.getByRole('heading', { name: 'Two things to do.' })).toBeInTheDocument()
+        expect(screen.getByText(/Suggested, not agreed in the call/)).toBeInTheDocument()
+        expect(screen.getByTestId('huddle-suggestion')).toHaveTextContent('Stop the flicker')
+        // Taken up, it joins the list; left off again, it goes back under it.
+        fireEvent.click(screen.getByRole('button', { name: 'Add: Stop the flicker' }))
+        expect(titles()).toEqual(['Scroll the settings page', 'Stop the flicker', 'Android icons are wrong'])
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Approve task 2' }))
+        expect(screen.getByTestId('huddle-suggestion')).toBeInTheDocument()
+        // What is posted carries no marks of where it came from.
+        fireEvent.click(screen.getByRole('button', { name: 'Approve 2 tasks' }))
+        await waitFor(() => expect(posts).toHaveLength(2))
+        expect(posts[1]!.body).toContain('1. **PR:** Scroll the settings page')
+        expect(posts[1]!.body).toContain('2. **Issue:** Android icons are wrong')
+    })
+
+    it('without one, what was picked out is the list, as before', async () => {
+        await callAndHangUp([])
+        expect(invoke).toHaveBeenCalledWith('spaces:extractHuddle', { agentName: 'Atlas', transcript: 'You: Make the settings page scroll.' })
+        expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true'])
+        expect(screen.queryByText(/Suggested/)).toBeNull()
+    })
+
+    it('opens the review on the list at once, and what is edited meanwhile stays', async () => {
+        let finish!: (v: unknown) => void
+        h.extract = () => new Promise((resolve) => { finish = resolve })
+        await callAndHangUp(live)
+        expect(screen.getByText(/Writing the summary/)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeDisabled()
+        fireEvent.change(screen.getByRole('textbox', { name: 'Task 1 title' }), { target: { value: 'Scroll all settings' } })
+        const add = screen.getByRole('textbox', { name: 'Add a task' })
+        fireEvent.change(add, { target: { value: 'Stop the flicker' } })
+        fireEvent.keyDown(add, { key: 'Enter' })
+        await act(async () => finish(extract))
+        // Added by hand while it read, so not suggested as well.
+        expect(titles()).toEqual(['Scroll all settings', 'Stop the flicker', 'Android icons are wrong'])
+        expect(screen.queryByText(/Writing the summary/)).toBeNull()
+        expect(screen.getByText('Shipped the refresh fix')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Approve 3 tasks' })).toBeEnabled()
+    })
+
+    it('keeps the list when the standup can’t be read, to approve or try again', async () => {
+        h.extract = async () => { throw new Error('no credits') }
+        await callAndHangUp(live)
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t write the summary')
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Post summary only' })).toBeDisabled()
+        h.extract = null
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+        expect(await screen.findByText('Shipped the refresh fix')).toBeInTheDocument()
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('keeps a call that was only talk when it can’t be read, to try again', async () => {
+        h.extract = async () => { throw new Error('no credits') }
+        await callAndHangUp([])
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t pick out the tasks')
+        h.extract = null
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+        await waitFor(() => expect(titles()).toEqual(['Stop the flicker', 'Android icons are wrong']))
+        // Picked out, not suggested: there was no list for them to add to.
+        expect(screen.getByRole('button', { name: 'Approve 2 tasks' })).toBeEnabled()
+        expect(screen.queryByTestId('huddle-suggestion')).toBeNull()
+    })
+
+    it('doesn’t suggest again what was taken off the list in the call', async () => {
+        await callAndHangUp(live, ['Stop flicker'])
+        await screen.findByText('Shipped the refresh fix')
+        expect(titles()).toEqual(['Scroll the settings page', 'Android icons are wrong'])
+        expect(screen.queryByTestId('huddle-suggestion')).toBeNull()
+    })
+
+    it('reviews tasks added by hand in a call where nothing was said', async () => {
+        await callAndHangUp(live, [], [])
+        expect(invoke.mock.calls.some((c) => c[0] === 'spaces:extractHuddle')).toBe(false)
+        expect(screen.getByRole('button', { name: 'Approve 1 task' })).toBeEnabled()
     })
 })
 

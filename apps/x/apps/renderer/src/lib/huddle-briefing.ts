@@ -61,3 +61,26 @@ export function huddleWindowAgents(input: {
         .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
         .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, names: input.names }) }))
 }
+
+/**
+ * The names speech-to-text should know how to spell (2026-11-30): the agents,
+ * the people, the space, and the repos linked in its recent messages.
+ */
+export function huddleKeyterms(input: {
+    agents: ReadonlyArray<{ name: string }>
+    members: readonly spaces.Member[]
+    roots: readonly spaces.Message[]
+    spaceName: string
+    departed: (member: spaces.Member) => boolean
+}): string[] {
+    const repos = new Set<string>()
+    for (const m of input.roots.slice(-200)) {
+        for (const hit of m.body.matchAll(/github\.com\/[\w.-]+\/([\w.-]+)/g)) repos.add(hit[1]!.replace(/\.git$/, ''))
+    }
+    return [
+        ...input.agents.map((a) => a.name),
+        ...[...repos].slice(0, 10),
+        input.spaceName,
+        ...input.members.filter((m) => !input.departed(m)).map((m) => m.displayName),
+    ]
+}
