@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildDeepgramListenUrl } from '@/lib/deepgram-listen-url'
 import { useRowboatAccount } from '@/hooks/useRowboatAccount'
 import { fetchRowboatConfig } from '@/hooks/use-rowboat-config'
+import { CatchUp, SilenceGate } from '@/lib/huddle-catchup'
 import { STT_SAMPLE_RATE, sttParams, sttReader, type SttEngine, type SttReader } from '@/lib/huddle-stt'
 import { acquireVoice, releaseVoice } from '@/lib/voice-ownership'
 
@@ -13,6 +14,9 @@ import { acquireVoice, releaseVoice } from '@/lib/voice-ownership'
 // the person can cut in; the call view tells echo from the person
 // (lib/huddle-voice.ts). The socket and auth are the same as voice mode's
 // (useVoiceMode.ts): Rowboat's Deepgram proxy when signed in, else a local key.
+
+// About ten seconds of words said while a lost socket reconnects.
+const MAX_PENDING = 160
 
 export const HUDDLE_VOICE_HOLDER = '__huddle__'
 
@@ -28,6 +32,8 @@ export function useHuddleListener(handlers: {
 }, keyterms: readonly string[] = []) {
     const { refresh: refreshRowboatAccount } = useRowboatAccount()
     const [listening, setListening] = useState(false)
+    // The socket is up: what is said now is heard.
+    const [connected, setConnected] = useState(false)
     const handlersRef = useRef(handlers)
     useEffect(() => { handlersRef.current = handlers })
     const activeRef = useRef(false)
@@ -41,7 +47,9 @@ export function useHuddleListener(handlers: {
     const readerRef = useRef<SttReader | null>(null)
     // Words of a turn the socket was lost in the middle of.
     const carryRef = useRef('')
-    const sentSecondsRef = useRef(0)
+    const catchUpRef = useRef(new CatchUp())
+    const gateRef = useRef(new SilenceGate())
+    const behindLoggedRef = useRef(0)
     const lagsRef = useRef<number[]>([])
     const keytermsRef = useRef(keyterms)
     const pendingAudioRef = useRef<ArrayBuffer[]>([])
@@ -58,7 +66,7 @@ export function useHuddleListener(handlers: {
 
     const sendAudio = useCallback((ws: WebSocket, chunk: ArrayBuffer) => {
         ws.send(chunk)
-        sentSecondsRef.current += chunk.byteLength / 2 / STT_SAMPLE_RATE
+        catchUpRef.current.noteSent(chunk.byteLength / 2 / STT_SAMPLE_RATE)
     }, [])
 
     const connectRef = useRef<() => void>(() => {})
@@ -74,19 +82,33 @@ export function useHuddleListener(handlers: {
         wsRef.current = ws
         const reader = sttReader(engine)
         readerRef.current = reader
-        sentSecondsRef.current = 0
+        catchUpRef.current.reset()
+        const startedAt = Date.now()
         ws.onopen = () => {
             openedRef.current = true
-            console.info(`[huddle] speech-to-text: ${engine} connected`)
+            setConnected(true)
+            console.info(`[huddle] speech-to-text: ${engine} connected in ${Date.now() - startedAt}ms, ${pendingAudioRef.current.length} chunks waiting`)
             const pending = pendingAudioRef.current
             pendingAudioRef.current = []
             for (const chunk of pending) sendAudio(ws, chunk)
         }
         ws.onmessage = (event) => {
-            const read = reader.read(JSON.parse(event.data as string))
+            const message = JSON.parse(event.data as string) as Record<string, unknown>
+            // Deepgram's own words for why it is about to hang up; never what was said.
+            if (message.type === 'Error') console.warn('[huddle] speech-to-text error:', message.code, message.description)
+            const read = reader.read(message)
             if (!read) return
             const withCarry = (text: string) => (carryRef.current ? `${carryRef.current} ${text}` : text)
-            if (read.audioEnd !== undefined && read.interim) lagsRef.current.push((sentSecondsRef.current - read.audioEnd) * 1000)
+            if (read.audioEnd !== undefined) {
+                const now = Date.now()
+                catchUpRef.current.noteRead(read.audioEnd, now)
+                const behind = catchUpRef.current.behind()
+                if (read.interim) lagsRef.current.push(behind * 1000)
+                if (behind > 1.5 && now - behindLoggedRef.current > 5000) {
+                    behindLoggedRef.current = now
+                    console.info(`[huddle] captions ${behind.toFixed(1)}s behind, catching up`)
+                }
+            }
             if (read.interim) handlersRef.current.onInterim(withCarry(read.interim))
             if (read.utterance) {
                 const text = withCarry(read.utterance)
@@ -94,8 +116,10 @@ export function useHuddleListener(handlers: {
                 handlersRef.current.onUtterance(text)
             }
         }
-        ws.onclose = () => {
+        ws.onclose = (event) => {
             wsRef.current = null
+            setConnected(false)
+            if (activeRef.current) console.warn(`[huddle] speech-to-text: ${engine} closed after ${Math.round((Date.now() - startedAt) / 1000)}s, code ${event?.code ?? '–'} ${event?.reason ?? ''}`)
             const lost = reader.take()
             if (lost) carryRef.current = carryRef.current ? `${carryRef.current} ${lost}` : lost
             if (!activeRef.current) return
@@ -107,7 +131,9 @@ export function useHuddleListener(handlers: {
                 return
             }
             // A huddle is long-lived: reconnect rather than go deaf mid-call.
-            setTimeout(() => { if (activeRef.current && !wsRef.current) connectRef.current() }, 1000)
+            // At once after a call that was working; a second apart when it keeps failing.
+            const wait = Date.now() - startedAt > 5000 ? 0 : 1000
+            setTimeout(() => { if (activeRef.current && !wsRef.current) connectRef.current() }, wait)
         }
     }, [sendAudio])
     useEffect(() => { connectRef.current = connect }, [connect])
@@ -128,6 +154,7 @@ export function useHuddleListener(handlers: {
         carryRef.current = ''
         pendingAudioRef.current = []
         releaseVoice(HUDDLE_VOICE_HOLDER)
+        setConnected(false)
         setListening(false)
     }, [])
 
@@ -163,11 +190,14 @@ export function useHuddleListener(handlers: {
                 const s = Math.max(-1, Math.min(1, float32[i]))
                 int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff
             }
+            const silent = gateRef.current.push(float32, (float32.length / STT_SAMPLE_RATE) * 1000)
             const ws = wsRef.current
-            if (ws?.readyState === WebSocket.OPEN) sendAudio(ws, int16.buffer)
-            else {
+            if (ws?.readyState === WebSocket.OPEN) {
+                if (!catchUpRef.current.skip(silent || mutedRef.current, Date.now())) sendAudio(ws, int16.buffer)
+            } else if (openedRef.current && !silent && !mutedRef.current) {
+                // Reconnecting: their words are kept, their silences aren't (lib/huddle-catchup.ts).
                 pendingAudioRef.current.push(int16.buffer)
-                if (pendingAudioRef.current.length > 500) pendingAudioRef.current.shift()
+                if (pendingAudioRef.current.length > MAX_PENDING) pendingAudioRef.current.shift()
             }
         }
         source.connect(processor)
@@ -195,5 +225,5 @@ export function useHuddleListener(handlers: {
         return { engine: engineRef.current, wordLagMs: lags.length > 0 ? Math.round(lags[Math.floor(lags.length / 2)]!) : null }
     }, [])
 
-    return { start, stop, setMuted, listening, timing }
+    return { start, stop, setMuted, listening, connected, timing }
 }

@@ -398,12 +398,15 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
         if (next) setHeard('')
     }
 
-    const status: Status = !started ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
+    // Once heard, a lost socket is a reconnect; its words are kept meanwhile.
+    const [wasConnected, setWasConnected] = useState(false)
+    if (listener.connected && !wasConnected) setWasConnected(true)
+    const status: Status = !started || !listener.connected ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
     // Counts down to the 30-minute cap, so the limit is in view.
     const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
     const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
     const face: FaceState = status === 'starting' ? 'idle' : status
-    const statusText = status === 'starting' ? 'Connecting…'
+    const statusText = status === 'starting' ? (wasConnected ? 'Reconnecting…' : 'Connecting…')
         : status === 'thinking' ? <Shimmer duration={1.6}>Thinking…</Shimmer>
         : status === 'speaking' ? 'Speaking'
         : muted ? 'You’re muted' : 'Listening'

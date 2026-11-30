@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
     spoken: [] as string[],
     cancels: 0,
     clips: [] as string[],
+    connected: true,
     onItemStart: null as null | ((t: string) => void),
     sentence: null as null | ((e: { turnId: string; text: string }) => void),
     ttsState: 'idle' as 'idle' | 'speaking',
@@ -31,7 +32,7 @@ vi.mock('@/lib/huddle-ask', () => ({
 vi.mock('@/hooks/use-huddle-listener', () => ({
     useHuddleListener: (handlers: NonNullable<typeof h.handlers>) => {
         h.handlers = handlers
-        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true, timing: () => ({ engine: 'flux', wordLagMs: 250 }) }
+        return { start: async () => 'ok', stop: vi.fn(), setMuted: vi.fn(), listening: true, connected: h.connected, timing: () => ({ engine: 'flux', wordLagMs: 250 }) }
     },
 }))
 vi.mock('@/hooks/useVoiceTTS', () => ({
@@ -74,6 +75,7 @@ beforeEach(() => {
     question = undefined
     slow = null
     h.clips = []
+    h.connected = true
     h.sentence = null
     vi.spyOn(console, 'info').mockImplementation(() => {})
     ;(window as unknown as { ipc: unknown }).ipc = {
@@ -130,6 +132,19 @@ describe('HuddleCall', () => {
         expect(screen.getByText(/Open mic · Atlas speaks up/)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Exit full view' }))
         expect(invoke).toHaveBeenCalledWith('huddle:setExpanded', { expanded: false })
+    })
+
+    it('says it is connecting until it can hear, so nobody talks to a call that isn’t listening (2026-11-30)', async () => {
+        h.connected = false
+        const { rerender } = render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        await ready()
+        expect(screen.getByText('Connecting…')).toBeInTheDocument()
+        h.connected = true
+        rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing=" " onHangUp={vi.fn()} />)
+        expect(await screen.findByText('Listening')).toBeInTheDocument()
+        h.connected = false
+        rerender(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+        expect(await screen.findByText('Reconnecting…')).toBeInTheDocument()
     })
 
     it('stays quiet when the talker says nothing', async () => {

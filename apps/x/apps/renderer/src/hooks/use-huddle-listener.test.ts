@@ -74,8 +74,8 @@ describe('useHuddleListener', () => {
         expect(path(ws)).toBe('/deepgram/v2/listen')
         expect(ws.protocols).toEqual(['bearer', 'jwt'])
         expect(new URL(ws.url).searchParams.getAll('keyterm')).toEqual(['Atlas'])
-        hear()
         ws.open()
+        hear()
         hear()
         expect(ws.sent).toHaveLength(2)
         ws.say(turn('Update', 0, 'The pane'))
@@ -93,14 +93,12 @@ describe('useHuddleListener', () => {
         expect(ws.protocols).toEqual(['token', 'own'])
     })
 
-    it('moves to Nova at once on a server without Flux, and keeps what was said meanwhile', async () => {
+    it('moves to Nova at once on a server without Flux', async () => {
         const { heard, result } = await begin()
-        hear()
         FakeSocket.all[0]!.drop()
         const ws = FakeSocket.all[1]!
         expect(path(ws)).toBe('/deepgram/v1/listen')
         ws.open()
-        expect(ws.sent).toHaveLength(1)
         ws.say({ type: 'Results', is_final: true, channel: { alternatives: [{ transcript: 'Hello' }] } })
         ws.say({ type: 'UtteranceEnd' })
         expect(heard.utterance).toEqual(['Hello'])
@@ -138,6 +136,61 @@ describe('useHuddleListener', () => {
         expect(new Int16Array(ws.sent.pop() as ArrayBuffer)[0]).not.toBe(0)
         ws.say(turn('EndOfTurn', 1, 'Back.'))
         expect(heard.utterance).toEqual(['Back.'])
+    })
+
+    it('saves nothing before the first connection, so the call never starts behind (2026-11-30)', async () => {
+        const { result } = await begin()
+        for (let i = 0; i < 30; i++) hear(0.5)
+        expect(result.current.connected).toBe(false)
+        act(() => FakeSocket.all[0]!.open())
+        expect(result.current.connected).toBe(true)
+        expect(FakeSocket.all[0]!.sent).toHaveLength(0)
+        hear(0.5)
+        expect(FakeSocket.all[0]!.sent).toHaveLength(1)
+    })
+
+    it('keeps the words said during a reconnect, not the silence, and reconnects at once', async () => {
+        const { result } = await begin()
+        act(() => FakeSocket.all[0]!.open())
+        await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+        act(() => FakeSocket.all[0]!.drop())
+        expect(result.current.connected).toBe(false)
+        hear(0.5)
+        hear(0.5)
+        for (let i = 0; i < 50; i++) hear(0)
+        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+        const ws = FakeSocket.all[1]!
+        act(() => ws.open())
+        // Two of words, and the 200 ms it takes to be sure of quiet.
+        expect(ws.sent).toHaveLength(4)
+    })
+
+    it('waits a second between tries when the connection keeps failing', async () => {
+        await begin()
+        act(() => FakeSocket.all[0]!.open())
+        act(() => FakeSocket.all[0]!.drop())
+        await act(async () => { await vi.advanceTimersByTimeAsync(900) })
+        expect(FakeSocket.all).toHaveLength(1)
+        await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+        expect(FakeSocket.all).toHaveLength(2)
+    })
+
+    it('skips silence, never words, while the captions are behind', async () => {
+        await begin()
+        const ws = FakeSocket.all[0]!
+        act(() => ws.open())
+        for (let i = 0; i < 50; i++) hear(0.5)
+        ws.say(turn('Update', 0, 'So', 0.25))
+        const sent = ws.sent.length
+        for (let i = 0; i < 20; i++) hear(0)
+        expect(ws.sent.length - sent).toBeLessThanOrEqual(2)
+        const now = ws.sent.length
+        hear(0.5)
+        expect(ws.sent).toHaveLength(now + 1)
+        // Caught up: silence is sent again, so the end of a turn is heard.
+        ws.say(turn('Update', 0, 'So the pane', ws.sent.length * 0.1))
+        for (let i = 0; i < 10; i++) hear(0)
+        expect(ws.sent).toHaveLength(now + 11)
     })
 
     it('stays closed after hanging up', async () => {
