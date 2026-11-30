@@ -3,7 +3,7 @@ import { reportMobileActivity } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -227,7 +227,13 @@ export default function SpaceChatScreen() {
     });
   }, []);
 
-  if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
+  // Refs are written after render, not during it (2026-11-30, #1449). Layout
+  // effects run before the list reports its size and before the live socket
+  // subscribes.
+  useLayoutEffect(() => {
+    messagesRef.current = messages;
+    if (lastOffset.current === undefined && messages?.length) lastOffset.current = lastConfirmedOffset(messages);
+  }, [messages]);
 
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
@@ -280,10 +286,7 @@ export default function SpaceChatScreen() {
     if (messages) saveValue(streamCacheKey, withoutPending(messages).slice(-STREAM_CACHE_LIMIT));
   }, [streamCacheKey, messages]);
 
-  // Newest first for the inverted list: row 0 sits at the bottom, so content
-  // that grows later (link cards, images) pushes history UP, never the view.
   // Deleted messages vanish (Slack) unless replies still hang off them.
-  messagesRef.current = messages;
   const visible = useMemo(
     () => messages?.filter((m) => (!m.deletedAt || m.replyCount > 0) && !blockedIds.has(m.author.memberId)) ?? [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
@@ -590,6 +593,18 @@ export default function SpaceChatScreen() {
     [org, space, title, me],
   );
 
+  // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
+  // skips this screen (it disables a hooks lint rule), so an inline closure
+  // here re-rendered every row on every keystroke, toast or live event.
+  const openActions = useCallback((m: Message) => {
+    setReactionsOnly(false);
+    setActionMessage(m);
+  }, []);
+  const openReactions = useCallback((m: Message) => {
+    setReactionsOnly(true);
+    setActionMessage(m);
+  }, []);
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -683,8 +698,8 @@ export default function SpaceChatScreen() {
                 me={me}
                 onToggleReaction={toggleReaction}
                 onOpenThread={openThread}
-                onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }}
-                onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }}
+                onLongPress={openActions}
+                onAddReaction={openReactions}
                 onVote={vote}
                 onRemoveVote={removeVote}
                 onEndPoll={endPoll}

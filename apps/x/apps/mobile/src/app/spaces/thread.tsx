@@ -2,7 +2,7 @@ import { reportMobileActivity } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,7 +62,7 @@ export default function SpaceThreadScreen() {
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it.
-  const initial = peekThread(org, space, root);
+  const [initial] = useState(() => peekThread(org, space, root));
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
@@ -137,9 +137,10 @@ export default function SpaceThreadScreen() {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
   }, []);
 
-  if (lastOffset.current === undefined && initial?.messages) {
-    lastOffset.current = initial.messages.at(-1)?.offset ?? initial.root.offset;
-  }
+  // After render, not during it (2026-11-30, #1449).
+  useLayoutEffect(() => {
+    if (lastOffset.current === undefined && initial?.messages) lastOffset.current = initial.messages.at(-1)?.offset ?? initial.root.offset;
+  }, [initial]);
 
   useEffect(() => {
     let cancelled = false;
@@ -518,6 +519,18 @@ export default function SpaceThreadScreen() {
   const cachedSpace = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space);
   const spaceName = params.title && params.title !== 'Thread' ? params.title : cachedSpace?.kind === 'direct' ? undefined : cachedSpace?.name;
 
+  // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
+  // skips this screen (it disables a hooks lint rule), so an inline closure
+  // here re-rendered every row on every keystroke, toast or live event.
+  const openActions = useCallback((m: Message) => {
+    setReactionsOnly(false);
+    setActionMessage(m);
+  }, []);
+  const openReactions = useCallback((m: Message) => {
+    setReactionsOnly(true);
+    setActionMessage(m);
+  }, []);
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -606,8 +619,8 @@ export default function SpaceThreadScreen() {
               memberNames={memberNames} fileNames={fileNames}
               me={me}
               onToggleReaction={toggleReaction}
-              onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }}
-              onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }}
+              onLongPress={openActions}
+              onAddReaction={openReactions}
               onVote={vote}
               onRemoveVote={removeVote}
               onEndPoll={endPoll}
@@ -643,8 +656,8 @@ export default function SpaceThreadScreen() {
           {visibleReplies?.map((m, i) => (
             <Fragment key={m.id}>
               {dayKey((i === 0 ? rootMessage : visibleReplies[i - 1])?.postedAt ?? m.postedAt) !== dayKey(m.postedAt) ? <DayHeader iso={m.postedAt} /> : null}
-              <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
-                onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
+              <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
+                onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
                 approvalCard={cardFor(m)} invocationLines={linesFor(m)} />
             </Fragment>
           ))}
