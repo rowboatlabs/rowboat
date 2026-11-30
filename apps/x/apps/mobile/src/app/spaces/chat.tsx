@@ -9,6 +9,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
+import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { onServer, type Approval, type Invocation, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
@@ -28,6 +29,7 @@ import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob';
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
+import { sessionTitleOf } from '@/lib/spaces/session';
 import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
 
 /** Rows whose link cards must be in before a channel is revealed, and how long we'll wait. */
@@ -73,6 +75,8 @@ export default function SpaceChatScreen() {
   const [messages, setMessages] = useState<Message[] | null>(() => peekValue<Message[]>(streamCacheKey) ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
   const profiles = useProfiles(client, members);
+  // A tapped name, avatar or mention opens that person's profile (2026-11-30).
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
   useEffect(() => {
     if (params.title || spaceInfo) return;
     let cancelled = false;
@@ -352,10 +356,16 @@ export default function SpaceChatScreen() {
 
   const send = async (body: string): Promise<boolean> => {
     if (sending) return false;
+    // `/session <title>` posts the title as a session's first message and opens it, as on desktop.
+    const sessionTitle = sessionTitleOf(body);
+    if (sessionTitle === '') {
+      setError('Type a title after /session.');
+      return false;
+    }
     setSending(true);
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure.
-    const pending = pendingMessage(space, me, body);
+    const pending = pendingMessage(space, me, sessionTitle ?? body);
     setMessages((prev) => (prev ? [...prev, pending] : prev));
     // Your own message: always land on it, wherever you were scrolled.
     // (2026-10-05) The old animated scroll started BEFORE the new row was
@@ -368,9 +378,15 @@ export default function SpaceChatScreen() {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60);
     setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 250);
     try {
-      const { message, invocations: started } = await postMessageReliably(client, space, { body }, me);
+      const { message, invocations: started } = await postMessageReliably(
+        client,
+        space,
+        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body },
+        me,
+      );
       setMessages((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
       setInvocations((prev) => foldInvocations(prev, started));
+      if (sessionTitle) openThread(message);
       return true;
     } catch (err) {
       // The composer brings the text back as "Not sent"; the pending row goes.
@@ -681,6 +697,7 @@ export default function SpaceChatScreen() {
                 onEndPoll={endPoll}
                 onOpenAsset={openAssetLink}
                 onOpenBlob={openBlobLink}
+                onOpenMember={openProfile}
                 approvalCard={cardFor(m)}
                 invocationLines={linesFor(m)}
               />

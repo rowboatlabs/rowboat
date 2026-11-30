@@ -674,11 +674,18 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
         </View>
       ) : null}
 
-      {/* Direct messages: every member is one tap from a DM (a DM is a
-          `direct` space — openDirect is get-or-create, idempotent). Your own
-          row opens the self-DM: notes to self, on the org, for every device
-          and your agent. */}
-      {shownMembers.length > 0 ? (
+      {/* People before agents, on every tab (2026-11-30: the org restore in #1424
+          dropped this call, so the phone listed only agents). */}
+      {memberSections([
+        { key: 'dms', text: 'People', list: shownPeople, closed: dmsClosed },
+        ...(mode === 'home' ? [] : [{ key: 'agents' as const, text: 'Agents', list: shownAgents, closed: agentsClosed }]),
+      ])}
+
+      {/* Agents last on Home (2026-11-13, Gagan: Spaces, People, then Agents on
+          the phone, not the desktop sidebar's Agents first): yours, then
+          others', then Add agent and View all agents. Shown even with none
+          yet, so Add agent is always one tap away. */}
+      {mode === 'home' && spaces !== null ? (
         <View style={{ gap: 8 }}>
           <SectionLabel text="Agents" collapsed={agentsClosed} onToggle={() => toggle('agents')} waiting={waitingIn(shownAgents)} />
           {agentsClosed ? null : (
