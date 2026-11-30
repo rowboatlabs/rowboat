@@ -95,6 +95,14 @@ export const Invocation = z.object({
   instructions: z.string().optional(),
   /** Set when this invocation is a person's answer to one that is waiting in the same conversation. */
   answers: InvocationId.optional(),
+  /**
+   * Set when this invocation steers the one working in the same conversation
+   * (2026-11-05): delivered at once for the connector to fold into that turn,
+   * and finished with it. Never the conversation's turn itself.
+   */
+  steers: InvocationId.optional(),
+  /** The connector confirmed that the running agent accepted this correction (2026-11-29). */
+  foldedAt: z.iso.datetime().optional(),
   state: InvocationState,
   /** One ephemeral line: what it is doing ("Running tests"), or what it waits for. */
   activity: z.string().max(200).optional(),
@@ -118,10 +126,11 @@ export type Invocation = z.infer<typeof Invocation>;
  * agent has the detail.
  */
 export const InvocationUpdate = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('working'), activity: z.string().max(200).optional(), link: z.string().url().optional() }),
+  z.object({ state: z.literal('queued'), steers: InvocationId }),
+  z.object({ state: z.literal('working'), folded: z.literal(true).optional(), activity: z.string().max(200).optional(), link: z.string().url().optional() }),
   z.object({ state: z.literal('waiting'), activity: z.string().max(200) }),
   z.object({ state: z.literal('done') }),
-  z.object({ state: z.literal('failed'), error: z.string().max(1000).optional() }),
+  z.object({ state: z.literal('failed'), steers: InvocationId.optional(), error: z.string().max(1000).optional() }),
   z.object({ state: z.literal('cancelled') }),
 ]);
 export type InvocationUpdate = z.infer<typeof InvocationUpdate>;
@@ -130,11 +139,13 @@ export type InvocationUpdate = z.infer<typeof InvocationUpdate>;
  * What a connector's agent offers beyond the contract's floor, declared when
  * it connects and again whenever it changes. Absent means no: Harbor offers
  * Stop on a running invocation only to a connector that declared it, and the
- * composer shows only declared options. Steering, when it comes, is another
- * optional field here, and a connector that does not declare it keeps queueing.
+ * composer shows only declared options. Steering (2026-11-05) is the same
+ * shape: a connector that declared it gets the conversation's next message
+ * while its turn works, marked `steers`; one that did not keeps queueing.
  */
 export const ConnectorCapabilities = z.object({
   stop: z.boolean().default(false),
+  steer: z.boolean().default(false),
   options: z.array(InvocationOption).max(8).default([]),
 });
 export type ConnectorCapabilities = z.infer<typeof ConnectorCapabilities>;

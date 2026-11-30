@@ -91,8 +91,9 @@ export class Invocations {
    * follows up (followedUp). Each agent member other than the author gets an
    * invocation: refused (no shared space, personal, or past the hop limit),
    * pending (its conversation is free, or its turn is waiting on a person,
-   * which this answers), or queued. Edits never invoke. `depth` is the
-   * message's hand-off depth (handOffDepth).
+   * which this answers, or its turn is working and the connector steers,
+   * which this steers; 2026-11-05), or queued. Edits never invoke. `depth`
+   * is the message's hand-off depth (handOffDepth).
    */
   async onMessage(
     ctx: ActorCtx,
@@ -146,11 +147,16 @@ export class Invocations {
       };
       if (!refusal) {
         const live = await this.settle(agentId, space.id, threadRootId, out);
-        const turn = live.find((i) => !i.answers);
+        // The conversation's turn: an answer to a waiting one and a steer of a working one ride with it (2026-11-05).
+        const turn = live.find((i) => !i.answers && !i.steers);
         if (!turn) invocation.state = 'pending';
         // One waiting on an approval is decided on its card: a mention queues (spec §8 part 4).
         else if (turn.state === 'waiting' && !(await this.hasOpenApproval(turn.id))) Object.assign(invocation, { state: 'pending', answers: turn.id });
-        else invocation.state = 'queued';
+        // 2026-11-29: the ordinary invocation check above authorizes steering for personal and team agents.
+        else if (turn.state === 'working' && !turn.stopRequested && !secrets.length
+          && !Object.keys(agentOptions?.[agentId] ?? {}).length && (await this.k.store.getAgentCapabilities(agentId))?.steer) {
+          Object.assign(invocation, { state: 'pending', steers: turn.id });
+        } else invocation.state = 'queued';
       }
       await this.k.store.insertInvocation(invocation, message.offset);
       this.announce(invocation, out);
@@ -262,28 +268,58 @@ export class Invocations {
   }
 
   /** pending → working. Idempotent for one already acknowledged; a cancelled one must be dropped. */
-  async acknowledge(ctx: ActorCtx, id: string): Promise<Invocation> {
+  async acknowledge(ctx: ActorCtx, id: string, gate?: () => Promise<string | undefined>, steers?: string): Promise<Invocation> {
     const found = await this.own(ctx, id);
+    const refusal = found.state === 'pending' ? await gate?.() : undefined;
     const out: InvocationOutbox = [];
     const result = await this.k.locked(found.conversation.spaceId, async () => {
       const current = (await this.k.store.getInvocation(id))!;
+      if (steers && current.steers !== steers) throw new HarborError('invalid_request', 'This correction is now a separate turn.');
       if (current.state === 'working' || current.state === 'waiting') return current;
       if (current.state !== 'pending') throw new HarborError('invalid_request', `this invocation is ${current.state}: drop it`);
+      if (steers) {
+        const target = await this.k.store.getInvocation(steers);
+        if (target?.state !== 'working' || target.stopRequested) throw new HarborError('invalid_request', 'The turn is no longer accepting corrections.');
+      }
+      if (refusal) return this.apply(current, { state: 'failed', error: refusal }, out);
       const next: Invocation = { ...current, state: 'working', updatedAt: this.k.now() };
       await this.k.store.putInvocation(next);
       this.announce(next, out);
       return next;
     });
     this.flush(out);
+    if (result.state === 'failed') throw new HarborError('invalid_request', result.error ?? 'The invocation failed.');
     return result;
   }
 
   /** The connector's report: working (a heartbeat, with an activity line), waiting on a person, or an end state. */
-  async update(ctx: ActorCtx, id: string, update: InvocationUpdate): Promise<Invocation> {
+  async update(ctx: ActorCtx, id: string, update: InvocationUpdate, onlyPending = false): Promise<Invocation> {
     const found = await this.own(ctx, id);
     const out: InvocationOutbox = [];
     const result = await this.k.locked(found.conversation.spaceId, async () => {
       const current = (await this.k.store.getInvocation(id))!;
+      // 2026-11-27: the gateway may have claimed a pending message while Maritime was trying to wake it.
+      if (onlyPending && current.state !== 'pending') return current;
+      if (update.state === 'failed' && update.steers && (current.steers !== update.steers || current.foldedAt)) {
+        return current;
+      }
+      if (update.state === 'working' && update.folded) {
+        if (current.foldedAt) return current;
+        if (!current.steers || current.state !== 'working') throw new HarborError('invalid_request', 'Only a claimed correction can be folded.');
+        const accepted = { ...current, foldedAt: this.k.now(), updatedAt: this.k.now() };
+        await this.k.store.putInvocation(accepted);
+        this.announce(accepted, out);
+        await this.promote(current.agentId, current.conversation.spaceId, current.conversation.threadRootId, out);
+        return (await this.k.store.getInvocation(id))!;
+      }
+      if (update.state === 'queued') {
+        if (current.foldedAt || !current.steers || current.steers !== update.steers || !LIVE.includes(current.state)) {
+          throw new HarborError('invalid_request', 'Only a live correction can return to its queue.');
+        }
+        const queued = await this.queueCorrection(current, out);
+        await this.promote(queued.agentId, queued.conversation.spaceId, queued.conversation.threadRootId, out);
+        return (await this.k.store.getInvocation(id))!;
+      }
       if (TERMINAL.has(current.state) || current.state === 'queued') {
         throw new HarborError('invalid_request', `this invocation is ${current.state}: it takes no reports`);
       }
@@ -315,7 +351,7 @@ export class Invocations {
     return this.apply(current, { state: 'done' }, out);
   }
 
-  private async apply(current: Invocation, update: InvocationUpdate, out: InvocationOutbox): Promise<Invocation> {
+  private async apply(current: Invocation, update: Exclude<InvocationUpdate, { state: 'queued' }>, out: InvocationOutbox): Promise<Invocation> {
     // A heartbeat while an approval is open keeps it waiting: it shows waiting while any is (spec §8 part 4).
     if (update.state === 'working' && current.state === 'waiting' && (await this.hasOpenApproval(current.id))) {
       const held: Invocation = { ...current, ...(update.link ? { link: update.link } : {}), updatedAt: this.k.now() };
@@ -404,6 +440,7 @@ export class Invocations {
         if (current.state === 'pending') await this.promote(next.agentId, next.conversation.spaceId, next.conversation.threadRootId, out);
         return next;
       }
+      if (current.steers) throw new HarborError('invalid_request', 'Stop the running turn to cancel a correction it received.');
       enforce(canStopInvocation(actor, current, stop));
       if (current.stopRequested) return current;
       const next: Invocation = { ...current, stopRequested: true, updatedAt: this.k.now() };
@@ -617,7 +654,7 @@ export class Invocations {
   private async settle(agentId: string, spaceId: string, threadRootId: string, out: InvocationOutbox): Promise<Invocation[]> {
     const now = Date.parse(this.k.now());
     for (const i of await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)) {
-      if (i.state !== 'working' || now - Date.parse(i.updatedAt) <= WORKING_TIMEOUT_MS) continue;
+      if (i.foldedAt || i.state !== 'working' || now - Date.parse(i.updatedAt) <= WORKING_TIMEOUT_MS) continue;
       const { activity: _activity, ...rest } = i;
       const failed: Invocation = { ...rest, state: 'failed', error: 'No word from the agent for 30 minutes.', updatedAt: this.k.now() };
       await this.k.store.putInvocation(failed);
@@ -627,10 +664,33 @@ export class Invocations {
     return (await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)).filter((i) => LIVE.includes(i.state));
   }
 
+  private async queueCorrection(current: Invocation, out: InvocationOutbox): Promise<Invocation> {
+    const { steers, activity, ...rest } = current;
+    const queued: Invocation = { ...rest, state: 'queued', updatedAt: this.k.now() };
+    await this.k.store.putInvocation(queued);
+    this.announce(queued, out);
+    return queued;
+  }
+
   /** When no turn is live in the conversation, the first-posted queued invocation becomes pending and is delivered. */
   private async promote(agentId: string, spaceId: string, threadRootId: string, out: InvocationOutbox): Promise<void> {
     const all = await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId);
-    if (all.some((i) => LIVE.includes(i.state) && !i.answers)) return;
+    // 2026-11-29: terminal reports and timeouts both pass here under the space lock. An unclaimed
+    // correction keeps its original log position. A confirmed correction shares its parent's outcome.
+    const parents = new Map(all.filter(i => TERMINAL.has(i.state)).map(i => [i.id, i]));
+    for (const [index, correction] of all.entries()) {
+      const parent = correction.steers && parents.get(correction.steers);
+      if (!parent || !LIVE.includes(correction.state)) continue;
+      if (correction.state === 'pending') {
+        all[index] = await this.queueCorrection(correction, out);
+      } else if (correction.foldedAt) {
+        const settled = { ...correction, state: parent.state, error: parent.error, updatedAt: this.k.now() };
+        await this.k.store.putInvocation(settled);
+        this.announce(settled, out);
+        all[index] = settled;
+      }
+    }
+    if (all.some((i) => LIVE.includes(i.state) && !i.answers && !i.steers)) return;
     const next = all.find((i) => i.state === 'queued');
     if (!next) return;
     // Delivered with its agent's instructions as they are now: an edit while it queued applies (2026-10-29).

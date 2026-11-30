@@ -1,7 +1,9 @@
 import { Image } from '@/components/sf-image';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StatusBar, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { onServer } from '@rowboat/spaces-protocol';
 
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { useColors } from '@/theme/colors';
@@ -12,6 +14,16 @@ import { useColors } from '@/theme/colors';
 // component swaps the URL and rides a bearer on the request (expo-image
 // forwards source.headers).
 const BLOB_LINK = /^https?:\/\/([^/]+)\/s\/([^/?#]+)\/b\/([0-9a-f]{64})(?:\?([^#]*))?/;
+
+/**
+ * The host that serves a link's bytes: this org's address when the link is
+ * the server's (protocol `onServer` — the address, an old org host under it,
+ * or the deployment's apex where the one server lived from 2026-11-09 to
+ * 2026-11-24), else the link's own host, for another server's link.
+ */
+export function blobHost(linkHost: string, org: string): string {
+  return onServer(linkHost, org) ? org : linkHost;
+}
 
 export function parseBlobLink(src: string): { host: string; spaceId: string; hash: string; dims: { width: number; height: number } | null } | null {
   const m = BLOB_LINK.exec(src);
@@ -28,7 +40,8 @@ export function parseBlobLink(src: string): { host: string; spaceId: string; has
 // frame instead of flashing a grey box while a token is fetched again.
 let lastToken: string | null = null;
 
-export function SpaceBlobImage({ src }: { src: string }) {
+/** `org`: the address of the org the message is read in, which serves its blobs whatever host the link carries. */
+export function SpaceBlobImage({ src, org }: { src: string; org: string }) {
   const colors = useColors();
   const account = useSpacesAccount();
   const { width: screenWidth } = useWindowDimensions();
@@ -55,17 +68,7 @@ export function SpaceBlobImage({ src }: { src: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one token per mount; expiry is ~1h, image loads once
   }, [src]);
 
-  if (!link) {
-    // Non-blob image (external URL) — plain render.
-    return (
-      <>
-        <Pressable onPress={() => setOpen(true)}>
-          <Image source={{ uri: src }} style={{ width: '100%', height: 200, borderRadius: 10, marginVertical: 6 }} contentFit="contain" />
-        </Pressable>
-        <ImageViewer visible={open} source={{ uri: src }} onClose={() => setOpen(false)} />
-      </>
-    );
-  }
+  if (!link) return <ExternalImage src={src} />;
 
   // Message column ≈ screen minus avatar gutter + paddings; w/h hints give the
   // exact box so the layout never jumps when bytes land.
@@ -79,7 +82,7 @@ export function SpaceBlobImage({ src }: { src: string }) {
   }
 
   const source = {
-    uri: `https://${link.host}/v1/spaces/${encodeURIComponent(link.spaceId)}/blobs/${link.hash}`,
+    uri: `https://${blobHost(link.host, org)}/v1/spaces/${encodeURIComponent(link.spaceId)}/blobs/${link.hash}`,
     headers: { authorization: `Bearer ${token}` },
     // Content-addressed: the hash IS the bytes, whatever token fetched them.
     cacheKey: link.hash,
@@ -97,6 +100,59 @@ export function SpaceBlobImage({ src }: { src: string }) {
       </Pressable>
       <ImageViewer visible={open} source={source} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+// Shapes already seen, so a recycled row opens at its final size.
+const externalAspects = new Map<string, number>();
+const MAX_EXTERNAL_HEIGHT = 420;
+
+/**
+ * An image hosted elsewhere, as agents attach them (their platform's media URL,
+ * a chart service). The box is in points (2026-11-30): a markdown paragraph is
+ * a wrapping row, where width '100%' under an unsized Pressable is zero, so
+ * these images took up space and drew nothing. The URL carries no dimensions;
+ * the shape comes from the loaded bytes. One that never loads becomes its link,
+ * as on the desktop.
+ */
+function ExternalImage({ src }: { src: string }) {
+  const colors = useColors();
+  const { width: screenWidth } = useWindowDimensions();
+  const [aspect, setAspect] = useState<number | null>(externalAspects.get(src) ?? null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  if (failed) {
+    return (
+      <Text onPress={() => void Linking.openURL(src).catch(() => {})} style={{ fontSize: 16, lineHeight: 24, width: '100%', color: colors.label, textDecorationLine: 'underline' }}>
+        {src}
+      </Text>
+    );
+  }
+
+  const maxWidth = screenWidth - 76;
+  const shape = aspect ?? 16 / 9;
+  const width = Math.min(maxWidth, MAX_EXTERNAL_HEIGHT * shape);
+  return (
+    // A full row of the paragraph, so a narrow image never sits beside its text.
+    <View style={{ width: '100%' }}>
+      <Pressable onPress={() => setOpen(true)} style={{ width, maxWidth: '100%', aspectRatio: shape, marginVertical: 6 }}>
+        <Image
+          source={{ uri: src }}
+          style={{ flex: 1, borderRadius: 10, backgroundColor: colors.secondaryBackground }}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          recyclingKey={src}
+          onLoad={({ source }) => {
+            if (!source.width || !source.height) return;
+            externalAspects.set(src, source.width / source.height);
+            setAspect(source.width / source.height);
+          }}
+          onError={() => setFailed(true)}
+        />
+      </Pressable>
+      <ImageViewer visible={open} source={{ uri: src }} onClose={() => setOpen(false)} />
+    </View>
   );
 }
 

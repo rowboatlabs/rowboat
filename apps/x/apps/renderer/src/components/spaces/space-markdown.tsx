@@ -92,7 +92,7 @@ const AttachmentNavContext = createContext<((src: string, name: string) => void)
 
 
 /** Mounted beside SpaceRefsProvider — lets every org link in rendered markdown open what it names: a file, a space, a message, a person's DM. */
-export function SpaceNavProvider({ onOpenFile, onOpenSpaceFile, onOpenSpace, onOpenMessage, onOpenDirect, resolveOrg, resolveSpace, onOpenAttachment, children }: SpaceNav & { onOpenAttachment?: (src: string, name: string) => void; children: ReactNode }) {
+export function SpaceNavProvider({ onOpenFile, onOpenSpaceFile, onOpenSpace, onOpenMessage, onOpenDirect, onOpenCalendar, resolveOrg, resolveSpace, onOpenAttachment, children }: SpaceNav & { onOpenAttachment?: (src: string, name: string) => void; children: ReactNode }) {
     const nav = useMemo<SpaceNav>(
         () => ({
             onOpenFile,
@@ -100,10 +100,11 @@ export function SpaceNavProvider({ onOpenFile, onOpenSpaceFile, onOpenSpace, onO
             ...(onOpenSpace ? { onOpenSpace } : {}),
             ...(onOpenMessage ? { onOpenMessage } : {}),
             ...(onOpenDirect ? { onOpenDirect } : {}),
+            ...(onOpenCalendar ? { onOpenCalendar } : {}),
             ...(resolveOrg ? { resolveOrg } : {}),
             ...(resolveSpace ? { resolveSpace } : {}),
         }),
-        [onOpenFile, onOpenSpaceFile, onOpenSpace, onOpenMessage, onOpenDirect, resolveOrg, resolveSpace],
+        [onOpenFile, onOpenSpaceFile, onOpenSpace, onOpenMessage, onOpenDirect, onOpenCalendar, resolveOrg, resolveSpace],
     )
     return <SpaceNavContext.Provider value={nav}><AttachmentNavContext.Provider value={onOpenAttachment ?? null}>{children}</AttachmentNavContext.Provider></SpaceNavContext.Provider>
 }
@@ -682,7 +683,8 @@ function SpaceChip({ spaceId, orgAddress, fallback }: { spaceId: string; orgAddr
     const refs = useContext(SpaceRefsContext)
     const nav = useContext(SpaceNavContext)
     const { orgs } = useSpacesOrgs()
-    const org = orgAddress !== undefined ? orgs.find((o) => onServer(orgAddress, o.address)) : orgs.find((o) => o.id === refs?.orgId)
+    // A link on the deployment's apex (2026-11-09 to 2026-11-24) names its org by the space, so the org that has it wins.
+    const org = orgAddress !== undefined ? orgs.find((o) => onServer(orgAddress, o.address) && findSpace(o, spaceId)) : orgs.find((o) => o.id === refs?.orgId)
     const space = org ? findSpace(org, spaceId) : undefined
     if (!org || !space) {
         // A bare canonical URL is its own label; anything else reads as a #name.
