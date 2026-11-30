@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import type { Member, Message } from '@rowboat/spaces-protocol';
 
 // Stale-while-revalidate cache for threads and space rosters: a screen
@@ -17,6 +18,31 @@ export interface CachedThread {
   messages: Message[] | null;
   following: boolean | null;
 }
+
+// Disk writes are debounced per key (2026-11-30, #1449): every live event or
+// reaction used to serialize the whole tail (100 messages) to AsyncStorage.
+// Memory stays current at once; disk catches up a second later, or right
+// away when the app leaves the foreground.
+const WRITE_DELAY_MS = 1000;
+const dirty = new Map<string, () => unknown>();
+let writeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushWrites(): void {
+  if (writeTimer) clearTimeout(writeTimer);
+  writeTimer = undefined;
+  const pending = [...dirty];
+  dirty.clear();
+  for (const [key, read] of pending) void AsyncStorage.setItem(key, JSON.stringify(read())).catch(() => {});
+}
+
+function writeSoon(key: string, read: () => unknown): void {
+  dirty.set(key, read);
+  writeTimer ??= setTimeout(flushWrites, WRITE_DELAY_MS);
+}
+
+AppState.addEventListener('change', (state) => {
+  if (state !== 'active') flushWrites();
+});
 
 const threads = new Map<string, CachedThread>();
 const rosters = new Map<string, Member[]>();
@@ -57,7 +83,10 @@ export function saveThread(org: string, space: string, thread: CachedThread): vo
   if (!thread.messages) return;
   const key = threadKey(org, space, thread.root.id);
   threads.set(key, thread);
-  void AsyncStorage.setItem(key, JSON.stringify(thread)).catch(() => {});
+  // A burst of events on one thread moves it up the index once.
+  const queued = dirty.has(key);
+  writeSoon(key, () => threads.get(key));
+  if (queued) return;
   // Most-recent-first index; evict past the cap. Serialized so concurrent
   // saves don't clobber each other's read-modify-write.
   indexQueue = indexQueue.then(async () => {
@@ -92,7 +121,7 @@ export async function loadRoster(org: string, space: string): Promise<Member[] |
 export function saveRoster(org: string, space: string, members: Member[]): void {
   const key = rosterKey(org, space);
   rosters.set(key, members);
-  void AsyncStorage.setItem(key, JSON.stringify(members)).catch(() => {});
+  writeSoon(key, () => rosters.get(key));
 }
 
 
@@ -122,13 +151,14 @@ export async function loadValue<T>(name: string): Promise<T | undefined> {
 export function saveValue<T>(name: string, value: T): void {
   const key = valueKey(name);
   values.set(key, value);
-  void AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+  writeSoon(key, () => values.get(key));
 }
 
 export function removeValue(name: string): void {
   const key = valueKey(name);
   // Remembered as gone, so a load before the disk delete lands can't revive it.
   values.set(key, undefined);
+  dirty.delete(key);
   void AsyncStorage.removeItem(key).catch(() => {});
 }
 
@@ -136,6 +166,9 @@ export function removeValue(name: string): void {
 export const STREAM_CACHE_LIMIT = 100;
 
 export async function clearSpacesCache(): Promise<void> {
+  if (writeTimer) clearTimeout(writeTimer);
+  writeTimer = undefined;
+  dirty.clear();
   threads.clear();
   rosters.clear();
   values.clear();
