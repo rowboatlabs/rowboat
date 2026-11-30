@@ -54,7 +54,7 @@ beforeAll(async () => {
     store,
     seedMembers: [{ id: 'ramnique', displayName: 'Ramnique' }],
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
-    connections: { backend, billing, writer: { write: async () => 'An update.' }, apps: ['linear'], tickMs: 60_000 },
+    connections: { backend, billing, writer: { write: async () => 'An update.' }, tickMs: 60_000 },
   });
   harbor = { ...started, close: async () => { await started.close(); await db.close(); } };
   const client = new SpacesClient({ baseUrl: harbor.url, token: 'dev-ramnique' });
