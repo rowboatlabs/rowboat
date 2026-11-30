@@ -47,6 +47,8 @@ export const HuddleTurnRequest = z.object({
     lines: z.array(HuddleLine),
     /** Set to hear each sentence as it is written ('huddle:sentence'), and to stop the turn (2026-11-30). */
     turnId: z.string().optional(),
+    /** 'reply': they asked, or are answering the agent. 'waiting': they stopped, it said nothing, and it has gone quiet (2026-11-30). */
+    expect: z.enum(['reply', 'waiting']).optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 

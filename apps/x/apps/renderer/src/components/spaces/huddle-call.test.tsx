@@ -414,4 +414,76 @@ describe('HuddleCall', () => {
             expect(h.clips).toHaveLength(2)
         })
     })
+
+    describe('a turn is never left without a reply (2026-11-30)', () => {
+        const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+        const begin = async () => {
+            render(<HuddleCall orgId="org-1" agentId="A1" agentName="Atlas" briefing="" onHangUp={vi.fn()} />)
+            await ready()
+            for (let i = 0; i < 20; i++) await pass(5)
+        }
+        const expects = () => turns().map((t) => (t as { expect?: string }).expect)
+        beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+        afterEach(() => { vi.useRealTimers() })
+
+        it('expects a reply to an answer, as in the reported call', async () => {
+            await begin()
+            reply = 'Doing well, thanks. How is it going with you?'
+            act(() => h.handlers!.onUtterance('Yo. How are you?'))
+            await pass(50)
+            reply = ''
+            act(() => h.handlers!.onUtterance('Yeah. I’m good, man.'))
+            await pass(50)
+            expect(expects()).toEqual(['reply', 'reply'])
+            // Even a talker that says nothing doesn't leave them hanging.
+            expect(h.clips).toEqual(['Okay, go on.'])
+        })
+
+        it('picks a quiet turn up once, after a few seconds of nobody speaking', async () => {
+            await begin()
+            reply = ''
+            act(() => h.handlers!.onUtterance('Yesterday I shipped the fix.'))
+            await pass(3000)
+            expect(expects()).toEqual([undefined])
+            await pass(2000)
+            expect(expects()).toEqual([undefined, 'waiting'])
+            await pass(30_000)
+            expect(turns()).toHaveLength(2)
+        })
+
+        it('leaves a person who goes on reporting alone', async () => {
+            await begin()
+            reply = ''
+            act(() => h.handlers!.onUtterance('Yesterday I shipped the fix.'))
+            await pass(3000)
+            act(() => h.handlers!.onInterim('And then I'))
+            await pass(3000)
+            act(() => h.handlers!.onUtterance('And then I reviewed two PRs.'))
+            await pass(3000)
+            expect(expects()).toEqual([undefined, undefined])
+        })
+
+        it('answers after a stray sound took the turn back and nothing followed', async () => {
+            await begin()
+            slow = new Promise(() => {})
+            act(() => h.handlers!.onUtterance('What broke?'))
+            await pass(100)
+            act(() => h.handlers!.onInterim('the'))
+            slow = null
+            reply = 'The pane.'
+            await pass(6000)
+            expect(expects()).toEqual(['reply', 'waiting'])
+            expect(h.spoken).toEqual(['The pane.'])
+        })
+
+        it('says nothing while muted', async () => {
+            await begin()
+            reply = ''
+            act(() => h.handlers!.onUtterance('Yesterday I shipped the fix.'))
+            await pass(100)
+            fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+            await pass(10_000)
+            expect(turns()).toHaveLength(1)
+        })
+    })
 })

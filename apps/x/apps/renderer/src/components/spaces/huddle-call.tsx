@@ -43,6 +43,11 @@ const ECHO_TURN_MS = 1500
 // Half-heard words older than this are a turn that never finished (a lost socket), not talking.
 const HALF_HEARD_MS = 4000
 
+// A turn left without a reply is picked up once it has been quiet this long.
+const OWED_MS = 4000
+// A turn taken back by words that never became one needs no such patience.
+const TAKEN_BACK_MS = 1500
+
 /** The reply being spoken: its line in the transcript, its sentences, and which have begun. */
 type Reply = { turn: number; line: number; queued: string[]; started: string[]; since: number; done?: boolean }
 type Check = { question: string; askedAt: number; nudges: number }
@@ -88,6 +93,9 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
     const thinkingRef = useRef(false)
     const lastHeardRef = useRef(0)
     const lastSaidRef = useRef(0)
+    // A turn of theirs still without a reply: the talker stayed quiet, or a sound took it back (2026-11-30).
+    const owedRef = useRef<'silent' | 'taken-back' | null>(null)
+    const mutedRef = useRef(false)
     const lastEchoRef = useRef(0)
     // Answers back from the agent, waiting for a pause; and the questions still out.
     const answersRef = useRef<HuddleLine[]>([])
@@ -233,9 +241,10 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             .catch((err) => done(`${question} — couldn’t check: ${err instanceof Error ? err.message : 'no answer'}`))
     }, [orgId, agentId, agentName])
 
-    /** One turn of the talker. `wants`: the person asked for something, so silence would feel like a dropped call. */
-    const takeTurn = useCallback(async (wants: boolean) => {
+    /** One turn of the talker. `wants`: the person asked for something, so silence would feel like a dropped call. `expect`: what the talker is told about that. */
+    const takeTurn = useCallback(async (wants: boolean, expect?: 'reply' | 'waiting') => {
         stopTurn()
+        owedRef.current = null
         const turn = turnRef.current
         const turnId = `${Date.now()}-${turn}`
         turnIdRef.current = turnId
@@ -252,7 +261,7 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
         }
         const timers = wants ? [setTimeout(() => quick('ack'), ACK_MS), setTimeout(() => quick('slow'), SLOW_MS)] : []
         try {
-            const { reply, question } = await window.ipc.invoke('spaces:huddleTurn', { agentName, briefing, lines: linesRef.current, turnId })
+            const { reply, question } = await window.ipc.invoke('spaces:huddleTurn', { agentName, briefing, lines: linesRef.current, turnId, ...(expect ? { expect } : {}) })
             // The person spoke again while it thought: that newer turn answers instead.
             if (turn !== turnRef.current || endedRef.current) return
             const acked = ackedRef.current === turn
@@ -260,7 +269,12 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             // Its sentences were spoken as they came; this is for a reply that came whole.
             if (reply && waiting()) for (const s of sentences(reply)) sayReplyRef.current(turn, s)
             if (!reply && question && !acked) quick('ack')
-            if (!reply && !question && acked) sayQuickRef.current('goOn')
+            if (!reply && !question) {
+                console.info('[huddle] stayed quiet')
+                if (acked || expect === 'reply') sayQuickRef.current('goOn')
+                // Once: a second silence is the talker's, not a lost turn.
+                else if (expect !== 'waiting') owedRef.current = 'silent'
+            }
         } catch (err) {
             if (turn !== turnRef.current || endedRef.current) return
             if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
@@ -299,11 +313,13 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             lastHeardRef.current = Date.now()
             if (speakingNowRef.current) {
                 // Before its first sound there is nothing to talk over: any words of theirs come first.
-                if (audibleRef.current ? isBargeIn(text, echo) : !isBackchannel(text)) cutIn()
-                else return
+                if (!(audibleRef.current ? isBargeIn(text, echo) : !isBackchannel(text))) return
+                cutIn()
+                owedRef.current = 'taken-back'
             } else if (thinkingRef.current && !isBackchannel(text)) {
                 // Not finished after all: their next full turn is answered instead.
                 stopTurn()
+                owedRef.current = 'taken-back'
             }
             setHeard(text)
         },
@@ -313,6 +329,7 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             if (echo && hearsEcho(text, echo)) return
             lastHeardRef.current = Date.now()
             const followingAlong = isBackchannel(text) && (speakingNowRef.current || thinkingRef.current)
+            const answering = answersAgent(linesRef.current)
             push({ who: 'you', text })
             if (followingAlong) {
                 // "Yeah" to the question it is just finishing is an answer; otherwise it carries on.
@@ -321,7 +338,8 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             } else if (speakingNowRef.current) {
                 cutIn()
             }
-            void takeTurn(!followingAlong && wantsReply(text, agentName))
+            const wants = !followingAlong && wantsReply(text, agentName)
+            void takeTurn(wants, wants || answering ? 'reply' : undefined)
         },
         onStolen: () => {
             toast('The huddle ended: something else took the microphone', 'error')
@@ -357,6 +375,7 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
     // dependency would restart this check on every caption update (2026-11-25).
     const takeTurnRef = useRef(takeTurn)
     useEffect(() => { takeTurnRef.current = takeTurn }, [takeTurn])
+    const setHeardRef = useRef(setHeard)
     useEffect(() => {
         if (!started) return
         const timer = setInterval(() => {
@@ -366,6 +385,15 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
                 if (now - lastHeardRef.current < PAUSE_MS) return
                 for (const line of answersRef.current.splice(0)) push(line)
                 void takeTurnRef.current(false)
+                return
+            }
+            // Their last turn got no reply, and nothing has been said since.
+            const owed = owedRef.current
+            if (owed && checksRef.current.length === 0) {
+                if (mutedRef.current || linesRef.current.length === 0) return
+                if (now - Math.max(lastHeardRef.current, lastSaidRef.current) < (owed === 'silent' ? OWED_MS : TAKEN_BACK_MS)) return
+                setHeardRef.current('')
+                void takeTurnRef.current(false, 'waiting')
                 return
             }
             // Still looking, and the room has gone quiet waiting for it (2026-11-30).
@@ -394,6 +422,7 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
     const toggleMute = () => {
         const next = !muted
         setMuted(next)
+        mutedRef.current = next
         listener.setMuted(next)
         if (next) setHeard('')
     }
@@ -507,6 +536,12 @@ export function HuddleCall({ orgId, agentId, agentName, spaceName, briefing, key
             </motion.div>
         </div>
     )
+}
+
+/** True when the agent's last line was a question, so what they say next is its answer. */
+function answersAgent(lines: readonly HuddleLine[]): boolean {
+    const back = [...lines].reverse().findIndex((l) => l.who === 'agent')
+    return back >= 0 && back <= 2 && lines[lines.length - 1 - back]!.text.trimEnd().endsWith('?')
 }
 
 /** The call's delays, for measuring (2026-11-30): numbers only, never what was said. */

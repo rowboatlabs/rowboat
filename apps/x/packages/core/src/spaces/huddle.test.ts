@@ -212,6 +212,17 @@ describe('streamed replies (2026-11-30)', () => {
     expect((await run(['Silently', ' failing. ', '\nAsk', ' me later.'])).reply).toBe('Silently failing. Ask me later.');
   });
 
+  it('is told when the person is waiting for it, after the transcript', async () => {
+    h.talkReply = 'Good to hear.';
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines, expect: 'reply' });
+    expect(h.talks[0]!.messages.map((m) => m.content)).toEqual(['What broke?', expect.stringMatching(/waiting.*not SILENT/)]);
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines, expect: 'waiting' });
+    expect(h.talks[1]!.messages[1]!.content).toMatch(/quiet for a few seconds/);
+    await huddleTurn({ agentName: 'Atlas', briefing: '', lines });
+    expect(h.talks[2]!.messages).toHaveLength(1);
+    expect(new Set(h.talks.map((t) => t.system)).size).toBe(1);
+  });
+
   it('stops where the person talked over it', async () => {
     h.talkPieces = ['One. ', 'Two. ', 'Three. '];
     const controller = new AbortController();

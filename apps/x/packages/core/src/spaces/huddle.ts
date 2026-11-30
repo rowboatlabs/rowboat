@@ -176,7 +176,8 @@ const TALKER_SYSTEM = (agentName: string, briefing: string) => `You are ${agentN
 
 How you talk:
 - Like a teammate on a call: one or two short spoken sentences. No lists, no markdown, no code, no links
-- Most turns, just listen. Reply with exactly SILENT when they are reporting, thinking aloud, or not finished
+- It is a conversation: greetings, answers to what you asked, and anything said to you get a short reply
+- While they are partway through reporting, thinking aloud, or not finished, just listen: reply with exactly SILENT
 - When you are asked something, start with a short first sentence that answers it or says what you'll do, so they hear you at once
 - Speak when something is unclear and you would need it to do the work, when you are asked something, or when asked what you have been doing (use the briefing)
 - Never start work during the call, and never say you have: the work starts after they approve the tasks
@@ -187,6 +188,13 @@ How you talk:
 
 Briefing:
 ${briefing || '(nothing yet)'}`;
+
+// Said to the talker after the transcript, never by anyone (2026-11-30, the
+// user: "I finished saying something, but I didn't get the response back").
+const EXPECT_NOTE = {
+    reply: '[Call note: they are talking to you and waiting. Reply now, in a sentence; not SILENT. If they are partway through a report, a short acknowledgement is enough.]',
+    waiting: '[Call note: they have stopped and it has been quiet for a few seconds. Say one short line that keeps the standup going: acknowledge what they said, ask the one thing you need, or ask what is next. SILENT only if they asked for a moment.]',
+} as const;
 
 const MAX_LINES = 400;
 
@@ -211,6 +219,7 @@ export async function huddleTurn(
     const messages = lines.map((l) => l.who === 'agent'
         ? { role: 'assistant' as const, content: l.text }
         : { role: 'user' as const, content: l.who === 'answer' ? `Answer from checking: ${l.text}` : l.text });
+    if (input.expect) messages.push({ role: 'user', content: EXPECT_NOTE[input.expect] });
 
     const talk = new TalkerStream();
     const said: string[] = [];
