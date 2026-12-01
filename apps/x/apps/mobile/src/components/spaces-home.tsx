@@ -229,6 +229,14 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
                 ) : null}
                 {/* Your tasks across every space (2026-12-01, the web's My tasks row): beside Your threads, the other list that is yours across the org. */}
                 {current ? <MyTasksRow org={current} /> : null}
+                {/* The org chart (2026-12-01): with the other two views of the whole org, Your threads and My tasks. */}
+                {current ? (
+                  <CardRow onPress={() => router.push({ pathname: '/spaces/chart', params: { org: current.address, me: current.memberId } })}>
+                    <Glyph icon="sf:point.3.connected.trianglepath.dotted" />
+                    <Text style={{ flex: 1, ...type.body, color: colors.label }}>Org chart</Text>
+                    <Chevron />
+                  </CardRow>
+                ) : null}
                 <CardRow first={!who && !current} onPress={() => router.push('/spaces/settings')}>
                   <Glyph icon="sf:gearshape" />
                   <Text style={{ flex: 1, ...type.body, color: colors.label }}>Settings</Text>

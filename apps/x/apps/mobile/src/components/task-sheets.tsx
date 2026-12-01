@@ -39,10 +39,10 @@ import { type } from '@/theme/type';
 // sheet stays open and shows what Harbor said.
 
 const OFFLINE = "You're offline. Try again when you're back online.";
-const SHEET = { marginHorizontal: 12, marginBottom: 40, padding: 10, borderRadius: 20, borderCurve: 'continuous' } as const;
+export const SHEET = { marginHorizontal: 12, marginBottom: 40, padding: 10, borderRadius: 20, borderCurve: 'continuous' } as const;
 
 /** A sheet's heading row: a way back, what the sheet is, and its one action. */
-function SheetBar({ title, left, onLeft, right, onRight, rightDisabled, busy, destructive }: {
+export function SheetBar({ title, left, onLeft, right, onRight, rightDisabled, busy, destructive }: {
   title: string;
   left: string;
   onLeft: () => void;
@@ -80,7 +80,7 @@ function SheetBar({ title, left, onLeft, right, onRight, rightDisabled, busy, de
   );
 }
 
-function SheetRow({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled?: boolean }) {
+export function SheetRow({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled?: boolean }) {
   const colors = useColors();
   return (
     <Pressable
@@ -113,16 +113,20 @@ export function MemberLine({ member, trailing }: { member: Member; trailing?: Re
 }
 
 /** The members a task can name, one to pick. People and agents are one list: a task is asked of either. */
-function MemberList({ members, value, clearLabel, exclude, onPick }: {
+function MemberList({ members, value, clearLabel, exclude, listed = false, empty = 'No one else is in this space.', onPick }: {
   members: readonly Member[];
   value: string | undefined;
   /** The row that clears the choice; null leaves it out, for a pick that must name someone. */
   clearLabel: string | null;
   exclude?: string;
+  /** `members` is already the list to offer, in order (the org chart's holders): nobody is left out of it. */
+  listed?: boolean;
+  /** What the list says when there is no one to offer. */
+  empty?: string;
   onPick: (memberId: string | undefined) => void;
 }) {
   const colors = useColors();
-  const candidates = taskCandidates(members, exclude);
+  const candidates = listed ? members : taskCandidates(members, exclude);
   const check = <Image source="sf:checkmark" style={{ width: 15, height: 15 }} tintColor={colors.label} />;
   return (
     <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
@@ -140,18 +144,21 @@ function MemberList({ members, value, clearLabel, exclude, onPick }: {
           <MemberLine member={m} trailing={m.id === value ? check : null} />
         </SheetRow>
       ))}
-      {candidates.length === 0 ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>No one else is in this space.</Text> : null}
+      {candidates.length === 0 ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>{empty}</Text> : null}
     </ScrollView>
   );
 }
 
 /** Pick the one member a field names (a task's assignee or reviewer), or no one. */
-export function MemberPickSheet({ visible, title, members, value, clearLabel, onPick, onClose }: {
+export function MemberPickSheet({ visible, title, members, value, clearLabel, listed, empty, onPick, onClose }: {
   visible: boolean;
   title: string;
   members: readonly Member[];
   value: string | undefined;
   clearLabel: string | null;
+  /** As on the list: `members` is the list to offer as it is, and what to say when it is empty. */
+  listed?: boolean;
+  empty?: string;
   onPick: (memberId: string | undefined) => void;
   onClose: () => void;
 }) {
@@ -165,6 +172,8 @@ export function MemberPickSheet({ visible, title, members, value, clearLabel, on
         members={members}
         value={value}
         clearLabel={clearLabel}
+        {...(listed ? { listed } : {})}
+        {...(empty ? { empty } : {})}
         onPick={(id) => {
           onClose();
           if (id !== value) onPick(id);
@@ -376,7 +385,7 @@ export function TaskMenuSheet({ visible, rows, onClose }: {
 }
 
 /** A form in a sheet: its fields, and Harbor's words when it refuses what they hold. */
-function FormSheet({ visible, title, confirm, ready, onSubmit, onClose, children }: {
+export function FormSheet({ visible, title, confirm, ready, onSubmit, onClose, children }: {
   visible: boolean;
   title: string;
   confirm: string;
@@ -419,7 +428,7 @@ function FormSheet({ visible, title, confirm, ready, onSubmit, onClose, children
   );
 }
 
-function useFieldStyle() {
+export function useFieldStyle() {
   const colors = useColors();
   return { paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.secondaryBackground, ...type.body, color: colors.label } as const;
 }
