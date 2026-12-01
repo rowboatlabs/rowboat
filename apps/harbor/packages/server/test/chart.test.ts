@@ -258,6 +258,28 @@ describe('what the chart must stay', () => {
     expect(await spaceNames()).toEqual(before);
   });
 
+  it('a pod and the pods under it go in one batch in any order, and an admin moves a pod out from under one they cannot see', async () => {
+    const top = await makePod('going', [{ op: 'create_pod', ref: 'new:c', name: 'going-child', parent: 'new:p', lead: { holder: 'tushar' } }]);
+    const child = pod(await chart(), 'going-child')!.spaceId;
+    // Parent first: the pod it was under is judged on the chart as it stood.
+    const gone = await apply([{ op: 'remove_pod', pod: top }, { op: 'remove_pod', pod: child }]);
+    expect(gone.chart.pods.some((p) => p.spaceId === top || p.spaceId === child)).toBe(false);
+
+    const hidden = await makePod('veiled', [{ op: 'create_pod', ref: 'new:c', name: 'veiled-child', parent: 'new:p', lead: { holder: 'tushar' } }], { visibility: 'private' });
+    const under = pod(await chart(), 'veiled-child')!.spaceId;
+    await arjun().post(`/v1/spaces/${hidden}/leave`, {});
+    expect(pod(await chart(), 'veiled')).toBeUndefined();
+    expect(pod(await chart(), 'veiled-child')).toMatchObject({ parentHidden: true });
+    const lifted = await apply([{ op: 'update_pod', pod: under, parent: null }]);
+    expect(pod(lifted.chart, 'veiled-child')).not.toHaveProperty('parentHidden');
+    // Tushar leads it, but it is not his to lift out: he does not lead what it was under, and the refusal does not name that pod.
+    const back = await makePod('veiled-again', [], { visibility: 'private' });
+    await apply([{ op: 'update_pod', pod: under, parent: back }]);
+    const no = await refused([{ op: 'update_pod', pod: under, parent: null }], tushar());
+    expect(no).toMatchObject({ status: 403 });
+    expect(no.message).not.toContain('veiled-again');
+  });
+
   it('no pod is under itself, and one with pods under it is not removed', async () => {
     const a = await makePod('loop-a');
     const made = await apply([{ op: 'create_pod', ref: 'new:b', name: 'loop-b', parent: a }, { op: 'create_pod', ref: 'new:c', name: 'loop-c', parent: 'new:b' }]);
@@ -317,7 +339,7 @@ describe('who may change the chart', () => {
     await arjun().post(`/v1/spaces/${spaceId}/join`, {});
     await apply([{ op: 'adopt_space', spaceId, lead: { holder: 'tushar' } }]);
     await arjun().post(`/v1/spaces/${spaceId}/leave`, {});
-    expect(await refused([{ op: 'create_position', pod: spaceId, title: 'Engineer' }])).toMatchObject({ status: 403 });
+    expect(await refused([{ op: 'create_position', pod: spaceId, title: 'Engineer' }])).toMatchObject({ status: 403, message: expect.stringContaining('join tushars-open to change it') });
   });
 });
 
@@ -354,6 +376,10 @@ describe('who sees what', () => {
     expect((await members(child)).sort()).toEqual(['arjun', scout.id].sort());
     await apply([{ op: 'update_position', position: leadOf(c, top)!.id, holder: 'priya' }]);
     expect(await members(child, priya())).toContain('priya');
+    // She joined when she became the lead above. Having left, she is not put back by a change that is not about her.
+    await priya().post(`/v1/spaces/${child}/leave`, {});
+    await apply([{ op: 'create_position', pod: child, title: 'Writer' }]);
+    expect(await members(child)).not.toContain('priya');
   });
 });
 
