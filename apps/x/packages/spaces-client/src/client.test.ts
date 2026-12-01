@@ -670,3 +670,73 @@ describe('open spaces through the desktop client', () => {
     expect((await gagan.browseSpaces()).spaces).toContainEqual({ space: open, joined: true });
   });
 });
+
+// The org chart (2026-12-01, "pods, org charts and tasks"). Its own org: a
+// top-level pod is an admin's to make, and the org above has no admin.
+describe('the org chart through the desktop client', () => {
+  let chartHarbor: RunningHarbor;
+  let asha: SpacesClient; // an admin: she made the seeded space
+  let gagan: SpacesClient;
+
+  beforeAll(async () => {
+    chartHarbor = await startTestHarbor({
+      orgName: 'Chart Test Org',
+      seedMembers: [
+        { id: 'asha', displayName: 'Asha' },
+        { id: 'gagan', displayName: 'Gagan' },
+      ],
+      seedSpaces: [{ name: 'Lobby', creator: 'asha' }],
+    });
+    asha = new SpacesClient({ baseUrl: chartHarbor.url, token: 'dev-asha' });
+    gagan = new SpacesClient({ baseUrl: chartHarbor.url, token: 'dev-gagan' });
+  });
+
+  afterAll(async () => {
+    await chartHarbor.close();
+  });
+
+  it('the chart round-trip: a batch makes a pod and its positions, a member who manages nothing proposes instead, and the proposal is applied adjusted or dismissed', async () => {
+    // One batch, all or none: a pod with its lead, a position filled and two left open. `created` maps each new:<name> to its id.
+    const made = await asha.applyChart([
+      { op: 'create_pod', ref: 'new:eng', name: 'client-eng', purpose: 'What we build', lead: { title: 'Head of Engineering', holder: 'asha' } },
+      { op: 'create_position', ref: 'new:be', pod: 'new:eng', title: 'Backend Engineer', holder: 'gagan' },
+      { op: 'create_position', pod: 'new:eng', title: 'QA Tester', count: 2 },
+    ]);
+    const pod = made.created.pods['new:eng']!;
+    expect(made.chart.pods.find((p) => p.spaceId === pod)).toMatchObject({ name: 'client-eng', visibility: 'open', purpose: 'What we build' });
+    expect(made.chart.positions.filter((p) => p.podId === pod).map((p) => [p.title, p.lead, p.holder]).sort()).toEqual(
+      [['Backend Engineer', false, 'gagan'], ['Head of Engineering', true, 'asha'], ['QA Tester', false, undefined], ['QA Tester', false, undefined]].sort(),
+    );
+    expect(made.created.positions['new:be']).toBe(made.chart.positions.find((p) => p.title === 'Backend Engineer')?.id);
+    // An open pod is on every member's chart.
+    expect((await gagan.getChart()).pods.map((p) => p.spaceId)).toContain(pod);
+
+    // Gagan holds a position but leads nothing: Harbor refuses with why, and he proposes instead.
+    await expect(gagan.applyChart([{ op: 'create_position', pod, title: 'Designer' }])).rejects.toMatchObject({ code: 'forbidden', message: expect.stringContaining('only an admin, or the person who leads client-eng') });
+    const proposed = await gagan.proposeChart(pod, { ops: [{ op: 'create_position', pod, title: 'Designer', count: 2 }], note: 'Two designers.' });
+    expect(proposed.proposal).toMatchObject({ spaceId: pod, state: 'open', note: 'Two designers.', by: { memberId: 'gagan' }, messageId: proposed.message.id });
+    expect(proposed.message.chartProposal).toMatchObject({ id: proposed.proposal.id, state: 'open' });
+
+    // Applied with one designer instead of two: the changes sent are what is applied, and the card says it was.
+    const applied = await asha.applyChart([{ op: 'create_position', pod, title: 'Designer' }], { spaceId: pod, id: proposed.proposal.id });
+    expect(applied.chart.positions.filter((p) => p.podId === pod && p.title === 'Designer')).toHaveLength(1);
+    expect((await asha.getMessage(pod, proposed.message.id)).chartProposal).toMatchObject({ state: 'applied', decidedBy: { memberId: 'asha' } });
+
+    // A second one is dismissed; dismissing it again answers it as it stands.
+    const other = await gagan.proposeChart(pod, { ops: [{ op: 'create_position', pod, title: 'Analyst' }] });
+    expect(await asha.dismissChartProposal(pod, other.proposal.id)).toMatchObject({ state: 'dismissed', decidedBy: { memberId: 'asha' } });
+    expect((await gagan.dismissChartProposal(pod, other.proposal.id)).decidedBy?.memberId).toBe('asha');
+  });
+
+  it('a chart_changed frame reaches every member without any subscription', async () => {
+    const live = new SpacesLive({ baseUrl: chartHarbor.url, token: 'dev-gagan' });
+    const changed: string[] = [];
+    live.onMemberFrame((frame) => {
+      if (frame.kind === 'chart_changed') changed.push(frame.at);
+    });
+    await waitFor(() => live.status === 'open', 'gagan socket open');
+    await asha.applyChart([{ op: 'create_pod', ref: 'new:p', name: 'client-live-pod', lead: { holder: 'asha' } }]);
+    await waitFor(() => changed.length >= 1, 'chart_changed frame');
+    live.close();
+  });
+});

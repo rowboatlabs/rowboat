@@ -2,7 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useSpaceDirectory, invalidateSpaceDirectory } from '@/hooks/use-space-directory'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessageSquarePlus, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import {
@@ -27,6 +27,7 @@ import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { useMyTasks } from '@/lib/spaces-my-tasks'
+import { myPodRows, useChart } from '@/lib/spaces-chart'
 
 
 
@@ -38,7 +39,7 @@ import { useMyTasks } from '@/lib/spaces-my-tasks'
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
-function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
+function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
     onOpenThreads?: (orgId: string) => void
@@ -46,6 +47,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     /** Your tasks across the org's spaces (2026-12-01); absent = no row. */
     onOpenMyTasks?: (orgId: string) => void
     myTasksActive?: boolean
+    /** The org chart (2026-12-01); absent = no row. */
+    onOpenChart?: (orgId: string) => void
+    chartActive?: boolean
     activeSpace: SpaceSelection
     unread: Map<string, SpaceBadge>
     showArchived?: boolean
@@ -170,7 +174,18 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    const groups = org.spaces.filter((space) => !space.archived).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
+    // Pods (2026-12-01, "pods, org charts and tasks"): a space that is a pod is listed under Pods, nested by the pod
+    // it is under, and not again under Spaces. The chart is one read per org, shared with the chart's own page.
+    const { chart } = useChart(org.id)
+    const podRows = useMemo(() => {
+        const mine = new Map(org.spaces.map((space) => [space.id, space]))
+        return myPodRows(chart, new Set(mine.keys())).flatMap((row) => {
+            const space = mine.get(row.pod.spaceId)
+            return space && !space.archived ? [{ space, depth: row.depth }] : []
+        })
+    }, [chart, org.spaces])
+    const podIds = useMemo(() => new Set(podRows.map((row) => row.space.id)), [podRows])
+    const groups = org.spaces.filter((space) => !space.archived && !podIds.has(space.id)).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -189,7 +204,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         setRenameValue(space.name)
         setRenamingId(space.id)
     }
-    const spaceRow = (space: OrgWithSpaces['spaces'][number]) => {
+    const spaceRow = (space: OrgWithSpaces['spaces'][number], depth = 0) => {
         const active = activeSpace?.orgId === org.id && activeSpace.spaceId === space.id
         // Collapsed, the row carries the stream plus every followed
         // discussion; expanded, the discussions show their own and the
@@ -208,7 +223,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuItem>
         }
         return (
-                <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name}
+                <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name} depth={depth}
                 showArchived={showArchived} countOverride={active ? activeDiscussionCount : undefined} enabled={!!renderDiscussions}
                 discussions={() => renderDiscussions?.(space.id)}>
                     {(expanded) => { const badge = expanded ? streamBadge(org.id, space.id, false) : summed; return (<>
@@ -308,7 +323,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const navRows = !!(onOpenActivity || onOpenThreads || onOpenMyTasks || needsSignIn || org.error)
+    const navRows = !!(onOpenActivity || onOpenThreads || onOpenMyTasks || onOpenChart || needsSignIn || org.error)
     return (
         <>
             {/* The one primary action (2026-11-09): a space is where people and agents meet. */}
@@ -358,6 +373,15 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 )}
                 {onOpenThreads && <ThreadsRow orgId={org.id} active={threadsActive} onOpen={() => onOpenThreads(org.id)} />}
                 {onOpenMyTasks && <MyTasksRow orgId={org.id} active={myTasksActive} onOpen={() => onOpenMyTasks(org.id)} />}
+                {/* The org chart (2026-12-01): a place, like the rows above it, so it carries no number. */}
+                {onOpenChart && (
+                    <SidebarMenuItem>
+                        <SidebarMenuButton isActive={chartActive} onClick={() => onOpenChart(org.id)} className="spaces-rail-row">
+                            <Network className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="flex-1 truncate">Org chart</span>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                )}
             </SidebarMenu>}
 
             {/* Agents lead: your agents' chats, then Add an agent; the Agents page is a quiet "View all" on the header. */}
@@ -371,10 +395,20 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 </SidebarMenu>
             </section>
 
+            {/* The pods you are in, above the ordinary spaces: each under the pod above it that you are also in. */}
+            {podRows.length > 0 && (
+                <section aria-label="Pods" className="spaces-sec mt-3.5">
+                    {sectionHead('Pods', onOpenChart ? { label: 'Open the org chart', text: chartActive ? 'Viewing' : 'Chart', onClick: () => onOpenChart(org.id) } : undefined)}
+                    <SidebarMenu className="mt-0.5 gap-0.5">
+                        {podRows.map((row) => spaceRow(row.space, row.depth))}
+                    </SidebarMenu>
+                </section>
+            )}
+
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {sectionHead('Spaces')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
-                    {groups.map(spaceRow)}
+                    {groups.map((space) => spaceRow(space))}
                     {actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
                     {archivedSpaces.length > 0 && (
                         <SidebarMenuItem>
@@ -388,7 +422,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     )}
                 </SidebarMenu>
                 {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
-                    <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map(spaceRow)}</SidebarMenu>
+                    <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map((space) => spaceRow(space))}</SidebarMenu>
                 </RailCollapse>}
             </section>
 
@@ -495,7 +529,7 @@ function RailCollapse({ id, open, children }: { id?: string, open: boolean, chil
 }
 
 /** The Spaces rail's navigation: the server-level rows, then the chat list; nested discussions are optional for legacy consumers. */
-export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
+export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -504,6 +538,8 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     threadsActive?: boolean
     onOpenMyTasks?: (orgId: string) => void
     myTasksActive?: boolean
+    onOpenChart?: (orgId: string) => void
+    chartActive?: boolean
     onOpenBrowse?: (orgId: string) => void
     browseActive?: boolean
     /** Every agent in the org (2026-10-21); absent = no row. */
@@ -523,7 +559,7 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     // A column that fills its scroller, so the Invite row can sit at the foot.
     return <div className="spaces-rail-nav flex min-h-full flex-1 flex-col">
         <ChatList org={org} activeSpace={{ orgId: org.id, spaceId }} unread={unread} showArchived={showArchived} activeDiscussionCount={activeDiscussionCount}
-            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
+            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
             renderDiscussions={showDiscussions && renderActiveDiscussions ? (id) => <SpaceDiscussions orgId={org.id} spaceId={id}
                 active={id === spaceId} activeCount={activeDiscussionCount} showArchived={showArchived} renderActive={renderActiveDiscussions}
                 onSelect={(selection) => onOpenDiscussion?.(id, selection)} /> : undefined} />
@@ -562,8 +598,10 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
     </div>
 }
 
-function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, enabled = true }: {
+function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, enabled = true, depth = 0 }: {
     enabled?: boolean
+    /** How far under other pods this row sits (2026-12-01, the Pods section): each step is one indent. */
+    depth?: number
     orgId: string
     spaceId: string
     name: string
@@ -581,7 +619,7 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     // The highlight spans the whole row, arrow gutter included (2026-10-21), so it
     // lines up with the full-width rows above (Browse spaces, Agents). Without
     // discussions there is no gutter (spaces redesign, 2026-10-21): one left edge.
-    return <SidebarMenuItem>
+    return <SidebarMenuItem data-depth={depth > 0 ? depth : undefined} style={depth > 0 ? { paddingLeft: Math.min(depth, 6) * 14 } : undefined}>
         <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
                 className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"

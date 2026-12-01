@@ -46,6 +46,8 @@ import {
     type SpacesCalendarWrite,
     type SpacesTaskList,
     type SpacesTaskWrite,
+    type SpacesChartApplied,
+    type SpacesChartProposed,
     type SpacesPostResult,
   SpacesCreateInput,
   SpacesProposeInput,
@@ -4605,6 +4607,37 @@ export const ipcSchemas = {
   'spaces:myTasks': {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTaskList>(),
+  },
+  // The org chart (harbor spec §7 The org chart, 2026-12-01, "pods, org charts
+  // and tasks"): the chart as this member may see it, a batch of changes
+  // applied all or none, and a proposal of changes, which is a card in a space
+  // until a person applies or dismisses it. Applying is a person's direct act,
+  // so actingMode is main's, as everywhere here.
+  'spaces:getChart': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.Chart>(),
+  },
+  // `proposal` names the proposal these changes came from, which Harbor then marks applied.
+  'spaces:applyChart': {
+    req: z.object({ orgId: z.string(), ops: z.array(z.custom<SpacesTypes.ChartOp>()), proposal: z.object({ spaceId: z.string(), id: z.string() }).optional() }),
+    res: z.custom<SpacesChartApplied>(),
+  },
+  // `ops`, or a `template` with `leads`, the person who holds its top-level lead positions.
+  'spaces:proposeChart': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      ops: z.array(z.custom<SpacesTypes.ChartOp>()).optional(),
+      template: z.custom<SpacesTypes.ChartTemplateId>().optional(),
+      leads: z.string().optional(),
+      note: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesChartProposed>(),
+  },
+  'spaces:dismissChartProposal': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), proposalId: z.string() }),
+    res: z.object({ proposal: z.custom<SpacesTypes.ChartProposal>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
   // for the lines under the messages that invoked an agent; cancel a queued

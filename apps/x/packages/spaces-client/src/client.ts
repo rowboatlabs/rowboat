@@ -55,6 +55,10 @@ import {
   type CalendarEntryPatch,
   type CalendarOccurrence,
   type NewCalendarEntry,
+  type Chart,
+  type ChartOp,
+  type ChartProposal,
+  type ProposeChart,
   type NewTask,
   type Task,
   type TaskPatch,
@@ -176,6 +180,8 @@ type VotePollInput = z.infer<Routes['votePoll']['request']>;
 type CalendarWriteResult = z.infer<Routes['createCalendarEntry']['response']>;
 type TaskWriteResult = z.infer<Routes['createTask']['response']>;
 type TaskTakeResult = z.infer<Routes['takeTask']['response']>;
+type ChartApplyResult = z.infer<Routes['applyChart']['response']>;
+type ChartProposeResult = z.infer<Routes['proposeChart']['response']>;
 type EndPollInput = z.infer<Routes['endPoll']['request']>;
 type DecideApprovalInput = z.infer<Routes['decideApproval']['request']>;
 
@@ -1120,6 +1126,33 @@ export class SpacesClient {
   /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
   async myTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
     return this.request('GET', routes.myTasks.path, routes.myTasks.response);
+  }
+
+  // --- the org chart (api.ts, 2026-12-01, "pods, org charts and tasks") ---
+
+  /** The org chart as this member may see it: the pods whose spaces they can read, and those pods' positions (api.ts getChart). Read it again on a `chart_changed` frame. */
+  async getChart(): Promise<Chart> {
+    return this.request('GET', routes.getChart.path, routes.getChart.response);
+  }
+
+  /**
+   * Apply a batch of chart changes, in order, all or none (api.ts applyChart).
+   * A person's direct act: Harbor refuses it from an agent, and from a member
+   * who manages none of the pods it changes, with why. `proposal` names the
+   * proposal these changes came from, which is then marked applied.
+   */
+  async applyChart(ops: ChartOp[], proposal?: { spaceId: string; id: string }): Promise<ChartApplyResult> {
+    return this.request('POST', routes.applyChart.path, routes.applyChart.response, { ops, ...(proposal ? { proposal } : {}), actingMode: 'direct' });
+  }
+
+  /** Propose chart changes for a person to apply (api.ts proposeChart): `ops`, or a `template` with `leads`. Its card is posted in the space; nothing on the chart changes. */
+  async proposeChart(spaceId: string, input: Omit<ProposeChart, 'actingMode' | 'agentName'>): Promise<ChartProposeResult> {
+    return this.request('POST', this.space(spaceId, '/chart-proposals'), routes.proposeChart.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Dismiss an open proposal (api.ts dismissChartProposal); one already applied or dismissed answers as it stands. */
+  async dismissChartProposal(spaceId: string, proposalId: string): Promise<ChartProposal> {
+    return (await this.request('POST', this.space(spaceId, `/chart-proposals/${encodeURIComponent(proposalId)}/dismiss`), routes.dismissChartProposal.response, { actingMode: 'direct' })).proposal;
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {
