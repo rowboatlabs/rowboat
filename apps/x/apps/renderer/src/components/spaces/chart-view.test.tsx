@@ -1,16 +1,18 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { spaces } from '@x/shared'
+import { spaces } from '@x/shared'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
-vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map() }))
-vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members, usePeopleOnline: () => new Set() }))
+vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map(), refreshSpacesOrgs: vi.fn(async () => {}) }))
+vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members, usePeopleOnline: () => new Set(), useSpaceRosters: () => new Map() }))
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-profile-image', () => ({ useProfileImage: () => undefined }))
 vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div>{body}</div> }))
 
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { resetChartStore } from '@/lib/spaces-chart'
+import { getDraftSession, resetDraftSessions } from '@/lib/spaces-chart-draft'
 import { MEMBERS, pod, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { ChartView } from './chart-view'
@@ -24,6 +26,7 @@ const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> 
     if (channel === 'spaces:getChart') { if (chart instanceof Error) throw chart; return chart }
     if (channel === 'spaces:listTasks') return { tasks: [], refs: [] }
     if (channel === 'spaces:readAsset') return { id: 'a-fe', path: 'manuals/frontend-engineer.md', content: '# Frontend Engineer', version: 1, recentHistory: [] }
+    if (channel === 'spaces:applyChart') return { chart: sampleChart(), created: { pods: { 'new:pod': 'NEWSPACE' }, positions: {} } }
     throw new Error(`unexpected ${channel}`)
 })
 const onOpenSpace = vi.fn()
@@ -31,6 +34,7 @@ const mount = () => render(<ChartView org={org} onOpenSpace={onOpenSpace} />)
 
 beforeEach(() => {
     resetChartStore()
+    resetDraftSessions()
     resetTaskStore()
     roster.members = MEMBERS
     chart = sampleChart()
@@ -95,6 +99,50 @@ describe('the org chart page', () => {
         mount()
         expect(await screen.findByText('The org chart could not be read')).toBeInTheDocument()
         expect(screen.getByText('not found')).toBeInTheDocument()
+    })
+
+    it('offers New pod to a member Harbor would take one from, and Edit chart to everyone', async () => {
+        const { unmount } = mount()
+        await screen.findByRole('region', { name: 'Pod product' })
+        expect(screen.getByRole('button', { name: 'New pod' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
+        unmount()
+        // Priya is no admin and leads no pod: she drafts, and proposes.
+        render(<ChartView org={{ ...org, memberId: 'priya' } as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
+        await screen.findByRole('region', { name: 'Pod product' })
+        expect(screen.queryByRole('button', { name: 'New pod' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
+    })
+
+    it('makes a pod from the form and lands in its space', async () => {
+        mount()
+        fireEvent.click(await screen.findByRole('button', { name: 'New pod' }))
+        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'growth' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create pod' }))
+        await waitFor(() => expect(onOpenSpace).toHaveBeenCalledWith('NEWSPACE'))
+    })
+
+    it('turns into a draft on Edit chart: a palette, a bar, and nothing sent', async () => {
+        mount()
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit chart' }))
+        expect(screen.getByRole('complementary', { name: 'Draft palette' })).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Draft' })).toHaveTextContent('No changes yet')
+        // The page's own buttons step back while the draft is open: it ends from its bar.
+        expect(screen.queryByRole('button', { name: 'Edit chart' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'New pod' })).toBeNull()
+        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
+    })
+
+    it('offers an empty chart a template, which opens as a draft to be read before anything is made', async () => {
+        chart = { pods: [], positions: [] }
+        mount()
+        fireEvent.click(await screen.findByRole('button', { name: 'Start from the Startup template' }))
+        expect(getDraftSession('org')?.history.ops).toEqual(spaces.chartTemplate('startup', 'arjun'))
+        expect(await screen.findByRole('region', { name: 'Pod product' })).toHaveAttribute('data-pending', 'true')
+        expect(document.querySelector('[data-draft-count]')).toHaveTextContent('7 pods and 15 positions')
+        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
     })
 
     it('reads nothing while the page is hidden', async () => {

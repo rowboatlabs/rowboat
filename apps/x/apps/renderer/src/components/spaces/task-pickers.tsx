@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 // task view pick them the same way.
 
 /** One member of the space, or no one. People and agents are one list: a task is asked of either. */
-export function MemberPicker({ orgId, members, value, onChange, label, placeholder = 'No one', clearLabel = 'No one', disabled = false, exclude, className }: {
+export function MemberPicker({ orgId, members, value, onChange, label, placeholder = 'No one', clearLabel = 'No one', searchLabel = 'Search this space', disabled = false, exclude, className }: {
     orgId: string
     members: readonly spaces.Member[]
     value: string | undefined
@@ -27,6 +27,8 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
     placeholder?: string
     /** The row that clears the choice; null leaves it out, for a pick that must name someone. */
     clearLabel?: string | null
+    /** What the search box says it searches: a position's holder is picked from the whole org, not one space (2026-12-01). */
+    searchLabel?: string
     disabled?: boolean
     /** A member who cannot be picked here: the one who already has it, in a hand-off. */
     exclude?: string
@@ -57,7 +59,7 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 rounded-xl p-0">
                 <div className="p-2">
-                    <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
+                    <Input autoFocus value={query} placeholder={searchLabel} aria-label={searchLabel} className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div role="listbox" aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                     {clearLabel !== null && !query.trim() && (

@@ -118,7 +118,7 @@ function TaskLine({ task, onOpen }: { task: spaces.Task; onOpen: () => void }) {
     )
 }
 
-export function ChartPositionPanel({ orgId, chart, position, members, selfId, canReadTasks = true, onClose, onOpenPosition, onOpenSpace, onOpenFile, onOpenTask }: {
+export function ChartPositionPanel({ orgId, chart, position, members, selfId, canReadTasks = true, draftManual, onClose, onOpenPosition, onOpenSpace, onOpenFile, onOpenTask }: {
     orgId: string
     chart: Chart
     position: Position
@@ -126,6 +126,8 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     selfId: string | undefined
     /** False for a position the draft made: its pod has no space to read yet. */
     canReadTasks?: boolean
+    /** A manual the draft will write for this position: shown as it will be, since there is no file to read yet. */
+    draftManual?: { path: string; content: string }
     onClose: () => void
     onOpenPosition: (positionId: string) => void
     onOpenSpace: (podId: string) => void
@@ -194,7 +196,16 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
             </dl>
 
             <Part title="Manual">
-                {position.manual
+                {draftManual ? (
+                    <div className="flex flex-col gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                            <FileText aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 truncate font-mono text-xs" title={draftManual.path}>{draftManual.path}</span>
+                        </div>
+                        <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={draftManual.content} /></div>
+                        <p className="text-xs text-muted-foreground">Written in the pod’s space when the draft is applied, unless a file is already at that path.</p>
+                    </div>
+                ) : position.manual
                     ? <Manual orgId={orgId} podId={position.podId} manual={position.manual} onOpenFile={onOpenFile} />
                     : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in the pod’s space that says what this job owns and how to do it.</p>}
             </Part>

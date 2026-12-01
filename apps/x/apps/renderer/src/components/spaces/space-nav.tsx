@@ -33,6 +33,8 @@ export interface SpaceNav {
     onOpenCalendar?: (entryId?: string) => void
     /** Open one task of this space in its Tasks tab (2026-12-01). */
     onOpenTask?: (taskId: string) => void
+    /** Open the org chart, for a chart proposal's card to be reviewed on (2026-12-01). */
+    onOpenChart?: () => void
     /** The org id behind an address the reader is signed into — null otherwise. */
     resolveOrg?: (orgAddress: string) => string | null
     /** The org id behind an address + space the reader is in — null when the space is not in their listing. */

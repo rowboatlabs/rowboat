@@ -294,6 +294,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     onSelect={onRailSelect}
                     onSwitchSpace={onSwitchSpace}
                     onOpenSession={onOpenSession}
+                    onOpenChart={onOpenChart ? () => onOpenChart(selectedOrg.id) : undefined}
                     railOpen={railPinned}
                     onToggleRail={toggleRailPin}
                     railPeekRef={railPeekRef}
@@ -319,7 +320,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
             ) : selection?.view === 'chart' ? (
                 <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
-                    onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)} />
+                    onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
+                    onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
             ) : selection?.view === 'activity' && onOpenMessage ? (
                 <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (
@@ -363,7 +365,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 // One space: header across the top, then the space rail | the selected thing
 // ---------------------------------------------------------------------------
 
-function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, active = true, railOpen, onToggleRail, railPeekRef }: {
+function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef }: {
     org: OrgWithSpaces
     space: spaces.Space
     /** The sidebar, hoisted to SpacesView (2026-11-09): docked or tucked away, its lock, and its hover peek — for the header's "Show sidebar" button. */
@@ -375,6 +377,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     /** The quick switcher can land on another space entirely. */
     onSwitchSpace: (orgId: string, spaceId: string, selection?: RailSelection) => void
     onOpenSession?: (sessionId: string) => void
+    /** The org chart, where a chart proposal's card is reviewed (2026-12-01). */
+    onOpenChart?: () => void
     /** False while the Spaces view is kept mounted but hidden. */
     active?: boolean
 }) {
@@ -1038,7 +1042,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         <SpaceRefsProvider refs={spaceRefs}>
         <SpaceInvocationsProvider byMessage={invocationsByMessage} orgId={org.id} selfId={org.memberId} isAdmin={selfIsAdmin}>
         <SpaceAssetsProvider entries={entries}>
-        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} onOpenTask={openTask} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
+        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} onOpenTask={openTask} onOpenChart={onOpenChart} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
             const url = new URL(src)
             url.searchParams.set('name', name)
             select({ kind: 'attachment', src: url.href, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
