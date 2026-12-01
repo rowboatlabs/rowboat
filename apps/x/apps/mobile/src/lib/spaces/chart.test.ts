@@ -31,6 +31,7 @@ import {
   renamePosition,
   resetChartStore,
   type ChartSelf,
+  unknownHolders,
 } from './chart';
 
 const ORG = 'acme.spaces.test';
@@ -115,6 +116,16 @@ describe('what the chart says', () => {
     expect(liveTasksLine({ liveTasks: 0 })).toBe('No live tasks');
     expect(liveTasksLine({ liveTasks: 1 })).toBe('1 live task');
     expect(liveTasksLine({ liveTasks: 4 })).toBe('4 live tasks');
+  });
+
+  it('names the holders the roster does not know, for the roster to be read again', () => {
+    const { chart } = aChart();
+    expect(unknownHolders(chart, members)).toBe('');
+    // An agent made after the roster was read, then seated twice: asked for once, and the open positions never.
+    const seated = { positions: [...chart.positions, { holder: 'newer' }, { holder: 'new' }, { holder: 'new' }, { holder: undefined }] };
+    expect(unknownHolders(seated, members)).toBe('new,newer');
+    // Before the roster has been read every holder is unknown; the roster's hook waits for its first answer.
+    expect(unknownHolders({ positions: [{ holder: 'ana' }] }, new Map())).toBe('ana');
   });
 
   it('says what a position is working on, or that it is idle', () => {

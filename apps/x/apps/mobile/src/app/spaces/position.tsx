@@ -26,7 +26,7 @@ import {
 import { friendlyError } from '@/lib/spaces/errors';
 import { useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { documentToRenderable } from '@/lib/note-markdown';
-import { memberLabel, useProfiles } from '@/lib/spaces/profiles';
+import { memberLabel, useChartRoster } from '@/lib/spaces/profiles';
 import { TASK_STATUS_LABEL, loadSpaceTasks, useSpaceTasks } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
@@ -43,7 +43,6 @@ import { type } from '@/theme/type';
 // it from the ⋯ menu, each as one change in a batch of one. Harbor decides;
 // what it says when it refuses is shown here.
 
-const NO_MEMBERS = new Map<string, Member>();
 const OFFLINE = "You're offline. Try again when you're back online.";
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
@@ -54,7 +53,7 @@ export default function PositionScreen() {
   const client = useOrgClient(org);
   const admin = useOrg(org)?.role === 'admin';
   const { chart, loaded } = useChart(org);
-  const members = useProfiles(client, org, NO_MEMBERS);
+  const members = useChartRoster(client, org, chart);
   const position = chart.positions.find((p) => p.id === params.position);
   const pod = position ? chart.pods.find((p) => p.spaceId === position.podId) : undefined;
 

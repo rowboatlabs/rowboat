@@ -3,7 +3,7 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, LayoutAnimation, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { leadOf, positionsIn, type Member, type Pod, type Space } from '@rowboat/spaces-protocol';
+import { leadOf, positionsIn, type Pod, type Space } from '@rowboat/spaces-protocol';
 import { SpacesLive } from '@x/spaces-client';
 
 import { ChartTag, PositionRow, PositionTitleSheet } from '@/components/chart-parts';
@@ -26,7 +26,7 @@ import {
   type ChartSelf,
 } from '@/lib/spaces/chart';
 import { useOrg, useOrgClient } from '@/lib/spaces/invites';
-import { useProfiles } from '@/lib/spaces/profiles';
+import { useChartRoster } from '@/lib/spaces/profiles';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
@@ -48,7 +48,6 @@ const FILTERS: { value: ChartFilter; label: string }[] = [
   { value: 'people', label: 'People' },
   { value: 'agents', label: 'Agents' },
 ];
-const NO_MEMBERS = new Map<string, Member>();
 /** While the chart is on screen it is read again this often: what a position is working on moves with tasks in spaces this phone is not listening to. */
 const REFRESH_MS = 60_000;
 /** Several frames about one change are one read. */
@@ -63,7 +62,7 @@ export default function OrgChartScreen() {
   const admin = useOrg(org)?.role === 'admin';
   const { chart, loaded } = useChart(org);
   // Holders are people and agents of the org, in any space: names, faces and who is an agent come from the org's roster.
-  const members = useProfiles(client, org, NO_MEMBERS);
+  const members = useChartRoster(client, org, chart);
 
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);

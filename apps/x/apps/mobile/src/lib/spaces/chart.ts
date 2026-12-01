@@ -132,6 +132,16 @@ export function holderKind(position: Pick<Position, 'holder'>, members: Roster):
   return members.get(position.holder)?.kind === 'agent' ? 'agent' : 'person';
 }
 
+/**
+ * The holders the roster does not know, as one string ('' when it knows them all): what a screen hands the roster
+ * so that it is read again (2026-12-01). The chart can name a member made after the roster was read.
+ */
+export function unknownHolders(chart: { positions: readonly Pick<Position, 'holder'>[] }, members: Roster): string {
+  const unknown = new Set<string>();
+  for (const position of chart.positions) if (position.holder && !members.has(position.holder)) unknown.add(position.holder);
+  return [...unknown].sort().join(',');
+}
+
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** How many different people and agents hold the positions given, and how many stand open. A member in two pods is one. */

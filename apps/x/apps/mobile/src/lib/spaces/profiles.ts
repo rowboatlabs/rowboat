@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Member } from '@rowboat/spaces-protocol';
+import type { Member, Position } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
+import { unknownHolders } from './chart';
 
 // Author names reach past a space's roster to the whole org (2026-10-13):
 // someone who left the space, or deleted their account, still wrote what they
@@ -10,9 +11,19 @@ import { loadValue, peekValue, saveValue } from './cache';
 
 // The org roster is cached like a space's (2026-11-30, #1449): every chat and
 // thread used to refetch it before old authors had names.
-export function useProfiles(client: SpacesClient, org: string, members: Map<string, Member>): Map<string, Member> {
+//
+// `missing` (2026-12-01, the org chart): the ids the caller is about to name
+// that the roster, once read, does not have, joined into one string. A screen
+// that stays open hears of a member made after it opened — an agent created on
+// the desktop and seated on the chart — and each new set of such ids has the
+// roster read once more. A set that is still missing afterwards is not asked
+// for again, so a member Harbor will not name costs one request, not a loop.
+export function useProfiles(client: SpacesClient, org: string, members: Map<string, Member>, missing = ''): Map<string, Member> {
   const cacheKey = `orgRoster:${org}`;
   const [orgMembers, setOrgMembers] = useState<Map<string, Member>>(() => new Map((peekValue<Member[]>(cacheKey) ?? []).map((m) => [m.id, m])));
+  const [read, setRead] = useState({ settled: false, asked: '' });
+  if (read.settled && missing && missing !== read.asked) setRead({ settled: false, asked: missing });
+  const asked = read.asked;
   useEffect(() => {
     let cancelled = false;
     let fresh = false;
@@ -26,12 +37,30 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
         saveValue(cacheKey, list);
         if (!cancelled) setOrgMembers(new Map(list.map((m) => [m.id, m])));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => {
+        if (!cancelled) setRead({ settled: true, asked });
+      });
     return () => {
       cancelled = true;
     };
-  }, [client, cacheKey]);
+  }, [client, cacheKey, asked]);
   return useMemo(() => new Map([...orgMembers, ...members]), [orgMembers, members]);
+}
+
+const NO_MEMBERS = new Map<string, Member>();
+
+/**
+ * The org's roster for the chart's screens (2026-12-01): holders are people and agents of the org, in any space,
+ * and the chart can name one made since the roster was read. Then the roster is read again, so the holder has
+ * a name and counts as the agent it is, where it would stand as "Unknown member" until the screen was left.
+ */
+export function useChartRoster(client: SpacesClient, org: string, chart: { positions: readonly Pick<Position, 'holder'>[] }): Map<string, Member> {
+  const [missing, setMissing] = useState('');
+  const members = useProfiles(client, org, NO_MEMBERS, missing);
+  const unknown = unknownHolders(chart, members);
+  if (unknown !== missing) setMissing(unknown);
+  return members;
 }
 
 /**
