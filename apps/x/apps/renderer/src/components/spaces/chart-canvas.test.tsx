@@ -8,7 +8,8 @@ import { ChartCanvas, type ChartFilter } from './chart-canvas'
 import { memberMap, pod, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 
 // The org chart's canvas (2026-12-01): what it draws of a chart, and what
-// collapses, dims and opens.
+// collapses, dims and opens. The chart is a tree of positions, and a pod is
+// the label on its lead (Arjun, 2026-12-01: "tree of ppl and a pod as label").
 
 const onOpenPosition = vi.fn()
 const onOpenPod = vi.fn()
@@ -16,6 +17,11 @@ function mount(chart: spaces.Chart = sampleChart(), props: { filter?: ChartFilte
     return render(<ChartCanvas orgId="org" chart={chart} members={memberMap()} filter={props.filter ?? 'everyone'} selected={props.selected} onOpenPosition={onOpenPosition} onOpenPod={onOpenPod} />)
 }
 const podPanel = (name: string) => screen.getByRole('region', { name: `Pod ${name}` })
+/** The pod's positions besides its lead: the column that hangs from the lead. */
+const staff = (name: string) => screen.getByRole('group', { name: `Positions in ${name}` })
+/** What hangs from a pod's lead, in order: a column of the pod's own positions, and the pods under it. */
+const reports = (name: string) => [...(podPanel(name).closest('li')!.querySelector(':scope > .space-chart-children')?.children ?? [])]
+    .map((node) => node.querySelector(':scope > section')?.getAttribute('aria-label') ?? node.querySelector(':scope > [role="group"]')?.getAttribute('aria-label'))
 const box = (id: string) => document.querySelector<HTMLElement>(`[data-position="${id}"]`)!
 
 afterEach(() => {
@@ -52,28 +58,45 @@ describe('the org chart canvas', () => {
         expect(layer.style.transform).toBe('translate(-300px, -20px) scale(1)')
     })
 
-    it('draws a forest: top-level pods side by side, each with the pods under it hanging below', () => {
+    it('draws a forest of people: each top-level lead, with everyone who reports to them hanging below', () => {
         mount()
         const forest = document.querySelector('.space-chart-forest')!
-        const roots = [...forest.children].map((node) => within(node as HTMLElement).getAllByRole('region')[0]!.getAttribute('aria-label'))
+        const roots = [...forest.children].map((node) => node.querySelector(':scope > section')!.getAttribute('aria-label'))
         expect(roots).toEqual(['Pod product', 'Pod sales'])
-        const under = podPanel('product').closest('li')!.querySelector('.space-chart-children')!
-        expect([...under.children].map((node) => node.querySelector('section')!.getAttribute('aria-label'))).toEqual(['Pod backend', 'Pod frontend'])
-        // sales has nothing under it, so it draws no bar to hang pods from.
-        expect(podPanel('sales').closest('li')!.querySelector('.space-chart-children')).toBeNull()
+        // The node is the lead: the pod is the label on it, and the lead's box is in the same region.
+        expect(podPanel('product')).toContainElement(box('p-pm'))
+        expect(podPanel('frontend')).toContainElement(box('p-fe-lead'))
+        // product's lead has no one else in the pod, so what reports to them is the leads of the pods under it.
+        expect(reports('product')).toEqual(['Pod backend', 'Pod frontend'])
+        // frontend's own positions report to its lead as one column; so do sales', which has no pod under it.
+        expect(reports('frontend')).toEqual(['Positions in frontend'])
+        expect(reports('sales')).toEqual(['Positions in sales'])
+        const engineers = screen.getByRole('button', { name: /Frontend Engineer × 2, 1 open/ })
+        expect(staff('frontend')).toContainElement(engineers)
+        expect(podPanel('frontend')).not.toContainElement(engineers)
+        // backend is its lead alone: nothing hangs from them, so no bar is drawn.
+        expect(reports('backend')).toEqual([])
     })
 
-    it('a pod says its name, whether it is private, its open tasks, and who is in it', () => {
+    it('hangs a pod’s own positions and the leads of the pods under it from the same bar, its own first', () => {
+        const chart = sampleChart()
+        mount({ ...chart, positions: [...chart.positions, { ...chart.positions.find((p) => p.id === 'p-fe-1')!, id: 'p-pa', podId: 'product', title: 'Product Analyst', holder: undefined, liveTasks: 0, current: undefined, manual: undefined }] })
+        expect(reports('product')).toEqual(['Positions in product', 'Pod backend', 'Pod frontend'])
+        expect(staff('product')).toContainElement(box('p-pa'))
+    })
+
+    it('a pod is a label on its lead: its name, whether it is private, its open tasks, and the rest as its tooltip', () => {
         mount()
         const frontend = podPanel('frontend')
         expect(within(frontend).getByRole('button', { name: 'frontend' })).toBeInTheDocument()
         expect(frontend).toHaveAttribute('data-private', 'false')
         expect(frontend.querySelector('[data-pod-tasks]')).toHaveAccessibleName('3 open tasks')
-        expect(frontend.querySelector('[data-pod-counts]')).toHaveTextContent('1 person · 1 agent · 1 open')
-        // A private pod carries a lock, and its panel the dashed outline.
+        // Who is in it is drawn as the boxes themselves; the count, and what the pod is for, are the label's tooltip.
+        expect(frontend.querySelector('header')).toHaveAttribute('title', expect.stringContaining('1 person · 1 agent · 1 open'))
+        expect(podPanel('product').querySelector('header')).toHaveAttribute('title', expect.stringContaining('What we build'))
+        // A private pod carries a lock, and its label the dashed outline.
         expect(podPanel('backend')).toHaveAttribute('data-private', 'true')
         expect(within(podPanel('backend')).getByLabelText('Private pod')).toBeInTheDocument()
-        expect(within(podPanel('product')).getByText('What we build')).toBeInTheDocument()
         fireEvent.click(within(frontend).getByRole('button', { name: 'frontend' }))
         expect(onOpenPod).toHaveBeenCalledWith('frontend')
     })
@@ -93,15 +116,15 @@ describe('the org chart canvas', () => {
         expect(within(agentLed).getByTestId('avatar')).toHaveAttribute('data-agent', 'true')
         expect(within(agentLed).getByText('Idle')).toBeInTheDocument()
         expect(agentLed.querySelector('.space-task-dot')).toBeNull()
-        // The lead is first in its pod, and the others sit under it.
-        expect(lead.closest('.space-chart-reports')).toBeNull()
+        // The lead is the pod's node, and the others hang from it in their column.
+        expect(lead.closest('.space-chart-staff')).toBeNull()
         fireEvent.click(within(lead).getByRole('button', { name: 'Frontend Lead' }))
         expect(onOpenPosition).toHaveBeenCalledWith('p-fe-lead')
     })
 
     it('folds a run of one title into a row that opens on click, and shows an open position as an empty seat', () => {
         mount()
-        const run = within(podPanel('sales')).getByRole('button', { name: /SDR × 3, 2 open/ })
+        const run = within(staff('sales')).getByRole('button', { name: /SDR × 3, 2 open/ })
         expect(run).toHaveAttribute('aria-expanded', 'false')
         expect(box('p-sdr-1')).toBeNull()
         fireEvent.click(run)
@@ -109,7 +132,7 @@ describe('the org chart canvas', () => {
         expect(within(box('p-sdr-1')).getByText('Priya')).toBeInTheDocument()
         expect(box('p-sdr-2')).toHaveAttribute('data-open', 'true')
         expect(within(box('p-sdr-2')).getByText('Open')).toBeInTheDocument()
-        expect(box('p-sdr-1').closest('.space-chart-reports')).not.toBeNull()
+        expect(box('p-sdr-1').closest('.space-chart-staff')).not.toBeNull()
         fireEvent.click(run)
         expect(box('p-sdr-1')).toBeNull()
     })
@@ -126,19 +149,23 @@ describe('the org chart canvas', () => {
         rerender(<ChartCanvas orgId="org" chart={sampleChart()} members={memberMap()} filter="agents" onOpenPosition={onOpenPosition} onOpenPod={onOpenPod} />)
         expect(box('p-be-lead')).toHaveAttribute('data-dim', 'false')
         expect(box('p-fe-lead')).toHaveAttribute('data-dim', 'true')
-        fireEvent.click(within(podPanel('sales')).getByRole('button', { name: /SDR × 3/ }))
+        fireEvent.click(within(staff('sales')).getByRole('button', { name: /SDR × 3/ }))
         expect(box('p-sdr-2')).toHaveAttribute('data-dim', 'false')
     })
 
-    it('collapses a pod to a line, with the pods under it, and expands it again', () => {
+    it('folds everyone under a lead away, saying how much, and brings them back', () => {
         mount()
         fireEvent.click(screen.getByRole('button', { name: 'Collapse product' }))
-        expect(box('p-pm')).toBeNull()
-        expect(screen.queryByRole('region', { name: 'Pod frontend' })).toBeNull()
-        expect(within(podPanel('product')).getByText('1 position · 2 pods under it')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Expand product' }))
+        // The lead stays: they are the node. What reports to them is folded.
         expect(box('p-pm')).not.toBeNull()
+        expect(screen.queryByRole('region', { name: 'Pod frontend' })).toBeNull()
+        expect(podPanel('product').querySelector('[data-pod-folded]')).toHaveTextContent('2 pods folded')
+        fireEvent.click(screen.getByRole('button', { name: 'Expand product' }))
         expect(podPanel('frontend')).toBeInTheDocument()
+        expect(podPanel('product').querySelector('[data-pod-folded]')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse sales' }))
+        expect(screen.queryByRole('group', { name: 'Positions in sales' })).toBeNull()
+        expect(podPanel('sales').querySelector('[data-pod-folded]')).toHaveTextContent('3 positions folded')
     })
 
     it('draws a pod under one the reader cannot see as a root that says so', () => {

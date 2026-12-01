@@ -9,11 +9,12 @@ import { cn } from '@/lib/utils'
 import '@/styles/spaces-chart.css'
 
 // The org chart's canvas (2026-12-01, "pods, org charts and tasks"): a forest
-// of pods drawn top down, each a panel of its positions, with the pods under
-// it hanging below. The tree is laid out by the browser (nested lists, lines
-// as borders: spaces-chart.css), and the whole of it sits on one layer that
-// pans and zooms, the hand-built way: a translate and a scale on that layer,
-// no canvas library.
+// drawn top down as a tree of positions, people and agents, where a line is
+// who reports to whom. A pod is the label on its lead (see "a pod" below).
+// The tree is laid out by the browser (nested lists, lines as borders:
+// spaces-chart.css), and the whole of it sits on one layer that pans and
+// zooms, the hand-built way: a translate and a scale on that layer, no
+// canvas library.
 //
 // Everything asked of the chart is asked of the protocol (`positionsIn`,
 // `leadOf`), so the draft, which is the same shape, draws through here too.
@@ -410,11 +411,18 @@ function PositionRun({ run, view, locked = false }: { run: Extract<PositionRow, 
 }
 
 // --- a pod ---------------------------------------------------------------------------------
+//
+// A pod is a label on its lead, not a box around its people (Arjun, 2026-12-01: "tree of ppl and a pod as label";
+// the chart was a tree of pod boxes until then). Nobody reports to a pod. They report to its lead, and that is what the
+// lines now join: the lead's box is the node, the pod's name rides on it, the positions in the pod hang from the lead
+// in one column, and the leads of the pods under it hang beside that column from the same bar. The chart is the same
+// chart and Harbor the same Harbor; only the drawing changed, so the rule it draws is still that a pod's lead is the
+// one with reports.
 
-function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
+/** The pod's label and its lead: the node of the tree, and in a draft what is dragged and dropped on as the pod. */
+function PodHead({ pod, view, staff }: { pod: Pod; view: CanvasView; /** How many positions the pod has besides its lead. */ staff: number }) {
     const positions = spaces.positionsIn(view.chart, pod.spaceId)
     const lead = spaces.leadOf(view.chart, pod.spaceId)
-    const rest = positionRows(positions.filter((p) => !p.lead))
     const below = podsBelow(view.chart.pods, pod.spaceId).length
     const collapsed = view.collapsed.has(pod.spaceId)
     const counts = holdersLine(countHolders(positions, view.members))
@@ -435,6 +443,10 @@ function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
         named.current = pod.name
         if (drafting && panel.current) reveal(panel.current)
     }, [pod.name, drafting, reveal])
+    const folded = [
+        ...(staff > 0 ? [`${staff} ${staff === 1 ? 'position' : 'positions'}`] : []),
+        ...(below > 0 ? [`${below} ${below === 1 ? 'pod' : 'pods'}`] : []),
+    ]
     return (
         <section ref={panel} aria-label={`Pod ${pod.name}`} data-pod={pod.spaceId} data-private={pod.visibility === 'private'} data-archived={pod.archived}
             data-pending={view.edit?.pending.pods.has(pod.spaceId) || undefined} data-problem={view.edit?.problems.pods.has(pod.spaceId) || undefined} data-drop={over || undefined}
@@ -442,64 +454,67 @@ function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
             onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'pod', id: pod.spaceId }, event) } : undefined}
             onDragEnd={edit?.onDragEnd}
             {...dropProps(view.edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
-            className={cn('space-chart-pod flex flex-col gap-2 p-2.5', edit && 'cursor-grab active:cursor-grabbing')}>
-            <header className="flex flex-col gap-0.5 px-1 pt-0.5">
-                <div className="flex min-w-0 items-center gap-1">
-                    <button type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${pod.name}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(pod.spaceId)}
-                        className="-ml-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
-                        {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            className={cn('space-chart-pod flex flex-col gap-1', edit && 'cursor-grab active:cursor-grabbing')}>
+            {/* What the pod is for and who is in it are the label's tooltip: on the chart a pod is a name, and its people are the boxes. */}
+            <header className="space-chart-pod-label flex min-w-0 items-center gap-1" title={[pod.purpose, counts].filter(Boolean).join('\n')}>
+                <button type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${pod.name}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(pod.spaceId)}
+                    className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
+                    {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                </button>
+                <Mark aria-label={pod.visibility === 'private' ? 'Private pod' : undefined} aria-hidden={pod.visibility === 'private' ? undefined : true} className="size-3 shrink-0 text-muted-foreground" />
+                {renaming ? (
+                    <RenameInput value={pod.name} label="Pod name" className="text-[12.5px] font-semibold leading-5" onDone={(value) => edit.onRename('pod', pod.spaceId, value)} />
+                ) : view.edit ? (
+                    // In a draft the name is typed over where it stands; the space is opened from the chart as it is read.
+                    <button type="button" title="Rename" onClick={edit ? () => edit.onStartRename('pod', pod.spaceId) : undefined} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 focus-visible:underline focus-visible:outline-none">
+                        {pod.name}
                     </button>
-                    <Mark aria-label={pod.visibility === 'private' ? 'Private pod' : undefined} aria-hidden={pod.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0 text-muted-foreground" />
-                    {renaming ? (
-                        <RenameInput value={pod.name} label="Pod name" className="text-[14px] font-semibold leading-5" onDone={(value) => edit.onRename('pod', pod.spaceId, value)} />
-                    ) : view.edit ? (
-                        // In a draft the name is typed over where it stands; the space is opened from the chart as it is read.
-                        <button type="button" title="Rename" onClick={edit ? () => edit.onStartRename('pod', pod.spaceId) : undefined} className="min-w-0 truncate text-left text-[14px] font-semibold leading-5 focus-visible:underline focus-visible:outline-none">
-                            {pod.name}
-                        </button>
-                    ) : (
-                        <button type="button" title={`Open #${pod.name}`} onClick={() => view.onOpenPod(pod.spaceId)} className="min-w-0 truncate text-left text-[14px] font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
-                            {pod.name}
-                        </button>
-                    )}
-                    <span className="min-w-0 flex-1" />
-                    {pod.archived && <ChartTag>Archived</ChartTag>}
-                    <span data-pod-tasks className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground" title={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'} in this pod`} aria-label={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'}`}>
-                        <ListTodo aria-hidden="true" className="size-3" />{pod.liveTasks}
-                    </span>
-                    {view.edit && <span className="flex shrink-0 items-center">{view.edit.podMenu(pod)}</span>}
-                </div>
-                <p data-pod-counts className="pl-5 text-xs text-muted-foreground">{counts}</p>
-                {pod.parentHidden && <p className="pl-5 text-xs italic text-muted-foreground">under a pod you can’t see</p>}
-                {!collapsed && pod.purpose && <p className="line-clamp-2 pl-5 text-xs leading-snug text-[var(--rowboat-ink-secondary)]" title={pod.purpose}>{pod.purpose}</p>}
+                ) : (
+                    <button type="button" title={`Open #${pod.name}`} onClick={() => view.onOpenPod(pod.spaceId)} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
+                        {pod.name}
+                    </button>
+                )}
+                <span className="min-w-0 flex-1" />
+                {pod.archived && <ChartTag>Archived</ChartTag>}
+                <span data-pod-tasks className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground" title={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'} in this pod`} aria-label={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'}`}>
+                    <ListTodo aria-hidden="true" className="size-3" />{pod.liveTasks}
+                </span>
+                {view.edit && <span className="flex shrink-0 items-center">{view.edit.podMenu(pod)}</span>}
             </header>
-            {collapsed ? (
-                <p className="px-1 pb-0.5 pl-6 text-xs text-muted-foreground">
-                    {positions.length} {positions.length === 1 ? 'position' : 'positions'}{below > 0 ? ` · ${below} ${below === 1 ? 'pod' : 'pods'} under it` : ''}
-                </p>
-            ) : (
-                <div className="flex flex-col gap-1.5">
-                    {lead ? <PositionBox position={lead} view={view} locked={pod.archived} /> : <p className="rounded-[10px] border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground">No lead position</p>}
-                    {rest.length > 0 && (
-                        <div className="space-chart-reports flex flex-col gap-1.5">
-                            {rest.map((row) => (row.kind === 'one'
-                                ? <PositionBox key={row.position.id} position={row.position} view={view} locked={pod.archived} />
-                                : <PositionRun key={`run:${row.positions[0]!.id}`} run={row} view={view} locked={pod.archived} />))}
-                        </div>
-                    )}
-                </div>
-            )}
+            {pod.parentHidden && <p className="px-1 text-[11px] italic text-muted-foreground">under a pod you can’t see</p>}
+            {lead ? <PositionBox position={lead} view={view} locked={pod.archived} /> : <p className="rounded-[10px] border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground">No lead position</p>}
+            {collapsed && folded.length > 0 && <p data-pod-folded className="px-1 text-[11px] text-muted-foreground">{folded.join(' · ')} folded</p>}
         </section>
     )
 }
 
+/** The positions in a pod besides its lead: one column that hangs from the lead, each row on the column's rail. In a draft it is the pod too, for whatever is dropped on it. */
+function PodStaff({ pod, rows, view }: { pod: Pod; rows: readonly PositionRow[]; view: CanvasView }) {
+    const [over, setOver] = useState(false)
+    return (
+        <div role="group" aria-label={`Positions in ${pod.name}`} data-pod-staff={pod.spaceId} data-archived={pod.archived} data-drop={over || undefined}
+            {...dropProps(view.edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
+            className="space-chart-staff flex flex-col">
+            {rows.map((row) => (row.kind === 'one'
+                ? <PositionBox key={row.position.id} position={row.position} view={view} locked={pod.archived} />
+                : <PositionRun key={`run:${row.positions[0]!.id}`} run={row} view={view} locked={pod.archived} />))}
+        </div>
+    )
+}
+
 function PodNode({ pod, view, depth }: { pod: Pod; view: CanvasView; depth: number }) {
-    const children = view.collapsed.has(pod.spaceId) || depth > 100 ? [] : childPods(view.chart.pods, pod.spaceId)
+    const collapsed = view.collapsed.has(pod.spaceId)
+    const rows = positionRows(spaces.positionsIn(view.chart, pod.spaceId).filter((p) => !p.lead))
+    const staff = rows.reduce((sum, row) => sum + (row.kind === 'one' ? 1 : row.positions.length), 0)
+    const children = collapsed || depth > 100 ? [] : childPods(view.chart.pods, pod.spaceId)
+    const column = !collapsed && rows.length > 0
     return (
         <li className="space-chart-node">
-            <PodPanel pod={pod} view={view} />
-            {children.length > 0 && (
+            <PodHead pod={pod} view={view} staff={staff} />
+            {(column || children.length > 0) && (
+                // Everyone who reports to the lead hangs from one bar: the pod's own positions first, as a column, then the leads of the pods under it.
                 <ul className="space-chart-children">
+                    {column && <li className="space-chart-node"><PodStaff pod={pod} rows={rows} view={view} /></li>}
                     {children.map((child) => <PodNode key={child.spaceId} pod={child} view={view} depth={depth + 1} />)}
                 </ul>
             )}

@@ -174,6 +174,17 @@ describe('the chart as a draft', () => {
         expect(ops().filter((op) => op.op === 'create_pod')).toHaveLength(3)
     })
 
+    it('takes a drop on a pod’s column of positions as a drop on the pod: the label and the column are the pod alike', () => {
+        mount()
+        drag(block('position'), screen.getByRole('group', { name: 'Positions in sales' }))
+        fireEvent.keyDown(screen.getByLabelText('Position title'), { key: 'Escape' })
+        expect(ops()).toEqual([{ op: 'create_position', ref: 'new:p001', pod: 'sales', title: 'New position' }])
+        // A pod under it, dropped on the same column.
+        drag(block('pod'), screen.getByRole('group', { name: 'Positions in sales' }))
+        fireEvent.keyDown(screen.getByLabelText('Pod name'), { key: 'Escape' })
+        expect(ops()[0]).toMatchObject({ op: 'create_pod', parent: 'sales' })
+    })
+
     it('starts a top-level pod with an open lead when the member drafting cannot be one: an agent leads no top-level pod', () => {
         mount([], { memberId: 'scout', admin: false })
         fireEvent.click(block('pod'))
