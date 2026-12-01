@@ -64,6 +64,40 @@ describe('the lens: a chart with changes applied', () => {
     })
 })
 
+describe('what a batch names by its ref (harbor, 2026-12-01)', () => {
+    it('reads a new pod’s lead by its ref, a pod by its ref, and what is made and removed as never there', () => {
+        // Harbor's own case: a new pod whose lead is a position that already exists.
+        const { draft, skipped } = applyChartOps(sampleChart(), [
+            { op: 'create_pod', ref: 'new:x', name: 'web', parent: 'frontend', lead: { ref: 'new:l' } },
+            { op: 'update_pod', pod: 'new:x', purpose: 'Named by its ref' },
+            { op: 'update_position', position: 'p-fe-1', pod: 'new:x', lead: true },
+            { op: 'remove_position', position: 'new:l' },
+            // A lead named by its ref, filled later in the batch.
+            { op: 'create_pod', ref: 'new:y', name: 'mobile', parent: 'frontend', lead: { ref: 'new:m', title: 'Head' } },
+            { op: 'update_position', position: 'new:m', holder: 'priya' },
+            // Made and removed: never there.
+            { op: 'create_pod', ref: 'new:z', name: 'never', parent: 'frontend' },
+            { op: 'create_position', ref: 'new:ghost', pod: 'new:z', title: 'Ghost' },
+            { op: 'remove_pod', pod: 'new:z' },
+        ])
+        expect(skipped).toEqual([])
+        expect(draft.pods.find((p) => p.spaceId === 'new:x')).toMatchObject({ name: 'web', purpose: 'Named by its ref' })
+        expect(spaces.positionsIn(draft, 'new:x').map((p) => [p.id, p.lead, p.holder])).toEqual([['p-fe-1', true, 'scout']])
+        expect(spaces.leadOf(draft, 'new:y')).toMatchObject({ id: madeWithId('new:y'), title: 'Head', holder: 'priya' })
+        expect(draft.pods.some((p) => p.spaceId === 'new:z')).toBe(false)
+        expect(draft.positions.some((p) => p.id === 'new:ghost' || p.podId === 'new:z')).toBe(false)
+        // Written back, a lead is named only where a later change points at it; one that is only filled is part of its pod's change.
+        expect(diffChartOps(sampleChart(), draft)).toEqual([
+            { op: 'create_pod', ref: 'new:x', name: 'web', visibility: 'open', purpose: 'Named by its ref', parent: 'frontend', lead: { ref: 'new:lead-x' } },
+            { op: 'create_pod', ref: 'new:y', name: 'mobile', visibility: 'open', parent: 'frontend', lead: { title: 'Head', holder: 'priya' } },
+            { op: 'update_position', position: 'p-fe-1', pod: 'new:x', lead: true },
+            { op: 'remove_position', position: 'new:lead-x' },
+        ])
+        // A ref is one name in a batch: a lead's cannot also be a position's.
+        expect(applyChartOps(sampleChart(), [{ op: 'create_position', ref: 'new:l', pod: 'sales', title: 'A' }, { op: 'create_pod', ref: 'new:x', name: 'web', lead: { ref: 'new:l' } }]).skipped.map((skip) => skip.why)).toEqual(['new:l is used twice'])
+    })
+})
+
 describe('the pen: the changes that make a draft', () => {
     it('a draft that changes nothing is no changes', () => {
         expect(diffChartOps(sampleChart(), lens(sampleChart()))).toEqual([])
@@ -188,6 +222,53 @@ describe('gestures', () => {
         expect(diffChartOps(sampleChart(), done(makeLead(lens(sampleChart()), 'p-sdr-1')))).toEqual([{ op: 'update_position', position: 'p-sdr-1', lead: true }])
     })
 
+    it('an existing position made the lead of a new pod takes the place of the open lead the pod was made with, in one batch', () => {
+        const made = addPod(lens(sampleChart()), 'product')
+        const pod = idOf(made)
+        const moved = done(movePosition(done(made), 'p-fe-1', pod))
+        const led = makeLead(moved, 'p-fe-1')
+        // No empty "Lead" is left behind: the pod has the one position, and it leads.
+        expect(idOf(led)).toBe('p-fe-1')
+        expect(spaces.positionsIn(done(led), pod).map((p) => [p.id, p.title, p.lead])).toEqual([['p-fe-1', 'Frontend Engineer', true]])
+        expect(draftProblems(done(led), members)).toEqual([])
+        const ops = diffChartOps(sampleChart(), done(led))
+        expect(ops).toEqual([
+            { op: 'create_pod', ref: pod, name: 'new-pod', visibility: 'open', parent: 'product', lead: { ref: 'new:lead-pod001' } },
+            { op: 'update_position', position: 'p-fe-1', pod, lead: true },
+            { op: 'remove_position', position: 'new:lead-pod001' },
+        ])
+        // Read back and written again it is the same batch, so the next gesture starts from the same draft.
+        expect(shape(lens(sampleChart(), ops))).toEqual(shape(done(led)))
+        expect(diffChartOps(sampleChart(), lens(sampleChart(), ops))).toEqual(ops)
+    })
+
+    it('a lead the pod was made with that someone holds stays under the new lead, and is then removed or moved like any position', () => {
+        const made = addPod(lens(sampleChart()), 'product')
+        const pod = idOf(made)
+        let draft = done(fillPosition(done(made), madeWithId(pod), 'priya'))
+        draft = done(makeLead(done(movePosition(draft, 'p-fe-1', pod)), 'p-fe-1'))
+        // Priya was put there: she keeps the position.
+        expect(spaces.positionsIn(draft, pod).map((p) => [p.title, p.lead, p.holder])).toEqual([['Frontend Engineer', true, 'scout'], ['Lead', false, 'priya']])
+        expect(diffChartOps(sampleChart(), draft)).toEqual([
+            { op: 'create_pod', ref: pod, name: 'new-pod', visibility: 'open', parent: 'product', lead: { title: 'Lead', holder: 'priya' } },
+            { op: 'update_position', position: 'p-fe-1', pod, lead: true },
+        ])
+        // Removed: named, and removed by its name.
+        expect(diffChartOps(sampleChart(), done(removePosition(draft, madeWithId(pod)))).at(-1)).toEqual({ op: 'remove_position', position: 'new:lead-pod001' })
+        // Moved to another pod: named, and sent there with its holder.
+        const sent = done(movePosition(draft, madeWithId(pod), 'sales'))
+        expect(diffChartOps(sampleChart(), sent)).toEqual([
+            { op: 'create_pod', ref: pod, name: 'new-pod', visibility: 'open', parent: 'product', lead: { ref: 'new:lead-pod001', title: 'Lead', holder: 'priya' } },
+            { op: 'update_position', position: 'p-fe-1', pod, lead: true },
+            { op: 'update_position', position: 'new:lead-pod001', pod: 'sales' },
+        ])
+        expect(shape(lens(sampleChart(), diffChartOps(sampleChart(), sent)))).toEqual(shape(sent))
+        // And when its own pod is then dropped from the draft, it is a position made where it now is.
+        expect(diffChartOps(sampleChart(), done(removePod(sent, sampleChart(), pod)))).toEqual([{ op: 'create_position', ref: 'new:lead-pod001', pod: 'sales', title: 'Lead', holder: 'priya' }])
+        // While it leads the pod it was made with, it stays with it.
+        expect(refusal(movePosition(done(made), madeWithId(pod), 'sales'))).toContain('make another position its lead to move this one')
+    })
+
     it('removing: a lead stays until another leads, a pod with pods under it stays, and a dropped draft pod gives back what was moved into it', () => {
         const draft = lens(sampleChart())
         expect(refusal(removePosition(draft, 'p-sales'))).toBe('A pod keeps one lead: make another position its lead first.')
@@ -198,7 +279,8 @@ describe('gestures', () => {
 
         const made = addPod(draft)
         const withMoved = done(movePosition(done(made), 'p-sdr-2', idOf(made)))
-        expect(refusal(removePosition(withMoved, madeWithId(idOf(made))))).toContain('Every pod is made with its lead position')
+        // The lead a new pod is made with is a lead like any other: it goes once another position leads.
+        expect(refusal(removePosition(withMoved, madeWithId(idOf(made))))).toBe('A pod keeps one lead: make another position its lead first.')
         // Dropping the new pod is not removing the position that was dragged into it.
         expect(diffChartOps(sampleChart(), done(removePod(withMoved, sampleChart(), idOf(made))))).toEqual([])
     })
@@ -256,11 +338,22 @@ describe('the review', () => {
         const review = said(draft)
         expect(review['Spaces that will be created']).toEqual(['#sdrs, open to everyone in the team, under #sales.'])
         expect(review['Who joins which space']).toEqual([
-            'You join #sdrs: applying a change to a pod is an act in its space.',
+            'You join #sdrs as its first member.',
             'Scout joins #sdrs to hold Lead.',
             'Tushar joins #sdrs to hold SDR.',
         ])
         expect(review['New positions']).toEqual(['#sdrs: Lead (Scout), SDR (Tushar).'])
+    })
+
+    it('does not say "you" of a draft that is proposed: whoever applies it is someone else', () => {
+        const made = addPod(lens(chartWithWork()), 'sales')
+        const pod = idOf(made)
+        const draft = done(fillPosition(done(renamePod(done(made), pod, 'sdrs')), madeWithId(pod), 'arjun'))
+        const proposed = Object.fromEntries(reviewDraft(chartWithWork(), draft, { ...ctx, applies: false }).map((s) => [s.title, s.lines]))
+        // Arjun leads sales, so he is named twice over; what is said once is that he joins.
+        expect(proposed['Who joins which space']).toEqual(['Whoever applies this joins #sdrs as its first member.', 'You join #sdrs to hold Lead.'])
+        // Applying it himself, he is the first member and nothing more needs saying.
+        expect(said(draft)['Who joins which space']).toEqual(['You join #sdrs as its first member.'])
     })
 
     it('says who a position passes to and how many open tasks follow it', () => {
@@ -273,7 +366,7 @@ describe('the review', () => {
     it('says a moved position takes a copy of its manual and leaves its tasks behind', () => {
         const review = said(done(movePosition(lens(chartWithWork()), 'p-fe-1', 'backend')))
         expect(review['Positions that move pods']).toEqual([
-            'Frontend Engineer moves from #frontend to #backend, with Scout. Its manual manuals/frontend-engineer.md is copied to #backend. Its 2 open tasks stay in #frontend, unassigned, for anyone to take.',
+            'Frontend Engineer moves from #frontend to #backend, with Scout. Its manual manuals/frontend-engineer.md is copied to #backend, unless a file is already at that path there. Its 2 open tasks stay in #frontend, unassigned, for anyone to take.',
         ])
         expect(review['Who joins which space']).toEqual(['Scout joins #backend to hold Frontend Engineer.'])
     })
@@ -293,13 +386,16 @@ describe('the review', () => {
         const review = said(done(removePod(lens(chartWithWork()), chartWithWork(), 'sales')))
         expect(review['Taken off the chart']).toEqual(['#sales comes off the chart with its 4 positions. The space, its messages, files and tasks stay.'])
         expect(said(done(removePosition(lens(chartWithWork()), 'p-sdr-1')))['Taken off the chart']).toEqual(['SDR in #sales is removed. Its 3 open tasks stay with Priya.'])
+        // Tasks that were waiting on an open position have no one to stay with.
+        const waiting = { ...chartWithWork(), positions: chartWithWork().positions.map((p) => (p.id === 'p-sdr-2' ? { ...p, liveTasks: 1 } : p)) }
+        expect(Object.fromEntries(reviewDraft(waiting, done(removePosition(lens(waiting), 'p-sdr-2')), ctx).map((s) => [s.title, s.lines]))['Taken off the chart']).toEqual(['SDR in #sales is removed. Its 1 open task stays in #sales, unassigned.'])
     })
 
     it('counts a template\'s manuals instead of listing each', () => {
         const review = Object.fromEntries(reviewDraft(EMPTY, lens(EMPTY, spaces.chartTemplate('startup', 'arjun')), ctx).map((s) => [s.title, s.lines]))
         expect(review['Spaces that will be created']).toHaveLength(7)
         expect(review['Manuals written']).toEqual(['13 manuals, one for each job, as files in their pods\' spaces. A file already at that path is used as it is.'])
-        expect(review['Who joins which space']?.[0]).toBe('You join each of the 7 new spaces: applying a change to a pod is an act in its space.')
+        expect(review['Who joins which space']?.[0]).toBe('You join each of the 7 new spaces as its first member.')
     })
 })
 

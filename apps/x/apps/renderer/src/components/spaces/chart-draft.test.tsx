@@ -209,6 +209,54 @@ describe('the chart as a draft', () => {
         expect(screen.queryByRole('region', { name: 'Pod sales' })).toBeNull()
     })
 
+    it('makes an existing position the lead of a pod the draft makes, and leaves no empty Lead behind (harbor lead.ref, 2026-12-01)', async () => {
+        mount()
+        menu('Options for pod product')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Add a pod under it' }))
+        const name = await screen.findByLabelText('Pod name')
+        fireEvent.change(name, { target: { value: 'web' } })
+        fireEvent.keyDown(name, { key: 'Enter' })
+        // The pod is made with an open lead; an engineer who already exists is dragged in and made its lead.
+        expect(within(pod('web')).getByRole('button', { name: 'Lead' })).toBeInTheDocument()
+        openRun(/Frontend Engineer × 2/)
+        drag(box('p-fe-1'), pod('web'))
+        fireEvent.keyDown(within(box('p-fe-1')).getByRole('button', { name: 'Options for Frontend Engineer' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Make lead' }))
+        expect(within(pod('web')).queryByRole('button', { name: 'Lead' })).toBeNull()
+        expect(pod('web').querySelectorAll('[data-position]')).toHaveLength(1)
+        expect(document.querySelector('[data-draft-problems]')).toBeNull()
+        expect(ops()).toEqual([
+            { op: 'create_pod', ref: 'new:pod001', name: 'web', visibility: 'open', parent: 'product', lead: { ref: 'new:lead-pod001' } },
+            { op: 'update_position', position: 'p-fe-1', pod: 'new:pod001', lead: true },
+            { op: 'remove_position', position: 'new:lead-pod001' },
+        ])
+        // Undone, the open lead is back and leads again.
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+        expect(within(pod('web')).getByRole('button', { name: 'Lead' })).toBeInTheDocument()
+    })
+
+    it('lets a lead the pod was made with be removed once another position leads', () => {
+        mount()
+        drag(block('pod'), pod('product'))
+        fireEvent.keyDown(screen.getByLabelText('Pod name'), { key: 'Escape' })
+        drag(tile('priya'), box('lead:new:pod001'))
+        // While it leads, it stays: the same rule as any lead.
+        menu('Options for Lead')
+        expect(screen.getByRole('menuitem', { name: 'Remove' })).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        openRun(/Frontend Engineer × 2/)
+        drag(box('p-fe-1'), pod('new-pod'))
+        fireEvent.keyDown(within(box('p-fe-1')).getByRole('button', { name: 'Options for Frontend Engineer' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Make lead' }))
+        // Priya holds it, so it stays under the new lead, and can now be removed.
+        expect(within(box('lead:new:pod001')).getByText('Priya')).toBeInTheDocument()
+        menu('Options for Lead')
+        expect(screen.getByRole('menuitem', { name: 'Remove' })).not.toHaveAttribute('aria-disabled')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
+        expect(box('lead:new:pod001')).toBeNull()
+        expect(ops().at(-1)).toEqual({ op: 'remove_position', position: 'new:lead-pod001' })
+    })
+
     it('renames a pod and a position where they stand', () => {
         mount()
         fireEvent.click(within(pod('sales')).getByRole('button', { name: 'sales' }))

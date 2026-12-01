@@ -177,7 +177,8 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                     {position.holder && <DropdownMenuItem onSelect={() => act((d) => emptyPosition(d, position.id))}>Empty</DropdownMenuItem>}
                     {!position.lead && <DropdownMenuItem onSelect={() => { const id = act((d) => makeLead(d, position.id)); if (id && selected === position.id) setSelected(id) }}>Make lead</DropdownMenuItem>}
                     <DropdownMenuSeparator />
-                    {!madeWith && (
+                    {/* The lead a new pod is made with stays with its pod while it leads it; once another position leads, it moves like any other. */}
+                    {!(madeWith && position.lead) && (
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="max-h-72 min-w-44 overflow-y-auto">
@@ -186,7 +187,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         </DropdownMenuSub>
                     )}
                     <DropdownMenuItem onSelect={() => act((d) => duplicatePosition(d, position.id))}>Duplicate</DropdownMenuItem>
-                    <DropdownMenuItem disabled={position.lead || madeWith} title={position.lead ? 'A pod keeps one lead: make another position its lead first' : madeWith ? 'It is made with its pod: it can be removed once the pod exists' : undefined}
+                    <DropdownMenuItem disabled={position.lead} title={position.lead ? 'A pod keeps one lead: make another position its lead first' : undefined}
                         onSelect={() => act((d) => removePosition(d, position.id))}>
                         Remove
                     </DropdownMenuItem>

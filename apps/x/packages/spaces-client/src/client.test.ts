@@ -728,6 +728,32 @@ describe('the org chart through the desktop client', () => {
     expect((await gagan.dismissChartProposal(pod, other.proposal.id)).decidedBy?.memberId).toBe('asha');
   });
 
+  it('a batch names what it made: an existing position leads a new pod, and the lead the pod was made with is never created', async () => {
+    // The batch the app's draft writes for "drag a position into a new pod and make it the lead".
+    const top = (await asha.applyChart([{ op: 'create_pod', ref: 'new:t', name: 'client-refs', lead: { holder: 'asha' } }, { op: 'create_position', ref: 'new:e', pod: 'new:t', title: 'Engineer', holder: 'gagan' }]));
+    const engineer = top.created.positions['new:e']!;
+    const made = await asha.applyChart([
+      { op: 'create_pod', ref: 'new:pod001', name: 'client-refs-under', parent: top.created.pods['new:t']!, lead: { ref: 'new:lead-pod001' } },
+      { op: 'update_position', position: engineer, pod: 'new:pod001', lead: true },
+      { op: 'remove_position', position: 'new:lead-pod001' },
+    ]);
+    const under = made.created.pods['new:pod001']!;
+    expect(made.created.positions).toEqual({});
+    expect(made.chart.positions.filter((p) => p.podId === under).map((p) => [p.id, p.title, p.lead, p.holder])).toEqual([[engineer, 'Engineer', true, 'gagan']]);
+    // A lead sent to another pod by its ref, and a pod removed by its ref: made and removed, it was never there.
+    const sent = await asha.applyChart([
+      { op: 'create_pod', ref: 'new:a', name: 'client-refs-a', parent: under, lead: { ref: 'new:lead-a', title: 'Writer', holder: 'asha' } },
+      { op: 'create_position', ref: 'new:w', pod: 'new:a', title: 'Editor' },
+      { op: 'update_position', position: 'new:w', lead: true },
+      { op: 'update_position', position: 'new:lead-a', pod: under },
+      { op: 'create_pod', ref: 'new:gone', name: 'client-refs-gone', parent: under },
+      { op: 'remove_pod', pod: 'new:gone' },
+    ]);
+    expect(Object.keys(sent.created.pods)).toEqual(['new:a']);
+    expect(sent.chart.positions.find((p) => p.id === sent.created.positions['new:lead-a'])).toMatchObject({ podId: under, title: 'Writer', lead: false, holder: 'asha' });
+    expect(sent.chart.pods.some((p) => p.name === 'client-refs-gone')).toBe(false);
+  });
+
   it('a chart_changed frame reaches every member without any subscription', async () => {
     const live = new SpacesLive({ baseUrl: chartHarbor.url, token: 'dev-gagan' });
     const changed: string[] = [];

@@ -13,10 +13,12 @@ import { leadsPodOrAbove } from '@/lib/spaces-chart'
 // `diffChartOps` is the pen: the changes that take the chart to a drafted
 // one. A gesture is lens, a small edit, pen. That keeps the batch what Harbor
 // accepts without each gesture knowing the rules of a batch: a pod or a
-// position the draft made is changed by rewriting the change that makes it
-// (Harbor takes no `update_pod` or `remove_position` on a `new:<name>`), a
-// position has one change however often it was touched, and a pod is made
-// before the pods under it.
+// position the draft made is changed by rewriting the change that makes it,
+// a position has one change however often it was touched, and a pod is made
+// before the pods under it. Harbor also lets a later change name what an
+// earlier one made (a `new:<name>`, a new pod's lead included, since
+// 2026-12-01); the pen uses that for the one thing rewriting cannot say: the
+// lead a pod is made with, when the draft removes it or sends it elsewhere.
 //
 // Harbor is the judge of a batch. `draftProblems` only marks what the app can
 // already see is wrong, and `reviewDraft` says in words what a batch will do
@@ -34,8 +36,9 @@ export interface DraftPod extends spaces.Pod {
 
 /**
  * A position as drafted. Its id is the position's, the `new:<name>` of one
- * the draft makes, or `lead:<pod>` for the lead a new pod is made with,
- * which a batch has no name for (`made-with`).
+ * the draft makes, or `lead:<pod>` for the lead a new pod is made with
+ * (`made-with`): that one is part of the change that makes its pod, and is
+ * given a name in the batch only when a later change has to point at it.
  */
 export interface DraftPosition extends spaces.Position {
     origin: 'chart' | 'new' | 'made-with'
@@ -60,6 +63,20 @@ export type SpaceFacts = ReadonlyMap<string, { name: string; visibility: spaces.
 
 /** The id of the lead position a new pod is made with. */
 export const madeWithId = (podId: string): string => `lead:${podId}`
+/** The pod a made-with lead was made with, from its id. */
+const madeWithPod = (position: Pick<DraftPosition, 'id' | 'origin'>): string | undefined => (position.origin === 'made-with' ? position.id.slice('lead:'.length) : undefined)
+
+/**
+ * The name a batch gives the lead a pod is made with, when a later change
+ * has to point at it. Worked out from the pod, so the same draft is always
+ * written the same way; a `ChartRef` is 40 characters at most.
+ */
+function leadRefFor(podId: string, taken: ReadonlySet<string>): string {
+    const stem = `lead-${podId.replace(/^new:/, '')}`.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 36)
+    let ref = `new:${stem}`
+    for (let n = 2; taken.has(ref); n++) ref = `new:${stem}-${n}`
+    return ref
+}
 const pad = (n: number, width: number): string => String(n).padStart(width, '0')
 
 /** Who a drafted pod or position is attributed to before Harbor has written it. Never sent. */
@@ -83,9 +100,13 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
     const pods = new Map(draft.pods.map((p) => [p.spaceId, p]))
     const positions = new Map(draft.positions.map((p) => [p.id, p]))
     const skipped: SkippedOp[] = []
+    // The names a batch gave the leads its pods were made with (`lead.ref`), for the later changes that point at them.
+    const leadRefs = new Map<string, string>()
+    const positionId = (ref: string): string => leadRefs.get(ref) ?? ref
 
-    const makeLead = (podId: string, lead: { title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
+    const makeLead = (podId: string, lead: { ref?: string; title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
         const id = madeWithId(podId)
+        if (lead?.ref !== undefined) leadRefs.set(lead.ref, id)
         positions.set(id, {
             id, podId, title: lead?.title ?? 'Lead', lead: true, liveTasks: 0, origin: 'made-with',
             ...(lead?.holder ? { holder: lead.holder } : {}),
@@ -99,6 +120,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
         switch (op.op) {
             case 'create_pod': {
                 if (pods.has(op.ref)) return skip(`${op.ref} is used twice`)
+                if (op.lead?.ref !== undefined && (positions.has(op.lead.ref) || leadRefs.has(op.lead.ref))) return skip(`${op.lead.ref} is used twice`)
                 if (op.parent !== undefined && !pods.has(op.parent)) return skip(`no pod ${op.parent} on your chart`)
                 pods.set(op.ref, {
                     spaceId: op.ref, name: op.name, visibility: op.visibility ?? 'open', archived: false, liveTasks: 0, origin: 'new',
@@ -111,6 +133,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
             }
             case 'adopt_space': {
                 if (pods.has(op.spaceId)) return skip(`${pods.get(op.spaceId)!.name} is already a pod`)
+                if (op.lead?.ref !== undefined && (positions.has(op.lead.ref) || leadRefs.has(op.lead.ref))) return skip(`${op.lead.ref} is used twice`)
                 if (op.parent !== undefined && !pods.has(op.parent)) return skip(`no pod ${op.parent} on your chart`)
                 const space = facts.get(op.spaceId)
                 if (!space) return skip('a space you are not a member of')
@@ -154,7 +177,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
                     // A position made without a name still needs one here, to be drawn and edited: its place in the batch, which is the same every time the batch is read.
                     let id = op.ref ?? `new:p${pad(index, 3)}-${pad(i, 2)}`
                     while (op.ref === undefined && positions.has(id)) id = `${id}x`
-                    if (positions.has(id)) { skip(`${id} is used twice`); break }
+                    if (positions.has(id) || leadRefs.has(id)) { skip(`${id} is used twice`); break }
                     positions.set(id, {
                         id, podId: op.pod, title: op.title, lead: false, liveTasks: 0, origin: 'new',
                         ...(op.holder && count === 1 ? { holder: op.holder } : {}),
@@ -165,7 +188,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
                 return
             }
             case 'update_position': {
-                const position = positions.get(op.position)
+                const position = positions.get(positionId(op.position))
                 if (!position) return skip(`no position ${op.position} on your chart`)
                 if (op.pod !== undefined && !pods.has(op.pod)) return skip(`no pod ${op.pod} on your chart`)
                 const next: DraftPosition = { ...position }
@@ -188,7 +211,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
                 return
             }
             case 'remove_position': {
-                if (!positions.delete(op.position)) skip(`no position ${op.position} on your chart`)
+                if (!positions.delete(positionId(op.position))) skip(`no position ${op.position} on your chart`)
                 return
             }
         }
@@ -229,11 +252,27 @@ export function diffChartOps(chart: Chart, draft: DraftChart): ChartOp[] {
     }
     // Pods under each other in a ring cannot be ordered: they go as they are, and Harbor says why not.
     for (const pod of made) if (!placed.has(pod.spaceId)) order.push(pod)
+    // Every pod is made with a lead position. It is part of the change that makes the pod, and is named there only
+    // when the draft did to it what rewriting that change cannot say: removed it, or sent it to another pod.
+    const names = new Set([...draft.pods.map((p) => p.spaceId), ...draft.positions.map((p) => p.id)].filter((id) => id.startsWith('new:')))
+    const nameLead = (podId: string): string => {
+        const ref = leadRefFor(podId, names)
+        names.add(ref)
+        return ref
+    }
+    const droppedLeads: string[] = []
+    const movedLeads: Array<{ ref: string; position: DraftPosition }> = []
     for (const pod of order) {
         const madeWith = positions.get(madeWithId(pod.spaceId))
+        const here = madeWith !== undefined && madeWith.podId === pod.spaceId
+        const ref = here ? undefined : nameLead(pod.spaceId)
         const manual = madeWith ? manualOf(madeWith) : undefined
-        const lead = madeWith ? { title: madeWith.title, ...(madeWith.holder ? { holder: madeWith.holder } : {}), ...(manual ? { manual } : {}) } : undefined
-        const shared = { ...(pod.purpose ? { purpose: pod.purpose } : {}), ...(pod.parent ? { parent: pod.parent } : {}), ...(lead ? { lead } : {}) }
+        const lead = madeWith
+            ? { ...(ref ? { ref } : {}), title: madeWith.title, ...(madeWith.holder ? { holder: madeWith.holder } : {}), ...(manual ? { manual } : {}) }
+            : { ref: ref! }
+        if (ref && !madeWith) droppedLeads.push(ref)
+        else if (ref && madeWith && pods.has(madeWith.podId)) movedLeads.push({ ref, position: madeWith })
+        const shared = { ...(pod.purpose ? { purpose: pod.purpose } : {}), ...(pod.parent ? { parent: pod.parent } : {}), lead }
         if (pod.origin === 'new') ops.push({ op: 'create_pod', ref: pod.spaceId, name: pod.name, visibility: pod.visibility, ...shared })
         else ops.push({ op: 'adopt_space', spaceId: pod.spaceId, ...shared })
     }
@@ -241,10 +280,14 @@ export function diffChartOps(chart: Chart, draft: DraftChart): ChartOp[] {
     // --- positions made ----------------------------------------------------------------
     const newLeads: string[] = []
     for (const position of draft.positions) {
-        if (position.origin !== 'new' || !pods.has(position.podId)) continue
+        if (position.origin === 'chart' || !pods.has(position.podId)) continue
+        // A lead whose own pod the draft dropped after sending it elsewhere is a position made where it now is.
+        const home = madeWithPod(position)
+        if (home !== undefined && pods.has(home)) continue
+        const ref = home !== undefined ? nameLead(home) : position.id
         const manual = manualOf(position)
-        ops.push({ op: 'create_position', ref: position.id, pod: position.podId, title: position.title, ...(position.holder ? { holder: position.holder } : {}), ...(manual ? { manual } : {}) })
-        if (position.lead) newLeads.push(position.id)
+        ops.push({ op: 'create_position', ref, pod: position.podId, title: position.title, ...(position.holder ? { holder: position.holder } : {}), ...(manual ? { manual } : {}) })
+        if (position.lead) newLeads.push(ref)
     }
 
     // --- pods changed ------------------------------------------------------------------
@@ -279,9 +322,12 @@ export function diffChartOps(chart: Chart, draft: DraftChart): ChartOp[] {
             ...(leads ? { lead: true as const } : {}),
         })
     }
+    for (const { ref, position } of movedLeads) ops.push({ op: 'update_position', position: ref, pod: position.podId, ...(position.lead ? { lead: true as const } : {}) })
     for (const id of newLeads) ops.push({ op: 'update_position', position: id, lead: true })
 
     // --- what is removed: positions whose pod stays, then pods (their positions go with them) ---
+    // A lead the pod was made with and the draft removed: Harbor never makes it (CONTRACT.md, Changing it).
+    for (const ref of droppedLeads) ops.push({ op: 'remove_position', position: ref })
     for (const was of chart.positions) if (!positions.has(was.id) && pods.has(was.podId)) ops.push({ op: 'remove_position', position: was.id })
     for (const was of chart.pods) if (!pods.has(was.spaceId)) ops.push({ op: 'remove_pod', pod: was.spaceId })
     return ops
@@ -416,8 +462,8 @@ export function movePosition(draft: DraftChart, positionId: string, podId: strin
     if (position.podId === podId) return { draft, id: positionId }
     const no = changeable(podOf(draft, podId)) ?? changeable(podOf(draft, position.podId))
     if (no) return { refused: no }
-    // The batch has no name for the lead a new pod is made with, so it cannot be sent anywhere.
-    if (position.origin === 'made-with') return { refused: 'This is the lead a new pod is made with: make another position its lead to move this one.' }
+    // While it leads the pod it was made with, it is that pod's: once another position leads, it moves like any other.
+    if (position.origin === 'made-with' && position.lead) return { refused: 'This is the lead a new pod is made with: make another position its lead to move this one.' }
     return { draft: withPosition(draft, positionId, (p) => ({ ...p, podId, lead: false })), id: positionId }
 }
 
@@ -465,9 +511,13 @@ export function movePod(draft: DraftChart, podId: string, parent: string | undef
 
 /**
  * Make a position its pod's lead. In a pod the draft makes, a position the
- * draft also made trades places with the lead the pod is made with, since
- * that one cannot be removed in the same batch; the id answered is where
- * the position now is.
+ * draft also made trades places with the lead the pod is made with: the two
+ * are both new, so the change that makes the pod is rewritten and nothing is
+ * left over; the id answered is where the position now is. A position that
+ * already exists cannot trade places, so it takes the lead and the open lead
+ * the pod was made with is removed in the same batch (Harbor names it by
+ * `lead.ref`, 2026-12-01), leaving no empty "Lead" behind. One that was
+ * filled keeps its holder and stays, as a position under the new lead.
  */
 export function makeLead(draft: DraftChart, positionId: string): Gesture {
     const position = positionOf(draft, positionId)
@@ -486,7 +536,9 @@ export function makeLead(draft: DraftChart, positionId: string): Gesture {
             id: madeWith.id,
         }
     }
-    return { draft: { ...draft, positions: draft.positions.map((p) => (p.podId !== position.podId ? p : p.id === positionId ? { ...p, lead: true } : p.lead ? { ...p, lead: false } : p)) }, id: positionId }
+    const emptySeat = madeWith && madeWith.lead && !madeWith.holder && madeWith.id !== positionId ? madeWith.id : undefined
+    const positions = draft.positions.filter((p) => p.id !== emptySeat)
+    return { draft: { ...draft, positions: positions.map((p) => (p.podId !== position.podId ? p : p.id === positionId ? { ...p, lead: true } : p.lead ? { ...p, lead: false } : p)) }, id: positionId }
 }
 
 export function removePosition(draft: DraftChart, positionId: string): Gesture {
@@ -494,7 +546,6 @@ export function removePosition(draft: DraftChart, positionId: string): Gesture {
     if (!position) return { draft }
     const no = changeable(podOf(draft, position.podId))
     if (no) return { refused: no }
-    if (position.origin === 'made-with') return { refused: 'Every pod is made with its lead position: remove the pod, or change this position instead.' }
     if (position.lead) return { refused: 'A pod keeps one lead: make another position its lead first.' }
     return { draft: { ...draft, positions: draft.positions.filter((p) => p.id !== positionId) } }
 }
@@ -614,7 +665,11 @@ export function applyBlockers(chart: Chart, draft: DraftChart, self: { memberId:
     const draftPositions = new Map(draft.positions.map((p) => [p.id, p]))
     for (const position of draft.positions) {
         const was = basePositions.get(position.id)
-        if (!was) { if (position.origin === 'new') need(position.podId); continue }
+        if (!was) {
+            // A position the draft makes in a pod: its own lead is the pod's, anything else is a change to the pod it is in.
+            if (position.origin === 'new' || madeWithPod(position) !== position.podId) need(position.podId)
+            continue
+        }
         if (position.title !== was.title || position.holder !== was.holder || position.podId !== was.podId || position.lead !== was.lead || position.manualSpec !== undefined) {
             need(was.podId)
             if (position.podId !== was.podId) need(position.podId)
@@ -637,6 +692,8 @@ export interface ReviewContext {
     selfId: string | undefined
     /** Whether a member is already in a space, when the app knows; undefined when it does not. */
     inSpace?: (spaceId: string, memberId: string) => boolean | undefined
+    /** False when this member will propose the draft: whoever applies it is then someone else, not yet known. */
+    applies?: boolean
 }
 
 const tasksWords = (n: number): string => `${n} open ${n === 1 ? 'task' : 'tasks'}`
@@ -646,9 +703,17 @@ const tasksWords = (n: number): string => `${n} open ${n === 1 ? 'task' : 'tasks
  * and the draft alone: the spaces it creates, who joins which space, the
  * positions that change hands with the open tasks that follow them, the
  * manuals copied or written, and what comes off the chart. It says what
- * Harbor does on apply (harbor core/chart.ts `write`): a holder joins the
- * pod's space, the lead of the pod above joins the pods under it, tasks
- * follow a position to its next holder and stay behind when it moves.
+ * Harbor does on apply (harbor CONTRACT.md, The org chart: What it writes):
+ * a holder joins the pod's space, the lead of the pod above joins the pods
+ * under it, tasks follow a position to its next holder and stay behind when
+ * it moves.
+ *
+ * There is no dry run, so this is the app's reading and Harbor is the judge
+ * (2026-12-01). It therefore says only what the app can know: a member joins
+ * "if not in it already" where it has no roster to tell, a manual is written
+ * or copied "unless a file is already at that path", the task counts are the
+ * chart's as last read, and when the draft is to be proposed the member who
+ * applies it is "whoever applies this", not "you".
  */
 export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext): ReviewSection[] {
     const basePods = new Map(chart.pods.map((p) => [p.spaceId, p]))
@@ -696,14 +761,16 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     }
     const joins: string[] = []
     const joined = new Set<string>()
-    if (made.length > 0) joins.push(`You join ${made.length === 1 ? `#${made[0]!.name}` : `each of the ${made.length} new spaces`}: applying a change to a pod is an act in its space.`)
+    // A new pod's space is made with whoever applies the batch as its first member: this member, unless they are proposing it.
+    const applies = ctx.applies !== false
+    if (made.length > 0) joins.push(`${applies ? 'You join' : 'Whoever applies this joins'} ${made.length === 1 ? `#${made[0]!.name}` : `each of the ${made.length} new spaces`} as its first member.`)
     for (const { podId, memberId, why } of arrivals) {
         const key = `${podId}/${memberId}`
         if (joined.has(key)) continue
         joined.add(key)
         const pod = pods.get(podId)
         if (!pod) continue
-        if (pod.origin === 'new' && memberId === ctx.selfId) continue
+        if (pod.origin === 'new' && memberId === ctx.selfId && applies) continue
         // In a space that exists, someone the app knows is already there joins nothing.
         if (pod.origin !== 'new' && ctx.inSpace?.(podId, memberId) === true) continue
         const known = pod.origin === 'new' || ctx.inSpace?.(podId, memberId) === false
@@ -719,7 +786,8 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         if (!was) continue
         if (position.podId !== was.podId) {
             const bits = [`${position.title} moves from ${podName(was.podId)} to ${podName(position.podId)}${position.holder ? `, with ${who(position.holder)}` : ''}.`]
-            if (was.manual && position.manualSpec === undefined) bits.push(`Its manual ${was.manual.path} is copied to ${podName(position.podId)}.`)
+            // A file belongs to one space, so the position takes a copy; a file already at that path there is used as it is.
+            if (was.manual && position.manualSpec === undefined) bits.push(`Its manual ${was.manual.path} is copied to ${podName(position.podId)}, unless a file is already at that path there.`)
             if (was.liveTasks > 0) bits.push(`Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'stays' : 'stay'} in ${podName(was.podId)}, unassigned, for anyone to take.`)
             moves.push(bits.join(' '))
         } else if (position.holder !== was.holder) {
@@ -787,7 +855,8 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     }
     for (const was of chart.positions) {
         if (positions.has(was.id) || !pods.has(was.podId)) continue
-        off.push(`${was.title} in ${podName(was.podId)} is removed.${was.liveTasks > 0 ? ` Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'stays' : 'stay'} with ${was.holder ? who(was.holder) : 'no one'}.` : ''}`)
+        const stays = was.liveTasks === 1 ? 'stays' : 'stay'
+        off.push(`${was.title} in ${podName(was.podId)} is removed.${was.liveTasks === 0 ? '' : was.holder ? ` Its ${tasksWords(was.liveTasks)} ${stays} with ${who(was.holder)}.` : ` Its ${tasksWords(was.liveTasks)} ${stays} in ${podName(was.podId)}, unassigned.`}`)
     }
     section('Taken off the chart', off)
     return sections

@@ -55,12 +55,12 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
     }, [chart, draft])
     const rosters = useSpaceRosters(orgId, touched)
     const sections = useMemo(() => reviewDraft(chart, draft, {
-        members, selfId,
+        members, selfId, applies: canApply,
         inSpace: (spaceId, memberId) => {
             const roster = rosters.get(spaceId)
             return roster && roster.length > 0 ? roster.some((m) => m.id === memberId) : undefined
         },
-    }), [chart, draft, members, selfId, rosters])
+    }), [chart, draft, members, selfId, rosters, canApply])
 
     const [busy, setBusy] = useState(false)
     const [refused, setRefused] = useState<string | null>(null)
