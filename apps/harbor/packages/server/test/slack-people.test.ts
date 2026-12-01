@@ -46,7 +46,7 @@ it('scopes addresses to human organization admins, deduplicates selected humans,
   const rows = await people('admin');
   expect(rows).toHaveLength(5);
   expect(rows.find(p => p.id==='email')).toMatchObject({reason:'email',email:'avery@example.org',candidates:[{id:'avery',email:'avery@example.org'}]});
-  expect(rows.find(p => p.id==='name')).toMatchObject({reason:'name',candidates:[{id:'harsh'}]});
+  expect(rows.find(p => p.id==='name')).toMatchObject({name:'Harsh',reason:'name',candidates:[{id:'harsh'}]});
   expect(rows.find(p => p.id==='partial')).toMatchObject({reason:'none',candidates:[]});
   expect(rows.find(p => p.id==='collision')?.candidates).toHaveLength(2);
   expect(rows.find(p => p.id==='conflict')).toMatchObject({reason:'conflict',email:'wrong@example.org'});

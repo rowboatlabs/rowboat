@@ -507,6 +507,17 @@ export function resolveMentions(body: string, memberNames: ReadonlyMap<string, s
 
 
 // 2026-11-26: both clients count skipped channels as processed and distinguish live work from committed history.
+export function slackProfileReview(person: import('@rowboat/spaces-protocol').SlackPeoplePreview['people'][number], memberId?: string) {
+  const linked = person.candidates.find(candidate => candidate.id === memberId);
+  const target = linked ?? (person.candidates.length === 1 ? person.candidates[0] : undefined);
+  const reason = { email: 'Verified email', name: 'Exact full name', conflict: 'Full name matches, emails differ', none: 'No matching profile' }[person.reason];
+  const status = linked ? `Link confirmed · ${reason}` : person.candidates.length ? `Suggested · ${reason}` : reason;
+  const outcome = linked
+    ? `Messages will show ${linked.name}’s Rowboat profile.`
+    : `Messages will keep ${person.name} as the Slack author.`;
+  return { linked, target, status, outcome };
+}
+
 export function slackImportProgress(job: import('@rowboat/spaces-protocol').SlackImportJob) {
   const finished = job.channels.filter(channel => channel.status !== 'pending').length;
   const total = job.channels.length;

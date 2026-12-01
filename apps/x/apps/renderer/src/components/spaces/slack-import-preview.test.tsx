@@ -48,7 +48,7 @@ it('rejects oversized archives before sending data', async () => {
 it('starts only selected channels after explicit confirmation and shows durable progress', async () => {
     invoke.mockImplementation(async (channel: string) => {
         if (channel === 'spaces:listSlackImports') return { jobs: [] }
-        if (channel === 'spaces:previewSlackPeople') return {people:[{id:'U1',name:'Alex Chen',reason:'email',candidates:[{id:'alex',name:'Alex Chen'}]}]}
+        if (channel === 'spaces:previewSlackPeople') return {people:[{id:'U1',name:'Alex C.',reason:'email',candidates:[{id:'alex',name:'Alex Chen'}]}]}
         if (channel === 'spaces:startSlackImport') return { id: 'job', workspace: 'team.slack.com', status: 'queued', channels: [{ id: 'C1', name: 'general', status: 'pending' }] }
         return preview
     })
@@ -57,7 +57,12 @@ it('starts only selected channels after explicit confirmation and shows durable 
     fireEvent.click(await screen.findByLabelText('Select general'))
     fireEvent.click(screen.getByRole('button', {name:'Review people'}))
     fireEvent.click(await screen.findByRole('button', {name:'Confirm all unique email matches'}))
-    expect(screen.getByText(/1 of 1 profiles linked/)).toBeTruthy()
+    expect(screen.getByRole('columnheader', {name:'Slack · Original author'})).toBeTruthy()
+    expect(screen.getByText('Messages will show Alex Chen’s Rowboat profile.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name:'Undo link'}))
+    expect(screen.getByText('Messages will keep Alex C. as the Slack author.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name:'Confirm link'}))
+    expect(screen.getByText(/1 link confirmed/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', {name:'Start import'}))
     await screen.findByText('Import queued')
     expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', { orgId: 'server', bytes: 'emlw', workspace: 'team.slack.com', channelIds: ['C1'], links: [{userId:'U1',memberId:'alex'}], existingChannels: 'skip' })

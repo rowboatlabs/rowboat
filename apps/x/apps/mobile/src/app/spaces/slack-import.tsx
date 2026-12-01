@@ -81,6 +81,7 @@ export default function SlackImportScreen() {
     catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
   };
+  const linkedCount = Object.values(links).filter(Boolean).length;
   const label = { color: colors.label, fontSize: 15 };
   const input = { ...label, padding: 12, borderRadius: 10, backgroundColor: colors.card };
   const renderJob = (job: SlackImportJob) => {
@@ -135,17 +136,37 @@ export default function SlackImportScreen() {
       <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(0)} />
     </>}
     {step === 2 && <>
-      <Text style={{...label, fontWeight:'600'}}>Link Slack people</Text>
-      <Text style={{color:colors.secondaryLabel}}>Choose profiles for imported history. Space access stays separate.</Text>
+      <Text style={{...label, fontWeight:'600'}}>Who should appear on imported messages?</Text>
+      <Text style={{color:colors.secondaryLabel}}>Compare each Slack author with the Rowboat profile that will appear on their history.</Text>
       {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <PrimaryButton label="Confirm all unique email matches" onPress={() => setLinks(current => ({...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id]))}))} />}
       {!people.length && <Text style={label}>No people found in these channels.</Text>}
-      {people.slice(personPage*50,(personPage+1)*50).map(p => <View key={p.id} style={{padding:12, borderRadius:10, gap:6, backgroundColor:colors.card}}>
-        <Text style={label}>{p.name}{p.email && ` · ${p.email}`}</Text><Text style={{color:colors.secondaryLabel}}>{p.id} · {{email:'Verified email match',name:'Exact full-name match',conflict:'Full name matches, emails differ',none:'No matching profile'}[p.reason]}</Text>
-        {p.candidates.map(c => <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{checked:links[p.id] === c.id}} onPress={() => setLinks({...links,[p.id]:c.id})}><Text style={label}>{links[p.id] === c.id ? '◉' : '○'} {c.name}{c.email && ` · ${c.email}`}{p.candidates.length > 1 && ` · ${c.id}`}</Text></Pressable>)}
-        <Pressable accessibilityRole="radio" accessibilityState={{checked:!links[p.id]}} onPress={() => setLinks({...links,[p.id]:''})}><Text style={label}>{links[p.id] ? '○' : '◉'} Leave unlinked</Text></Pressable>
-      </View>)}
+      {people.slice(personPage * 50, (personPage + 1) * 50).map(person => {
+        const { linked, target, status, outcome } = spaces.slackProfileReview(person, links[person.id]);
+        const choose = (id: string) => setLinks(current => ({ ...current, [person.id]: id }));
+        return <View key={person.id} style={{flexDirection:'row', gap:12, padding:12, borderRadius:10, backgroundColor:colors.card}}>
+          <View style={{flex:0.85, gap:4}}>
+            <Text style={{color:colors.secondaryLabel}}>Slack · Original author</Text>
+            <Text style={{...label, fontWeight:'600'}}>{person.name}</Text>
+            {person.email && <Text style={label}>{person.email}</Text>}
+            <Text style={{color:colors.secondaryLabel}}>Slack ID · {person.id}</Text>
+          </View>
+          <View style={{flex:1.15, gap:6}}>
+            <Text style={{color:colors.secondaryLabel}}>Rowboat · After import</Text>
+            <Text style={label}>{status}</Text>
+            <Text style={{...label,fontWeight:'600'}}>{target?.name ?? (person.candidates.length ? 'Choose a profile' : 'Keep Slack author')}</Text>
+            {target?.email && <Text style={label}>{target.email}</Text>}
+            {person.candidates.length === 1 && <PrimaryButton label={linked ? 'Undo link' : 'Confirm link'} onPress={() => choose(linked ? '' : person.candidates[0]!.id)} />}
+            {person.candidates.length > 1 && <>
+              {person.candidates.map(c => <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{checked:linked?.id === c.id}} onPress={() => choose(c.id)}><Text style={label}>{linked?.id === c.id ? '◉' : '○'} {c.name}{c.email && ` · ${c.email}`} · {c.id}</Text></Pressable>)}
+              <Pressable accessibilityRole="radio" accessibilityState={{checked:!linked}} onPress={() => choose('')}><Text style={label}>{linked ? '○' : '◉'} Keep Slack author</Text></Pressable>
+            </>}
+            <Text style={{color:colors.secondaryLabel}}>{outcome}</Text>
+          </View>
+        </View>;
+      })}
       {people.length > 50 && <View><PrimaryButton label="Previous people" disabled={!personPage} onPress={() => setPersonPage(personPage-1)} /><PrimaryButton label="Next people" disabled={(personPage+1)*50 >= people.length} onPress={() => setPersonPage(personPage+1)} /></View>}
-      <Text style={label}>{Object.values(links).filter(Boolean).length} of {people.length} profiles linked</Text>
+      <Text style={label}>{linkedCount} {linkedCount === 1 ? 'link' : 'links'} confirmed · {people.length - linkedCount} will keep their Slack author</Text>
+      <Text style={{color:colors.secondaryLabel}}>Only organization admins see emails here. Linking a profile grants no space access.</Text>
       <PrimaryButton label="Start import" busy={busy} disabled={busy} onPress={() => void start()} />
       <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(1)} />
     </>}

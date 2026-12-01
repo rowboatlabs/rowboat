@@ -87,7 +87,7 @@ export class Imports {
       const emailMatches = i.email && byEmail.get(i.email);
       const candidates = emailMatches || byName.get(normalizeName(i.fullName || '')) || [];
       const conflict = i.email && candidates.some(c => c.email && c.email !== i.email);
-      return { id: i.id, name: i.fullName || i.name, candidates,
+      return { id: i.id, name: i.name, candidates,
         ...(showEmails && i.email ? { email: i.email } : {}),
         reason: emailMatches ? 'email' : conflict ? 'conflict' : candidates.length ? 'name' : 'none' };
     }) };

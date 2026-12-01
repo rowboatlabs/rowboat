@@ -48,6 +48,40 @@ function ImportJob({ job, retry, onOpenSpace }: {
     </article>
 }
 
+function ProfileComparison({ person, memberId, choose }: {
+    person: spaces.SlackPeoplePreview['people'][number]
+    memberId?: string
+    choose: (id: string) => void
+}) {
+    const { linked, target, status, outcome } = spaces.slackProfileReview(person, memberId)
+    return <tr className="border-t border-border align-top">
+        <th scope="row" className="break-words p-3 text-left font-normal sm:p-4">
+            <div className="flex items-start gap-3">
+                <span aria-hidden className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-muted font-medium sm:flex">{person.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span>
+                <div className="min-w-0"><strong>{person.name}</strong>
+                    {person.email && <div className="break-all">{person.email}</div>}
+                    <div className="mt-1 break-all text-xs text-muted-foreground">Slack ID · {person.id}</div>
+                </div>
+            </div>
+        </th>
+        <td className="break-words border-l border-border p-3 sm:p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <p className={linked ? 'text-xs font-medium text-foreground' : 'text-xs text-muted-foreground'}>{linked && '✓ '}{status}</p>
+                    <strong>{target?.name ?? (person.candidates.length ? 'Choose a profile' : 'Keep Slack author')}</strong>
+                    {target?.email && <div className="break-all text-xs text-muted-foreground">{target.email}</div>}
+                </div>
+                {person.candidates.length === 1 && <Button variant="outline" size="sm" onClick={() => choose(linked ? '' : person.candidates[0]!.id)}>{linked ? 'Undo link' : 'Confirm link'}</Button>}
+            </div>
+            {person.candidates.length > 1 && <select aria-label={`Rowboat profile for ${person.name}`} className="mt-2 w-full rounded-md border bg-background p-2" value={memberId ?? ''} onChange={e => choose(e.target.value)}>
+                <option value="">Keep Slack author</option>
+                {person.candidates.map(c => <option key={c.id} value={c.id}>{c.name}{c.email && ` · ${c.email}`} · {c.id}</option>)}
+            </select>}
+            <p className="mt-2 text-xs text-muted-foreground">{outcome}</p>
+        </td>
+    </tr>
+}
+
 // 2026-11-16: preview first, then explicit durable import; shared by creation and settings.
 export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string; onOpenSpace?: (spaceId: string) => void }) {
     const [step, setStep] = useState(0)
@@ -132,6 +166,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
         }
     }
     const channels = preview?.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())) ?? []
+    const linkedCount = Object.values(links).filter(Boolean).length
     const chosen = preview?.channels.filter(c => selected.has(c.id)) ?? []
     const toggle = (id: string) => setSelected(current => {
         const next = new Set(current)
@@ -185,15 +220,17 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                 <Button disabled={busy || !chosen.length || chosen.length > 100} onClick={() => void reviewPeople()}>{busy ? 'Finding people…' : 'Review people'}</Button></div>
         </fieldset>}
         {step === 2 && <>
-            <div><h3 className="text-base font-semibold">Link Slack people</h3><p className="mt-1 text-sm text-muted-foreground">Choose which Rowboat profiles to show on imported history. Linking someone keeps space access separate.</p></div>
+            <div><h3 className="text-base font-semibold">Who should appear on imported messages?</h3><p className="mt-1 text-sm text-muted-foreground">Compare each Slack author with the Rowboat profile that will appear on their history.</p></div>
             {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <Button variant="outline" size="sm" onClick={() => setLinks(current => ({ ...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id])) }))}>Confirm all unique email matches</Button>}
-            <div className="max-h-80 divide-y overflow-auto rounded-lg border">{!people.length && <p className="p-3 text-sm">No people found in these channels.</p>}
-            {people.slice(personPage * 50, (personPage + 1) * 50).map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-                <div><span className="font-medium">{p.name}</span>{p.email && <span className="ml-2 text-xs text-muted-foreground">{p.email}</span>}<p className="text-xs text-muted-foreground">{p.id} · {{email: 'Verified email match', name: 'Exact full-name match', conflict: 'Full name matches, emails differ', none: 'No matching profile'}[p.reason]}{p.candidates.length > 1 && ' · Multiple profiles'}</p>{p.candidates.length === 1 && <p className="mt-1 text-xs">Suggested profile · {p.candidates[0]!.name}{p.candidates[0]!.email && ` · ${p.candidates[0]!.email}`}</p>}</div>
-                {p.candidates.length > 0 ? <select aria-label={`Rowboat profile for ${p.name}`} className="max-w-full rounded-md border bg-background p-2" value={links[p.id] || ''} onChange={e => setLinks({...links, [p.id]: e.target.value})}><option value="">Leave unlinked</option>{p.candidates.map(c => <option key={c.id} value={c.id}>{c.name}{c.email && ` · ${c.email}`}{p.candidates.length > 1 && ` · ${c.id}`}</option>)}</select> : <span className="text-xs text-muted-foreground">Unlinked</span>}
-            </div>)}</div>
+            {people.length ? <div className="max-h-96 overflow-auto rounded-lg border border-border">
+                <table className="w-full table-fixed text-left text-sm">
+                    <thead className="sticky top-0 bg-muted"><tr><th scope="col" className="w-[42%] p-3">Slack · Original author</th><th scope="col" className="border-l border-border p-3">Rowboat · After import</th></tr></thead>
+                    <tbody>{people.slice(personPage * 50, (personPage + 1) * 50).map(person => <ProfileComparison key={person.id} person={person} memberId={links[person.id]} choose={id => setLinks(current => ({ ...current, [person.id]: id }))} />)}</tbody>
+                </table>
+            </div> : <p className="text-sm">No people found in these channels.</p>}
             {people.length > 50 && <div className="flex justify-between"><Button variant="ghost" disabled={!personPage} onClick={() => setPersonPage(personPage - 1)}>Previous people</Button><Button variant="ghost" disabled={(personPage + 1) * 50 >= people.length} onClick={() => setPersonPage(personPage + 1)}>Next people</Button></div>}
-            <p className="text-sm">{Object.values(links).filter(Boolean).length} of {people.length} profiles linked · {chosen.length} channels selected</p>
+            <p aria-live="polite" className="text-sm">{linkedCount} {linkedCount === 1 ? 'link' : 'links'} confirmed · {people.length - linkedCount} will keep their Slack author</p>
+            <p className="text-xs text-muted-foreground">Only organization admins see emails here. Linking a profile grants no space access.</p>
             <div className="flex justify-between"><Button variant="outline" disabled={starting} onClick={() => setStep(1)}>Back</Button><Button disabled={starting} onClick={() => void start()}>{starting ? 'Starting…' : 'Start import'}</Button></div>
         </>}
         {step === 3 && <Button variant="outline" size="sm" onClick={() => setStep(0)}>Back to upload</Button>}
