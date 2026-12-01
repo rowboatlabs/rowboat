@@ -1,4 +1,4 @@
-import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks } from '@x/shared/dist/huddle-tasks.js';
+import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
 import { quoteIsTheirs, sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
@@ -198,7 +198,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
                         const list = parseHuddleTasks(m.body);
                         if (!list) continue;
                         out.push('Tasks approved then:');
-                        for (const t of huddleTaskStatuses(list.tasks, list.agentId, thread.messages, m.offset)) {
+                        for (const t of huddleTaskStatuses(withHuddleMore(list, thread.messages, m.offset), list.agentId, thread.messages, m.offset)) {
                             out.push(`- ${t.title}: ${t.done ? 'reported done' : 'not reported done'}`);
                         }
                     }

@@ -105,6 +105,8 @@ export type OrbInput = {
     light: boolean
     /** Reduced motion: it holds still and only its colour changes. */
     still: boolean
+    /** Pixels across; left out, the canvas's own size on screen. */
+    size?: number
 }
 
 export class LiquidOrb {
@@ -149,6 +151,12 @@ export class LiquidOrb {
         for (const name of UNIFORMS) this.at[name] = gl.getUniformLocation(program, name)
     }
 
+    /** Starts over, so a picture is the same whatever was drawn before it. */
+    begin(): void {
+        this.now = { hear: 0, speak: 0, think: 0, level: 0, light: -1, spin: 0, clock: 0 }
+        this.silk = this.drift = this.last = null
+    }
+
     /** Draws a frame at `ms`, eased from where it was. */
     frame(ms: number, input: OrbInput): void {
         const { gl, now } = this
@@ -173,7 +181,7 @@ export class LiquidOrb {
         this.drift = mixTo(this.drift, input.tint.drift)
 
         const scale = Math.min(2, window.devicePixelRatio || 1)
-        const size = Math.round(this.canvas.clientWidth * scale)
+        const size = input.size ?? Math.round(this.canvas.clientWidth * scale)
         if (size <= 0) return
         if (this.canvas.width !== size || this.canvas.height !== size) {
             this.canvas.width = size
@@ -195,4 +203,32 @@ export class LiquidOrb {
         gl.uniform3f(this.at.uDrift, this.drift[0] * dim, this.drift[1] * dim, this.drift[2] * dim)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
+}
+
+const PICTURE_PX = 192
+const pictures = new Map<string, string | null>()
+let easel: { canvas: HTMLCanvasElement; orb: LiquidOrb | null } | null = null
+
+/**
+ * A picture of an agent's orb, for places that only name it. One canvas draws
+ * them all, since a browser allows few WebGL contexts and a stream can hold
+ * many (2026-12-01). Null where there is no WebGL.
+ */
+export function orbPicture(agentId: string, light: boolean): string | null {
+    const key = `${avatarIndex(agentId)}:${light}`
+    const known = pictures.get(key)
+    if (known !== undefined) return known
+    if (!easel) {
+        const canvas = document.createElement('canvas')
+        easel = { canvas, orb: LiquidOrb.on(canvas) }
+    }
+    const { canvas, orb } = easel
+    let picture: string | null = null
+    if (orb) {
+        orb.begin()
+        for (let i = 0; i < 90; i++) orb.frame(i * 16, { mode: 'listening', muted: false, level: 0, tint: agentTint(agentId), light, still: false, size: PICTURE_PX })
+        picture = canvas.toDataURL('image/png')
+    }
+    pictures.set(key, picture)
+    return picture
 }

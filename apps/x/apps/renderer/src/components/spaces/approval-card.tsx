@@ -3,10 +3,10 @@ import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
+import { useApprovalDecision } from '@/hooks/use-approval-decision'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
-import { toast } from '@/lib/toast'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 
 // An agent's approval card (spec §8 part 4, 2026-10-01): what it asks to do,
@@ -38,34 +38,13 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
     selfMemberId?: string
     memberNames: Map<string, string>
 }) {
-    // The decision's own response, until the refetch brings it (or something newer).
-    const [local, setLocal] = useState<spaces.Approval | null>(null)
-    const shown = local && local.id === approval.id && local.updatedAt >= approval.updatedAt ? local : approval
-    const [busy, setBusy] = useState<spaces.ApprovalChoice | null>(null)
     const [denying, setDenying] = useState(false)
     const [note, setNote] = useState('')
+    const decision = useApprovalDecision(approval, orgId, () => setDenying(false))
+    const { busy, decide } = decision
+    const shown = decision.shown ?? approval
     const agentName = memberNames.get(shown.agentId) ?? 'The agent'
     const nameOf = (id?: string) => (!id ? 'someone' : id === selfMemberId ? 'you' : memberNames.get(id) ?? 'someone')
-
-    const decide = async (decision: spaces.ApprovalChoice, noteText?: string) => {
-        if (!orgId || busy) return
-        setBusy(decision)
-        try {
-            const res = await window.ipc.invoke('spaces:decideApproval', {
-                orgId,
-                spaceId: shown.conversation.spaceId,
-                approvalId: shown.id,
-                decision,
-                ...(noteText ? { note: noteText } : {}),
-            })
-            setLocal(res.approval)
-            setDenying(false)
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not send the decision', 'error')
-        } finally {
-            setBusy(null)
-        }
-    }
 
     // A super agent's setup card (2026-11-02): completed by setting the agent up, not by allowing it.
     const setup = shown.action ? spaces.ownerSetsUp(shown.action) : false

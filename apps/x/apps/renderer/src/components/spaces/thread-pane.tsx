@@ -1,6 +1,8 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { HuddleTaskCard } from '@/components/spaces/huddle-task-card'
-import { HUDDLE_TASKS_MARKER } from '@/lib/huddle-tasks'
+import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { useHuddleCard } from '@/hooks/use-huddle-card'
+import { HuddleDoneLine, HuddleMoreLine, HuddleTaskCard } from '@/components/spaces/huddle-task-card'
+import { huddleDoneIn, parseHuddleMore, parseHuddleTasks, withHuddleMore, type HuddleTaskItem } from '@/lib/huddle-tasks'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
@@ -612,6 +614,7 @@ export function ThreadPane({
     }
 
     /** What @rowboat and sessions call this conversation. */
+    const rootCard = useHuddleCard(root)
     const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
 
     // Following (org-owned read state): only a followed thread badges you.
@@ -995,6 +998,8 @@ export function ThreadPane({
 
     // The stop square beside your working chip: cancel the run from here.
     // The chip clears when the cancelled turn releases its presence lease.
+    // "Done" lines opened back into the replies they stand for.
+    const [openDone, setOpenDone] = useState<ReadonlySet<string>>(new Set())
     const [stopping, setStopping] = useState(false)
     const stopRowboat = async () => {
         setStopping(true)
@@ -1011,6 +1016,11 @@ export function ThreadPane({
     // Replies with compaction and the New line. Deleted replies disappear
     // (nothing anchors to a reply, so no tombstone row is needed here).
     const visibleReplies = replies.filter((m) => !m.deletedAt)
+    // A huddle's tasks are their card, and the agent's replies that only say one is done are a line (2026-12-01).
+    const huddleTasks = visibleReplies.reduce<{ message: spaces.Message; agentId: string; tasks: HuddleTaskItem[] } | null>((found, message) => {
+        const parsed = found ? null : parseHuddleTasks(message.body)
+        return parsed ? { message, agentId: parsed.agentId, tasks: withHuddleMore(parsed, visibleReplies, message.offset) } : found
+    }, null)
     const rows: ReactNode[] = []
     let prev: spaces.Message | undefined
     let newShown = false
@@ -1020,11 +1030,27 @@ export function ThreadPane({
             newShown = true
             prev = undefined
         }
+        const isTasks = message.id === huddleTasks?.message.id
+        const more = huddleTasks && !isTasks && message.offset > huddleTasks.message.offset && message.author.memberId !== huddleTasks.agentId && !openDone.has(message.id) && !message.pending && !message.failed && !message.reactions?.length ? parseHuddleMore(message.body) : null
+        if (more && more.agentId === huddleTasks?.agentId) {
+            rows.push(<HuddleMoreLine key={message.id} message={message} title={more.task.title} name={message.author.memberId === org.memberId ? 'You' : memberNames.get(message.author.memberId) ?? 'Someone'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+            prev = undefined
+            continue
+        }
+        if (huddleTasks && !isTasks && message.author.memberId === huddleTasks.agentId && message.offset > huddleTasks.message.offset && !openDone.has(message.id) && !message.reactions?.length) {
+            const { done, only } = huddleDoneIn(message.body, huddleTasks.tasks)
+            if (only) {
+                rows.push(<HuddleDoneLine key={message.id} message={message} titles={done.map((d) => d.task.title)} name={memberNames.get(huddleTasks.agentId) ?? 'The agent'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+                prev = undefined
+                continue
+            }
+        }
         rows.push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
                 key={message.id}
+                card={isTasks ? <HuddleTaskCard orgId={org.id} message={message} replies={visibleReplies} memberNames={memberNames} /> : undefined}
                 message={message}
                 memberNames={memberNames}
                 spaceNames={spaceNames}
@@ -1047,13 +1073,7 @@ export function ThreadPane({
                 dense
             />,
         )
-        // Huddles phase 3 (2026-11-24): a huddle's tasks message carries its task card.
-        if (message.body.includes(HUDDLE_TASKS_MARKER)) {
-            rows.push(<HuddleTaskCard key={`${message.id}:tasks`} message={message} replies={visibleReplies} />)
-            prev = undefined
-            continue
-        }
-        prev = message
+        prev = isTasks ? undefined : message
     }
 
     const typingNames = (presence.typing.get(rootMessageId) ?? []).map((id) => memberNames.get(id) ?? id)
@@ -1311,10 +1331,11 @@ export function ThreadPane({
                                 ) : root.task ? (
                                     // A task's thread opens on its card, as the stream shows it (2026-12-01).
                                     <TaskCard task={root.task} />
-                                ) : (
+                                ) : rootCard ? null : (
                                     <SpaceMarkdown body={root.body} />
                                 )}
                             </div>
+                            {!root.deletedAt && rootCard && <HuddleMessageCard card={rootCard} memberNames={memberNames} />}
                         </div>
                     </div>
                 )}

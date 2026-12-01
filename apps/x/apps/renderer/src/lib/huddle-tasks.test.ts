@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
-import { huddleTasksBody } from './huddle-post'
-import { huddleTaskStatuses, parseHuddleTasks } from './huddle-tasks'
+import { huddleCarryOnBody, huddleMoreBody, huddleTasksBody } from './huddle-post'
+import { HUDDLE_CARRY_ON, huddleDoneIn, huddleTaskStatuses, parseHuddleMore, parseHuddleTasks, withHuddleMore } from './huddle-tasks'
 import { askAgent, huddleQuestionBody } from './huddle-ask'
 
 vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
@@ -18,13 +18,13 @@ const reply = (offset: number, author: string, body: string) => ({ id: `r${offse
 
 describe('task card', () => {
     const body = huddleTasksBody(atlas, [
-        { kind: 'pr', title: 'Stop the thread pane flicker', detail: 'Throttle it.', quote: '', asked: false },
+        { kind: 'pr', title: 'Stop the thread pane flicker', detail: 'Throttle it.', quote: 'it flickers', asked: false },
         { kind: 'issue', title: 'Android icons are wrong', detail: '', quote: '', asked: true },
     ])
 
     it('reads the agent and tasks back from the tasks message, and nothing from any other', () => {
         expect(parseHuddleTasks(body)).toEqual({ agentId: 'A1', tasks: [
-            { n: 1, kind: 'pr', title: 'Stop the thread pane flicker' },
+            { n: 1, kind: 'pr', title: 'Stop the thread pane flicker', detail: 'Throttle it.', quote: 'it flickers' },
             { n: 2, kind: 'issue', title: 'Android icons are wrong' },
         ] })
         expect(parseHuddleTasks('1. **PR:** something')).toBeNull()
@@ -39,8 +39,51 @@ describe('task card', () => {
         expect(statuses.map((s) => [s.n, s.done, s.link])).toEqual([[1, true, 'https://github.com/o/r/pull/9'], [2, false, undefined]])
         const byTitle = huddleTaskStatuses(tasks, 'A1', [reply(7, 'A1', 'Done: Android icons are wrong — filed https://github.com/o/r/issues/3')], 4)
         expect(byTitle[1]).toMatchObject({ done: true, link: 'https://github.com/o/r/issues/3' })
+        // The link on a line of its own, as the agent is asked for it (2026-12-01).
+        const below = huddleTaskStatuses(tasks, 'A1', [reply(8, 'A1', 'Done: 1. Stop the thread pane flicker\nhttps://github.com/o/r/pull/9\n\nDone: 2. Android icons are wrong\n\n[the issue](https://github.com/o/r/issues/3)')], 4)
+        expect(below.map((s) => s.link)).toEqual(['https://github.com/o/r/pull/9', 'https://github.com/o/r/issues/3'])
         // A Done line from before the tasks message counts for nothing.
         expect(huddleTaskStatuses(tasks, 'A1', [reply(3, 'A1', 'Done: 1.')], 4)[0]!.done).toBe(false)
+    })
+})
+
+describe('a reply that only says a task is done (2026-12-01)', () => {
+    const tasks = [{ n: 1, kind: 'pr' as const, title: 'Stop the flicker' }, { n: 2, kind: 'issue' as const, title: 'Android icons' }]
+    const only = (body: string) => huddleDoneIn(body, tasks).only
+    it('is one with the line and its link', () => {
+        expect(only('Done: 1. Stop the flicker')).toBe(true)
+        expect(only('Done: 1. **Stop the flicker** https://github.com/o/r/pull/9')).toBe(true)
+        expect(only('Done: 1. Stop the flicker\nhttps://github.com/o/r/pull/9\n\nDone: 2. Android icons\nhttps://github.com/o/r/issues/3')).toBe(true)
+    })
+    it('is not one that says more', () => {
+        expect(only('Done: 1. Stop the flicker, but the tests are flaky')).toBe(false)
+        expect(only('Done: 1. Stop the flicker\nhttps://github.com/o/r/pull/9\nIt needed a new hook.')).toBe(false)
+        expect(only('There was a PR already.\nDone: 1. Stop the flicker')).toBe(false)
+        expect(only('Done: 7. Something else')).toBe(false)
+        expect(only('Nearly done')).toBe(false)
+    })
+    it('carries on with what is left, in a message that is not a task list', () => {
+        const body = huddleCarryOnBody(atlas, [{ n: 2, title: 'Android icons' }])
+        expect(body).toContain(HUDDLE_CARRY_ON)
+        expect(body).toContain('2. Android icons')
+        expect(parseHuddleTasks(body)).toBeNull()
+    })
+})
+
+describe('tasks added in the thread (2026-12-01)', () => {
+    const parsed = { agentId: 'A1', tasks: [{ n: 1, kind: 'pr' as const, title: 'Stop the flicker' }] }
+    const more = (n: number, title: string) => huddleMoreBody(atlas, { n, kind: 'issue', title })
+    it('reads one back, and is not a task list itself', () => {
+        expect(parseHuddleMore(more(2, 'Android\nicons'))).toEqual({ agentId: 'A1', task: { n: 2, kind: 'issue', title: 'Android icons' } })
+        expect(parseHuddleTasks(more(2, 'x'))).toBeNull()
+        expect(parseHuddleMore('2. **PR:** x')).toBeNull()
+    })
+    it('joins the list in order, from people only, after the list, with a number of its own', () => {
+        const list = withHuddleMore(parsed, [
+            reply(9, 'G2', more(2, 'Second')), reply(8, 'G1', more(2, 'First')), reply(10, 'A1', more(3, 'The agent’s own')), reply(2, 'G1', more(2, 'Before')),
+            reply(11, 'G1', huddleMoreBody({ id: 'A2', name: 'Scout' }, { n: 4, kind: 'pr', title: 'For another agent' })),
+        ], 4)
+        expect(list.map((t) => [t.n, t.title])).toEqual([[1, 'Stop the flicker'], [2, 'First'], [3, 'Second']])
     })
 })
 
