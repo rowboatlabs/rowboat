@@ -22,7 +22,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 
 type Member = spaces.Member
 
-export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers, proposal, members, selfId, shareable, onClose, onApplied, onProposed }: {
+export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers, proposal, members, selfId, shareable, onJoin, onClose, onApplied, onProposed }: {
     orgId: string
     chart: spaces.Chart
     draft: DraftChart
@@ -36,6 +36,8 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
     selfId: string | undefined
     /** The spaces this member can propose in: the ones they are in. */
     shareable: ReadonlyArray<Pick<spaces.Space, 'id' | 'name'>>
+    /** Joins an open pod's space, for a problem that asks it; throws with Harbor's words when it cannot. */
+    onJoin: (spaceId: string) => Promise<void>
     onClose: () => void
     onApplied: (applied: spaces.SpacesChartApplied) => void
     onProposed: (spaceId: string) => void
@@ -55,15 +57,27 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
     }, [chart, draft])
     const rosters = useSpaceRosters(orgId, touched)
     const sections = useMemo(() => reviewDraft(chart, draft, {
-        members, selfId,
+        members, selfId, applies: canApply,
         inSpace: (spaceId, memberId) => {
             const roster = rosters.get(spaceId)
             return roster && roster.length > 0 ? roster.some((m) => m.id === memberId) : undefined
         },
-    }), [chart, draft, members, selfId, rosters])
+    }), [chart, draft, members, selfId, rosters, canApply])
 
     const [busy, setBusy] = useState(false)
     const [refused, setRefused] = useState<string | null>(null)
+    const [joining, setJoining] = useState<string | null>(null)
+    const join = async (spaceId: string): Promise<void> => {
+        setJoining(spaceId)
+        setRefused(null)
+        try {
+            await onJoin(spaceId)
+        } catch (err) {
+            setRefused(err instanceof Error ? err.message : 'Could not join the space')
+        } finally {
+            setJoining(null)
+        }
+    }
     const [spaceId, setSpaceId] = useState<string>(() => (proposal && shareable.some((s) => s.id === proposal.spaceId) ? proposal.spaceId : shareable[0]?.id ?? ''))
     const [note, setNote] = useState('')
 
@@ -107,8 +121,20 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     {problems.length > 0 && (
                         <section aria-label="Problems" className="mb-4 rounded-lg border border-[color-mix(in_srgb,var(--stream-alert)_35%,transparent)] bg-[color-mix(in_srgb,var(--stream-alert)_6%,transparent)] px-3.5 py-3">
                             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</h3>
-                            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-[13px]">{problems.map((problem, at) => <li key={at}>{problem.text}</li>)}</ul>
-                            <p className="mt-2 text-xs text-muted-foreground">Harbor refuses a chart like this. You can still send it and read its answer.</p>
+                            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-[13px]">
+                                {problems.map((problem, at) => (
+                                    <li key={at}>
+                                        {problem.text}
+                                        {/* A pod that is open is one click from being changeable: joining it is the fix. */}
+                                        {problem.join && (
+                                            <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
+                                                {joining === problem.join.spaceId && <Loader2 className="size-3 animate-spin" />}Join #{problem.join.name}
+                                            </Button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="mt-2 text-xs text-muted-foreground">Harbor refuses this as it stands. You can still send it and read its answer.</p>
                         </section>
                     )}
                     {sections.length === 0 && <p className="text-sm text-muted-foreground">This draft changes nothing yet.</p>}

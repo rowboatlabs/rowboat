@@ -333,7 +333,8 @@ function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
     const collapsed = view.collapsed.has(pod.spaceId)
     const counts = holdersLine(countHolders(positions, view.members))
     const Mark = pod.visibility === 'private' ? Lock : Hash
-    // An archived pod is not changed, only removed (harbor CONTRACT.md, What a batch must leave): it keeps its menu and nothing else.
+    // An archived pod is not changed, only removed (harbor CONTRACT.md, What a batch must leave): it is not dragged or
+    // renamed. It keeps its menu, and stays a place to drop: a pod can go under it, and the draft says what it takes.
     const edit = pod.archived ? undefined : view.edit
     const [over, setOver] = useState(false)
     const renaming = edit?.renaming?.kind === 'pod' && edit.renaming.id === pod.spaceId
@@ -343,7 +344,7 @@ function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
             draggable={!!edit && !renaming}
             onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'pod', id: pod.spaceId }, event) } : undefined}
             onDragEnd={edit?.onDragEnd}
-            {...dropProps(edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
+            {...dropProps(view.edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
             className={cn('space-chart-pod flex flex-col gap-2 p-2.5', edit && 'cursor-grab active:cursor-grabbing')}>
             <header className="flex flex-col gap-0.5 px-1 pt-0.5">
                 <div className="flex min-w-0 items-center gap-1">
