@@ -8,7 +8,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 |---|---|---|
 | Who is in it | One person, one agent (the one you @) | Several people; several agents with one host voice |
 | Where | Inside a Space | — |
-| Apps | Desktop; web where it is turned on ([WEB.md](../apps/x/apps/renderer/WEB.md)) | Mobile |
+| Apps | Desktop; web, except in Firefox ([WEB.md](../apps/x/apps/renderer/WEB.md)) | Mobile |
 | How it starts | Huddle button in the Space header | Scheduled daily standup |
 | Voice | Live, both ways, open mic; one voice for every agent | A voice per agent |
 | Agent in the call | Mostly listens, speaks up when something is unclear, reports its own recent work | — |
