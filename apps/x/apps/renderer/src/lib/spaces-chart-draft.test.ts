@@ -147,6 +147,14 @@ describe('the pen: the changes that make a draft', () => {
 })
 
 describe('gestures', () => {
+    it('a new pod can start with its lead held: a top-level one led by the person drafting has nothing wrong with it', () => {
+        const made = addPod(lens(sampleChart()), undefined, 'priya')
+        const draft = done(made)
+        expect(spaces.leadOf(draft, idOf(made))).toMatchObject({ title: 'Lead', holder: 'priya', origin: 'made-with' })
+        expect(draftProblems(sampleChart(), draft, members)).toEqual([])
+        expect(diffChartOps(sampleChart(), draft)).toEqual([{ op: 'create_pod', ref: idOf(made), name: 'new-pod', visibility: 'open', lead: { title: 'Lead', holder: 'priya' } }])
+    })
+
     it('a new pod has an open lead, and a top-level one is a problem until a person leads it', () => {
         const made = addPod(lens(sampleChart()))
         let draft = done(made)

@@ -121,6 +121,45 @@ describe('the New pod form', () => {
         expect(invoke).not.toHaveBeenCalled()
     })
 
+    it('does not drop a position that was filled in and not named: it says which row, and waits', async () => {
+        mount()
+        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'growth' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Add a position' }))
+        // The title's placeholder is a prompt, not a title: a holder picked beside it is not a position yet.
+        expect(screen.getByLabelText('Title')).toHaveAttribute('placeholder', 'Position title')
+        pick('Holder', /Scout/)
+        expect(screen.getByText('Scout’s position needs a title: type one, or remove the row.')).toBeInTheDocument()
+        expect(screen.getByLabelText('Title')).toHaveAttribute('aria-invalid', 'true')
+        expect(screen.getByRole('button', { name: 'Create pod' })).toBeDisabled()
+        // Nor is Scout promised a place the batch would not have made.
+        expect(screen.queryByText(/Scout will join/)).toBeNull()
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Analyst' } })
+        expect(screen.getByText('Scout will join #growth and get one message there naming their position.')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add a position' }))
+        fireEvent.change(screen.getAllByLabelText('How many')[1]!, { target: { value: '3' } })
+        expect(screen.getByText('The row of 3 open positions needs a title: type one, or remove the row.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Create pod' })).toBeDisabled()
+        // A row nothing was put in is no position, and stops nothing.
+        fireEvent.change(screen.getAllByLabelText('How many')[1]!, { target: { value: '1' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create pod' }))
+        await waitFor(() => expect(onDone).toHaveBeenCalled())
+        expect(sentOps()).toEqual([
+            { op: 'create_pod', ref: 'new:pod', name: 'growth', visibility: 'open', lead: { title: 'Lead', holder: 'arjun' } },
+            { op: 'create_position', pod: 'new:pod', title: 'Analyst', holder: 'scout' },
+        ])
+    })
+
+    it('keeps its buttons, and what stops it, out of the part that scrolls', () => {
+        mount()
+        const body = document.querySelector('[data-pod-form-body]')!
+        expect(body.className).toContain('overflow-y-auto')
+        expect(body.contains(screen.getByLabelText('Name'))).toBe(true)
+        expect(body.contains(screen.getByRole('button', { name: 'Create pod' }))).toBe(false)
+        pick('Lead holder', /Scout/)
+        expect(body.contains(document.querySelector('[data-pod-problem]'))).toBe(false)
+    })
+
     it('opens under the pod a lead manages, since the top of the chart is an admin’s', async () => {
         // Tushar leads frontend and is no admin.
         mount({ selfMemberId: 'tushar', selfIsAdmin: false })

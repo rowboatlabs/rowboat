@@ -398,16 +398,22 @@ function changeable(pod: DraftPod | undefined): string | null {
 }
 
 /**
- * A new pod, under `parent` or at the top, with the open lead position every
- * pod is made with. Its name is ready to be typed over. The pod above may be
+ * A new pod, under `parent` or at the top, with the lead position every pod
+ * is made with. Its name is ready to be typed over. The pod above may be
  * archived: a pod under it is not a change to it (harbor core/chart.ts,
  * create_pod names its parent without asking that it take writes).
+ *
+ * The lead is open unless `leadHolder` names who starts in it. The draft
+ * names the person drafting for a top-level pod (2026-12-01, the UI pass):
+ * the lead of a top-level pod must be a person, so with an open one every
+ * pod dragged to the top of the chart began as "1 problem" before anything
+ * was wrong with it. New pod's form has always started the same way.
  */
-export function addPod(draft: DraftChart, parent?: string): Gesture {
+export function addPod(draft: DraftChart, parent?: string, leadHolder?: string): Gesture {
     if (parent !== undefined && !podOf(draft, parent)) return { refused: 'That pod is not on the chart any more.' }
     const id = freshRef((ref) => draft.pods.some((p) => p.spaceId === ref), 'pod')
     const pod: DraftPod = { spaceId: id, name: NEW_POD_NAME, visibility: 'open', archived: false, liveTasks: 0, origin: 'new', ...(parent ? { parent } : {}), createdBy: DRAFTED, createdAt: '' }
-    const lead: DraftPosition = { id: madeWithId(id), podId: id, title: 'Lead', lead: true, liveTasks: 0, origin: 'made-with', createdBy: DRAFTED, createdAt: '' }
+    const lead: DraftPosition = { id: madeWithId(id), podId: id, title: 'Lead', lead: true, liveTasks: 0, origin: 'made-with', ...(leadHolder ? { holder: leadHolder } : {}), createdBy: DRAFTED, createdAt: '' }
     return { draft: { pods: [...draft.pods, pod], positions: [...draft.positions, lead] }, id }
 }
 

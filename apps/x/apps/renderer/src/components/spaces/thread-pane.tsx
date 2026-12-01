@@ -1112,7 +1112,7 @@ export function ThreadPane({
                         />
                     ) : (
                         <>
-                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : 'from a message'}
+                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : taskId ? 'on this task' : 'from a message'}
                             {groups.length > 0 ? ` · ${groups.length} ${groups.length === 1 ? 'file' : 'files'} changed` : ''}
                         </>
                     )}

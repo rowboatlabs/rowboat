@@ -174,8 +174,11 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                 {saving && <Loader2 aria-label="Saving" className="size-3.5 animate-spin text-muted-foreground" />}
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col @[1100px]:flex-row">
-                <div className={cn('min-h-0 overflow-y-auto @[1100px]:max-h-none @[1100px]:flex-1', task.threadRoot ? 'max-h-[45%] shrink-0 @[1100px]:shrink' : 'flex-1')}>
+            {/* The task beside its thread from 940px of pane (2026-12-01, the UI pass; it was 1100px): a 1280px window leaves the pane
+                1000px, and stacked there the task had under half the height, so its description and outputs were below a fold with a
+                thread taking the rest. Stacked, on a narrower pane still, the task now has the larger share. */}
+            <div className="flex min-h-0 flex-1 flex-col @[940px]:flex-row">
+                <div className={cn('min-h-0 overflow-y-auto @[940px]:max-h-none @[940px]:flex-1', task.threadRoot ? 'max-h-[55%] shrink-0 @[940px]:shrink' : 'flex-1')}>
                     <div className="mx-auto w-full max-w-3xl px-6 py-5">
                         {writable ? (
                             <input aria-label="Title" value={title ?? task.title} maxLength={200}
@@ -351,7 +354,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                     </div>
                 </div>
 
-                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[1100px]:w-[440px] @[1100px]:flex-none @[1100px]:border-l @[1100px]:border-t-0', task.threadRoot ? 'flex-1' : 'shrink-0 @[1100px]:justify-end')}>
+                <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
                     {task.threadRoot ? renderThread(task.threadRoot, task.id) : writable ? (
                         <div>
                             <p className="px-5 pt-3 text-xs text-muted-foreground">No thread yet. The first message about this task starts it, with the task’s card.</p>

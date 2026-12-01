@@ -160,13 +160,25 @@ describe('the chart as a draft', () => {
         expect(ops()[0]).toEqual({ op: 'create_pod', ref: 'new:pod001', name: 'data', visibility: 'open', parent: 'backend', lead: { title: 'Lead' } })
         drag(block('pod'), canvas())
         fireEvent.keyDown(screen.getByLabelText('Pod name'), { key: 'Escape' })
+        // At the top of the chart the lead must be a person, so the pod starts led by whoever is drafting: nothing is wrong with it yet.
+        expect(ops()[1]).toEqual({ op: 'create_pod', ref: 'new:pod002', name: 'new-pod', visibility: 'open', lead: { title: 'Lead', holder: 'arjun' } })
+        expect(document.querySelector('[data-draft-problems]')).toBeNull()
+        // With no one leading it, it is a problem the app can see, counted on the bar and marked on the box.
+        fireEvent.keyDown(within(pod('new-pod')).getByRole('button', { name: 'Options for Lead' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Empty' }))
         expect(ops()[1]).toEqual({ op: 'create_pod', ref: 'new:pod002', name: 'new-pod', visibility: 'open', lead: { title: 'Lead' } })
-        // A top-level pod with no one leading it is a problem the app can see, counted on the bar and marked on the box.
         expect(document.querySelector('[data-draft-problems]')).toHaveTextContent('1 problem')
         expect(box('lead:new:pod002')).toHaveAttribute('data-problem', 'true')
         // The Pod block clicked is a top-level pod with no drag.
         fireEvent.click(block('pod'))
         expect(ops().filter((op) => op.op === 'create_pod')).toHaveLength(3)
+    })
+
+    it('starts a top-level pod with an open lead when the member drafting cannot be one: an agent leads no top-level pod', () => {
+        mount([], { memberId: 'scout', admin: false })
+        fireEvent.click(block('pod'))
+        fireEvent.keyDown(screen.getByLabelText('Pod name'), { key: 'Escape' })
+        expect(ops()).toEqual([{ op: 'create_pod', ref: 'new:pod001', name: 'new-pod', visibility: 'open', lead: { title: 'Lead' } }])
     })
 
     it('moves a position dropped on another pod, and duplicates it when a modifier is held', () => {
@@ -339,6 +351,8 @@ describe('review and apply', () => {
         mount()
         fireEvent.click(block('pod'))
         fireEvent.keyDown(screen.getByLabelText('Pod name'), { key: 'Escape' })
+        menu('Options for Lead')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Empty' }))
         fireEvent.click(document.querySelector<HTMLElement>('[data-draft-problems]')!)
         const dialog = screen.getByRole('dialog')
         expect(within(dialog).getByRole('region', { name: 'Problems' })).toHaveTextContent('new-pod is a top-level pod, so its lead must be a person: it is open.')

@@ -25,6 +25,33 @@ afterEach(() => {
 })
 
 describe('the org chart canvas', () => {
+    it('pans with the wheel, and zooms with Ctrl or Cmd held, as a pinch does', () => {
+        const onZoom = vi.fn()
+        render(<ChartCanvas orgId="org" chart={sampleChart()} members={memberMap()} filter="everyone" onOpenPosition={onOpenPosition} onOpenPod={onOpenPod} onZoom={onZoom} />)
+        const canvas = screen.getByRole('group', { name: 'Org chart canvas' })
+        const layer = document.querySelector<HTMLElement>('.space-chart-layer')!
+        // Two fingers across a trackpad move the chart, sideways as well as down: they do not zoom it.
+        fireEvent.wheel(canvas, { deltaX: 120, deltaY: 40 })
+        expect(layer.style.transform).toBe('translate(-120px, -40px) scale(1)')
+        // A mouse wheel has one axis: Shift turns it sideways.
+        fireEvent.wheel(canvas, { deltaY: 30, shiftKey: true })
+        expect(layer.style.transform).toBe('translate(-150px, -40px) scale(1)')
+        fireEvent.wheel(canvas, { deltaY: 100, ctrlKey: true })
+        expect(layer.style.transform).toMatch(/scale\(0\.7\d+\)$/)
+        expect(onZoom.mock.calls.at(-1)![0]).toBeLessThan(1)
+    })
+
+    it('takes a scroll the browser makes of the canvas over as a pan, and leaves the canvas unscrolled', () => {
+        mount()
+        const canvas = screen.getByRole('group', { name: 'Org chart canvas' })
+        const layer = document.querySelector<HTMLElement>('.space-chart-layer')!
+        canvas.scrollLeft = 300
+        canvas.scrollTop = 20
+        fireEvent.scroll(canvas)
+        expect([canvas.scrollLeft, canvas.scrollTop]).toEqual([0, 0])
+        expect(layer.style.transform).toBe('translate(-300px, -20px) scale(1)')
+    })
+
     it('draws a forest: top-level pods side by side, each with the pods under it hanging below', () => {
         mount()
         const forest = document.querySelector('.space-chart-forest')!

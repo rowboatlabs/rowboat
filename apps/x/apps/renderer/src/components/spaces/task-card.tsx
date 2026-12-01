@@ -163,7 +163,7 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, drag }: {
     )
 }
 
-/** One task as a row: the List view's, and My tasks'. `lead` is what the row says before the title's details (My tasks: "To review"). */
+/** One task as a row: the List view's, and My tasks'. `lead` is what the row says before the title (My tasks: "To review"). */
 export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
     task: Task
     refs: readonly spaces.TaskRefInfo[]
@@ -176,13 +176,17 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
     return (
         <li data-task={task.id} className="space-task-tile relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2.5 text-[13px] last:border-b-0 hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
             <div className="min-w-0">
-                <button type="button" onClick={onOpen}
-                    className={cn('space-task-open block max-w-full truncate text-left text-sm font-medium outline-none after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
-                    {task.title}
-                </button>
+                {/* `lead` sits with the title (2026-12-01, the UI pass): beside the status pill the two were wider than their column, and "To review" broke onto two lines. */}
+                <div className="flex min-w-0 items-center gap-2">
+                    {lead}
+                    <button type="button" onClick={onOpen}
+                        className={cn('space-task-open block min-w-0 truncate text-left text-sm font-medium outline-none after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                        {task.title}
+                    </button>
+                </div>
                 <TaskHolds task={task} refs={refs} className="mt-1" />
             </div>
-            <span className="flex items-center gap-1.5 justify-self-start">{lead}<TaskStatusPill status={task.status} /></span>
+            <span className="flex items-center gap-1.5 justify-self-start"><TaskStatusPill status={task.status} /></span>
             <span className="col-span-1 flex min-w-0 items-center gap-2">
                 <TaskAssignee memberId={task.assignee} />
                 {onTake && !task.assignee && (

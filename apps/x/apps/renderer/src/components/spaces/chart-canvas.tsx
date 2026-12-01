@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronRight, Hash, ListTodo, Lock } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -82,13 +83,23 @@ function dropProps(edit: ChartEdit | undefined, target: ChartDropTarget, over: b
 /** A name typed where the box stands: Enter or leaving the field keeps it, Escape does not. */
 function RenameInput({ value, label, className, onDone }: { value: string; label: string; className?: string; onDone: (value: string | null) => void }) {
     const settled = useRef(false)
+    const field = useRef<HTMLInputElement | null>(null)
+    const reveal = useContext(RevealContext)
     const finish = (next: string | null): void => {
         if (settled.current) return
         settled.current = true
         onDone(next)
     }
+    // Not autoFocus (2026-12-01, the UI pass): a box made off the edge of the view would have the browser scroll the
+    // clipped canvas under its own pan to show the field. The field takes focus where it is, and the canvas pans to its box.
+    useEffect(() => {
+        const input = field.current
+        if (!input) return
+        input.focus({ preventScroll: true })
+        reveal(input.closest('[data-position], [data-pod]') ?? input)
+    }, [reveal])
     return (
-        <input autoFocus aria-label={label} defaultValue={value} maxLength={128} data-no-pan
+        <input ref={field} aria-label={label} defaultValue={value} maxLength={128} data-no-pan
             onFocus={(event) => event.currentTarget.select()}
             onBlur={(event) => finish(event.currentTarget.value)}
             onKeyDown={(event) => {
@@ -104,9 +115,20 @@ function RenameInput({ value, label, className, onDone }: { value: string; label
 
 const ZOOM_MIN = 0.2
 const ZOOM_MAX = 2
-/** The smallest the chart opens at: below this a title cannot be read, so a wide chart opens on its left and is panned. */
-const OPEN_MIN = 0.6
+/**
+ * The smallest the chart opens at: below this a title cannot be read, so a wide chart opens on its left and is
+ * panned. It was 0.6, where a 13px title is under 8px and the chart of a ten-pod team opened as boxes nobody could
+ * read and was still cut off on the right (2026-12-01, the UI pass): a chart is opened to be read, and Fit shows all of it.
+ */
+const OPEN_MIN = 0.85
+/** How much of the chart a pan always leaves in view, so it cannot be lost off an edge. */
+const KEEP_IN_VIEW = 80
+/** The room left around a box the canvas pans to. */
+const REVEAL_MARGIN = 32
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
+
+/** Pans the canvas so a box on it is in view: a pod or a position a draft just made, whose name is about to be typed. */
+const RevealContext = createContext<(el: Element) => void>(() => {})
 
 export interface ChartViewportHandle {
     zoomBy: (factor: number) => void
@@ -143,6 +165,42 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
         setView({ k, x: Math.max(0, Math.round((el.clientWidth - layer.offsetWidth * k) / 2)), y: 0 })
     }, [])
 
+    /** A pan, held so that some of the chart stays in view. */
+    const bounded = useCallback((v: View): View => {
+        const [el, layer] = [viewRef.current, layerRef.current]
+        if (!el || !layer || layer.offsetWidth === 0 || el.clientWidth === 0) return v
+        return {
+            k: v.k,
+            x: clamp(v.x, KEEP_IN_VIEW - layer.offsetWidth * v.k, el.clientWidth - KEEP_IN_VIEW),
+            y: clamp(v.y, KEEP_IN_VIEW - layer.offsetHeight * v.k, el.clientHeight - KEEP_IN_VIEW),
+        }
+    }, [])
+
+    const reveal = useCallback((target: Element) => {
+        const [el, layer] = [viewRef.current, layerRef.current]
+        if (!el || !layer || layer.offsetWidth === 0 || el.clientWidth === 0) return
+        // A scroll the browser made for the same box is undone first: this pan is the one that shows it.
+        if (el.scrollLeft !== 0) el.scrollLeft = 0
+        if (el.scrollTop !== 0) el.scrollTop = 0
+        // Where the box sits on the layer, whatever the layer's transform is at this moment: the view is worked out from the state, which may be ahead of the DOM.
+        const [box, sheet] = [target.getBoundingClientRect(), layer.getBoundingClientRect()]
+        const drawn = sheet.width / layer.offsetWidth
+        if (!drawn) return
+        const at = { x: (box.left - sheet.left) / drawn, y: (box.top - sheet.top) / drawn, w: box.width / drawn, h: box.height / drawn }
+        setSettling(true)
+        setView((v) => {
+            const shift = (start: number, size: number, room: number): number => {
+                if (start < REVEAL_MARGIN) return REVEAL_MARGIN - start
+                // A box larger than the view shows its start.
+                if (start + size > room - REVEAL_MARGIN) return Math.max(REVEAL_MARGIN - start, room - REVEAL_MARGIN - (start + size))
+                return 0
+            }
+            const dx = shift(v.x + at.x * v.k, at.w * v.k, el.clientWidth)
+            const dy = shift(v.y + at.y * v.k, at.h * v.k, el.clientHeight)
+            return dx === 0 && dy === 0 ? v : { k: v.k, x: v.x + dx, y: v.y + dy }
+        })
+    }, [])
+
     const zoomAt = useCallback((factor: number, at?: { x: number; y: number }, ease = false) => {
         setSettling(ease)
         setView((v) => {
@@ -174,18 +232,45 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
         return () => observer.disconnect()
     }, [fit])
 
-    // The wheel zooms about the pointer. Not React's onWheel: that listener is passive and cannot stop the page scrolling.
+    // The wheel pans, and zooms about the pointer with Ctrl or Cmd held, which is also what a pinch on a trackpad
+    // sends (2026-12-01, the UI pass). It used to zoom on its own: two fingers across a trackpad, the way anything
+    // wider than its window is moved, did nothing sideways and zoomed up and down, so the right of a wide chart was
+    // reached only by dragging. Not React's onWheel: that listener is passive and cannot stop the page scrolling.
     useEffect(() => {
         const el = viewRef.current
         if (!el) return
         const onWheel = (event: WheelEvent): void => {
             event.preventDefault()
-            const box = el.getBoundingClientRect()
-            zoomAt(Math.exp(-event.deltaY * 0.0015), { x: event.clientX - box.left, y: event.clientY - box.top })
+            if (event.ctrlKey || event.metaKey) {
+                const box = el.getBoundingClientRect()
+                // One notch of a mouse wheel is a hundred of a pinch's steps: held to a step that is neither a lurch nor a crawl.
+                zoomAt(Math.exp(-clamp(event.deltaY, -60, 60) * 0.004), { x: event.clientX - box.left, y: event.clientY - box.top })
+                return
+            }
+            const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1
+            // Shift turns a mouse wheel sideways, where the browser has not already.
+            const [dx, dy] = event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY]
+            setSettling(false)
+            setView((v) => bounded({ k: v.k, x: v.x - dx * unit, y: v.y - dy * unit }))
         }
         el.addEventListener('wheel', onWheel, { passive: false })
         return () => el.removeEventListener('wheel', onWheel)
-    }, [zoomAt])
+    }, [zoomAt, bounded])
+
+    // The view is the layer's transform alone, but a browser still scrolls a clipped box to bring what takes focus into
+    // it: a button reached with Tab on a pod off the edge. That scroll is the right move made the wrong way, so it is
+    // taken over as a pan and the box is put back unscrolled, before the frame is drawn.
+    const onScroll = (event: React.UIEvent<HTMLDivElement>): void => {
+        const el = event.currentTarget
+        const [dx, dy] = [el.scrollLeft, el.scrollTop]
+        if (dx === 0 && dy === 0) return
+        el.scrollLeft = 0
+        el.scrollTop = 0
+        flushSync(() => {
+            setSettling(false)
+            setView((v) => ({ k: v.k, x: v.x - dx, y: v.y - dy }))
+        })
+    }
 
     const drag = useRef<{ id: number; x: number; y: number; from: View } | null>(null)
     const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -203,7 +288,7 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
         const [dx, dy] = [event.clientX - start.x, event.clientY - start.y]
         if (!panning && Math.abs(dx) + Math.abs(dy) < 3) return
         setPanning(true)
-        setView({ k: start.from.k, x: start.from.x + dx, y: start.from.y + dy })
+        setView(bounded({ k: start.from.k, x: start.from.x + dx, y: start.from.y + dy }))
     }
     const endPan = (event: React.PointerEvent<HTMLDivElement>): void => {
         if (drag.current?.id !== event.pointerId) return
@@ -213,9 +298,10 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
 
     return (
         <div ref={viewRef} {...rest} data-panning={panning} className={cn('space-chart-viewport min-h-0 min-w-0 flex-1', className)}
+            onScroll={onScroll}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPan} onPointerCancel={endPan}>
             <div ref={layerRef} data-settling={settling} className="space-chart-layer" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-                {children}
+                <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
             </div>
         </div>
     )
@@ -338,8 +424,19 @@ function PodPanel({ pod, view }: { pod: Pod; view: CanvasView }) {
     const edit = pod.archived ? undefined : view.edit
     const [over, setOver] = useState(false)
     const renaming = edit?.renaming?.kind === 'pod' && edit.renaming.id === pod.spaceId
+    // Pods are drawn in name order, so one renamed in a draft may now stand somewhere else on the chart: the view goes
+    // with it (2026-12-01, the UI pass), where it used to be left looking at the place the pod had been.
+    const reveal = useContext(RevealContext)
+    const panel = useRef<HTMLElement | null>(null)
+    const named = useRef(pod.name)
+    const drafting = view.edit !== undefined
+    useEffect(() => {
+        if (named.current === pod.name) return
+        named.current = pod.name
+        if (drafting && panel.current) reveal(panel.current)
+    }, [pod.name, drafting, reveal])
     return (
-        <section aria-label={`Pod ${pod.name}`} data-pod={pod.spaceId} data-private={pod.visibility === 'private'} data-archived={pod.archived}
+        <section ref={panel} aria-label={`Pod ${pod.name}`} data-pod={pod.spaceId} data-private={pod.visibility === 'private'} data-archived={pod.archived}
             data-pending={view.edit?.pending.pods.has(pod.spaceId) || undefined} data-problem={view.edit?.problems.pods.has(pod.spaceId) || undefined} data-drop={over || undefined}
             draggable={!!edit && !renaming}
             onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'pod', id: pod.spaceId }, event) } : undefined}
@@ -412,6 +509,23 @@ function PodNode({ pod, view, depth }: { pod: Pod; view: CanvasView; depth: numb
 
 // --- the canvas -----------------------------------------------------------------------------
 
+/**
+ * A draft that opens with changes already in it (a proposal's, a template's) starts on the first of them: on a chart
+ * wider than its window the pod a proposal adds is otherwise somewhere off the right edge, and the reviewer is shown
+ * the part of the chart that does not change.
+ */
+function RevealFirstPending() {
+    const reveal = useContext(RevealContext)
+    const anchor = useRef<HTMLSpanElement | null>(null)
+    useEffect(() => {
+        const first = anchor.current?.closest('.space-chart-layer')?.querySelector('[data-pending="true"]')
+        if (first) reveal(first)
+        // Once, as the canvas opens: after that the view is the reader's own.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+    return <span ref={anchor} hidden />
+}
+
 /** What every box on the canvas is drawn from. */
 interface CanvasView {
     orgId: string
@@ -465,6 +579,7 @@ export function ChartCanvas({ orgId, chart, members, filter, selected, onOpenPos
             <ul className="space-chart-forest">
                 {roots.map((pod) => <PodNode key={pod.spaceId} pod={pod} view={view} depth={0} />)}
             </ul>
+            {edit && <RevealFirstPending />}
         </ChartViewport>
     )
 }

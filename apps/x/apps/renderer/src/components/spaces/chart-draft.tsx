@@ -142,11 +142,17 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     }, [])
     const endDrag = useCallback(() => { dragging.current = null }, [])
 
+    // Who starts as the lead of a pod made at the top of the chart: the person drafting, as in New pod's form, since that lead must be a person.
+    const selfLead = useMemo(() => {
+        const me = self.memberId ? members.get(self.memberId) : undefined
+        return me && me.kind !== 'agent' && canHoldPosition(me) ? me.id : undefined
+    }, [self.memberId, members])
+
     const drop = (drag: ChartDrag, target: ChartDropTarget, copy: boolean): void => {
         /** A box the draft just made has its name ready to be typed over. */
         const made = (kind: 'pod' | 'position', id: string | undefined): void => { if (id) setRenaming({ kind, id }) }
         if (target.kind === 'canvas') {
-            if (drag.kind === 'new-pod') made('pod', act((d) => addPod(d)))
+            if (drag.kind === 'new-pod') made('pod', act((d) => addPod(d, undefined, selfLead)))
             else if (drag.kind === 'pod') act((d) => movePod(d, drag.id, undefined))
         } else if (target.kind === 'pod') {
             if (drag.kind === 'new-pod') made('pod', act((d) => addPod(d, target.id)))
@@ -291,7 +297,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         <>
             <div className="flex min-h-0 flex-1">
                 <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag}
-                    onAddPod={() => { const id = act((d) => addPod(d)); if (id) setRenaming({ kind: 'pod', id }) }}
+                    onAddPod={() => { const id = act((d) => addPod(d, undefined, selfLead)); if (id) setRenaming({ kind: 'pod', id }) }}
                     onTemplate={loadTemplate} onOpenAgents={onOpenAgents} />
                 {draft.pods.length === 0 ? (
                     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
