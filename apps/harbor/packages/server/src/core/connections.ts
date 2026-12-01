@@ -243,6 +243,8 @@ export class Connections {
         triggers: [],
         filter: true,
         paused: false,
+        // Off until an admin says otherwise: connecting an app for its updates must not open its account to every agent in the space (2026-12-01).
+        agentAccess: 'off',
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
@@ -495,6 +497,7 @@ export class Connections {
         triggers: c.triggers.map(({ triggerId: _id, ...t }) => t),
         filter: c.filter,
         paused: c.paused,
+        agentAccess: c.agentAccess,
         createdBy: c.createdBy,
         createdAt: c.createdAt,
         posted: count?.posted ?? 0,

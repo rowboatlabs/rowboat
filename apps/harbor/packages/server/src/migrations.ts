@@ -1773,6 +1773,36 @@ export const MIGRATIONS: Migration[] = [
       `create index space_connection_events_pending on space_connection_events (received_at) where outcome = 'pending'`,
     ],
   },
+  {
+    // A space connection's tools (spec §8 Space connections, tools,
+    // 2026-12-01): whether the space's members may use the connected app, and
+    // each use. A call keeps who and which action; a write also keeps its
+    // result until the agent that asked has had time to read it.
+    id: '069-connection-tools',
+    statements: [
+      `alter table space_connections add column agent_access text not null default 'off' check (agent_access in ('off','read','write'))`,
+      `create table space_connection_calls (
+        id text primary key,
+        connection_id text not null,
+        space_id text not null,
+        tool text not null,
+        tool_name text,
+        read_only boolean not null,
+        called_by text not null,
+        asked_by text,
+        decided_by text,
+        approval_id text,
+        status text not null check (status in ('done','pending','denied')),
+        successful boolean,
+        result jsonb,
+        at text not null,
+        constraint space_connection_calls_connection_fk foreign key (connection_id) references space_connections(id) on delete cascade,
+        constraint space_connection_calls_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connection_calls_recent on space_connection_calls (connection_id, at desc)`,
+      `create unique index space_connection_calls_approval on space_connection_calls (approval_id) where approval_id is not null`,
+    ],
+  },
 ];
 
 /**

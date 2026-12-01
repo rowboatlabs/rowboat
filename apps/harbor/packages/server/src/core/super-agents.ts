@@ -135,7 +135,8 @@ export class SuperAgents {
    * card. Anything else is returned as it is.
    */
   async apply(approval: Approval): Promise<Approval> {
-    if (!approval.action || approval.state !== 'allowed' || approval.appliedAt) return approval;
+    // A connection's action is the connections core's to run (2026-12-01), not a super agent's request.
+    if (!approval.action || approval.action.kind === 'connection_tool' || approval.state !== 'allowed' || approval.appliedAt) return approval;
     const superAgent = await this.k.store.getMember(approval.agentId);
     try {
       if (!superAgent) throw new HarborError('not_found', 'the agent that asked is gone');

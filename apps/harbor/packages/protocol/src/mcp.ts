@@ -17,13 +17,19 @@ import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
 import { SearchKind, SearchLimit, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
+import { Approval } from './approval.js';
 import {
   CONNECTION_NAME_MAX,
   CONNECTION_TRIGGERS_MAX,
   ConnectionApp,
   ConnectionAppSlug,
+  ConnectionAgentAccess,
+  ConnectionCall,
+  ConnectionCallStatus,
   ConnectionEvent,
   ConnectionEventOutcome,
+  ConnectionTool,
+  ConnectionToolSlug,
   ConnectionId,
   ConnectionTriggerInput,
   ConnectionTriggerType,
@@ -240,8 +246,8 @@ export const listConnections = tool({
 export const listConnectionApps = tool({
   name: 'list_connection_apps',
   description: 'The apps a space can connect, optionally narrowed by a search word. `available` false = this server connects none.',
-  input: z.object({ search: z.string().max(100).optional() }),
-  output: z.object({ apps: z.array(ConnectionApp), available: z.boolean() }),
+  input: z.object({ search: z.string().max(100).optional(), limit: z.number().int().positive().max(200).optional() }),
+  output: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), truncated: z.boolean().optional() }),
 });
 
 export const listConnectionTriggers = tool({
@@ -286,8 +292,54 @@ export const updateConnection = tool({
     triggers: z.array(ConnectionTriggerInput).max(CONNECTION_TRIGGERS_MAX).optional(),
     filter: z.boolean().optional(),
     paused: z.boolean().optional(),
+    agentAccess: ConnectionAgentAccess.optional(),
   }),
   output: z.object({ connection: SpaceConnection }),
+});
+
+export const listConnectionTools = tool({
+  name: 'list_connection_tools',
+  description:
+    'The actions you can run on an app connected to a space (see list_connections: its `agentAccess` must be `read` or ' +
+    '`write`). Pass `search` with a few words on what you want to do. Each tool has its slug, the JSON Schema of its ' +
+    'arguments, and `readOnly`: read-only tools run at once, any other needs a person\'s approval.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, search: z.string().max(200).optional(), limit: z.number().int().positive().max(25).optional() }),
+  output: z.object({ tools: z.array(ConnectionTool) }),
+});
+
+export const callConnectionTool = tool({
+  name: 'call_connection_tool',
+  description:
+    'Run an action on an app connected to a space, as the space\'s connected account (not yours, and not your ' +
+    'person\'s). Get the tool\'s slug and argument schema from list_connection_tools first. A read-only tool answers ' +
+    '`done` with the app\'s `data`. Any other tool changes the app: pass `threadRootId` (the thread you are working ' +
+    'in) and a `reason`, and it answers `pending` with an approval card posted in that thread; say you asked and end ' +
+    'your turn. When a person allows it, Harbor runs it and you are asked to carry on: call again with only ' +
+    '`approvalId` to read the result. Say which connection you used when you answer. Each run bills to whoever ' +
+    'connected the app.',
+  input: z.object({
+    spaceId: SpaceId,
+    connectionId: ConnectionId,
+    tool: ConnectionToolSlug.optional(),
+    arguments: z.record(z.string(), z.unknown()).optional(),
+    threadRootId: MessageId.optional(),
+    reason: z.string().max(1000).optional(),
+    approvalId: z.string().min(1).max(64).optional(),
+  }),
+  output: z.object({
+    status: ConnectionCallStatus,
+    successful: z.boolean().optional(),
+    data: z.unknown().optional(),
+    error: z.string().optional(),
+    approval: Approval.optional(),
+  }),
+});
+
+export const listConnectionCalls = tool({
+  name: 'list_connection_calls',
+  description: 'How a space connection\'s tools were used, newest first (org admins only): who called which action, who asked, who allowed it, and whether it ran.',
+  input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, limit: z.number().int().positive().max(200).optional() }),
+  output: z.object({ calls: z.array(ConnectionCall) }),
 });
 
 export const deleteConnection = tool({
@@ -1051,6 +1103,9 @@ export const mcpTools = [
   updateConnection,
   deleteConnection,
   listConnectionEvents,
+  listConnectionTools,
+  callConnectionTool,
+  listConnectionCalls,
   createAgent,
   deleteAgent,
 ] as const;
@@ -1078,6 +1133,8 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   listConnectionApps.name,
   listConnectionTriggers.name,
   listConnectionEvents.name,
+  listConnectionTools.name,
+  listConnectionCalls.name,
   listTopics.name,
   listArchivedThreads.name,
   listMyThreads.name,

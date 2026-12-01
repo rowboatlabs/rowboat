@@ -44,8 +44,13 @@ import {
   CONNECTION_TRIGGERS_MAX,
   ConnectionApp,
   ConnectionAppSlug,
+  ConnectionAgentAccess,
+  ConnectionCall,
+  ConnectionCallStatus,
   ConnectionDelivery,
   ConnectionEvent,
+  ConnectionTool,
+  ConnectionToolSlug,
   ConnectionEventOutcome,
   ConnectionId,
   ConnectionTriggerInput,
@@ -520,8 +525,8 @@ export const routes = {
   listConnectionApps: {
     method: 'GET',
     path: '/v1/connections/apps',
-    query: z.object({ search: z.string().max(100).optional() }),
-    response: z.object({ apps: z.array(ConnectionApp), available: z.boolean() }),
+    query: z.object({ search: z.string().max(100).optional(), limit: z.coerce.number().int().positive().max(200).optional() }),
+    response: z.object({ apps: z.array(ConnectionApp), available: z.boolean(), /** More apps matched than were returned: narrow the search. */ truncated: z.boolean().optional() }),
   },
   /** The kinds of event one app can send, each with the config its setup needs: any org member. */
   listConnectionTriggers: {
@@ -591,10 +596,65 @@ export const routes = {
       triggers: z.array(ConnectionTriggerInput).max(CONNECTION_TRIGGERS_MAX).optional(),
       filter: z.boolean().optional(),
       paused: z.boolean().optional(),
+      /** What agents may do with the connected app (tools, 2026-12-01); needs the connection `active` to turn on. */
+      agentAccess: ConnectionAgentAccess.optional(),
       actingMode: ActingMode,
       agentName: z.string().max(64).optional(),
     }),
     response: z.object({ connection: SpaceConnection }),
+  },
+  /**
+   * The actions a connection's app offers (tools, 2026-12-01): any member of
+   * the space, while the connection's `agentAccess` is not `off`
+   * (`forbidden` otherwise). `search` is a few words on what is wanted;
+   * each tool carries the schema of its arguments.
+   */
+  listConnectionTools: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/tools',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    query: z.object({ search: z.string().max(200).optional(), limit: z.coerce.number().int().positive().max(25).optional() }),
+    response: z.object({ tools: z.array(ConnectionTool) }),
+  },
+  /**
+   * Run one of a connection's actions as the connected account: any member
+   * of the space. A read-only action runs at once (`done`). Any other needs
+   * `agentAccess: 'write'` and a person's OK: called by an agent from the
+   * thread it is working in (`threadRootId`, with a `reason`), it raises an
+   * approval card there and answers `pending`; once a person allows it,
+   * Harbor runs it, and the same call with `approvalId` answers its result.
+   * Each run bills to whoever connected the app.
+   */
+  callConnectionTool: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/tools/call',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    request: z.object({
+      /** The action and its arguments; left out when reading a decided write with `approvalId`. */
+      tool: ConnectionToolSlug.optional(),
+      arguments: z.record(z.string(), z.unknown()).optional(),
+      /** The thread the caller is working in: where a write's card goes, and who a read is recorded as asked by. */
+      threadRootId: MessageId.optional(),
+      /** Why, for the card; required with a write. */
+      reason: z.string().max(1000).optional(),
+      /** A write asked for earlier: answers `pending`, `denied`, or its result. */
+      approvalId: ApprovalId.optional(),
+    }),
+    response: z.object({
+      status: ConnectionCallStatus,
+      successful: z.boolean().optional(),
+      data: z.unknown().optional(),
+      error: z.string().optional(),
+      approval: Approval.optional(),
+    }),
+  },
+  /** How a connection's tools were used, newest first: an org admin. Who called which action and what came of it, never arguments or results. */
+  listConnectionCalls: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/calls',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    query: z.object({ limit: z.coerce.number().int().positive().max(200).optional() }),
+    response: z.object({ calls: z.array(ConnectionCall) }),
   },
   /**
    * Disconnect: an org admin. The app's authorisation and its triggers are

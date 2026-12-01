@@ -27,7 +27,7 @@ import type {
 } from '@rowboat/spaces-protocol';
 import type { SearchQuery } from './search.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
-import type { ConnectionEventOutcome, ConnectionStatus, ConnectionTrigger } from '@rowboat/spaces-protocol';
+import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus, ConnectionTrigger } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 
 // Data-access boundary. The stub implements it in memory (memory-store.ts); the
@@ -73,6 +73,7 @@ export interface StoredConnection {
   triggers: StoredConnectionTrigger[];
   filter: boolean;
   paused: boolean;
+  agentAccess: ConnectionAgentAccess;
   customer: string;
   sealedKey?: string;
   createdBy: string;
@@ -96,6 +97,24 @@ export interface StoredConnectionEvent {
   rootMessageId?: string;
   payload?: unknown;
   attempts: number;
+}
+
+/** One use of a connection's tools. `result` is kept only for a write that ran, for the agent that asked to read. */
+export interface StoredConnectionCall {
+  id: string;
+  connectionId: string;
+  spaceId: string;
+  tool: string;
+  toolName?: string;
+  readOnly: boolean;
+  calledBy: string;
+  askedBy?: string;
+  decidedBy?: string;
+  approvalId?: string;
+  status: ConnectionCallStatus;
+  successful?: boolean;
+  result?: unknown;
+  at: string;
 }
 
 /** One judged thread of a space graph: Jev's judgment and the thread's edges, as of `fingerprint`. */
@@ -733,6 +752,10 @@ export interface Store {
   connectionCounts(connectionIds: string[], since: string): Promise<Map<string, { posted: number; skipped: number; lastEventAt?: string }>>;
   /** The thread a connection last posted in about a subject. */
   findConnectionThread(connectionId: string, subject: string): Promise<string | undefined>;
+  /** Record a use of a connection's tools, or what became of one (the same id); keeps the newest `keep` per connection. */
+  putConnectionCall(call: StoredConnectionCall, keep: number): Promise<void>;
+  getConnectionCallByApproval(approvalId: string): Promise<StoredConnectionCall | undefined>;
+  listConnectionCalls(connectionId: string, limit: number): Promise<StoredConnectionCall[]>;
   // the space graph (spec §8 Space graph, 2026-11-12): derived rows, rewritten whole, never part of the log
   listGraphThreads(spaceId: string): Promise<StoredGraphThread[]>;
   putGraphThread(thread: StoredGraphThread): Promise<void>;
