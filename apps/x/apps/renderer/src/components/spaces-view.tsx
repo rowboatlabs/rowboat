@@ -479,7 +479,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
-    // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browser where they are on (2026-12-01).
+    // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browsers that can hold one (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
     const openHuddle = () => {

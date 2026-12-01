@@ -11,6 +11,6 @@ export const SPACES_ENABLED: boolean = window.featureFlags?.spaces === true;
 // never sets it, so everywhere else it is on.
 export const LOCAL_RUNTIME: boolean = window.featureFlags?.localRuntime !== false;
 
-// Huddles: on wherever there is a local runtime, and in the browser where it is
-// turned on (2026-12-01, web/flags.ts).
+// Huddles: on wherever there is a local runtime, and in the browsers that can
+// hold one (2026-12-01, web/flags.ts).
 export const HUDDLES: boolean = LOCAL_RUNTIME || window.featureFlags?.webHuddles === true;
