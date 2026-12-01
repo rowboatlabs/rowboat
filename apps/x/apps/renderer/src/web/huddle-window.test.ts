@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HuddleWindowPayload } from '@x/shared/dist/huddle.js'
-import { HUDDLE_PATH, huddlePayload, openHuddleWindow, openInTab, serveHuddleWindow } from './huddle-window'
+import { HUDDLE_PATH, huddlePayload, leaveHuddle, openHuddleWindow, openInTab, serveHuddleWindow } from './huddle-window'
 
 // Two pages of one site, in one test: a channel that delivers to every other
 // instance of its name, as the browser's does.
@@ -32,6 +32,7 @@ afterEach(() => {
     stops = []
     Channel.all.clear()
     window.location.hash = ''
+    sessionStorage.clear()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -81,6 +82,42 @@ describe('a huddle’s window on the web', () => {
         await vi.advanceTimersByTimeAsync(4000)
         expect(await started).toBeNull()
         expect(await asked).toBe(false)
+    })
+
+    it('still opens its threads in that tab after the tab reloads', async () => {
+        vi.resetModules()
+        const reloaded = await import('./huddle-window')
+        sessionStorage.setItem('rowboat.web.huddle', 'H1')
+        window.location.hash = 'H1'
+        const open = vi.fn()
+        stops.push(reloaded.serveHuddleWindow(open))
+        expect(await openInTab(place)).toBe(true)
+        expect(open).toHaveBeenCalledWith(place)
+    })
+
+    it('goes back to the tab it came from when it ends', () => {
+        vi.useFakeTimers()
+        const tab = { closed: false, focus: vi.fn() }
+        const order: string[] = []
+        tab.focus.mockImplementation(() => order.push('focus'))
+        vi.stubGlobal('opener', tab)
+        vi.stubGlobal('closed', true)
+        const path = vi.fn(() => '/x')
+        leaveHuddle(path, () => order.push('close'))
+        vi.advanceTimersByTime(1000)
+        expect(order).toEqual(['focus', 'close'])
+        expect(path).not.toHaveBeenCalled()
+    })
+
+    it('becomes the app where it can’t be closed, whatever happened to the tab', async () => {
+        vi.useFakeTimers()
+        vi.stubGlobal('opener', { get closed() { throw new Error('another site') } })
+        vi.stubGlobal('closed', false)
+        const path = vi.fn(() => '#there')
+        leaveHuddle(path, () => {})
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(path).toHaveBeenCalled()
+        expect(window.location.hash).toBe('#there')
     })
 
     it('is not answered with another huddle’s', async () => {

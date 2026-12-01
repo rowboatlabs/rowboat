@@ -4,7 +4,7 @@ import { getAccessToken, hasSession } from './account'
 import { DEV_HARBOR } from './config'
 import { extractHuddle, huddleTurn } from './huddle-brain'
 import { cachedClip, synthesize, synthesizeStream } from './huddle-voice'
-import { huddlePayload, openInTab, setHuddleExpanded, setHuddleLayout } from './huddle-window'
+import { huddlePayload, leaveHuddle, openInTab, setHuddleExpanded, setHuddleLayout } from './huddle-window'
 import { listOrgs, loadOrgs, orgKey } from './orgs'
 import { ROWBOAT_API, isPage } from './rowboat-api'
 import { routePath } from './routes'
@@ -18,28 +18,37 @@ type Handlers = { [K in keyof IPCChannels]?: (args: IPCChannels[K]['req']) => Pr
 /** Dev tokens are the dev Harbor's own; Rowboat's API takes a real sign-in. */
 const signedIn = () => hasSession() && !DEV_HARBOR
 
-async function threadPath(place: { orgId: string; spaceId: string; rootMessageId: string }): Promise<string> {
-    const org = (listOrgs().length > 0 ? listOrgs() : await loadOrgs()).find((o) => o.id === place.orgId)
-    return org ? routePath(orgKey(org), { spaceId: place.spaceId, rail: { kind: 'thread', rootMessageId: place.rootMessageId } }) : '/'
+async function placePath(place: { orgId: string; spaceId: string; rootMessageId?: string }): Promise<string> {
+    // Servers that can't be listed leave the front page, which says why.
+    const orgs = listOrgs().length > 0 ? listOrgs() : await loadOrgs().catch(() => [])
+    const org = orgs.find((o) => o.id === place.orgId)
+    if (!org) return '/'
+    return routePath(orgKey(org), { spaceId: place.spaceId, ...(place.rootMessageId ? { rail: { kind: 'thread' as const, rootMessageId: place.rootMessageId } } : {}) })
 }
 
 export function huddleWindowHandlers(emit: (channel: string, payload: unknown) => void): Handlers {
     const turns = new Map<string, AbortController>()
     const streams = new Map<string, AbortController>()
     const payload = huddlePayload()
+    // Discarding closes the window, as on the desktop; here that goes back to the tab.
+    const closeWindow = window.close.bind(window)
+    window.close = () => leaveHuddle(async () => {
+        const from = await payload
+        return from ? placePath(from) : '/'
+    }, closeWindow)
 
     return {
         'huddle:getPayload': async () => ({ payload: await payload }),
         'huddle:setLayout': async (args) => { setHuddleLayout(args.layout); return {} },
         'huddle:setExpanded': async (args) => { setHuddleExpanded(args.expanded); return {} },
         'huddle:openThread': async (args) => {
-            if (!(await openInTab(args))) window.open(await threadPath(args), '_blank')
+            if (!(await openInTab(args))) window.open(await placePath(args), '_blank')
             return {}
         },
         'huddle:posted': async (args) => {
-            if (await openInTab(args)) window.close()
+            if (await openInTab(args)) leaveHuddle(() => placePath(args), closeWindow)
             // The tab is gone: this window becomes it.
-            else window.location.assign(await threadPath(args))
+            else window.location.assign(await placePath(args))
             return {}
         },
 
