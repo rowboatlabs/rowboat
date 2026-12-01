@@ -170,7 +170,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col @[1100px]:flex-row">
-                <div className={cn('min-h-0 overflow-y-auto @[1100px]:max-h-none @[1100px]:flex-1', task.threadRoot ? 'max-h-[58%] shrink-0 @[1100px]:shrink' : 'flex-1')}>
+                <div className={cn('min-h-0 overflow-y-auto @[1100px]:max-h-none @[1100px]:flex-1', task.threadRoot ? 'max-h-[45%] shrink-0 @[1100px]:shrink' : 'flex-1')}>
                     <div className="mx-auto w-full max-w-3xl px-6 py-5">
                         {writable ? (
                             <input aria-label="Title" value={title ?? task.title} maxLength={200}

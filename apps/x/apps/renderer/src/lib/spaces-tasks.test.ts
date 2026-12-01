@@ -7,7 +7,7 @@ const feed = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => void
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: Listener) => { feed.listeners.push(listener as (event: unknown) => void); return () => {} } }))
 
 import {
-    dueLabel, filterTasks, groupTasks, newerTask, noteTaskRefs, noteTasks, reopenedStatus, resetTaskStore, taskActions,
+    doneLog, dueLabel, filterTasks, groupTasks, newerTask, noteTaskRefs, noteTasks, reopenedStatus, resetTaskStore, taskActions,
     useSpaceTasks, useTask, useTaskRefs, waitingOn, waitsOnLine,
 } from './spaces-tasks'
 
@@ -119,6 +119,17 @@ describe('the columns', () => {
         expect(filterTasks(tasks, { assignee: 'unassigned' })).toEqual([base])
         expect(filterTasks(tasks, { assignee: 'arjun' })).toEqual([mine])
         expect(filterTasks(tasks, { assignee: 'all', statuses: ['open'] })).toEqual([base])
+    })
+})
+
+describe('the done log', () => {
+    it('is the finished and cancelled tasks, most recently finished first, under the day each finished', () => {
+        const a = task({ id: 'A', status: 'done', result: 'x', updatedAt: '2026-12-03T09:00:00.000Z' })
+        const b = task({ id: 'B', status: 'cancelled', updatedAt: '2026-12-03T15:00:00.000Z' })
+        const c = task({ id: 'C', status: 'done', result: 'y', updatedAt: '2026-12-01T12:00:00.000Z' })
+        const log = doneLog([c, base, a, task({ id: 'P', status: 'in_review' }), b], (stamp) => stamp.slice(0, 10))
+        expect(log.map((g) => [g.day, g.tasks.map((t) => t.id)])).toEqual([['2026-12-03', ['B', 'A']], ['2026-12-01', ['C']]])
+        expect(doneLog([base], (stamp) => stamp)).toEqual([])
     })
 })
 
