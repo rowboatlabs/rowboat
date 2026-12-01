@@ -390,11 +390,14 @@ export function describeOps(ops: readonly ChartOp[], chart: Chart, nameOf: (memb
     switch (op.op) {
       case 'create_pod': {
         podNames.set(op.ref, op.name);
+        // A later change may name the new pod's lead by its own ref.
+        if (op.lead?.ref) positionTitles.set(op.lead.ref, op.lead.title ?? 'Lead');
         const where = op.parent ? ` under ${pod(op.parent)}` : '';
         out.push({ text: `New ${op.visibility === 'private' ? 'private ' : ''}pod #${op.name}${where}`, detail: `Lead: ${op.lead?.title ?? 'Lead'}, ${held(op.lead?.holder)}` });
         break;
       }
       case 'adopt_space': {
+        if (op.lead?.ref) positionTitles.set(op.lead.ref, op.lead.title ?? 'Lead');
         const where = op.parent ? ` under ${pod(op.parent)}` : '';
         out.push({ text: `Put ${pod(op.spaceId) === 'a pod' ? 'a space' : pod(op.spaceId)} on the chart${where}`, detail: `Lead: ${op.lead?.title ?? 'Lead'}, ${held(op.lead?.holder)}` });
         break;

@@ -307,6 +307,31 @@ describe('a proposal', () => {
     ]);
   });
 
+  it('names what the batch itself made: a new pod, and its lead, by their refs', () => {
+    const { chart, fe1 } = aChart();
+    const nameOf = (id: string) => members.get(id)?.displayName ?? 'Unknown member';
+    expect(
+      describeOps(
+        [
+          { op: 'create_pod', ref: 'new:design', name: 'design', parent: PRODUCT, lead: { ref: 'new:lead', title: 'Design Lead' } },
+          // An existing position moves in as the lead, and the lead the pod was made with goes.
+          { op: 'update_position', position: fe1.id, pod: 'new:design', lead: true },
+          { op: 'remove_position', position: 'new:lead' },
+          { op: 'update_pod', pod: 'new:design', purpose: 'How the product looks.' },
+          { op: 'remove_pod', pod: 'new:design' },
+        ],
+        chart,
+        nameOf,
+      ),
+    ).toEqual([
+      { text: 'New pod #design under #product', detail: 'Lead: Design Lead, open' },
+      { text: 'Change Frontend Engineer: move it to #design, make it its pod’s lead' },
+      { text: 'Remove the position Design Lead' },
+      { text: 'Change #design: say what it is for', detail: 'How the product looks.' },
+      { text: 'Take #design off the chart', detail: 'Its space stays as it is.' },
+    ]);
+  });
+
   it('puts the startup template into words without an id in sight', () => {
     const lines = describeOps(chartTemplate('startup', 'ana'), { pods: [], positions: [] }, (id) => members.get(id)?.displayName ?? 'Unknown member');
     expect(lines[0]).toEqual({ text: 'New pod #product', detail: 'Lead: Product Manager, held by Ana' });
