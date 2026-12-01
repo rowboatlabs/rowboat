@@ -21,6 +21,7 @@ import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
 import { CalendarCard } from '@/components/spaces/calendar-card'
+import { TaskCard } from '@/components/spaces/task-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
@@ -71,7 +72,7 @@ const NEW_FADE_MS = 800
 
 export function ThreadPane({
     org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames, refreshTick,
-    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true,
+    showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
     space: spaces.Space
@@ -105,6 +106,13 @@ export function ThreadPane({
     onFolding?: (busy: boolean) => void
     /** False while kept mounted but off screen (read mode, hidden Spaces view) — no presence, no read marks. */
     visible?: boolean
+    /**
+     * The task whose thread this is, when it is drawn under the task
+     * (2026-12-01, "pods, org charts and tasks"): a reply is addressed to the
+     * task and Harbor finds its thread, and the task's own card is left out,
+     * since the task is what is above it.
+     */
+    taskId?: string
 }) {
     const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
@@ -656,7 +664,8 @@ export function ThreadPane({
         }
         const pending = buildPendingMessage(space.id, org.memberId, body, rootMessageId)
         setMessages((prev) => [...prev, pending])
-        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, threadRoot: rootMessageId, body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
+        // Harbor takes one address: the task, or the thread's root.
+        void invokeSpace('spaces:postMessage', { orgId: org.id, spaceId: space.id, ...(taskId ? { taskId } : { threadRoot: rootMessageId }), body, ...agentOptionsPayload(agent), ...(toPeople ? { peopleOnly: true } : {}) })
             .then((result) => {
                 noteInvocations(org.id, space.id, result.invocations)
                 setMessages((prev) => {
@@ -1186,7 +1195,8 @@ export function ThreadPane({
                                 )}
                             </>
                         )}
-                        {!showBack && (
+                        {/* Under a task there is nothing to close: the thread is part of the task's view (2026-12-01). */}
+                        {!showBack && !taskId && (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> Close</DropdownMenuItem>
@@ -1206,7 +1216,7 @@ export function ThreadPane({
                         {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                     </Button>
                 )}
-                {!showBack && (
+                {!showBack && !taskId && (
                     <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onBack} aria-label="Close thread">
                         <X className="size-4" />
                     </Button>
@@ -1274,7 +1284,7 @@ export function ThreadPane({
                         </div>
                     </button>
                 )}
-                {root && (
+                {root && !(taskId && root.task?.id === taskId) && (
                     <div className="spaces-thread-root flex items-start gap-3">
                         <MemberProfilePopover id={root.author.memberId}>
                             <button type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
@@ -1298,6 +1308,9 @@ export function ThreadPane({
                                 ) : root.calendarEntry ? (
                                     // A calendar event's thread opens on its card, as the stream shows it (2026-11-28).
                                     <CalendarCard entry={root.calendarEntry} />
+                                ) : root.task ? (
+                                    // A task's thread opens on its card, as the stream shows it (2026-12-01).
+                                    <TaskCard task={root.task} />
                                 ) : (
                                     <SpaceMarkdown body={root.body} />
                                 )}

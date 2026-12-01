@@ -263,6 +263,59 @@ describe('SpacesClient', () => {
     expect((await gagan.listCalendarEntries(spaceId, '2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z')).entries).toEqual([]);
   });
 
+  it('the task round-trip: a task for someone posts its card, is taken, handed on with a note, reviewed, and is its reviewer\'s to finish', async () => {
+    // For no one: nothing is posted and it has no thread.
+    const open = await ramnique.createTask(spaceId, { title: 'Draft the launch note' });
+    expect(open.message).toBeUndefined();
+    expect(open.task).toMatchObject({ status: 'open', waitsOn: [], outputs: [] });
+
+    // For someone else: its card, mentioning them, is the task's thread.
+    const given = await ramnique.createTask(spaceId, { title: 'Ship the launch', assignee: 'gagan', reviewer: 'ramnique', due: '2026-12-10', waitsOn: [{ spaceId, taskId: open.task.id }] });
+    expect(given.message).toMatchObject({ mentions: ['gagan'], task: { id: given.task.id } });
+    expect(given.task.threadRoot).toBe(given.message?.id);
+
+    const listed = await gagan.listTasks(spaceId);
+    expect(listed.tasks.map((t) => t.id)).toEqual([given.task.id, open.task.id]);
+    expect(listed.refs).toEqual([{ spaceId, taskId: open.task.id, title: 'Draft the launch note', status: 'open' }]);
+    expect((await gagan.listTasks(spaceId, { status: ['open'], assignee: 'gagan' })).tasks.map((t) => t.id)).toEqual([given.task.id]);
+
+    // Taking: the first member gets it; the next is told who has it, with no error.
+    const took = await gagan.takeTask(spaceId, open.task.id);
+    expect(took).toMatchObject({ taken: true, task: { assignee: 'gagan', status: 'in_progress' } });
+    expect(await ramnique.takeTask(spaceId, open.task.id)).toMatchObject({ taken: false, task: { assignee: 'gagan' } });
+
+    // A hand-off carries its note into the task's thread, which starts with the card.
+    const handed = await gagan.updateTask(spaceId, open.task.id, { assignee: 'ramnique', note: 'Outline is done; the intro is left.' });
+    expect(handed.task.assignee).toBe('ramnique');
+    expect(handed.message?.body).toContain('Outline is done');
+    expect(handed.message?.threadRoot).toBe(handed.task.threadRoot);
+
+    // A message about the task is addressed to the task and lands in its thread.
+    const said = await ramnique.postMessage(spaceId, { taskId: open.task.id, body: 'on it', actingMode: 'direct' });
+    expect(said.message.threadRoot).toBe(handed.task.threadRoot);
+
+    // Blocked needs its reason; review needs the reviewer, who alone finishes it.
+    await expect(gagan.updateTask(spaceId, given.task.id, { status: 'blocked' })).rejects.toMatchObject({ code: 'invalid_request' });
+    expect((await gagan.updateTask(spaceId, given.task.id, { status: 'blocked', blocked: 'waiting on the draft' })).task.blocked).toBe('waiting on the draft');
+    const review = await gagan.updateTask(spaceId, given.task.id, { status: 'in_review', outputs: [{ title: 'PR', url: 'https://example.com/pr/1' }] });
+    expect(review.task).toMatchObject({ status: 'in_review', outputs: [{ title: 'PR' }] });
+    expect(review.task.blocked).toBeUndefined();
+    await expect(gagan.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' })).rejects.toMatchObject({ code: 'forbidden', message: 'this task has a reviewer: only they can mark it done' });
+
+    // Mine: what I have, and what waits for my review.
+    expect((await ramnique.myTasks()).tasks.map((t) => t.id).sort()).toEqual([given.task.id, open.task.id].sort());
+
+    const done = await ramnique.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' });
+    expect(done.task).toMatchObject({ status: 'done', result: 'shipped' });
+
+    const read = await gagan.getTask(spaceId, open.task.id);
+    expect(read.task.id).toBe(open.task.id);
+    expect(read.children).toEqual([]);
+    const part = await ramnique.createTask(spaceId, { title: 'Write the intro', parent: { spaceId, taskId: open.task.id } });
+    expect((await gagan.getTask(spaceId, open.task.id)).children).toEqual([{ spaceId, taskId: part.task.id, title: 'Write the intro', status: 'open' }]);
+    expect((await gagan.updateTask(spaceId, part.task.id, { parent: null, description: null, due: null })).task.parent).toBeUndefined();
+  });
+
   it('deletion tombstones the message: author-only, body gone from reads', async () => {
     const started = await ramnique.postMessage(spaceId, { body: 'posted in the wrong space', actingMode: 'direct' });
     const messageId = started.message.id;

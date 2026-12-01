@@ -1,0 +1,147 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { spaces } from '@x/shared'
+
+vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/spaces-access', async () => {
+    const { createContext, useContext } = await import('react')
+    const SpaceAccessContext = createContext({ member: true, writable: true, archived: false, join: () => {}, joining: false })
+    return { SpaceAccessContext, useSpaceAccess: () => useContext(SpaceAccessContext), canActInSpace: () => true, isSpaceArchived: () => false }
+})
+
+import { toast } from '@/lib/toast'
+import { SpaceAccessContext } from '@/lib/spaces-access'
+import { noteTaskRefs, noteTasks, resetTaskStore } from '@/lib/spaces-tasks'
+import { SpaceMembersProvider } from './member-text'
+import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
+import { TaskCard, TaskRow, TaskTile } from './task-card'
+import { later, names, task } from './task-fixtures.test-util'
+
+// A task's card on its message, and the tile and row drawn from the same parts (2026-12-01).
+
+const onOpenTask = vi.fn()
+let answer: { task: spaces.Task; taken: boolean }
+const invoke = vi.fn(async (): Promise<unknown> => answer)
+
+function mount(posted: spaces.Task, writable = true) {
+    return render(
+        <SpaceAccessContext.Provider value={{ member: writable, writable, archived: false, join: () => {}, joining: false }}>
+            <SpaceMembersProvider members={names}>
+                <SpaceRefsProvider refs={{ orgId: 'org', orgAddress: 'org.test', spaceId: 'S1' }}>
+                    <SpaceNavContext.Provider value={{ onOpenFile: () => {}, onOpenTask }}>
+                        <TaskCard task={posted} />
+                    </SpaceNavContext.Provider>
+                </SpaceRefsProvider>
+            </SpaceMembersProvider>
+        </SpaceAccessContext.Provider>,
+    )
+}
+
+afterEach(cleanup)
+beforeEach(() => {
+    resetTaskStore()
+    onOpenTask.mockClear()
+    invoke.mockClear()
+    vi.mocked(toast).mockClear()
+    Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+})
+
+describe('the task card', () => {
+    it('shows the task: title, status, description, who has it, who reviews it, when it is due and how many outputs', () => {
+        mount(task({ description: 'Everything before 1.3', status: 'in_progress', assignee: 'gagan', reviewer: 'arjun', due: '2026-12-10', outputs: [{ title: 'PR', url: 'https://example.com/1' }, { title: 'Doc', url: 'https://example.com/2' }] }))
+        expect(screen.getByText('Ship the launch')).toBeInTheDocument()
+        expect(screen.getByText('In progress')).toBeInTheDocument()
+        expect(screen.getByText('Everything before 1.3')).toBeInTheDocument()
+        expect(screen.getByText('Gagan')).toBeInTheDocument()
+        expect(screen.getByText('Reviewer: Arjun')).toBeInTheDocument()
+        expect(screen.getByText('Due Dec 10')).toBeInTheDocument()
+        expect(screen.getByLabelText('2 outputs')).toHaveTextContent('2')
+    })
+
+    it('shows the task as it stands: a live change folds onto a card posted earlier', () => {
+        const posted = task({ assignee: 'gagan' })
+        mount(posted)
+        expect(screen.getByText('Open')).toBeInTheDocument()
+        act(() => noteTasks('org', [task({ assignee: 'gagan', status: 'blocked', blocked: 'needs the signing key', updatedAt: later(5) })]))
+        expect(screen.getByText('Blocked')).toBeInTheDocument()
+        expect(screen.getByText('needs the signing key')).toBeInTheDocument()
+        act(() => noteTasks('org', [task({ assignee: 'gagan', status: 'done', result: 'Shipped in 1.3', updatedAt: later(9) })]))
+        expect(screen.getByText('Done')).toBeInTheDocument()
+        expect(screen.getByText('Shipped in 1.3')).toBeInTheDocument()
+        expect(screen.queryByText('needs the signing key')).not.toBeInTheDocument()
+    })
+
+    it('says what it waits on, by title where the reader can see the task and without one where they cannot', () => {
+        const seen = { spaceId: 'S1', taskId: 'T2' }
+        const hidden = { spaceId: 'S9', taskId: 'T9' }
+        act(() => noteTaskRefs('org', [{ ...seen, title: 'Draft the note', status: 'open' }, hidden]))
+        const { unmount } = mount(task({ waitsOn: [seen] }))
+        expect(screen.getByText('Waits on: Draft the note')).toBeInTheDocument()
+        unmount()
+        mount(task({ waitsOn: [hidden] }))
+        expect(screen.getByText('Waits on a task you can’t see')).toBeInTheDocument()
+    })
+
+    it('stops waiting when the task it names is finished', () => {
+        const seen = { spaceId: 'S1', taskId: 'T2' }
+        act(() => noteTaskRefs('org', [{ ...seen, title: 'Draft the note', status: 'open' }]))
+        mount(task({ waitsOn: [seen] }))
+        act(() => noteTasks('org', [task({ id: 'T2', title: 'Draft the note', status: 'done', result: 'written', updatedAt: later(3) })]))
+        expect(screen.queryByText(/Waits on/)).not.toBeInTheDocument()
+    })
+
+    it('opens the task view on the task', () => {
+        mount(task())
+        fireEvent.click(screen.getByRole('button', { name: 'Open task' }))
+        expect(onOpenTask).toHaveBeenCalledWith(task().id)
+    })
+
+    it('offers Take on a task no one has, and takes it', async () => {
+        answer = { task: task({ assignee: 'arjun', status: 'in_progress', updatedAt: later(1) }), taken: true }
+        mount(task())
+        expect(screen.getByText('Unassigned')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Take' }))
+        expect(invoke).toHaveBeenCalledWith('spaces:takeTask', { orgId: 'org', spaceId: 'S1', taskId: task().id })
+        await waitFor(() => expect(screen.getByText('In progress')).toBeInTheDocument())
+        expect(screen.getByText('Arjun')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
+    })
+
+    it('says who has it when another member took it first, which is not an error', async () => {
+        answer = { task: task({ assignee: 'gagan', status: 'in_progress', updatedAt: later(1) }), taken: false }
+        mount(task())
+        fireEvent.click(screen.getByRole('button', { name: 'Take' }))
+        await waitFor(() => expect(toast).toHaveBeenCalledWith('Gagan already has this task', 'info'))
+        expect(screen.getByText('Gagan')).toBeInTheDocument()
+    })
+
+    it('offers a reader no Take, and a finished task none either', () => {
+        const { unmount } = mount(task(), false)
+        expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
+        unmount()
+        mount(task({ status: 'cancelled' }))
+        expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
+    })
+})
+
+describe('a tile and a row', () => {
+    it('open the task from the title and take it from the button, as two separate actions', () => {
+        const [onOpen, onTake] = [vi.fn(), vi.fn()]
+        render(<SpaceMembersProvider members={names}><TaskTile task={task({ due: '2020-01-01' })} refs={[]} onOpen={onOpen} onTake={onTake} /></SpaceMembersProvider>)
+        fireEvent.click(screen.getByRole('button', { name: 'Take' }))
+        expect(onTake).toHaveBeenCalledTimes(1)
+        expect(onOpen).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: 'Ship the launch' }))
+        expect(onOpen).toHaveBeenCalledTimes(1)
+        expect(screen.getByTitle('Past its due date')).toBeInTheDocument()
+    })
+
+    it('a row says the same things, with its status in words', () => {
+        render(<SpaceMembersProvider members={names}><ul><TaskRow task={task({ status: 'blocked', blocked: 'waiting on legal', assignee: 'bot' })} refs={[]} onOpen={() => {}} /></ul></SpaceMembersProvider>)
+        expect(screen.getByText('Blocked')).toBeInTheDocument()
+        expect(screen.getByText('waiting on legal')).toBeInTheDocument()
+        expect(screen.getByText('Release Bot')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
+    })
+})
