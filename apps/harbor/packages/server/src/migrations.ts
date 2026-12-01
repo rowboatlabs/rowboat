@@ -1774,6 +1774,47 @@ export const MIGRATIONS: Migration[] = [
       `alter table messages add column if not exists task jsonb`,
     ],
   },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat). A
+    // pod is a space with a place on the chart, so `pods` is keyed by the
+    // space and goes with it; the pod above is a column, set null when that
+    // space is deleted, so the pods under it become top-level instead of
+    // pointing at nothing. A position's holder is a column for the same
+    // reason of one source: a member holds at most one position in a pod,
+    // and leaving the pod's space empties it. A task records the position it
+    // follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
+    id: '070-org-chart',
+    statements: [
+      `create table if not exists pods (
+        space_id text primary key,
+        parent text,
+        data jsonb not null,
+        constraint pods_space_fk foreign key (space_id) references spaces(id) on delete cascade,
+        constraint pods_parent_fk foreign key (parent) references spaces(id) on delete set null
+      )`,
+      `create index if not exists pods_parent on pods (parent) where parent is not null`,
+      `create table if not exists positions (
+        space_id text not null,
+        id text not null,
+        holder text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint positions_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists positions_holder on positions (space_id, holder) where holder is not null`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
 ];
 
 /**

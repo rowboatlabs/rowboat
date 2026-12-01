@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUS_LABEL, dueLabel, noteTasks, takeTask, taskStamp, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -206,15 +206,15 @@ export function finishedDay(iso: string, now = new Date()): string {
 /**
  * One finished task in the Done view (2026-12-01): what it was, what came
  * of it, the links it produced, who had it and when it finished. The
- * answer to "what got done here" without opening each task. Harbor keeps
- * no finishing time of its own, so "when" is when the task last changed,
- * which for a finished task is when it was finished unless someone edited
- * it afterwards.
+ * answer to "what got done here" without opening each task. "When" and
+ * "who" are what Harbor recorded as the task reached its end (`finishedAt`,
+ * `finishedBy`), so a later edit does not move it or rename who finished it.
  */
 export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void }) {
     const names = useMemberNames()
     const cancelled = task.status === 'cancelled'
-    const at = new Date(taskStamp(task))
+    const at = new Date(finishedStamp(task))
+    const finisher = task.finishedBy ?? task.updatedBy
     return (
         <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-[13px] last:border-b-0">
             {cancelled
@@ -223,7 +223,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
                     <button type="button" onClick={onOpen} className={cn('min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline', cancelled && 'text-muted-foreground line-through')}>{task.title}</button>
-                    <time dateTime={taskStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
                         {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                     </time>
                 </div>
@@ -243,7 +243,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <TaskAssignee memberId={task.assignee} className="text-foreground" />
                     {task.reviewer && !cancelled && <span>Approved by {names.get(task.reviewer) ?? task.reviewer}</span>}
-                    {task.updatedBy && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(task.updatedBy.memberId) ?? task.updatedBy.memberId}</span>}
+                    {finisher && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(finisher.memberId) ?? finisher.memberId}</span>}
                 </div>
             </div>
         </li>
@@ -259,6 +259,12 @@ export function TaskCard({ task: posted }: { task: Task }) {
     // The task as it stands: a card posted last week shows today's status and assignee.
     const task = useTask(refs?.orgId, posted)
     const known = useTaskRefs(refs?.orgId)
+    // A card knows only its own task: what it waits on is said once a read has covered the tasks it names, and asked for here.
+    const covered = refsCover(task, known)
+    const orgId = refs?.orgId
+    useEffect(() => {
+        if (orgId && !covered) void readForCard(orgId, { id: task.id, spaceId: task.spaceId })
+    }, [orgId, covered, task.id, task.spaceId])
     const { take, taking } = useTakeTask(refs?.orgId)
     const over = !spaces.taskIsLive(task.status)
     const open = nav?.onOpenTask
@@ -270,7 +276,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
             </div>
             {task.description && spaces.taskIsLive(task.status) && <TaskExcerpt body={task.description} className="mt-1.5" />}
             {task.status === 'done' && task.result && <TaskExcerpt body={task.result} className="mt-1.5" />}
-            <TaskHolds task={task} refs={known} className="mt-2" />
+            <TaskHolds task={covered ? task : { ...task, waitsOn: [] }} refs={known} className="mt-2" />
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
                 <TaskAssignee memberId={task.assignee} />
                 {writable && !task.assignee && spaces.taskIsLive(task.status) && (
