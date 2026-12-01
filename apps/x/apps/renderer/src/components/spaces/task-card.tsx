@@ -8,7 +8,7 @@ import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUS_LABEL, dueLabel, noteTasks, takeTask, taskStamp, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { TASK_STATUS_LABEL, dueLabel, noteTasks, finishedStamp, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -206,15 +206,15 @@ export function finishedDay(iso: string, now = new Date()): string {
 /**
  * One finished task in the Done view (2026-12-01): what it was, what came
  * of it, the links it produced, who had it and when it finished. The
- * answer to "what got done here" without opening each task. Harbor keeps
- * no finishing time of its own, so "when" is when the task last changed,
- * which for a finished task is when it was finished unless someone edited
- * it afterwards.
+ * answer to "what got done here" without opening each task. "When" and
+ * "who" are what Harbor recorded as the task reached its end (`finishedAt`,
+ * `finishedBy`), so a later edit does not move it or rename who finished it.
  */
 export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void }) {
     const names = useMemberNames()
     const cancelled = task.status === 'cancelled'
-    const at = new Date(taskStamp(task))
+    const at = new Date(finishedStamp(task))
+    const finisher = task.finishedBy ?? task.updatedBy
     return (
         <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-[13px] last:border-b-0">
             {cancelled
@@ -223,7 +223,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
                     <button type="button" onClick={onOpen} className={cn('min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline', cancelled && 'text-muted-foreground line-through')}>{task.title}</button>
-                    <time dateTime={taskStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
                         {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                     </time>
                 </div>
@@ -243,7 +243,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <TaskAssignee memberId={task.assignee} className="text-foreground" />
                     {task.reviewer && !cancelled && <span>Approved by {names.get(task.reviewer) ?? task.reviewer}</span>}
-                    {task.updatedBy && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(task.updatedBy.memberId) ?? task.updatedBy.memberId}</span>}
+                    {finisher && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(finisher.memberId) ?? finisher.memberId}</span>}
                 </div>
             </div>
         </li>

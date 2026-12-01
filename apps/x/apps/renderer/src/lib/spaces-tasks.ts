@@ -36,6 +36,15 @@ export function taskStamp(task: Task): string {
 }
 
 /**
+ * When a finished task was finished. Harbor records it (`finishedAt`,
+ * 2026-12-01), so an edit made afterwards does not move the task in the
+ * Done log; a task finished before Harbor did falls back to its last change.
+ */
+export function finishedStamp(task: Task): string {
+    return task.finishedAt ?? taskStamp(task)
+}
+
+/**
  * The newer of two copies of one task. A card's copy can be older than the
  * store's (the message was read before the task moved) or newer (the store
  * only knows what the tab last read). On a tie the copy that knows the
@@ -185,7 +194,7 @@ export const TASK_COLUMNS: ReadonlyArray<{ id: TaskColumnId; label: string; stat
 export function groupTasks(tasks: readonly Task[]): Record<TaskColumnId, Task[]> {
     const out: Record<TaskColumnId, Task[]> = { open: [], in_progress: [], blocked: [], in_review: [], done: [] }
     for (const task of tasks) out[task.status === 'cancelled' ? 'done' : task.status].push(task)
-    out.done.sort((a, b) => (taskStamp(a) < taskStamp(b) ? 1 : taskStamp(a) > taskStamp(b) ? -1 : 0))
+    out.done.sort((a, b) => (finishedStamp(a) < finishedStamp(b) ? 1 : finishedStamp(a) > finishedStamp(b) ? -1 : 0))
     return out
 }
 
@@ -197,7 +206,7 @@ export function groupTasks(tasks: readonly Task[]): Record<TaskColumnId, Task[]>
 export function doneLog(tasks: readonly Task[], dayOf: (stamp: string) => string): Array<{ day: string; tasks: Task[] }> {
     const out: Array<{ day: string; tasks: Task[] }> = []
     for (const task of groupTasks(tasks).done) {
-        const day = dayOf(taskStamp(task))
+        const day = dayOf(finishedStamp(task))
         const last = out[out.length - 1]
         if (last && last.day === day) last.tasks.push(task)
         else out.push({ day, tasks: [task] })
