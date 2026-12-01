@@ -10,7 +10,7 @@ import { MemberProfilePopover } from './atoms'
 export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, mappedName }: { message: spaces.Message; orgId?: string; selfMemberId?: string; mappedMemberId?: string | null; mappedName?: string }) {
     const source = message.author.slack!
     const [open, setOpen] = useState(false)
-    const [members, setMembers] = useState<spaces.SpaceMember[]>([])
+    const [members, setMembers] = useState<spaces.Member[]>([])
     const [linked, setLinked] = useState<string | null>(null)
     const [selected, setSelected] = useState('')
     const [busy, setBusy] = useState(false)

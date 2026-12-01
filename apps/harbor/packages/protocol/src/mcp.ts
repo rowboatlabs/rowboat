@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
+import { SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import {
@@ -152,6 +152,7 @@ export const listAssets = tool({
 
 export const getSlackProfile = tool({ name: 'get_slack_profile', description: 'Read the legacy Slack author and optional Rowboat profile link for an imported message. Requires space membership.', input: z.object({ spaceId: z.string(), messageId: z.string() }), output: SlackProfileLink });
 export const linkSlackProfile = tool({ name: 'link_slack_profile', description: 'As a space admin, link a legacy Slack author to an existing human member of this space, or unlink with memberId null. Applies only within this space, grants no access, and preserves historical attribution.', input: z.object({ spaceId: z.string(), messageId: z.string() }).extend(LinkSlackProfileInput.shape), output: SlackProfileLink });
+export const previewSlackPeople = tool({ name: 'preview_slack_people', description: 'Review historical people in selected Slack channels and possible profile links in your organization. Only human organization admins receive email fields. Confirm choices when starting the import.', input: StartSlackImportInput, output: SlackPeoplePreview });
 export const startSlackImport = tool({ name: 'start_slack_import', description: 'Import selected channels from a Slack ZIP as new private spaces, initially accessible only to you. Supply the same workspace domain on repeat imports. Historical authors grant no membership. Returns a durable job; poll get_slack_import. Already imported channels are skipped by default; existingChannels append adds unseen messages to your previous destinations (requires space admin). Existing message edits and deletions are not synchronized.', input: StartSlackImportInput, output: SlackImportJob });
 export const listSlackImports = tool({ name: 'list_slack_imports', description: 'List your most recent Slack import jobs.', input: z.object({}), output: z.object({ jobs: z.array(SlackImportJob) }) });
 export const getSlackImport = tool({ name: 'get_slack_import', description: 'Read progress and destinations of your Slack import job.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
@@ -912,7 +913,7 @@ export const deleteAgent = tool({
 
 export const mcpTools = [
   getSlackProfile, linkSlackProfile,
-  startSlackImport, listSlackImports, getSlackImport, retrySlackImport,
+  previewSlackPeople, startSlackImport, listSlackImports, getSlackImport, retrySlackImport,
   previewSlackImport,
   whoami,
   updateProfile,
@@ -981,7 +982,7 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   getSlackProfile.name, listSlackImports.name, getSlackImport.name,
-  previewSlackImport.name,
+  previewSlackPeople.name, previewSlackImport.name,
   whoami.name,
   listMembers.name,
   listSpaces.name,

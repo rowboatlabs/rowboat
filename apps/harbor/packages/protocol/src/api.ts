@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
+import { SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
 import { BlobInfo } from './blob.js';
 import {
   Asset,
@@ -418,6 +418,7 @@ export const routes = {
   },
   getSlackProfile: { method: 'GET', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), response: SlackProfileLink },
   linkSlackProfile: { method: 'PUT', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), request: LinkSlackProfileInput, response: SlackProfileLink },
+  previewSlackPeople: { method: 'POST', path: '/v1/imports/slack/people', request: StartSlackImportInput, response: SlackPeoplePreview },
   startSlackImport: { method: 'POST', path: '/v1/imports/slack/jobs', request: StartSlackImportInput, response: SlackImportJob },
   listSlackImports: { method: 'GET', path: '/v1/imports/slack/jobs', response: z.object({ jobs: z.array(SlackImportJob) }) },
   getSlackImport: { method: 'GET', path: '/v1/imports/slack/jobs/:jobId', params: z.object({ jobId: z.string() }), response: SlackImportJob },

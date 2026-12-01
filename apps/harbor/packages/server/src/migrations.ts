@@ -1748,6 +1748,13 @@ export const MIGRATIONS: Migration[] = [
       `alter table slack_import_sources add primary key(org_id,owner_id,workspace,channel_id)`,
     ],
   },
+  {
+    id: '069-verified-profile-email',
+    statements: [`create table verified_profile_emails (
+      org_id text not null, member_id text not null, email text, issued_at bigint not null,
+      primary key (org_id, member_id), foreign key (org_id, member_id) references members(org_id,id) on delete cascade
+    )`],
+  },
 ];
 
 /**

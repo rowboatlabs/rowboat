@@ -4,7 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
-import { MAX_SLACK_ZIP_BYTES, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
+import { MAX_SLACK_ZIP_BYTES, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 import { PrimaryButton } from '@/components/grouped';
 import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
@@ -15,6 +15,10 @@ export default function SlackImportScreen() {
   const { org, me } = useLocalSearchParams<{ org: string; me: string }>();
   const client = useOrgClient(org);
   const colors = useColors();
+  const [step, setStep] = useState(0);
+  const [people, setPeople] = useState<SlackPeoplePreview['people']>([]);
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [personPage, setPersonPage] = useState(0);
   const [preview, setPreview] = useState<SlackImportPreview | null>(null);
   const [bytes, setBytes] = useState('');
   const [workspace, setWorkspace] = useState('');
@@ -39,10 +43,11 @@ export default function SlackImportScreen() {
     return () => { disposed = true; clearTimeout(timer); };
   }, [client]);
   const pick = async () => {
-    setOperation('preview'); setError(''); setPreview(null); setBytes(''); setSelected([]); setPage(0); setQuery('');
+    setOperation('preview'); setError('');
     try {
       const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false, type: ['application/zip', 'application/x-zip-compressed'] });
       if (result.canceled) return;
+      setPreview(null); setBytes(''); setSelected([]); setPage(0); setQuery(''); setLinks({});
       const file = new File(result.assets[0]!.uri);
       if (!file.size || file.size > MAX_SLACK_ZIP_BYTES) throw new Error('Choose a ZIP up to 100 MiB.');
       const data = await file.bytes();
@@ -51,12 +56,22 @@ export default function SlackImportScreen() {
     } catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
   };
+  const review = async () => {
+    setOperation('preview'); setError('');
+    try {
+      const result = await client.previewSlackPeople({ bytes, workspace, channelIds: selected });
+      setPeople(result.people);
+      setLinks(current => Object.fromEntries(result.people.filter(p => p.candidates.some(c => c.id === current[p.id])).map(p => [p.id, current[p.id]!])));
+      setPersonPage(0); setStep(2);
+    } catch (e) { setError(friendlyError(e)); }
+    finally { setOperation(null); }
+  };
   const start = async () => {
     setOperation('start'); setError('');
     try {
-      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, existingChannels: append ? 'append' : 'skip' });
+      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
       setJobs(current => [job, ...current.filter(j => j.id !== job.id)]);
-      setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
+      setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
     } catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
   };
@@ -92,14 +107,20 @@ export default function SlackImportScreen() {
   return <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
     <Stack.Screen options={{ title: 'Import from Slack' }} />
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><Image source={require('../../../assets/images/slack.svg')} style={{ width: 28, height: 28 }} /><Text style={{ ...label, fontWeight: '600' }}>Import from Slack</Text></View>
-    {jobs[0] && renderJob(jobs[0])}
-    <Text style={label}>Each channel becomes a new space, initially accessible only to you. Imports continue after you leave this screen.</Text>
-    <PrimaryButton label={operation === 'preview' ? 'Checking export' : 'Choose Slack export ZIP'} busy={operation === 'preview'} disabled={busy} onPress={() => void pick()} />
+    <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>{['Upload','Channels','People','Progress'].map((title,i) => <Text key={title} accessibilityState={{selected: i === step}} style={{color: i === step ? colors.label : colors.secondaryLabel, fontWeight: i === step ? '700' : '400'}}>{title}</Text>)}</View>
     {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{error}</Text> : null}
-    {preview && <>
-      <Text style={label}>{preview.channels.length} channels · {preview.records.accepted} accepted records · {preview.records.skipped} skipped</Text>
+    {step === 0 && <>
+      <Text style={label}>Choose the Slack workspace and its JSON export.</Text>
+      <TextInput accessibilityLabel="Slack workspace domain" placeholder="team.slack.com" placeholderTextColor={colors.tertiaryLabel} autoCapitalize="none" autoCorrect={false} style={input} value={workspace} onChangeText={setWorkspace} />
+      <PrimaryButton label="Choose Slack export ZIP" busy={busy} onPress={() => void pick()} />
+      {preview && <Text style={label}>{preview.channels.length} channels · {preview.records.accepted} accepted records · {preview.records.skipped} skipped</Text>}
+      {preview?.warnings.slice(0,100).map((w,i) => <Text key={i} style={{color:colors.secondaryLabel}}>{w.path}: {w.detail}</Text>)}
+      <PrimaryButton label="Choose channels" disabled={busy || !preview || !/^[a-z0-9][a-z0-9.-]{0,127}$/i.test(workspace.trim())} onPress={() => setStep(1)} />
+      {jobs.length > 0 && <PrimaryButton label="Recent imports" onPress={() => setStep(3)} />}
+    </>}
+    {step === 1 && preview && <>
       <TextInput accessibilityLabel="Search channels" placeholder="Search channels" placeholderTextColor={colors.tertiaryLabel} style={input} value={query} onChangeText={text => { setQuery(text); setPage(0); }} />
-      {preview.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).slice(page * 50, (page + 1) * 50).map(c => <Pressable key={c.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(c.id) }} onPress={() => setSelected(ids => ids.includes(c.id) ? ids.filter(id => id !== c.id) : [...ids, c.id])} style={{ padding: 12, borderRadius: 10, backgroundColor: colors.card }}>
+      {preview.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).slice(page * 50, (page + 1) * 50).map(c => <Pressable key={c.id} disabled={busy} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(c.id) }} onPress={() => setSelected(ids => ids.includes(c.id) ? ids.filter(id => id !== c.id) : [...ids, c.id])} style={{ padding: 12, borderRadius: 10, backgroundColor: colors.card }}>
         <Text style={label}>{selected.includes(c.id) ? '☑' : '☐'} #{c.name} · {c.messages} messages / {c.replies} replies</Text>
         <Text style={{ color: colors.secondaryLabel }}>{c.private ? 'Private' : 'Public'}{c.archived ? ' · Archived' : ''}</Text>
       </Pressable>)}
@@ -108,13 +129,27 @@ export default function SlackImportScreen() {
         <Text style={label}>Page {page + 1}</Text>
         <Pressable disabled={(page + 1) * 50 >= preview.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).length} onPress={() => setPage(page + 1)}><Text style={label}>Next</Text></Pressable>
       </View>
-      {preview.warnings.slice(0, 100).map((w, i) => <Text key={i} style={{ color: colors.secondaryLabel }}>{w.path}: {w.detail}</Text>)}
-      {preview.warnings.length > 100 && <Text style={label}>Showing the first 100 warnings.</Text>}
-      <TextInput accessibilityLabel="Slack workspace domain" placeholder="team.slack.com" placeholderTextColor={colors.tertiaryLabel} autoCapitalize="none" autoCorrect={false} style={input} value={workspace} onChangeText={setWorkspace} />
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><Switch accessibilityLabel="Append new messages" value={append} onValueChange={setAppend} /><Text style={{ ...label, flex: 1 }}>Append new messages to previously imported channels</Text></View>
       <Text style={{ color: colors.secondaryLabel }}>Use the same workspace domain on repeat imports. Existing messages stay unchanged. File links are preserved; attachments are not downloaded.</Text>
-      <PrimaryButton label={operation === 'start' ? 'Starting import' : `Import ${selected.length} channels`} busy={operation === 'start'} disabled={busy || !selected.length || selected.length > 100 || !workspace.trim() || jobs.some(j => ['queued', 'running'].includes(j.status))} onPress={() => void start()} />
+      <PrimaryButton label="Review people" busy={busy} disabled={!selected.length || selected.length > 100} onPress={() => void review()} />
+      <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(0)} />
     </>}
-    {jobs.slice(1).map(renderJob)}
+    {step === 2 && <>
+      <Text style={{...label, fontWeight:'600'}}>Link Slack people</Text>
+      <Text style={{color:colors.secondaryLabel}}>Choose profiles for imported history. Space access stays separate.</Text>
+      {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <PrimaryButton label="Confirm all unique email matches" onPress={() => setLinks(current => ({...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id]))}))} />}
+      {!people.length && <Text style={label}>No people found in these channels.</Text>}
+      {people.slice(personPage*50,(personPage+1)*50).map(p => <View key={p.id} style={{padding:12, borderRadius:10, gap:6, backgroundColor:colors.card}}>
+        <Text style={label}>{p.name}{p.email && ` · ${p.email}`}</Text><Text style={{color:colors.secondaryLabel}}>{p.id} · {{email:'Verified email match',name:'Exact full-name match',conflict:'Full name matches, emails differ',none:'No matching profile'}[p.reason]}</Text>
+        {p.candidates.map(c => <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{checked:links[p.id] === c.id}} onPress={() => setLinks({...links,[p.id]:c.id})}><Text style={label}>{links[p.id] === c.id ? '◉' : '○'} {c.name}{c.email && ` · ${c.email}`}{p.candidates.length > 1 && ` · ${c.id}`}</Text></Pressable>)}
+        <Pressable accessibilityRole="radio" accessibilityState={{checked:!links[p.id]}} onPress={() => setLinks({...links,[p.id]:''})}><Text style={label}>{links[p.id] ? '○' : '◉'} Leave unlinked</Text></Pressable>
+      </View>)}
+      {people.length > 50 && <View><PrimaryButton label="Previous people" disabled={!personPage} onPress={() => setPersonPage(personPage-1)} /><PrimaryButton label="Next people" disabled={(personPage+1)*50 >= people.length} onPress={() => setPersonPage(personPage+1)} /></View>}
+      <Text style={label}>{Object.values(links).filter(Boolean).length} of {people.length} profiles linked</Text>
+      <PrimaryButton label="Start import" busy={busy} disabled={busy} onPress={() => void start()} />
+      <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(1)} />
+    </>}
+    {step === 3 && <PrimaryButton label="Back to upload" onPress={() => setStep(0)} />}
+    {step === 3 && jobs.map(renderJob)}
   </ScrollView>;
 }

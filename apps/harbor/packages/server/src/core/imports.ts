@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
-import { Message, type SlackImportPreview, type SlackImportSelection, type SlackImportJob } from '@rowboat/spaces-protocol';
+import { Message, type SlackImportPreview, type SlackPeoplePreview, type SlackImportSelection, type SlackImportJob } from '@rowboat/spaces-protocol';
 import { previewSlackExport, SlackExportError, type SlackPreview, type SlackChannel } from '../imports/slack.js';
 import { HarborError } from '../errors.js';
-import { canAppendSlackImport, canLinkSlackProfile, canManageSlackImport, enforce } from '../policy.js';
+import { canReviewSlackEmails, canAppendSlackImport, canLinkSlackProfile, canManageSlackImport, enforce } from '../policy.js';
 import type { StoredSlackJob } from '../store.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 
 const date = (timestamp: string) => new Date(Number(timestamp) * 1000).toISOString();
+function channelPeople(c: SlackChannel) {
+  return new Set([...c.memberIds, ...c.messages.flatMap(m => [m.authorId, ...m.reactions.flatMap(r => r.users)])]);
+}
+const normalizeName = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 export class Imports {
   private active = 0;
   // 2026-11-26: expose work inside the channel transaction without persisting uncommitted progress.
@@ -34,8 +38,8 @@ export class Imports {
   async linkProfile(ctx: ActorCtx, spaceId: string, messageId: string, memberId: string | null) {
     this.k.guardWrite();
     return this.k.lockedAs(ctx, spaceId, async () => {
-      const { membership } = await this.k.requireMembership(ctx, spaceId);
-      enforce(canLinkSlackProfile(membership));
+      await this.k.requireMember(ctx, spaceId);
+      enforce(canLinkSlackProfile(await this.k.store.getMember(ctx.memberId)));
       const profile = await this.getProfile(ctx, spaceId, messageId);
       if (memberId !== null) {
         const member = await this.k.store.getMember(memberId);
@@ -62,13 +66,58 @@ export class Imports {
     const result = await this.parse(ctx, bytes);
     return { channels: result.channels.map(c => ({ id: c.id, name: c.name, private: c.private, archived: c.archived, ...c.preview })), warnings: result.warnings, records: result.records };
   }
+  private async people(ctx: ActorCtx, payload: SlackPreview): Promise<SlackPeoplePreview> {
+    const members = (await this.k.store.listAllMembers()).filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
+    const showEmails = canReviewSlackEmails(members.find(m => m.id === ctx.memberId));
+    const emails = new Map((showEmails ? await this.k.store.reviewEmails() : []).map(m => [m.id, m.email]));
+    type Candidate = { id: string; name: string; email?: string };
+    const byName = new Map<string, Candidate[]>(), byEmail = new Map<string, Candidate[]>();
+    function add(index: Map<string, Candidate[]>, key: string, candidate: Candidate) {
+      const bucket = index.get(key);
+      if (bucket) bucket.push(candidate); else index.set(key, [candidate]);
+    }
+    for (const m of members) {
+      const email = emails.get(m.id);
+      const candidate = { id: m.id, name: m.displayName, ...(email ? { email } : {}) };
+      add(byName, normalizeName(candidate.name), candidate);
+      if (email) add(byEmail, email, candidate);
+    }
+    const ids = new Set(payload.channels.flatMap(c => [...channelPeople(c)]));
+    return { people: payload.identities.filter(i => ids.has(i.id) && i.kind === 'person').map(i => {
+      const emailMatches = i.email && byEmail.get(i.email);
+      const candidates = emailMatches || byName.get(normalizeName(i.fullName || '')) || [];
+      const conflict = i.email && candidates.some(c => c.email && c.email !== i.email);
+      return { id: i.id, name: i.fullName || i.name, candidates,
+        ...(showEmails && i.email ? { email: i.email } : {}),
+        reason: emailMatches ? 'email' : conflict ? 'conflict' : candidates.length ? 'name' : 'none' };
+    }) };
+  }
+  private selectChannels(payload: SlackPreview, channelIds: string[]) {
+    const ids = new Set(channelIds);
+    payload.channels = payload.channels.filter(c => ids.has(c.id));
+    if (payload.channels.length !== ids.size) throw new HarborError('invalid_request', 'A selected channel is missing from the archive');
+  }
+  async previewPeople(ctx: ActorCtx, bytes: Uint8Array, channelIds: string[]) {
+    const payload = await this.parse(ctx, bytes);
+    this.selectChannels(payload, channelIds);
+    return this.people(ctx, payload);
+  }
   async start(ctx: ActorCtx, bytes: Uint8Array, input: SlackImportSelection): Promise<SlackImportJob> {
     this.k.guardWrite();
     const payload = await this.parse(ctx, bytes);
-    const ids = new Set(input.channelIds);
-    payload.channels = payload.channels.filter(c => ids.has(c.id));
-    if (payload.channels.length !== ids.size) throw new HarborError('invalid_request', 'A selected channel is missing from the archive');
-    const key = createHash('sha256').update(JSON.stringify([ctx.memberId, input.workspace, [...ids].sort(), input.existingChannels ?? 'skip'])).update(bytes).digest('hex');
+    this.selectChannels(payload, input.channelIds);
+    const scope = [ctx.memberId, input.workspace, [...input.channelIds].sort(), input.existingChannels ?? 'skip'];
+    if (input.links?.length) {
+      const choices = new Map((await this.people(ctx, payload)).people.map(p => [p.id, p.candidates]));
+      for (const link of input.links) {
+        if (!choices.get(link.userId)?.some(c => c.id === link.memberId)) throw new HarborError('invalid_request', 'Profile suggestions changed. Review People again.');
+        choices.delete(link.userId);
+      }
+      payload.links = [...input.links].sort((a,b) => a.userId.localeCompare(b.userId));
+      scope.push(payload.links.map(l => JSON.stringify([l.userId, l.memberId])));
+    }
+    for (const identity of payload.identities) delete identity.email;
+    const key = createHash('sha256').update(JSON.stringify(scope)).update(bytes).digest('hex');
     const job = await this.k.store.withSpaceLock(`slack-owner:${ctx.memberId}`, async () => {
       await this.k.requireOrgMember(ctx);
       const existing = await this.k.store.getSlackJobByKey(key);
@@ -79,8 +128,8 @@ export class Imports {
       if (input.existingChannels === 'append') for (const channel of job.channels) {
         const existing = await this.k.store.getSlackSource(ctx.memberId, input.workspace, channel.id);
         if (existing) {
-          const { membership } = await this.k.requireMembership(ctx, existing);
-          enforce(canAppendSlackImport(membership));
+          await this.k.requireMember(ctx, existing);
+          enforce(canAppendSlackImport(await this.k.store.getMember(ctx.memberId)));
           channel.spaceId = existing; channel.existing = true;
         }
       }
@@ -144,8 +193,8 @@ export class Imports {
               if (existing && existing !== spaceId) throw new HarborError('invalid_request', 'Import destination changed. Start a new import.');
               if (existing) {
                 target.spaceId = existing;
-                const { membership } = await this.k.requireMembership({ memberId: r.ownerId }, existing);
-                enforce(canAppendSlackImport(membership));
+                await this.k.requireMember({ memberId: r.ownerId }, existing);
+                enforce(canAppendSlackImport(await this.k.store.getMember(r.ownerId)));
               }
               const progress = { jobId: r.job.id, id: target.id, processed: 0 };
               this.currentChannel = progress;
@@ -179,9 +228,22 @@ export class Imports {
     if (!channel.name || channel.name.length > 128) throw new HarborError('invalid_request', 'Channel name must contain 1–128 characters');
     if (!append) {
       await this.k.store.putSpace({ id: spaceId, name: channel.name, kind: 'shared', visibility: 'private', isDefault: false, createdAt: now, archived: channel.archived, graph: false });
-      const membership = { spaceId, memberId: r.ownerId, joinedAt: now, role: 'admin' as const };
+      const membership = { spaceId, memberId: r.ownerId, joinedAt: now };
       await this.k.store.putMembership(membership);
       await this.k.appendNext(spaceId, now, { type: 'membership', membership, action: 'joined' });
+    }
+    if (r.payload?.links?.length) {
+      const participants = channelPeople(channel);
+      const visible = new Set((await this.k.store.listAllMembers()).filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt).map(m => m.id));
+      for (const { userId, memberId } of r.payload.links) {
+        if (!participants.has(userId)) continue;
+        if (!visible.has(memberId)) throw new HarborError('invalid_request', 'A confirmed person is no longer available.');
+        const existing = await this.k.store.getSlackProfileLink(spaceId, r.job.workspace, userId);
+        if (existing === memberId) continue;
+        await this.k.store.putSlackProfileLink(spaceId, r.job.workspace, userId, memberId);
+        await this.k.appendNext(spaceId, now, { type: 'slack_profile_linked', workspace: r.job.workspace, userId, memberId,
+          by: this.k.attributionOf({ memberId: r.ownerId }, { actingMode: 'direct' }) });
+      }
     }
     const previous = append ? (await this.k.store.listMessagesBySpace(spaceId)).filter(m => m.author.slack?.workspace === r.job.workspace && m.author.slack?.channelId === channel.id) : [];
     const names = new Map(r.payload!.identities.map(i => [i.id, i.name]));

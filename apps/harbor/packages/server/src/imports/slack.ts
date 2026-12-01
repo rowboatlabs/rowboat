@@ -3,7 +3,7 @@ import { crc32 } from 'node:zlib';
 import { fromBuffer, type ZipFile, type Entry } from 'yauzl';
 
 /** Internal preview contract: source identities are never Harbor members (2026-11-12). */
-export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean }
+export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean; fullName?: string; email?: string }
 export interface SlackReaction { name: string; count: number; users: string[] }
 export interface SlackMessage {
   id: string; timestamp: string; authorId: string; text: string;
@@ -18,6 +18,7 @@ export interface SlackChannel {
 }
 export interface SlackWarning { code: string; path: string; record?: number; detail: string }
 export interface SlackPreview {
+  links?: { userId: string; memberId: string }[];
   channels: SlackChannel[]; identities: SlackIdentity[]; warnings: SlackWarning[];
   records: { read: number; accepted: number; skipped: number; superseded: number };
 }
@@ -113,14 +114,16 @@ export async function previewSlackExport(bytes: Buffer, overrides: Partial<Slack
     if (!id) { warn('invalid_identity', userPath, 'User without an ID was skipped.'); continue; }
     if (identities.has(id)) fail('invalid_export', `Duplicate user ID in ${userPath}.`);
     const p = obj(u.profile);
-    identities.set(id, { id, name: str(p.display_name) || str(p.real_name) || str(u.real_name) || str(u.name) || id, kind: u.is_bot === true ? 'bot' : 'person', deleted: u.deleted === true });
+    const fullName = str(p.real_name) || str(u.real_name);
+    const email = str(p.email).trim().toLowerCase();
+    identities.set(id, { id, fullName, email, name: str(p.display_name) || str(p.real_name) || str(u.real_name) || str(u.name) || id, kind: u.is_bot === true || u.is_app_user === true || id === 'USLACKBOT' ? 'bot' : 'person', deleted: u.deleted === true });
   }
   const useIdentity = (id: string, path: string, bot = false, name = '') => {
     const existing = identities.get(id);
     if (!existing) {
       identities.set(id, { id, name: name || id, kind: bot ? 'bot' : 'unknown', deleted: false });
       if (!bot) warn('unknown_author', path, `No user record for ${id}.`);
-    } else if (bot && existing.kind === 'unknown') {
+    } else if (bot && existing.kind !== 'bot') {
       existing.kind = 'bot'; existing.name = name || existing.name;
     } else if (bot && existing.name === id && name) existing.name = name;
   };

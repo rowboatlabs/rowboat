@@ -32,6 +32,19 @@ describe('oidc auth driver', () => {
     await new Promise<void>((resolve) => as.server.close(() => resolve()));
   });
 
+  it('retains the latest verified address for People review and clears it on a newer unverified claim', async () => {
+    const iat = Math.floor(Date.now() / 1000);
+    const signIn = async (email_verified: boolean, issuedAt: number) => {
+      const token = await as.mint({email: ' Avery@Example.org ', email_verified, iat: issuedAt});
+      expect((await restClient(harbor, token).get('/v1/me')).status).toBe(200);
+    };
+    await signIn(true, iat);
+    expect(await harbor.store.reviewEmails()).toEqual([{id:'ramnique',email:'avery@example.org'}]);
+    await signIn(false, iat + 1);
+    await signIn(true, iat);
+    expect(await harbor.store.reviewEmails()).toEqual([]);
+  });
+
   it('serves RFC 9728 protected-resource metadata naming the AS', async () => {
     const res = await fetch(`${harbor.url}/.well-known/oauth-protected-resource`);
     expect(res.status).toBe(200);

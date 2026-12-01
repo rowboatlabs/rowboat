@@ -19,7 +19,7 @@ export type HarborChannel =
   | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
   | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
   | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
-  | 'spaces:previewSlackImport'
+  | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
@@ -66,6 +66,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
   return {
     'spaces:getSlackProfile': args => getClient(args.orgId).getSlackProfile(args.spaceId, args.messageId),
     'spaces:linkSlackProfile': args => getClient(args.orgId).linkSlackProfile(args.spaceId, args.messageId, args.memberId),
+    'spaces:previewSlackPeople': args => getClient(args.orgId).previewSlackPeople(args),
     'spaces:startSlackImport': args => getClient(args.orgId).startSlackImport(args),
     'spaces:listSlackImports': args => getClient(args.orgId).listSlackImports(),
     'spaces:getSlackImport': args => getClient(args.orgId).getSlackImport(args.jobId),

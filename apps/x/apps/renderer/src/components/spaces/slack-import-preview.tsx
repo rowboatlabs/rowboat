@@ -50,6 +50,20 @@ function ImportJob({ job, retry, onOpenSpace }: {
 
 // 2026-11-16: preview first, then explicit durable import; shared by creation and settings.
 export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string; onOpenSpace?: (spaceId: string) => void }) {
+    const [step, setStep] = useState(0)
+    const [people, setPeople] = useState<spaces.SlackPeoplePreview['people']>([])
+    const [links, setLinks] = useState<Record<string, string>>({})
+    const [personPage, setPersonPage] = useState(0)
+    const reviewPeople = async () => {
+        setBusy(true); setError('')
+        try {
+            const result = await window.ipc.invoke('spaces:previewSlackPeople', { orgId, bytes, workspace, channelIds: [...selected] })
+            setPeople(result.people)
+            setLinks(current => Object.fromEntries(result.people.filter(p => p.candidates.some(c => c.id === current[p.id])).map(p => [p.id, current[p.id]!])))
+            setPersonPage(0); setStep(2)
+        } catch (e) { setError(e instanceof Error ? e.message : 'Could not load people.') }
+        finally { setBusy(false) }
+    }
     const [bytes, setBytes] = useState('')
     const [workspace, setWorkspace] = useState('')
     const [append, setAppend] = useState(false)
@@ -77,9 +91,9 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const start = async () => {
         setStarting(true); setError('')
         try {
-            const job = await window.ipc.invoke('spaces:startSlackImport', { orgId, bytes, workspace: workspace.trim().toLowerCase(), channelIds: [...selected], existingChannels: append ? 'append' : 'skip' })
+            const job = await window.ipc.invoke('spaces:startSlackImport', { orgId, bytes, workspace: workspace.trim().toLowerCase(), channelIds: [...selected], links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({userId, memberId})), existingChannels: append ? 'append' : 'skip' })
             setJobs(current => [job, ...current.filter(j => j.id !== job.id)])
-            setBytes(''); setPreview(null); setSelected(new Set())
+            setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected(new Set())
         } catch (err) { setError(err instanceof Error ? err.message : 'Could not start import.') }
         finally { setStarting(false) }
     }
@@ -97,6 +111,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const generation = useRef(0)
     useEffect(() => () => { generation.current++ }, [orgId])
     const upload = async (file?: File) => {
+        setLinks({}); setPeople([])
         const request = ++generation.current
         setBytes(''); setPreview(null); setSelected(new Set()); setError(''); setPage(0); setQuery(''); setFilename(file?.name ?? '')
         if (!file) return
@@ -129,10 +144,12 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
             <div><h2 className="text-lg font-semibold">Bring your Slack history</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Choose the conversations to bring with you. Each channel gets its own Rowboat space.</p></div>
         </div>
-        <ol aria-label="Import steps" className="grid grid-cols-3 gap-2 text-xs">
-            {['Upload ZIP', 'Choose channels', 'Import history'].map((step, index) => <li key={step} aria-current={(starting || jobs.some(job => job.status === 'queued' || job.status === 'running') ? 2 : preview ? 1 : 0) === index ? 'step' : undefined} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2 text-muted-foreground aria-[current=step]:bg-muted aria-[current=step]:text-foreground"><span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current">{index + 1}</span>{step}</li>)}
+        <ol aria-label="Import steps" className="grid grid-cols-4 gap-2 text-xs">
+            {['Upload', 'Channels', 'People', 'Progress'].map((title, index) => <li key={title} aria-current={step === index ? 'step' : undefined} className="flex items-center gap-2 rounded-lg bg-muted/40 p-2 text-muted-foreground aria-[current=step]:bg-muted aria-[current=step]:text-foreground"><span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current">{index + 1}</span>{title}</li>)}
         </ol>
-        {jobs[0] && <ImportJob job={jobs[0]} retry={retry} onOpenSpace={onOpenSpace} />}
+        {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+        {step === 0 && <>
+        <label className="block text-sm font-medium">Slack workspace domain<Input className="mt-2" value={workspace} onChange={e => setWorkspace(e.target.value)} placeholder="team.slack.com" /></label>
         <SlackImportGuide />
         <div className="rounded-xl border border-dashed border-border bg-muted/10 p-4">
             <label className="block text-sm font-medium"><span className="flex items-center gap-2"><FileArchive className="size-4" aria-hidden />Slack export ZIP (up to 100 MiB)</span>
@@ -142,11 +159,14 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
             {busy && <p role="status" className="mt-3 flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" aria-hidden />Uploading and checking {filename}…</p>}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">Only you are added to new spaces. Invite teammates separately. Attachment links are kept; files are not downloaded. DMs and canvases are skipped.</p>
-        {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-        {preview && <>
-            <h3 className="text-sm font-semibold">Review your export</h3>
-            <p role="status" className="rounded-lg bg-muted/40 p-3 text-sm break-words">{filename}: {preview.channels.length} channels found. {preview.records.accepted} messages or deletion markers ready, {preview.records.skipped} unsupported records skipped, {preview.records.superseded} older versions replaced.</p>
-            <p className="text-xs text-muted-foreground">Counts include retained deletion records. File links are preserved; files are not downloaded. DMs and canvases are not supported.</p>
+        {preview && <p role="status" className="text-sm">{filename} · {preview.channels.length} channels · {preview.records.accepted} records ready</p>}
+        {preview && preview.warnings.length > 0 && <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm">{preview.warnings.length} warnings — review before importing</summary><ul className="mt-2 max-h-48 space-y-2 overflow-auto text-xs">{preview.warnings.slice(0, 100).map((w, i) => <li key={i} className="break-words"><strong>{w.code}</strong>: {w.path}{w.record !== undefined ? ` (record ${w.record})` : ''} — {w.detail}</li>)}</ul>{preview.warnings.length > 100 && <p className="text-xs">Showing the first 100 warnings.</p>}</details>}
+        <div className="flex items-center justify-between">
+            {jobs.length > 0 && <Button variant="ghost" onClick={() => setStep(3)}>Recent imports</Button>}
+            <Button className="ml-auto" disabled={!preview || busy || !/^[a-z0-9][a-z0-9.-]{0,127}$/i.test(workspace.trim())} onClick={() => setStep(1)}>Choose channels</Button>
+        </div></>}
+        {step === 1 && preview && <fieldset disabled={busy} className="space-y-4">
+            <h3 className="text-base font-semibold">Choose channels</h3>
             {preview.channels.length === 0 ? <p>No supported channels were found in this export.</p> : <>
                 <Input aria-label="Search Slack channels" placeholder="Search channels…" value={query} onChange={e => {setQuery(e.target.value);setPage(0)}} />
                 <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setSelected(new Set(channels.map(c => c.id)))}>Select matching channels</Button><Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear selection</Button></div>
@@ -157,19 +177,26 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                 <p className="text-sm" aria-live="polite">{chosen.length} channels selected · {chosen.reduce((n, c) => n + c.messages, 0)} messages · {chosen.reduce((n, c) => n + c.replies, 0)} replies</p>
             </>}
             {chosen.length > 0 && <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
-                <h3 className="text-sm font-semibold">Ready to import</h3>
-                <label className="block text-sm">Slack workspace domain<Input value={workspace} onChange={e => setWorkspace(e.target.value)} placeholder="team.slack.com" /></label>
-                <p className="text-xs text-muted-foreground">For example, team.slack.com — use the same domain each time so we can recognize previous imports. Choose up to 100 channels.</p>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={append} onChange={e => setAppend(e.target.checked)} />Append new messages to channels I previously imported</label>
                 {chosen.length > 100 && <p role="alert" className="text-sm text-destructive">Select 100 channels or fewer to start this import.</p>}
-                {jobs.some(j => j.status === 'queued' || j.status === 'running') && <p role="status" className="text-sm text-muted-foreground">Another import is still running. You can start this one when it finishes.</p>}
                 {append && <p className="text-xs text-muted-foreground">Requires admin access to each destination. Existing messages, edits and deletions stay unchanged; only unseen Slack timestamps are added.</p>}
-                <Button disabled={starting || chosen.length > 100 || !workspace.trim()} onClick={() => void start()}>{starting ? 'Starting import…' : append ? `Import or update ${chosen.length} channels` : `Import ${chosen.length} channels as new spaces`}</Button>
             </div>}
-            {preview.warnings.length > 0 && <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm">{preview.warnings.length} warnings — review before importing</summary><ul className="mt-2 max-h-48 space-y-2 overflow-auto text-xs">{preview.warnings.slice(0, 100).map((w, i) => <li key={i} className="break-words"><strong>{w.code}</strong>: {w.path}{w.record !== undefined ? ` (record ${w.record})` : ''} — {w.detail}</li>)}</ul>{preview.warnings.length > 100 && <p className="text-xs">Showing the first 100 warnings.</p>}</details>}
+            <div className="flex justify-between"><Button variant="outline" disabled={busy} onClick={() => setStep(0)}>Back</Button>
+                <Button disabled={busy || !chosen.length || chosen.length > 100} onClick={() => void reviewPeople()}>{busy ? 'Finding people…' : 'Review people'}</Button></div>
+        </fieldset>}
+        {step === 2 && <>
+            <div><h3 className="text-base font-semibold">Link Slack people</h3><p className="mt-1 text-sm text-muted-foreground">Choose which Rowboat profiles to show on imported history. Linking someone keeps space access separate.</p></div>
+            {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <Button variant="outline" size="sm" onClick={() => setLinks(current => ({ ...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id])) }))}>Confirm all unique email matches</Button>}
+            <div className="max-h-80 divide-y overflow-auto rounded-lg border">{!people.length && <p className="p-3 text-sm">No people found in these channels.</p>}
+            {people.slice(personPage * 50, (personPage + 1) * 50).map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                <div><span className="font-medium">{p.name}</span>{p.email && <span className="ml-2 text-xs text-muted-foreground">{p.email}</span>}<p className="text-xs text-muted-foreground">{p.id} · {{email: 'Verified email match', name: 'Exact full-name match', conflict: 'Full name matches, emails differ', none: 'No matching profile'}[p.reason]}{p.candidates.length > 1 && ' · Multiple profiles'}</p>{p.candidates.length === 1 && <p className="mt-1 text-xs">Suggested profile · {p.candidates[0]!.name}{p.candidates[0]!.email && ` · ${p.candidates[0]!.email}`}</p>}</div>
+                {p.candidates.length > 0 ? <select aria-label={`Rowboat profile for ${p.name}`} className="max-w-full rounded-md border bg-background p-2" value={links[p.id] || ''} onChange={e => setLinks({...links, [p.id]: e.target.value})}><option value="">Leave unlinked</option>{p.candidates.map(c => <option key={c.id} value={c.id}>{c.name}{c.email && ` · ${c.email}`}{p.candidates.length > 1 && ` · ${c.id}`}</option>)}</select> : <span className="text-xs text-muted-foreground">Unlinked</span>}
+            </div>)}</div>
+            {people.length > 50 && <div className="flex justify-between"><Button variant="ghost" disabled={!personPage} onClick={() => setPersonPage(personPage - 1)}>Previous people</Button><Button variant="ghost" disabled={(personPage + 1) * 50 >= people.length} onClick={() => setPersonPage(personPage + 1)}>Next people</Button></div>}
+            <p className="text-sm">{Object.values(links).filter(Boolean).length} of {people.length} profiles linked · {chosen.length} channels selected</p>
+            <div className="flex justify-between"><Button variant="outline" disabled={starting} onClick={() => setStep(1)}>Back</Button><Button disabled={starting} onClick={() => void start()}>{starting ? 'Starting…' : 'Start import'}</Button></div>
         </>}
-        {jobs.length > 1 && <details><summary className="cursor-pointer text-sm">Previous imports ({jobs.length - 1})</summary>
-            <div className="mt-2 space-y-2">{jobs.slice(1).map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)}</div>
-        </details>}
+        {step === 3 && <Button variant="outline" size="sm" onClick={() => setStep(0)}>Back to upload</Button>}
+        {step === 3 && jobs.map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)}
     </section>
 }

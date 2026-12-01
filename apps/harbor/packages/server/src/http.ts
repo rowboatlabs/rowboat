@@ -315,6 +315,10 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.linkSlackProfile.request);
     return reply(c, routes.linkSlackProfile.response, await service.linkSlackProfile(actor(c), p.spaceId, p.messageId, input.memberId));
   });
+  app.post(routes.previewSlackPeople.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.previewSlackPeople.response, await service.previewSlackPeople(actor(c), await slackImportBody(c)));
+  });
   app.post(routes.startSlackImport.path, async c => {
     c.header('Cache-Control', 'no-store');
     return reply(c, routes.startSlackImport.response, await service.startSlackImport(actor(c), await slackImportBody(c)));

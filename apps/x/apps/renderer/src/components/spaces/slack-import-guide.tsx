@@ -27,7 +27,7 @@ export function SlackImportGuide() {
                     <li>Open <strong>New space → Import from Slack</strong>, or <strong>Space settings → Imports</strong> to import later.</li>
                     <li>Choose your ZIP below. Uploading only checks the export; it does not create spaces yet.</li>
                     <li>Select the channels you want and read any warnings. Each selected channel becomes its own space, even when you start from an existing space’s settings.</li>
-                    <li>Enter the original Slack workspace domain, such as <strong>team.slack.com</strong>, then start the import. You can leave this screen while it runs.</li>
+                    <li>Review suggested profiles in People, confirm the links you want, then select Start import. You can leave this screen while it runs.</li>
                     <li>Return to Recent imports to check progress, open imported spaces, or retry unfinished channels after a failure.</li>
                 </ol>
             </section>
@@ -58,12 +58,12 @@ export function SlackImportGuide() {
             </section>
             <section className="space-y-2">
                 <h3 className="font-semibold">3. Invite people and map senders</h3>
-                <p>Each new space initially contains only you. Invite people separately. As a space admin, click an imported Slack sender and choose an existing Rowboat member. Their imported messages then show that member’s name, avatar, and profile. This is optional and can be changed or removed using Sender mapping.</p>
+                <p>Each new space initially contains only you. Invite people separately. As an organization admin in the space, click an imported Slack sender and choose an existing Rowboat member. Their imported messages then show that member’s name, avatar, and profile. This is optional and can be changed or removed using Sender mapping.</p>
                 <p className="text-muted-foreground">The original Slack sender ID stays saved. Mapping does not invite anyone or grant access. Historical mentions and reactions do not send new notifications.</p>
             </section>
             <section className="space-y-2">
                 <h3 className="font-semibold">Importing more history later</h3>
-                <p>Upload another export using the same workspace domain. Previously imported channels are skipped by default. Choose “Append new messages” to add unseen messages to your previous destinations; you must still be an admin there. Existing messages, edits, and deletions are not synchronized.</p>
+                <p>Upload another export using the same workspace domain. Previously imported channels are skipped by default. Choose “Append new messages” to add unseen messages to your previous destinations; you must belong to the destination and administer the organization. Existing messages, edits, and deletions are not synchronized.</p>
                 <p className="text-muted-foreground">Up to 100 channels per import. ZIP files can be up to 100 MiB; the export must also stay within 100 MiB unpacked, 10 MiB per file, and 100,000 records. If a limit is reached, export a smaller date range and import in batches. A smaller ZIP alone may not reduce the unpacked size.</p>
             </section>
         </div>

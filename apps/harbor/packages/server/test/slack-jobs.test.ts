@@ -24,7 +24,7 @@ const settled = async (id: string) => {
   }, { timeout: 15000, interval: 50 });
   return job;
 };
-beforeAll(async () => { harbor = await startTestHarbor({ seedMembers: [{ id: 'importer', displayName: 'Importer' }, { id: 'outsider', displayName: 'Outsider' }] }); });
+beforeAll(async () => { harbor = await startTestHarbor({ seedMembers: [{ id: 'importer', displayName: 'Importer' }, { id: 'outsider', displayName: 'Outsider' }] }); await harbor.store.putMember({id:'importer',displayName:'Importer',kind:'human',role:'admin'}); });
 afterAll(async () => { await harbor?.close(); });
 it('imports private history and threads without memberships, mentions or invocations; HTTP/MCP parity', async () => {
   const job = await settled((await start('team.slack.com')).id);
@@ -149,7 +149,7 @@ it('links legacy profiles per space with admin gates, audit, idempotence and MCP
   expect(await (await request(path)).json()).toMatchObject({ userId: 'U1', name: 'Alex', memberId: null });
   expect((await request(path, 'PUT', { memberId: 'outsider' })).status).toBe(400);
   expect((await request(path, 'GET', undefined, 'dev-outsider')).status).toBe(403);
-  await harbor.store.putMembership({ spaceId, memberId: 'outsider', role: 'member', joinedAt: new Date().toISOString() });
+  await harbor.store.putMembership({ spaceId, memberId: 'outsider', joinedAt: new Date().toISOString() });
   expect((await request(path, 'PUT', { memberId: 'outsider' }, 'dev-outsider')).status).toBe(403);
   const linked = await request(path, 'PUT', { memberId: 'outsider' });
   expect(linked.status).toBe(200);
@@ -195,9 +195,10 @@ it('appends unseen timestamps to existing channels without changing history or a
   const deleted = await settled((await start('incremental.slack.com', { ...input, bytes: zip({ ...extra, 'after-delete.json': [] }).toString('base64') })).id);
   expect(deleted.status).toBe('completed');
   expect(await harbor.store.getMessage(spaceId, before[0]!.id)).toMatchObject({ body: '', deletedAt: expect.any(String) });
-  await harbor.store.putMembership({ spaceId, memberId: 'outsider', role: 'admin', joinedAt: new Date().toISOString() });
-  expect(await harbor.store.setMembershipRole(spaceId, 'importer', 'member')).toBe('ok');
+  expect(await harbor.store.setMemberRole('outsider', 'admin')).toBe('ok');
+  expect(await harbor.store.setMemberRole('importer', 'member')).toBe('ok');
   expect((await request('/v1/imports/slack/jobs', 'POST', { ...input, bytes: zip({ ...extra, 'another.json': [] }).toString('base64'), workspace: 'incremental.slack.com', channelIds: ['C1'] })).status).toBe(403);
+  expect(await harbor.store.setMemberRole('importer', 'admin')).toBe('ok');
 });
 it('does not recreate a destination deleted after an append job was queued', async () => {
   const first = await settled((await start('deleted-destination.slack.com')).id);

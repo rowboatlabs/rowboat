@@ -299,6 +299,8 @@ export interface Store {
   /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
+  recordVerifiedEmail(memberId: string, email: string | null, issuedAt: number): Promise<void>;
+  reviewEmails(): Promise<{ id: string; email: string }[]>;
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;

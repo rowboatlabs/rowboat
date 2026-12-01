@@ -430,6 +430,16 @@ interface AssetRow {
 export const DEFAULT_ORG_ID = 'org-default';
 
 export class PgStore implements Store {
+  async recordVerifiedEmail(memberId: string, email: string | null, issuedAt: number) {
+    await this.sql.query(`insert into verified_profile_emails(org_id,member_id,email,issued_at)
+      select org_id,id,$3,$4 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
+      on conflict (org_id,member_id) do update set email=excluded.email, issued_at=excluded.issued_at
+      where verified_profile_emails.issued_at < excluded.issued_at or
+        (verified_profile_emails.issued_at = excluded.issued_at and excluded.email is null and verified_profile_emails.email is not null)`, [this.orgId, memberId, email, issuedAt]);
+  }
+  async reviewEmails(): Promise<{ id: string; email: string }[]> {
+    return this.sql.query('select member_id as id, email from verified_profile_emails where org_id=$1 and email is not null', [this.orgId]);
+  }
   async getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined> {
     return (await this.sql.query<{member_id: string}>('select member_id from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]))[0]?.member_id;
   }
@@ -627,6 +637,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from verified_profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -643,6 +654,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
+      await tx.query('delete from verified_profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)

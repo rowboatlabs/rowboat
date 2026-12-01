@@ -226,6 +226,7 @@ const HISTORICAL_KEY_ORDER = [
     "get_slack_import",
     "retry_slack_import",
     "preview_slack_import",
+      "preview_slack_people",
     "whoami",
     "update_profile",
     "list_members",

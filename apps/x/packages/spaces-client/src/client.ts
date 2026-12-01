@@ -372,6 +372,9 @@ export class SpacesClient {
   linkSlackProfile(spaceId: string, messageId: string, memberId: string | null) {
     return this.request('PUT', this.space(spaceId, `/messages/${encodeURIComponent(messageId)}/slack-profile`), routes.linkSlackProfile.response, { memberId });
   }
+  previewSlackPeople(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
+    return this.request('POST', routes.previewSlackPeople.path, routes.previewSlackPeople.response, input);
+  }
   startSlackImport(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
     return this.request('POST', routes.startSlackImport.path, routes.startSlackImport.response, input);
   }

@@ -183,6 +183,8 @@ async function dispatch(
       const p = args as { spaceId: string; messageId: string; memberId: string | null };
       return service.linkSlackProfile(ctx, p.spaceId, p.messageId, p.memberId);
     }
+    case 'preview_slack_people':
+      return service.previewSlackPeople(ctx, args as import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string });
     case 'start_slack_import':
       return service.startSlackImport(ctx, args as import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string });
     case 'list_slack_imports': return service.listSlackImports(ctx);

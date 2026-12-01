@@ -84,6 +84,7 @@ describe('agent face (MCP)', () => {
       'open_direct',
       'post_message',
       'preview_slack_import',
+      'preview_slack_people',
       'propose_change',
       'react',
       'read_activity',

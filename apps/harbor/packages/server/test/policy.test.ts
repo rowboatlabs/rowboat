@@ -333,10 +333,10 @@ describe('secrets in a message (2026-11-04)', () => {
 });
 
 import { canLinkSlackProfile, canAppendSlackImport } from '../src/policy.js';
-it('requires a space admin for legacy profile links and appended history', () => {
+it('requires an organization admin for legacy profile links and appended history', () => {
   for (const rule of [canLinkSlackProfile, canAppendSlackImport]) {
     expect(rule(undefined)?.code).toBe('forbidden');
-    expect(rule({ spaceId: 's', memberId: 'm', joinedAt: '2026-11-17T00:00:00.000Z', role: 'member' })?.code).toBe('forbidden');
-    expect(rule({ spaceId: 's', memberId: 'm', joinedAt: '2026-11-17T00:00:00.000Z', role: 'admin' })).toBeNull();
+    expect(rule({ id: 'm', displayName: 'Member', kind: 'human', role: 'member' })?.code).toBe('forbidden');
+    expect(rule({ id: 'm', displayName: 'Member', kind: 'human', role: 'admin' })).toBeNull();
   }
 });

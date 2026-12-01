@@ -132,7 +132,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     service.attachGraph(jev, graphOptions);
     service.startGraph();
   }
-  const auth = bindAuth(input.auth, store);
+  const auth = bindAuth(input.auth, store, () => !service.readOnly);
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
     buildHttpApp({

@@ -22,6 +22,8 @@ export interface AuthIdentity {
   sub: string;
   /** IdP-verified profile claims, used to seed displayName at invite binding. */
   email?: string;
+  emailVerified?: boolean;
+  issuedAt?: number;
   name?: string;
 }
 
@@ -53,7 +55,7 @@ export interface OrgAuth {
   metadata(): { authorizationServers: string[] } | undefined;
 }
 
-export function bindAuth(driver: AuthDriver, store: Store): OrgAuth {
+export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true): OrgAuth {
   return {
     authenticate: async (authorization, queryToken) => {
       // Agent keys (spec §4 Agent members, 2026-09-29) are the org's own
@@ -72,6 +74,10 @@ export function bindAuth(driver: AuthDriver, store: Store): OrgAuth {
       if (identity.iss === AGENT_KEY_ISSUER) return resolveAgentKey(store, identity.sub);
       const member = await driver.resolveMember(store, identity);
       enforce(canSignIn(member));
+      if (canWrite() && member.kind === 'human' && identity.emailVerified !== undefined && Number.isSafeInteger(identity.issuedAt)) {
+        const email = identity.emailVerified && identity.email?.trim().toLowerCase();
+        await store.recordVerifiedEmail(member.id, email || null, identity.issuedAt!);
+      }
       return member;
     },
     metadata: () => driver.metadata?.(),
