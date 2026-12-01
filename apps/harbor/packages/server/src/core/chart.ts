@@ -513,7 +513,7 @@ export class OrgChart {
         if (!was || was.holder !== position.holder || was.podId !== position.podId) enforce(canHoldPosition(await this.k.store.getMember(position.holder), position.holder));
       }
       if (pod.parent === undefined) {
-        // No lead above to take what it cannot settle (spec §7 The org chart): the chain of who reports to whom ends at a person.
+        // No lead above to take what it cannot settle (spec §5 Pods and the org chart): the chain of who reports to whom ends at a person.
         const holder = leads[0]!.holder !== undefined ? await this.k.store.getMember(leads[0]!.holder) : undefined;
         if (!holder || holder.kind !== 'human') throw new HarborError('invalid_request', `the lead of a top-level pod must be a person: ${pod.name} needs one`);
       }
@@ -620,7 +620,7 @@ export class OrgChart {
     }
     for (const position of changed) await store.putPosition(position);
 
-    // Who each space gains: the holders these changes put in it, and the lead of the pod above (spec §7: membership flows down).
+    // Who each space gains: the holders these changes put in it, and the lead of the pod above (spec §5 Pods and the org chart: membership flows down).
     const leadOf = (state: ReadonlyMap<string, StoredPosition>, podId: string): StoredPosition | undefined => [...state.values()].find((p) => p.podId === podId && p.lead);
     const arrived = (position: StoredPosition): boolean => {
       const was = before.positions.get(position.id);

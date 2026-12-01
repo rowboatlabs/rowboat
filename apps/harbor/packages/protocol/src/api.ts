@@ -1742,9 +1742,7 @@ export const routes = {
    * manage every pod the batch changes, as an admin or as the person who
    * leads it or a pod above it, and be a member of its space; a top-level
    * pod is an admin's to make. `created` maps each `ref` in the batch to the
-   * id it was given, and `chart` is the chart afterwards. When the chart
-   * moved under a batch while it waited, the answer is `conflict` and the
-   * same batch may be sent again.
+   * id it was given, and `chart` is the chart afterwards.
    */
   applyChart: {
     method: 'POST',

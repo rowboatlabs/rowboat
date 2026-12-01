@@ -24,3 +24,12 @@ export async function vacateOnLeave(k: Kernel, spaceId: string, memberId: string
   }
   k.chartChanged();
 }
+
+/**
+ * Inside the space lock. A pod's name, who can find it and whether it is
+ * archived are its space's own, and a deleted space takes its pod with it:
+ * a change to any of them is a change to the chart, when the space is a pod.
+ */
+export async function podSpaceChanged(k: Kernel, spaceId: string): Promise<void> {
+  if (await k.store.getPod(spaceId)) k.chartChanged();
+}

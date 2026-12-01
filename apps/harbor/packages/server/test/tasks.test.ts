@@ -230,8 +230,16 @@ describe('where a task stands', () => {
     expect(done.message!.mentions.sort()).toEqual(['arjun', 'tushar']);
     expect(done.message!.body).toBe(`📋 **Rotate keys** done · ${token(ARJUN)} ${token(TUSHAR)}\n\nRotated, old keys revoked.`);
     expect(taskIsLive(done.task.status)).toBe(false);
+    // When it finished and who finished it stay put through a later edit, and go when it reopens.
+    expect(done.task.finishedBy).toMatchObject({ memberId: 'priya' });
+    const edited = await update(task.id, { title: 'Rotate the keys' });
+    expect(edited.task.finishedAt).toBe(done.task.finishedAt);
+    expect(edited.task.finishedBy).toMatchObject({ memberId: 'priya' });
     // Either end reopens.
-    expect((await update(task.id, { status: 'open' })).task.status).toBe('open');
+    const reopened = await update(task.id, { status: 'open' });
+    expect(reopened.task.status).toBe('open');
+    expect(reopened.task.finishedAt).toBeUndefined();
+    expect(reopened.task.finishedBy).toBeUndefined();
   });
 
   it('a reviewed task goes to its reviewer, who alone marks it done or sends it back', async () => {

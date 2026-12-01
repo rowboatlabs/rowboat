@@ -16,7 +16,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
-import { vacateOnLeave } from './positions.js';
+import { podSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
@@ -201,6 +201,7 @@ export class Spaces {
       const updated: Space = { ...current, name: input.name };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'space_renamed', space: updated, by });
+      await podSpaceChanged(this.k, spaceId);
       return updated;
     });
   }
@@ -231,6 +232,7 @@ export class Spaces {
       const updated: Space = { ...current, archived };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: archived ? 'space_archived' : 'space_unarchived', space: updated, by });
+      await podSpaceChanged(this.k, spaceId);
       return updated;
     }, { archived: 'allow' });
   }
@@ -261,6 +263,7 @@ export class Spaces {
       const updated: Space = { ...current, visibility: input.visibility };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, at, { type: 'space_visibility_changed', space: updated, by });
+      await podSpaceChanged(this.k, spaceId);
       return { updated, changed: true, members: await this.k.store.listSpaceMembers(spaceId) };
     });
     if (changed) {
@@ -328,6 +331,8 @@ export class Spaces {
         ? await this.k.store.listAllMembers()
         : await this.k.store.listSpaceMembers(spaceId);
       const hashes = await this.k.store.listSpaceBlobHashes(spaceId);
+      // Its pod goes with it, and the pods under it become top-level (migration 070).
+      await podSpaceChanged(this.k, spaceId);
       await this.k.store.deleteSpace(spaceId);
       return { hashes, told };
     }, { archived: 'allow' });

@@ -876,6 +876,13 @@ export const Task = z.object({
   createdAt: z.iso.datetime(),
   updatedBy: Attribution.optional(),
   updatedAt: z.iso.datetime().optional(),
+  /**
+   * When it was marked done or cancelled, and by whom; absent while it is
+   * live. Kept apart from `updatedAt` so a finished task that is edited
+   * afterwards stays where it was in a log of what got done (2026-12-01).
+   */
+  finishedAt: z.iso.datetime().optional(),
+  finishedBy: Attribution.optional(),
 });
 export type Task = z.infer<typeof Task>;
 

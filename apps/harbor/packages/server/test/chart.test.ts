@@ -544,3 +544,29 @@ describe('a task from one pod to another', () => {
     expect(mineNow.tasks.map((t) => t.id)).toContain(backend.id);
   });
 });
+
+describe('a pod’s space', () => {
+  it('renamed, archived or deleted, tells every member the chart changed; a deleted pod’s pods become top-level', async () => {
+    const top = await makePod('doomed', [{ op: 'create_pod', ref: 'new:c', name: 'orphan-to-be', parent: 'new:p', lead: { holder: 'tushar' } }]);
+    const live = await liveClient(harbor, 'dev-priya');
+    try {
+      const nudged = async (act: () => Promise<unknown>) => {
+        const before = live.frames.length;
+        await act();
+        await live.until((frames) => frames.slice(before).some((f) => f.kind === 'chart_changed'), 'chart_changed');
+      };
+      await nudged(() => arjun().post(`/v1/spaces/${top}/rename`, { name: 'doomed-renamed', actingMode: 'direct' }));
+      expect(pod(await chart(), 'doomed-renamed')).toMatchObject({ spaceId: top });
+      await nudged(() => arjun().post(`/v1/spaces/${top}/archive`, { actingMode: 'direct' }));
+      await nudged(() => arjun().post(`/v1/spaces/${top}/unarchive`, { actingMode: 'direct' }));
+      await nudged(() => arjun().delete(`/v1/spaces/${top}`));
+    } finally {
+      live.close();
+    }
+    const after = await chart();
+    expect(after.pods.some((p) => p.spaceId === top)).toBe(false);
+    const orphan = pod(after, 'orphan-to-be')!;
+    expect(orphan.parent).toBeUndefined();
+    expect(orphan.parentHidden).toBeUndefined();
+  });
+});

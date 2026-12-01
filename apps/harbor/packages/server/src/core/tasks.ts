@@ -191,7 +191,13 @@ export class Tasks {
       if (same && !input.note) return { task: current, invocations: [] }; // idempotent, no event
 
       const at = this.k.now();
-      const { description: _d, assignee: _a, reviewer: _r, parent: _p, due: _due, result: _res, blocked: _b, position: _pos, ...kept } = current;
+      const { description: _d, assignee: _a, reviewer: _r, parent: _p, due: _due, result: _res, blocked: _b, position: _pos, finishedAt: _fAt, finishedBy: _fBy, ...kept } = current;
+      // When it reached an end, and by whom: set on the move there, kept through later edits, gone when it reopens.
+      const finished = taskIsLive(status)
+        ? {}
+        : movedOn || !current.finishedAt
+          ? { finishedAt: at, finishedBy: by }
+          : { finishedAt: current.finishedAt, ...(current.finishedBy ? { finishedBy: current.finishedBy } : {}) };
       // A task follows the position its assignee holds here (pods, 2026-12-01): a new assignee brings theirs, the same one keeps what it had.
       const position = handed ? await this.positionOf(spaceId, assignee) : current.position ? { position: current.position } : {};
       let task: Task = {
@@ -208,6 +214,7 @@ export class Tasks {
         ...(result ? { result } : {}),
         ...(blocked ? { blocked } : {}),
         ...position,
+        ...finished,
         ...(same ? {} : { updatedBy: by, updatedAt: at }),
       };
 
