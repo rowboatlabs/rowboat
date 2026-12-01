@@ -1214,9 +1214,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         aria-label="Huddle"
                         title="Huddle with one of your agents"
                         onClick={openHuddle}
-                        className="spaces-header-button"
+                        className={cn('spaces-header-button', !LOCAL_RUNTIME && 'font-medium text-foreground')}
                     >
                         <Headphones className="size-4" />
+                        {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. */}
+                        {!LOCAL_RUNTIME && <span className="max-[900px]:hidden">Huddle</span>}
                     </button>
                 )}
                 <button

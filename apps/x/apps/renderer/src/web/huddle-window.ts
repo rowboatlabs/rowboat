@@ -12,6 +12,10 @@ const WINDOW_NAME = 'rowboat-huddle'
 const CHANNEL = 'rowboat-huddle'
 const PAYLOAD_WAIT_MS = 3000
 const OPEN_WAIT_MS = 600
+// Long enough for a closing window to be gone.
+const CLOSE_WAIT_MS = 400
+// The huddle this tab opened, kept across a reload of it.
+const OPENED_KEY = 'rowboat.web.huddle'
 
 type Place = { orgId: string; spaceId: string; rootMessageId: string }
 type Note =
@@ -25,7 +29,24 @@ export type HuddleLayout = keyof typeof SIZES
 
 // --- the tab --------------------------------------------------------------------
 
-let waiting: { id: string; payload: HuddleWindowPayload; window: Window } | null = null
+let waiting: { id: string; payload: HuddleWindowPayload } | null = null
+
+function rememberOpened(id: string): void {
+    try {
+        sessionStorage.setItem(OPENED_KEY, id)
+    } catch {
+        // Kept only until this tab reloads.
+    }
+}
+
+function openedId(): string | null {
+    if (waiting) return waiting.id
+    try {
+        return sessionStorage.getItem(OPENED_KEY)
+    } catch {
+        return null
+    }
+}
 
 /** Opens the huddle, or brings forward the one that is going. False when the browser blocks it. */
 export function openHuddleWindow(payload: HuddleWindowPayload): boolean {
@@ -40,7 +61,8 @@ export function openHuddleWindow(payload: HuddleWindowPayload): boolean {
         return true
     }
     const id = crypto.randomUUID()
-    waiting = { id, payload, window: opened }
+    waiting = { id, payload }
+    rememberOpened(id)
     opened.location.replace(`${HUDDLE_PATH}#${id}`)
     opened.focus()
     return true
@@ -60,8 +82,8 @@ export function serveHuddleWindow(open: (place: Place) => void): () => void {
     const channel = new BroadcastChannel(CHANNEL)
     channel.onmessage = ({ data }: MessageEvent<Note>) => {
         // Only the tab that opened it answers.
-        if (!waiting || !('id' in data) || data.id !== waiting.id) return
-        if (data.kind === 'want') channel.postMessage({ kind: 'payload', id: data.id, payload: waiting.payload } satisfies Note)
+        if (!('id' in data) || data.id !== openedId()) return
+        if (data.kind === 'want' && waiting) channel.postMessage({ kind: 'payload', id: data.id, payload: waiting.payload } satisfies Note)
         if (data.kind === 'open') {
             channel.postMessage({ kind: 'opened', ask: data.ask } satisfies Note)
             open(data.place)
@@ -105,6 +127,25 @@ export function huddlePayload(): Promise<HuddleWindowPayload | null> {
 export async function openInTab(place: Place): Promise<boolean> {
     const asked = crypto.randomUUID()
     return (await ask<true>({ kind: 'open', id: huddleId(), ask: asked, place }, (d) => (d.kind === 'opened' && d.ask === asked ? true : undefined), OPEN_WAIT_MS)) === true
+}
+
+/**
+ * The huddle is over: back to the tab it came from (2026-12-01, the user:
+ * "after ending it should redirect to the spaces tab"). Some browsers open the
+ * huddle as a tab, and closing one doesn't always land there. Where this can't
+ * be closed, it becomes the app at `path`.
+ */
+export function leaveHuddle(path: () => Promise<string> | string, close: () => void = () => window.close()): void {
+    const tab = window.opener as Window | null
+    try {
+        if (tab && !tab.closed) tab.focus()
+    } catch {
+        // It has gone to another site.
+    }
+    close()
+    setTimeout(() => {
+        if (!window.closed) void Promise.resolve(path()).then((to) => window.location.assign(to))
+    }, CLOSE_WAIT_MS)
 }
 
 let layout: HuddleLayout = 'lobby'
