@@ -6,7 +6,8 @@ import { noteInvocations } from '@/hooks/use-space-invocations'
 import { noteThread } from '@/lib/spaces-read-state'
 import { refreshMyThreads } from '@/lib/spaces-my-threads'
 import { HUDDLE_TITLE_PREFIX } from '@/lib/huddle-session'
-import { HUDDLE_TASKS_MARKER } from '@/lib/huddle-tasks'
+import { HUDDLE_RECAP_HEADINGS } from '@/lib/huddle-message'
+import { HUDDLE_CARRY_ON, HUDDLE_MORE_MARKER, HUDDLE_TASKS_MARKER } from '@/lib/huddle-tasks'
 
 // Huddles phase 1 (2026-11-24, docs/huddles.md): the hand-off. The summary is
 // the root of a Session thread; the approved tasks are one reply in it that
@@ -25,9 +26,7 @@ export function huddleRootBody(agentName: string, summary: HuddleSummary): strin
     const section = (heading: string, lines: string[]) => {
         if (lines.length > 0) parts.push(`**${heading}**\n${lines.map((l) => `- ${l}`).join('\n')}`)
     }
-    section('Done since last time', summary.done)
-    section('Still broken', summary.broken)
-    section('Asked for', summary.asked)
+    for (const { key, heading } of HUDDLE_RECAP_HEADINGS) section(heading, summary[key])
     return parts.join('\n\n')
 }
 
@@ -42,6 +41,23 @@ export function huddleTasksBody(agent: HuddleAgent, tasks: HuddleTask[]): string
         `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${HUDDLE_TASKS_MARKER}, approved. Work through them one at a time, in order:`,
         items.join('\n'),
         'For each one: first check there is no open PR or issue for it already (link that one instead of making another), then do it, and say "Done: <number>. <title>" with the link on its own line before you start the next.',
+    ].join('\n\n')
+}
+
+/** Hands the agent what is left, in the same thread (2026-12-01): after it failed, was stopped, or ended early. */
+export function huddleCarryOnBody(agent: HuddleAgent, left: ReadonlyArray<{ n: number; title: string }>): string {
+    return [
+        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${HUDDLE_CARRY_ON}:`,
+        left.map((t) => `- ${t.n}. ${t.title}`).join('\n'),
+    ].join('\n\n')
+}
+
+/** Adds a task to the list in its thread (2026-12-01). Adding it is approving it. */
+export function huddleMoreBody(agent: HuddleAgent, task: { n: number; kind: 'pr' | 'issue'; title: string }): string {
+    return [
+        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} ${HUDDLE_MORE_MARKER}. Take it after the ones you already have:`,
+        `${task.n}. **${task.kind === 'pr' ? 'PR' : 'Issue'}:** ${task.title.replace(/\s+/g, ' ').trim()}`,
+        'First check there is no open PR or issue for it already (link that one instead of making another), then do it, and say "Done: <number>. <title>" with the link on its own line.',
     ].join('\n\n')
 }
 

@@ -95,9 +95,26 @@ If you start talking while it speaks, the audio stops and its reply is cut where
 | Review screen | Desktop screens | New |
 | Session thread with summary and tasks | Harbor | Reused: Sessions ([design language](spaces-design-language.md), Threads and Sessions) |
 | Agent picking up and doing the tasks | Agent | Reused: mentions to agent members; local agents in `apps/x/packages/core/src/spaces/local-agents.ts` |
-| Task card status | Desktop screens + agent replies | New: under the tasks message in the thread, read from the agent's `Done: <number>. <title>` lines and their links (shared's `huddle-tasks.ts`); nothing is stored |
+| Task card | Desktop and web screens + agent replies | New: in the thread it stands in for the tasks message (which agents, the phone and older apps read as text; it is behind ⋯). Progress comes from the agent's `Done: <number>. <title>` lines and their links (shared's `huddle-tasks.ts`) and from its runs in the thread (`lib/huddle-progress.ts`); nothing is stored |
 
 Web cannot run the talker as it is: the web app has no local runtime and no voice ([WEB.md](../apps/x/apps/renderer/WEB.md)). Web support means moving the talker and the extractor to a server.
+
+**The tasks in the thread** (2026-12-01, `components/spaces/huddle-task-card.tsx`). The card says what the agent is doing now, and lists the tasks with what came of each.
+
+| It shows | When |
+|---|---|
+| The task it is on, its activity, and Stop | Its run on the tasks is working. The agent doesn't report which task, so it is the first one left; a run that only answers a question in the thread names none |
+| What it wants to do, with Allow and Deny | It is waiting on an approval. The approval's own card stays in the thread, with every choice |
+| Waiting, and Cancel | It hasn't picked the tasks up |
+| Why, and Try again | Its run failed |
+| Carry on | It was stopped, or ended with tasks left |
+| All done, with each link | Every task has a `Done:` line |
+
+A task can be added on the card: it is posted in the thread for the agent, numbered after the rest, and joins the list (`withHuddleMore` in shared's `huddle-tasks.ts`). Adding it is approving it. The message shows as one line.
+
+The summary that starts the thread, and a question in the DM, are cards too (`components/spaces/huddle-message.tsx`). One that was edited shows as text, so a card never leaves out what someone wrote (`lib/huddle-message.ts`).
+
+Try again and Carry on post a message in the thread handing the agent the tasks that are left. A reply of the agent's that only says a task is done is one line, which opens the reply; one that says more is an ordinary message.
 
 ## The huddle window
 

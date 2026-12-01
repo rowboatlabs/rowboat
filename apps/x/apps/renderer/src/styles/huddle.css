@@ -1,6 +1,6 @@
 /* The huddle window's look (2026-12-01): the app's tokens, a step calmer, so
    the orb is the one colour in it. Scoped to the window; the accent is the
-   agent's, set on .huddle-agent by huddle-window.tsx. */
+   agent's, set on .huddle-agent by whoever shows one. */
 .huddle-window {
   --background: #fbfbfc;
   --foreground: #111113;
@@ -53,6 +53,14 @@
 }
 .huddle-words::-webkit-scrollbar { display: none; }
 
+/* The task an agent is on, in a huddle's task card: light runs along its segment. */
+@keyframes huddle-seg {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(270%); }
+}
+.huddle-seg { animation: huddle-seg 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .huddle-move { transition-duration: 0s; }
+  .huddle-seg { animation: none; }
 }
