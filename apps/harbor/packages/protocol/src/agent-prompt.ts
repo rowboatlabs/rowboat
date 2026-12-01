@@ -94,9 +94,16 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
   const where =
     invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the space "${invocation.where.spaceName}"`;
+  // A pod tells its agents their job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
+  const held = invocation.where.position;
+  const position = held
+    ? `In this space you hold the position "${held.title}"${held.lead ? ', its lead' : ''}. ` +
+      (held.manual ? `Its manual is the file ${held.manual} in this space: read it with read_asset before you work, and follow it. ` : '')
+    : '';
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   return (
     `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
+    position +
     (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     'Questions asking for explanation do not authorize code changes. ' +
     'Reply concisely for the shared thread, including verification and PR links when relevant. ' +

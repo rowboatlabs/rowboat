@@ -398,3 +398,22 @@
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
     0 4px 16px rgb(0 0 0 / .08);
 }
+
+/* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
+   word: the colours are the stream's own (link, alert, the "you" amber, success)
+   and the dot never stands alone, so no status is told by colour only. */
+.space-task-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: var(--muted-foreground); }
+.space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.space-task-dot[data-status='in_progress'] { background: var(--stream-link, #1264a3); }
+.space-task-dot[data-status='blocked'] { background: var(--stream-alert, #e01e5a); }
+.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink, #97620f); }
+.space-task-dot[data-status='done'] { background: var(--rowboat-success, #2e7d32); }
+/* A column lights while a card is dragged over it, so the drop has a target before it lands. */
+.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 35%, transparent); }
+.space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
+.space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+/* A task's description or result where only a few lines fit: its Markdown, cut
+   off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
+   limit that holds when the Markdown is not plain lines (a code block, a list). */
+.spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
+.space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }

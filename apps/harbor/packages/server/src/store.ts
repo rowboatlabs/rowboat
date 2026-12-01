@@ -1,6 +1,9 @@
 import type { ActivityKind } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
+  ChartProposal,
+  Task,
+  TaskStatus,
   AgentCredential,
   AgentHook,
   AgentHosting,
@@ -271,6 +274,34 @@ export interface UnreadThreadRow {
   unreadReplies: number;
   /** Of those, the ones addressed to the member (a token naming them, or @here). */
   unreadMentions: number;
+}
+
+/**
+ * A pod as stored (2026-12-01): what the chart adds to its space. Its name,
+ * visibility and archive state are the space's, read with it.
+ */
+export interface StoredPod {
+  spaceId: string;
+  parent?: string;
+  purpose?: string;
+  createdBy: Attribution;
+  createdAt: string;
+  updatedBy?: Attribution;
+  updatedAt?: string;
+}
+
+/** A position as stored: `manual` is the file's id, and the work that follows it is worked out on read. */
+export interface StoredPosition {
+  id: string;
+  podId: string;
+  title: string;
+  lead: boolean;
+  holder?: string;
+  manual?: string;
+  createdBy: Attribution;
+  createdAt: string;
+  updatedBy?: Attribution;
+  updatedAt?: string;
 }
 
 export interface Store {
@@ -667,6 +698,55 @@ export interface Store {
   listCalendarEntries(spaceId: string, onOrAfter: string, before: string): Promise<CalendarEntry[]>;
   /** These entries as they stand, deleted ones included: what their cards show. */
   listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]>;
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  /** Write a task as it now stands, new or changed. */
+  putTask(task: Task): Promise<void>;
+  getTask(spaceId: string, id: string): Promise<Task | undefined>;
+  /** A space's tasks, newest first: all, or those in these statuses, or one assignee's. */
+  listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]>;
+  /** These tasks as they stand: what their cards show. */
+  listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]>;
+  /** The tasks naming this one as their parent, in any of the org's spaces, oldest first. */
+  listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]>;
+  /** A member's own tasks in these spaces, newest first: live ones assigned to them, and ones in review they review. */
+  listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]>;
+  /** The tasks in a space that follow any of these positions, whatever their status. */
+  listTasksByPositions(spaceId: string, positionIds: string[]): Promise<Task[]>;
+  /** How many tasks in each of these spaces are not done or cancelled. */
+  countLiveTasks(spaceIds: string[]): Promise<Map<string, number>>;
+  /** The live tasks in these spaces that follow a position, newest first: what the chart shows as each position's work. */
+  listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]>;
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  /** Every pod of the org. */
+  listPods(): Promise<StoredPod[]>;
+  getPod(spaceId: string): Promise<StoredPod | undefined>;
+  putPod(pod: StoredPod): Promise<void>;
+  /** Take a pod off the chart, with its positions. Its space is untouched. */
+  deletePod(spaceId: string): Promise<void>;
+  /** Every position of the org. */
+  listPositions(): Promise<StoredPosition[]>;
+  listPositionsIn(spaceId: string): Promise<StoredPosition[]>;
+  putPosition(position: StoredPosition): Promise<void>;
+  deletePosition(spaceId: string, id: string): Promise<void>;
+  /** The position a member holds in a pod's space: at most one. */
+  getPositionHeldBy(spaceId: string, memberId: string): Promise<StoredPosition | undefined>;
+  /** Empty every position a member holds in a space, and answer the ones emptied. */
+  vacatePositions(spaceId: string, memberId: string): Promise<StoredPosition[]>;
+  putChartProposal(proposal: ChartProposal): Promise<void>;
+  getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined>;
+  /** These proposals as they stand: what their cards show. */
+  listChartProposalsByIds(spaceId: string, ids: string[]): Promise<ChartProposal[]>;
+  /**
+   * One transaction holding the org's chart lock, so chart changes run one
+   * at a time. `lockSpaces` then takes the space locks a change needs, in a
+   * fixed order, before it writes anything: a writer inside one space's lock
+   * never waits on a row this transaction already wrote.
+   */
+  withChartLock<T>(fn: () => Promise<T>): Promise<T>;
+  /** Inside withChartLock only. */
+  lockSpaces(spaceIds: string[]): Promise<void>;
   getAgentCapabilities(agentId: string): Promise<ConnectorCapabilities | undefined>;
   /** The defaults an agent's owner set for its declared options (spec §8, 2026-10-01). */
   getAgentOptionDefaults(agentId: string): Promise<InvocationOptionValues | undefined>;

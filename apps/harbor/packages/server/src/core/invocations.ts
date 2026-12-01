@@ -135,7 +135,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -386,6 +386,19 @@ export class Invocations {
   // --- people's side ---------------------------------------------------------------
 
   /** The owner's defaults that fit the agent's declared options, as an invocation gets them. */
+  /**
+   * The position the agent holds in a pod's space, for its connector to tell
+   * it (2026-12-01, "pods, org charts and tasks"): its title, and the path of
+   * its manual when that file is still there.
+   */
+  private async positionHeld(space: Space, agentId: string): Promise<{ position?: NonNullable<Invocation['where']['position']> }> {
+    if (space.kind !== 'shared') return {};
+    const held = await this.k.store.getPositionHeldBy(space.id, agentId);
+    if (!held) return {};
+    const manual = held.manual ? await this.k.store.getAssetById(space.id, held.manual) : undefined;
+    return { position: { title: held.title, lead: held.lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
+  }
+
   private async defaultsFor(agentId: string): Promise<InvocationOptionValues> {
     const defaults = await this.k.store.getAgentOptionDefaults(agentId);
     if (!defaults || Object.keys(defaults).length === 0) return {};
