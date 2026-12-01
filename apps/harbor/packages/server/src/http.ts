@@ -1079,6 +1079,39 @@ export function buildHttpApp(deps: {
     return reply(c, routes.endPoll.response, { message });
   });
 
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+
+  app.get('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
+    const filter = parseWith(routes.listTasks.query, c.req.query());
+    return reply(c, routes.listTasks.response, await service.listTasks(actor(c), spaceId, { ...(filter.status ? { status: filter.status } : {}), ...(filter.assignee ? { assignee: filter.assignee } : {}) }));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.createTask.params, c.req.param());
+    const input = await body(c, routes.createTask.request);
+    return reply(c, routes.createTask.response, await service.createTask(actor(c), spaceId, input));
+  });
+
+  app.get('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.getTask.params, c.req.param());
+    return reply(c, routes.getTask.response, await service.getTask(actor(c), spaceId, taskId));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.updateTask.params, c.req.param());
+    const input = await body(c, routes.updateTask.request);
+    return reply(c, routes.updateTask.response, await service.updateTask(actor(c), spaceId, taskId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId/take', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.takeTask.params, c.req.param());
+    const input = await body(c, routes.takeTask.request);
+    return reply(c, routes.takeTask.response, await service.takeTask(actor(c), spaceId, taskId, input));
+  });
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {

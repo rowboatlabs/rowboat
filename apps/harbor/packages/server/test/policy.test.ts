@@ -21,6 +21,8 @@ import {
   canInvite,
   canAddAgent,
   canReachPersonalAgent,
+  canFinishTask,
+  canSetTaskReviewer,
   canHandSecrets,
   canReadSecret,
   canCreateAgentKey,
@@ -329,5 +331,27 @@ describe('secrets in a message (2026-11-04)', () => {
     expect(canReadSecret('gagan', secrets, 'KEY')).toMatchObject({ code: 'not_found' });
     expect(canReadSecret('scout', secrets, 'OTHER')).toMatchObject({ code: 'not_found' });
     expect(canReadSecret('scout', undefined, 'KEY')).toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('tasks (2026-12-01)', () => {
+  const admin: Member = { id: 'arjun', displayName: 'Arjun', role: 'admin', kind: 'human' };
+  const reviewer: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
+  const creator: Member = { id: 'dan', displayName: 'Dan', role: 'member', kind: 'human' };
+  const doer: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
+  const createdBy = { memberId: 'dan', actingMode: 'direct' as const };
+
+  it('a task with a reviewer is marked done by the reviewer alone; one without, by anyone', () => {
+    expect(canFinishTask({ memberId: 'ada' }, {})).toBeNull();
+    expect(canFinishTask({ memberId: 'priya' }, { reviewer: 'priya' })).toBeNull();
+    for (const other of [doer, creator, admin]) {
+      expect(canFinishTask({ memberId: other.id }, { reviewer: 'priya' })).toMatchObject({ code: 'forbidden', message: expect.stringContaining('only they can mark it done') });
+    }
+  });
+
+  it('the first reviewer is anyone’s to name; after that, the reviewer, the creator or an admin', () => {
+    expect(canSetTaskReviewer(doer, { createdBy })).toBeNull();
+    for (const allowed of [reviewer, creator, admin]) expect(canSetTaskReviewer(allowed, { reviewer: 'priya', createdBy })).toBeNull();
+    expect(canSetTaskReviewer(doer, { reviewer: 'priya', createdBy })).toMatchObject({ code: 'forbidden' });
   });
 });

@@ -806,6 +806,72 @@ export const CalendarEntry = z.object({
 });
 export type CalendarEntry = z.infer<typeof CalendarEntry>;
 
+export const TaskId = Ulid;
+export type TaskId = z.infer<typeof TaskId>;
+
+/**
+ * Where a task stands (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * `blocked` is a member saying it cannot move without someone, with a reason;
+ * a task that waits on another task is not blocked, it waits (task.ts
+ * `taskWaitsOn`). `done` and `cancelled` are the two ends; either reopens.
+ */
+export const TaskStatus = z.enum(['open', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled']);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+/** Another task, in this space or another: the task a task is part of, or one it waits on. */
+export const TaskRef = z.object({ spaceId: SpaceId, taskId: TaskId });
+export type TaskRef = z.infer<typeof TaskRef>;
+
+/** Something a task produced, as a link: a pull request, a file in a space, a page. */
+export const TaskOutput = z.object({
+  title: z.string().trim().min(1).max(200),
+  url: z.string().max(2_000).regex(/^https?:\/\//, 'expected an http(s) link'),
+});
+export type TaskOutput = z.infer<typeof TaskOutput>;
+
+/**
+ * One task in a space (2026-12-01, "pods, org charts and tasks" in rowboat):
+ * a piece of work a member asked for, who has it, and where it stands,
+ * written by people and agents alike. It is a record, like a calendar entry:
+ * Harbor runs nothing when a task is assigned beyond telling the assignee in
+ * the space, which notifies a person and invokes an agent as any mention does.
+ *
+ * Its requester is `createdBy`. `assignee` is the one member who has it;
+ * without one it is open for any member to take. `reviewer`, when set, is the
+ * only member who marks it done (policy.ts `canFinishTask`). `parent` and
+ * `waitsOn` may name tasks in other spaces; what a reader sees of those is
+ * decided per reader on read (api.ts `TaskRefInfo`), never stored here.
+ * `threadRoot` is the one thread about it: the card Harbor posts when it is
+ * given to someone else, the thread it was asked for in, or the card posted
+ * with the first message about it. `result` says what came of it and is
+ * required to be done; `blocked` says why, while it is blocked.
+ */
+export const Task = z.object({
+  id: TaskId,
+  spaceId: SpaceId,
+  title: z.string().min(1).max(200),
+  /** Markdown. */
+  description: z.string().min(1).max(10_000).optional(),
+  status: TaskStatus,
+  assignee: MemberId.optional(),
+  reviewer: MemberId.optional(),
+  parent: TaskRef.optional(),
+  waitsOn: z.array(TaskRef).max(20).default([]),
+  /** The date it is wanted by (YYYY-MM-DD). A record: nothing happens when it passes. */
+  due: z.iso.date().optional(),
+  outputs: z.array(TaskOutput).max(20).default([]),
+  /** Markdown: what came of it. */
+  result: z.string().min(1).max(4_000).optional(),
+  /** Why it cannot move, while its status is `blocked`. */
+  blocked: z.string().min(1).max(1_000).optional(),
+  threadRoot: MessageId.optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Task = z.infer<typeof Task>;
+
 /**
  * The author tombstoning their own message — the one act the content plane
  * restricts to a single member (deleter == author always; admin powers are
@@ -940,6 +1006,13 @@ export const Message = z.object({
    * cannot show it. Deletion redacts it with the body.
    */
   calendarEntry: CalendarEntry.optional(),
+  /**
+   * Present on a task's card (2026-12-01, "pods, org charts and tasks" in
+   * rowboat), folded to the task as it stands wherever messages are read;
+   * `task` space events carry each change. `body` keeps the text Harbor wrote
+   * when it posted the card. Deletion redacts it with the body.
+   */
+  task: Task.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
   /** A thread reply its author sent to people only (NewMessage.peopleOnly, 2026-10-27). Written once. */
