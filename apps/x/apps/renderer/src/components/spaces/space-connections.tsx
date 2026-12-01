@@ -13,8 +13,9 @@ import { Switch } from '@/components/ui/switch'
 import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSpaceConnections, useSpaceConnections } from '@/hooks/use-space-connections'
 import {
+    AGENT_ACCESS_OPTIONS, agentAccessConsequence, agentAccessLabel, agentAccessSummary, appOffers, callState,
     configFields, configFromValues, configProblems, connectionStatusLabel, initialValues, refusalText,
-    type ConfigField, type ConfigValues,
+    type CallState, type ConfigField, type ConfigValues,
 } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
@@ -29,12 +30,25 @@ import { ConnectionLogo } from './connection-logo'
 // Harbor sends no live event for a connection. The panel reads the list when
 // it opens and after each change it makes, and every two seconds only while a
 // connection waits on a person: that read is what moves `pending` to `active`.
+//
+// Tools (spec §8 Space connections, tools, 2026-12-01): the admin also says
+// whether agents in the space may use the app through the connection, and
+// reviews how they did. An app that sends no events is connected for that
+// alone, and then nothing here speaks of posts.
 
 const POLL_MS = 2_000
 
 type Org = { id: string }
 
-const kinds = (count: number) => `${count} ${count === 1 ? 'kind' : 'kinds'} of event`
+/**
+ * What one app can post, as its catalogue lists it. A connection does not say
+ * whether its app sends events at all, so the panel asks once per app: an
+ * empty list is an app connected only for agents to use.
+ */
+interface AppEvents {
+    types?: spaces.ConnectionTriggerType[]
+    error?: string
+}
 
 /**
  * Hand the person to the app's authorisation page: the system browser on the
@@ -98,12 +112,27 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
         openAuthorisation(url)
     }
 
+    // Each connected app's kinds of event, asked for once per app while the panel is open: the rows and the editor read the same answer.
+    const [events, setEvents] = useState<Readonly<Record<string, AppEvents>>>({})
+    const asked = useRef(new Set<string>())
+    const appSlugs = [...new Set(listed?.connections.map((c) => c.app.slug) ?? [])].sort().join('|')
+    useEffect(() => {
+        for (const app of appSlugs.split('|').filter(Boolean)) {
+            if (asked.current.has(app)) continue
+            asked.current.add(app)
+            window.ipc.invoke('spaces:listConnectionTriggers', { orgId: org.id, app }).then(
+                ({ triggers }) => setEvents((prev) => ({ ...prev, [app]: { types: triggers } })),
+                (err: unknown) => setEvents((prev) => ({ ...prev, [app]: { error: refusalText(err, 'Could not load what it can post') } })),
+            )
+        }
+    }, [org.id, appSlugs])
+
     return (
         <section className="py-7" aria-labelledby="space-connections-heading">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
                     <h2 id="space-connections-heading" className="text-base font-medium">Connections</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
                 </div>
                 {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
             </div>
@@ -127,6 +156,8 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                             space={space}
                             connection={connection}
                             creator={names.get(connection.createdBy)}
+                            names={names}
+                            events={events[connection.app.slug]}
                             filterAvailable={listed.filterAvailable}
                             editing={editing === connection.id}
                             link={links[connection.id]}
@@ -172,11 +203,14 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
     )
 }
 
-function ConnectionRow({ org, space, connection, creator, filterAvailable, editing, link, onEdit, onAuthorise, onChanged, onDisconnect }: {
+function ConnectionRow({ org, space, connection, creator, names, events, filterAvailable, editing, link, onEdit, onAuthorise, onChanged, onDisconnect }: {
     org: Org
     space: spaces.Space
     connection: spaces.SpaceConnection
     creator: string | undefined
+    names: ReadonlyMap<string, string>
+    /** What the connection's app can post; undefined until the catalogue answers. */
+    events: AppEvents | undefined
     filterAvailable: boolean
     editing: boolean
     link: string | undefined
@@ -212,6 +246,14 @@ function ConnectionRow({ org, space, connection, creator, filterAvailable, editi
     }, `Could not open ${app}’s authorisation page`)
 
     const posts = [...new Set(connection.triggers.map((t) => t.name))]
+    // An app that sends no events is connected for agents to use (tools, 2026-12-01): its row says nothing of posts, counts or pausing.
+    const eventless = connection.triggers.length === 0 && events?.types?.length === 0
+    // Until the catalogue answers, a connection with nothing chosen is not yet known to be one that could post.
+    const postsLine = posts.length > 0 ? `Posts: ${posts.join(', ')}` : eventless || !events ? undefined : 'Posts nothing yet'
+    const does = [postsLine, agentAccessSummary(connection.agentAccess) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
+    const id = useId()
+    const [skippedOpen, setSkippedOpen] = useState(false)
+    const [activityOpen, setActivityOpen] = useState(false)
     return (
         <li className="py-5" aria-label={connection.name}>
             <div className="flex flex-wrap items-start gap-3">
@@ -225,17 +267,20 @@ function ConnectionRow({ org, space, connection, creator, filterAvailable, editi
                         )}>{connectionStatusLabel(connection)}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{posts.length > 0 ? `Posts: ${posts.join(', ')}` : 'Posts nothing yet'}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        {connection.posted} posted, {connection.skipped} skipped this week
-                        {' · '}
-                        {connection.lastEventAt
-                            ? <span title={formatFullTimestamp(connection.lastEventAt)}>Last event {formatFeedTime(connection.lastEventAt)}</span>
-                            : 'No events yet'}
-                    </p>
+                    {does && <p className="mt-1 text-xs text-muted-foreground">{does}</p>}
+                    {!eventless && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {connection.posted} posted, {connection.skipped} skipped this week
+                            {' · '}
+                            {connection.lastEventAt
+                                ? <span title={formatFullTimestamp(connection.lastEventAt)}>Last event {formatFeedTime(connection.lastEventAt)}</span>
+                                : 'No events yet'}
+                        </p>
+                    )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {connection.status === 'active' && (
+                    {/* Pausing drops events that arrive: nothing to pause on an app that sends none. */}
+                    {connection.status === 'active' && (!eventless || connection.paused) && (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => void setPaused(!connection.paused)}>{connection.paused ? 'Resume' : 'Pause'}</Button>
                     )}
                     <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
@@ -257,9 +302,10 @@ function ConnectionRow({ org, space, connection, creator, filterAvailable, editi
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Reconnect</Button>
                 </div>
             )}
-            {connection.status === 'active' && connection.triggers.length === 0 && !editing && (
+            {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
+            {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
                 <p className="mt-3 text-sm text-muted-foreground sm:ml-12">
-                    {app} is authorised. <button type="button" className="text-[var(--rowboat-link)] hover:underline" onClick={() => onEdit(true)}>Choose what it posts</button>
+                    {app} is authorised. <button type="button" className="text-[var(--rowboat-link)] hover:underline" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</button>
                 </p>
             )}
             {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
@@ -269,12 +315,20 @@ function ConnectionRow({ org, space, connection, creator, filterAvailable, editi
                     org={org}
                     space={space}
                     connection={connection}
+                    creator={creator}
+                    events={events}
                     filterAvailable={filterAvailable}
                     onChanged={onChanged}
                     onClose={() => onEdit(false)}
                 />
             )}
-            <SkippedEvents org={org} space={space} connection={connection} showScore={filterAvailable} />
+            {/* What an admin reviews, side by side and indented to the row's text column: what the filter kept out, and how agents used the app. */}
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 sm:ml-12">
+                {!eventless && <DisclosureButton open={skippedOpen} controls={`${id}-skipped`} onToggle={() => setSkippedOpen((v) => !v)}>Skipped events</DisclosureButton>}
+                <DisclosureButton open={activityOpen} controls={`${id}-activity`} onToggle={() => setActivityOpen((v) => !v)}>Agent activity</DisclosureButton>
+            </div>
+            {skippedOpen && !eventless && <SkippedEvents id={`${id}-skipped`} org={org} space={space} connection={connection} showScore={filterAvailable} />}
+            {activityOpen && <AgentActivity id={`${id}-activity`} org={org} space={space} connection={connection} names={names} />}
         </li>
     )
 }
@@ -287,10 +341,13 @@ interface Draft {
     values: ConfigValues
 }
 
-function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, onClose }: {
+function ConnectionEditor({ org, space, connection, creator, events, filterAvailable, onChanged, onClose }: {
     org: Org
     space: spaces.Space
     connection: spaces.SpaceConnection
+    /** Who connected it, and so who its use bills to. */
+    creator: string | undefined
+    events: AppEvents | undefined
     filterAvailable: boolean
     onChanged: () => Promise<void>
     onClose: () => void
@@ -299,40 +356,32 @@ function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, 
     const app = connection.app.name
     const active = connection.status === 'active'
     const [name, setName] = useState(connection.name)
-    const [types, setTypes] = useState<spaces.ConnectionTriggerType[] | null>(null)
-    const [typesError, setTypesError] = useState<string | null>(null)
     const [drafts, setDrafts] = useState<Draft[]>([])
     const [attempted, setAttempted] = useState(false)
     const [saving, setSaving] = useState(false)
     const [filtering, setFiltering] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const nextId = useRef(0)
-    const fieldsOf = useMemo(() => new Map((types ?? []).map((t) => [t.slug, configFields(t.config)])), [types])
 
-    // What it posts can only be chosen once the app is authorised (Harbor refuses before), so the catalogue is asked for then.
-    // The connection's own triggers are read once, as the editor opens: a later reload must not undo what is being typed.
-    const savedTriggers = useRef(connection.triggers)
-    useEffect(() => {
-        if (!active) return
-        let gone = false
-        window.ipc.invoke('spaces:listConnectionTriggers', { orgId: org.id, app: connection.app.slug }).then(
-            ({ triggers }) => {
-                if (gone) return
-                const fields = new Map(triggers.map((t) => [t.slug, configFields(t.config)]))
-                setTypes(triggers)
-                setDrafts(savedTriggers.current.filter((t) => fields.has(t.slug)).map((t) => ({
-                    id: nextId.current++, slug: t.slug, saved: t.config, values: initialValues(fields.get(t.slug)!, t.config),
-                })))
-            },
-            (err: unknown) => { if (!gone) setTypesError(refusalText(err, `Could not load what ${app} can post`)) },
-        )
-        return () => { gone = true }
-    }, [active, org.id, connection.app.slug, app])
+    // The app's kinds of event come from the panel, which asks once per app. The editor takes the list as it first
+    // arrives, with the connection's own triggers as they stood when it opened: a later reload must not undo what is being typed.
+    const [savedTriggers] = useState(connection.triggers)
+    const [types, setTypes] = useState<spaces.ConnectionTriggerType[] | null>(null)
+    if (!types && events?.types) {
+        const fields = new Map(events.types.map((t) => [t.slug, configFields(t.config)]))
+        setTypes(events.types)
+        setDrafts(savedTriggers.filter((t) => fields.has(t.slug)).map((t, index) => ({
+            id: index, slug: t.slug, saved: t.config, values: initialValues(fields.get(t.slug)!, t.config),
+        })))
+    }
+    const typesError = types ? undefined : events?.error
+    const fieldsOf = useMemo(() => new Map((types ?? []).map((t) => [t.slug, configFields(t.config)])), [types])
+    // An app that sends no events (tools, 2026-12-01): nothing to choose or filter, it is here for agents to use.
+    const eventless = types?.length === 0 && savedTriggers.length === 0
 
     // A trigger the app no longer offers cannot be sent back (Harbor checks each against the app's list), so saving drops it, and the editor says so.
-    const withdrawn = types ? savedTriggers.current.filter((t) => !fieldsOf.has(t.slug)) : []
+    const withdrawn = types ? savedTriggers.filter((t) => !fieldsOf.has(t.slug)) : []
     const toggle = (type: spaces.ConnectionTriggerType, on: boolean) => setDrafts((prev) => on
-        ? [...prev, { id: nextId.current++, slug: type.slug, values: initialValues(fieldsOf.get(type.slug) ?? []) }]
+        ? [...prev, { id: Math.max(-1, ...prev.map((d) => d.id)) + 1, slug: type.slug, values: initialValues(fieldsOf.get(type.slug) ?? []) }]
         : prev.filter((d) => d.slug !== type.slug))
     const setValue = (draftId: number, key: string, value: string | boolean) =>
         setDrafts((prev) => prev.map((d) => (d.id === draftId ? { ...d, values: { ...d.values, [key]: value } } : d)))
@@ -353,7 +402,8 @@ function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, 
                 connectionId: connection.id,
                 ...(trimmed !== connection.name ? { name: trimmed } : {}),
                 // The whole set, as Harbor takes it: what is left out stops being listened for.
-                ...(types ? { triggers: drafts.map((d) => ({ slug: d.slug, config: configFromValues(fieldsOf.get(d.slug) ?? [], d.values, d.saved) })) } : {}),
+                // Only once the app is authorised (Harbor refuses triggers before), and never for an app that has none.
+                ...(active && types && !eventless ? { triggers: drafts.map((d) => ({ slug: d.slug, config: configFromValues(fieldsOf.get(d.slug) ?? [], d.values, d.saved) })) } : {}),
             })
             await onChanged()
             toast(`Saved ${trimmed}`, 'success')
@@ -381,16 +431,34 @@ function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, 
         }
     }
 
+    // What agents may do (tools, 2026-12-01) acts at once, as the filter does: it changes who can see the account's data, not a draft.
+    const [accessing, setAccessing] = useState<spaces.ConnectionAgentAccess | null>(null)
+    const [accessError, setAccessError] = useState<string | null>(null)
+    const setAccess = async (agentAccess: spaces.ConnectionAgentAccess) => {
+        if (accessing || agentAccess === connection.agentAccess) return
+        setAccessing(agentAccess)
+        setAccessError(null)
+        try {
+            await window.ipc.invoke('spaces:updateSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id, agentAccess })
+        } catch (err) {
+            setAccessError(refusalText(err, 'Could not change what agents can do'))
+        } finally {
+            await onChanged()
+            setAccessing(null)
+        }
+    }
+    const access = accessing ?? connection.agentAccess
+
     return (
         <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5 rounded-lg border border-border p-4">
             <div>
                 <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
                 <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                <p className="mt-1 text-xs text-muted-foreground">What this space calls it. Its posts carry this name.</p>
+                <p className="mt-1 text-xs text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
                 {attempted && !name.trim() && <p role="alert" className="mt-1 text-xs text-destructive">A connection needs a name</p>}
             </div>
 
-            {filterAvailable && (
+            {filterAvailable && !eventless && (
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                     <div className="max-w-xl">
                         <h3 id={`${id}-filter`} className="text-sm font-medium">Only post what matters to this space</h3>
@@ -401,12 +469,40 @@ function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, 
             )}
 
             <div className="border-t border-border pt-5">
+                <h3 id={`${id}-agents`} className="text-sm font-medium">Agents in this space</h3>
+                <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-xs text-muted-foreground">
+                    Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
+                </p>
+                <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
+                    {AGENT_ACCESS_OPTIONS.map((option) => {
+                        const optionId = `${id}-agents-${option}`
+                        return (
+                            <div key={option} className="flex items-start gap-2">
+                                {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
+                                <input id={optionId} type="radio" name={`${id}-agents`} className="mt-0.5 size-4 accent-primary" checked={access === option}
+                                    disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
+                                <div className="min-w-0 max-w-xl">
+                                    <label htmlFor={optionId} className="text-sm font-medium">{agentAccessLabel(option)}</label>
+                                    <p id={`${optionId}-about`} className="text-xs text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
+                                </div>
+                            </div>
+                        )
+                    })}
+                </div>
+                {!active && <p className="mt-3 text-xs text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
+                {accessError && <p role="alert" className="mt-3 text-xs text-destructive">{accessError}</p>}
+            </div>
+
+            {eventless ? (
+                <p className="border-t border-border pt-5 text-xs text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
+            ) : (
+            <div className="border-t border-border pt-5">
                 <h3 className="text-sm font-medium">What it posts</h3>
                 {!active && <p className="mt-1 text-xs text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
                 {active && !types && !typesError && <p role="status" className="mt-2 text-xs text-muted-foreground">Loading what {app} can post…</p>}
-                {typesError && <p role="alert" className="mt-2 text-xs text-destructive">{typesError}</p>}
-                {types && types.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{app} has no events a space can receive.</p>}
-                {types && types.length > 0 && (
+                {active && typesError && <p role="alert" className="mt-2 text-xs text-destructive">{typesError}</p>}
+                {active && types && types.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{app} has no events a space can receive.</p>}
+                {active && types && types.length > 0 && (
                     <ul className="mt-3 space-y-4">
                         {types.map((type) => {
                             const mine = drafts.filter((d) => d.slug === type.slug)
@@ -446,6 +542,7 @@ function ConnectionEditor({ org, space, connection, filterAvailable, onChanged, 
                 )}
                 {tooMany && <p role="alert" className="mt-3 text-xs text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
             </div>
+            )}
 
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex gap-2">
@@ -509,62 +606,116 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
     )
 }
 
+/** The toggle of a row's disclosure: its list is read when it opens. */
+function DisclosureButton({ open, controls, onToggle, children }: { open: boolean; controls: string; onToggle: () => void; children: string }) {
+    return (
+        <button type="button" aria-expanded={open} aria-controls={controls} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={onToggle}>
+            {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+            {children}
+        </button>
+    )
+}
+
 /** What the filter kept out of the space, for an admin to check it is not skipping what matters. Read when opened. */
-function SkippedEvents({ org, space, connection, showScore }: {
+function SkippedEvents({ id, org, space, connection, showScore }: {
+    id: string
     org: Org
     space: spaces.Space
     connection: spaces.SpaceConnection
     /** False on a server without Jev: nothing was scored. */
     showScore: boolean
 }) {
-    const id = useId()
-    const [open, setOpen] = useState(false)
     const [events, setEvents] = useState<spaces.ConnectionEvent[] | null>(null)
     const [error, setError] = useState<string | null>(null)
     // Asked again when the week's count moves while it is open: the panel's own reload is the only signal there is.
     useEffect(() => {
-        if (!open) return
         let gone = false
         window.ipc.invoke('spaces:listConnectionEvents', { orgId: org.id, spaceId: space.id, connectionId: connection.id, outcome: 'skipped' }).then(
             (res) => { if (!gone) { setEvents(res.events); setError(null) } },
             (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load skipped events')) },
         )
         return () => { gone = true }
-    }, [open, org.id, space.id, connection.id, connection.skipped])
+    }, [org.id, space.id, connection.id, connection.skipped])
     const triggerNames = new Map(connection.triggers.map((t) => [t.slug, t.name]))
     return (
-        // Indented to the row's text column, past the logo.
-        <div className="mt-3 sm:ml-12">
-            <button type="button" aria-expanded={open} aria-controls={id} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setOpen((v) => !v)}>
-                {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
-                Skipped events
-            </button>
-            {open && (
-                <div id={id} className="mt-2 ml-4">
-                    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-                    {!events && !error && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
-                    {events && events.length === 0 && <p className="text-xs text-muted-foreground">Nothing was skipped.</p>}
-                    {events && events.length > 0 && (
-                        <ul className="divide-y divide-border">
-                            {events.map((event) => {
-                                const trigger = triggerNames.get(event.trigger) ?? event.trigger
-                                // The address is whatever the app sent: only a web address becomes a link.
-                                const href = event.url && /^https?:\/\//i.test(event.url) ? event.url : undefined
-                                return (
-                                    <li key={event.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-xs">
-                                        <span className="min-w-0 flex-1 basis-48 truncate text-sm">{event.title ?? trigger}</span>
-                                        {event.title && <span className="text-muted-foreground">{trigger}</span>}
-                                        <span className="text-muted-foreground" title={formatFullTimestamp(event.receivedAt)}>{formatFeedTime(event.receivedAt)}</span>
-                                        {showScore && event.score !== undefined && (
-                                            <span className="tabular-nums text-muted-foreground" title="Jev’s estimate that this was worth a post">{Math.round(event.score * 100)}% likely to matter</span>
-                                        )}
-                                        {href && <a href={href} target="_blank" rel="noreferrer" className="text-[var(--rowboat-link)] hover:underline">Open in {connection.app.name}</a>}
-                                    </li>
-                                )
-                            })}
-                        </ul>
-                    )}
-                </div>
+        <div id={id} className="mt-2 sm:ml-16">
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+            {!events && !error && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
+            {events && events.length === 0 && <p className="text-xs text-muted-foreground">Nothing was skipped.</p>}
+            {events && events.length > 0 && (
+                <ul aria-label="Skipped events" className="divide-y divide-border">
+                    {events.map((event) => {
+                        const trigger = triggerNames.get(event.trigger) ?? event.trigger
+                        // The address is whatever the app sent: only a web address becomes a link.
+                        const href = event.url && /^https?:\/\//i.test(event.url) ? event.url : undefined
+                        return (
+                            <li key={event.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-xs">
+                                <span className="min-w-0 flex-1 basis-48 truncate text-sm">{event.title ?? trigger}</span>
+                                {event.title && <span className="text-muted-foreground">{trigger}</span>}
+                                <span className="text-muted-foreground" title={formatFullTimestamp(event.receivedAt)}>{formatFeedTime(event.receivedAt)}</span>
+                                {showScore && event.score !== undefined && (
+                                    <span className="tabular-nums text-muted-foreground" title="Jev’s estimate that this was worth a post">{Math.round(event.score * 100)}% likely to matter</span>
+                                )}
+                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-[var(--rowboat-link)] hover:underline">Open in {connection.app.name}</a>}
+                            </li>
+                        )
+                    })}
+                </ul>
+            )}
+        </div>
+    )
+}
+
+const CALL_STATE: Record<CallState, string> = { done: 'Done', failed: 'Failed', waiting: 'Waiting for approval', denied: 'Denied' }
+
+/**
+ * How agents used the app through this connection (spec §8 Space connections,
+ * tools, 2026-12-01), for an admin to see who looked at or changed what: the
+ * action, who called it, whose request it was, who allowed it, and what came
+ * of it. Harbor keeps no arguments or results here. Read when opened.
+ */
+function AgentActivity({ id, org, space, connection, names }: {
+    id: string
+    org: Org
+    space: spaces.Space
+    connection: spaces.SpaceConnection
+    names: ReadonlyMap<string, string>
+}) {
+    const [calls, setCalls] = useState<spaces.ConnectionCall[] | null>(null)
+    const [error, setError] = useState<string | null>(null)
+    useEffect(() => {
+        let gone = false
+        window.ipc.invoke('spaces:listConnectionCalls', { orgId: org.id, spaceId: space.id, connectionId: connection.id }).then(
+            (res) => { if (!gone) { setCalls(res.calls); setError(null) } },
+            (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load agent activity')) },
+        )
+        return () => { gone = true }
+    }, [org.id, space.id, connection.id])
+    const name = (memberId: string) => names.get(memberId) ?? 'a former member'
+    return (
+        <div id={id} className="mt-2 sm:ml-16">
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+            {!calls && !error && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
+            {calls && calls.length === 0 && <p className="text-xs text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
+            {calls && calls.length > 0 && (
+                <ul aria-label="Agent activity" className="divide-y divide-border">
+                    {calls.map((call) => {
+                        const state = callState(call)
+                        return (
+                            <li key={call.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-xs">
+                                <span className="min-w-0 flex-1 basis-48 truncate text-sm">{call.toolName ?? call.tool}</span>
+                                <span className="text-muted-foreground">{call.readOnly ? 'Read' : 'Change'}</span>
+                                <span className="text-muted-foreground">
+                                    {name(call.calledBy)}
+                                    {call.askedBy && `, asked by ${name(call.askedBy)}`}
+                                    {call.decidedBy && `, ${state === 'denied' ? 'denied' : 'allowed'} by ${name(call.decidedBy)}`}
+                                </span>
+                                <span className={state === 'failed' || state === 'denied' ? 'text-destructive' : 'text-muted-foreground'}>{CALL_STATE[state]}</span>
+                                <span className="text-muted-foreground" title={formatFullTimestamp(call.at)}>{formatFeedTime(call.at)}</span>
+                            </li>
+                        )
+                    })}
+                </ul>
             )}
         </div>
     )
@@ -580,6 +731,8 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
     const [query, setQuery] = useState('')
     const [apps, setApps] = useState<spaces.ConnectionApp[] | null>(null)
     const [available, setAvailable] = useState(true)
+    // More apps matched than Harbor sent (tools, 2026-12-01: the catalogue is every app with actions, far more than fit a list).
+    const [truncated, setTruncated] = useState(false)
     const [picked, setPicked] = useState<spaces.ConnectionApp | null>(null)
     const [name, setName] = useState('')
     const [busy, setBusy] = useState(false)
@@ -591,7 +744,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
         let gone = false
         const timer = window.setTimeout(() => {
             window.ipc.invoke('spaces:listConnectionApps', { orgId: org.id, ...(search ? { search } : {}) }).then(
-                (res) => { if (!gone) { setApps(res.apps); setAvailable(res.available); setError(null) } },
+                (res) => { if (!gone) { setApps(res.apps); setAvailable(res.available); setTruncated(res.truncated === true); setError(null) } },
                 (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load apps')) },
             )
         }, search ? 200 : 0)
@@ -628,7 +781,11 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
             <DialogContent className="max-w-md gap-0 p-0">
                 <DialogHeader className="px-5 pt-5 pb-3">
                     <DialogTitle>{picked ? `Connect ${picked.name}` : 'Connect an app'}</DialogTitle>
-                    <DialogDescription>{picked ? `Its updates are posted in ${space.name}.` : `Choose the app whose updates are posted in ${space.name}.`}</DialogDescription>
+                    <DialogDescription>
+                        {!picked ? `Choose an app to connect to ${space.name}.`
+                            : picked.triggersCount === 0 ? `It sends no events: it is connected for agents in ${space.name} to use.`
+                            : `Its updates are posted in ${space.name}.`}
+                    </DialogDescription>
                 </DialogHeader>
                 {!picked ? (
                     <>
@@ -646,22 +803,23 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                                     <ConnectionLogo app={app} className="size-8" />
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-sm font-medium">{app.name}</span>
-                                        <span className="block truncate text-xs text-muted-foreground">{kinds(app.triggersCount)}{app.description ? ` · ${app.description}` : ''}</span>
+                                        <span className="block truncate text-xs text-muted-foreground">{appOffers(app)}{app.description ? ` · ${app.description}` : ''}</span>
                                     </span>
                                 </button>
                             ))}
+                            {apps && truncated && <p className="px-3 py-2 text-center text-xs text-muted-foreground">Showing the first {apps.length}. Search to narrow it down.</p>}
                         </div>
                     </>
                 ) : (
                     <form onSubmit={(e) => void connect(e)} className="space-y-4 border-t border-border px-5 py-4">
                         <div className="flex items-center gap-3">
                             <ConnectionLogo app={picked} className="size-8" />
-                            <span className="min-w-0"><span className="block truncate text-sm font-medium">{picked.name}</span><span className="block text-xs text-muted-foreground">{kinds(picked.triggersCount)}</span></span>
+                            <span className="min-w-0"><span className="block truncate text-sm font-medium">{picked.name}</span><span className="block text-xs text-muted-foreground">{appOffers(picked)}</span></span>
                         </div>
                         <div>
                             <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
                             <Input id={`${id}-name`} value={name} maxLength={CONNECTION_NAME_MAX} placeholder={picked.name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                            <p className="mt-1 text-xs text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”. Its posts carry this name.</p>
+                            <p className="mt-1 text-xs text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
                         </div>
                         <p className="text-xs text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
                         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -701,7 +859,7 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Disconnect {connection.name}?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        {connection.app.name} stops posting in {space.name} and its authorisation is removed. What it already posted stays.
+                        {connection.app.name} stops posting in {space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

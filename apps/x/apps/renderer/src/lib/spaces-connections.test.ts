@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { configFields, configFromValues, configProblems, connectionLogo, connectionStatusLabel, initialValues, refusalText } from './spaces-connections'
+import {
+    agentAccessSummary, appOffers, argumentText, callState, toolRunStalled,
+    configFields, configFromValues, configProblems, connectionLogo, connectionStatusLabel, initialValues, refusalText,
+} from './spaces-connections'
 
 // A trigger's setup form is drawn from the JSON Schema its app publishes
 // (spec §8 Space connections, 2026-11-28): these pin what the form asks for,
@@ -99,5 +102,48 @@ describe('what a row says', () => {
         expect(connectionLogo({ logo: 'https://logos.test/linear.svg' })).toBe('https://logos.test/linear.svg')
         expect(connectionLogo({ logo: 'http://logos.test/linear.svg' })).toBeUndefined()
         expect(connectionLogo(undefined)).toBeUndefined()
+    })
+})
+
+// Tools (spec §8 Space connections, tools, 2026-12-01).
+describe('what is said about agents using a connection', () => {
+    it('names what an app offers: events and actions, actions alone, or events alone from a server that predates tools', () => {
+        expect(appOffers({ triggersCount: 3, toolsCount: 12 })).toBe('3 kinds of event · 12 actions')
+        expect(appOffers({ triggersCount: 1, toolsCount: 1 })).toBe('1 kind of event · 1 action')
+        expect(appOffers({ triggersCount: 0, toolsCount: 31 })).toBe('31 actions, no events')
+        expect(appOffers({ triggersCount: 3 })).toBe('3 kinds of event')
+    })
+
+    it('says what agents can do on a row only when they can do something', () => {
+        expect(agentAccessSummary('off')).toBeUndefined()
+        expect(agentAccessSummary('read')).toBe('Agents can read it')
+        expect(agentAccessSummary('write')).toBe('Agents can read and, with approval, change it')
+    })
+
+    it('reads how a call ended: a call that ran and was refused by the app is a failure, not a success', () => {
+        expect(callState({ status: 'done', successful: true })).toBe('done')
+        expect(callState({ status: 'done' })).toBe('done')
+        expect(callState({ status: 'done', successful: false })).toBe('failed')
+        expect(callState({ status: 'pending' })).toBe('waiting')
+        expect(callState({ status: 'denied' })).toBe('denied')
+    })
+
+    it('gives up on an allowed action with no outcome after five minutes, as Harbor does', () => {
+        const decidedAt = '2026-12-01T10:00:00.000Z'
+        const at = (seconds: number) => Date.parse(decidedAt) + seconds * 1000
+        expect(toolRunStalled({ decidedAt, updatedAt: decidedAt }, at(10))).toBe(false)
+        expect(toolRunStalled({ decidedAt, updatedAt: decidedAt }, at(299))).toBe(false)
+        expect(toolRunStalled({ decidedAt, updatedAt: decidedAt }, at(301))).toBe(true)
+        // An approval with no decision time is timed from its last change.
+        expect(toolRunStalled({ updatedAt: decidedAt }, at(301))).toBe(true)
+    })
+
+    it('shows an argument as it will be sent: text as it is, anything else as its JSON', () => {
+        expect(argumentText('ENG')).toBe('ENG')
+        expect(argumentText(2)).toBe('2')
+        expect(argumentText(false)).toBe('false')
+        expect(argumentText(null)).toBe('null')
+        expect(argumentText(['bug', 'p1'])).toBe('["bug","p1"]')
+        expect(argumentText({ id: 7 })).toBe('{"id":7}')
     })
 })

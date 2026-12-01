@@ -280,6 +280,9 @@ const HISTORICAL_KEY_ORDER = [
     "update_connection",
     "delete_connection",
     "list_connection_events",
+    "list_connection_tools",
+    "call_connection_tool",
+    "list_connection_calls",
     "spaces-upload-blob",
     "spaces-download-blob",
     "schedule_message",
@@ -391,6 +394,10 @@ describe("BuiltinTools permission audit", () => {
             authorize_connection: "prompt",
             update_connection: "prompt",
             delete_connection: "prompt",
+            // Tools (2026-12-01, spec §8 Space connections, tools): running an action acts as the
+            // space's connected account and bills whoever connected it, so the person is asked.
+            // The two lists (the app's actions, how they were used) only read.
+            call_connection_tool: "prompt",
             unarchive_space: "prompt",
             set_default_space: "prompt",
             delete_space: "prompt",
