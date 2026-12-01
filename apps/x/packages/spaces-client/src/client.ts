@@ -55,6 +55,15 @@ import {
   type CalendarEntryPatch,
   type CalendarOccurrence,
   type NewCalendarEntry,
+  type Chart,
+  type ChartOp,
+  type ChartProposal,
+  type ProposeChart,
+  type NewTask,
+  type Task,
+  type TaskPatch,
+  type TaskRefInfo,
+  type TaskStatus,
   type SearchKind,
   type SearchResults,
   type Space,
@@ -178,6 +187,10 @@ type DeleteMessageInput = z.infer<Routes['deleteMessage']['request']>;
 type EditMessageInput = z.infer<Routes['editMessage']['request']>;
 type VotePollInput = z.infer<Routes['votePoll']['request']>;
 type CalendarWriteResult = z.infer<Routes['createCalendarEntry']['response']>;
+type TaskWriteResult = z.infer<Routes['createTask']['response']>;
+type TaskTakeResult = z.infer<Routes['takeTask']['response']>;
+type ChartApplyResult = z.infer<Routes['applyChart']['response']>;
+type ChartProposeResult = z.infer<Routes['proposeChart']['response']>;
 type EndPollInput = z.infer<Routes['endPoll']['request']>;
 type DecideApprovalInput = z.infer<Routes['decideApproval']['request']>;
 
@@ -1164,6 +1177,69 @@ export class SpacesClient {
 
   async deleteCalendarEntry(spaceId: string, entryId: string): Promise<CalendarWriteResult> {
     return this.request('POST', this.space(spaceId, `/calendar/${encodeURIComponent(entryId)}/delete`), routes.deleteCalendarEntry.response, { actingMode: 'direct' });
+  }
+
+  // --- tasks (api.ts, 2026-12-01, "pods, org charts and tasks") ---
+
+  /** A space's tasks, newest first, narrowed by status or assignee when given, with what this reader may know of the tasks they name (api.ts listTasks). */
+  async listTasks(spaceId: string, filter: { status?: TaskStatus[]; assignee?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const qs = new URLSearchParams();
+    if (filter.status?.length) qs.set('status', filter.status.join(','));
+    if (filter.assignee) qs.set('assignee', filter.assignee);
+    const query = qs.toString();
+    return this.request('GET', this.space(spaceId, `/tasks${query ? `?${query}` : ''}`), routes.listTasks.response);
+  }
+
+  /** One task, the tasks it names (`refs`) and the tasks that are part of it (`children`) (api.ts getTask). */
+  async getTask(spaceId: string, taskId: string): Promise<{ task: Task; refs: TaskRefInfo[]; children: TaskRefInfo[] }> {
+    return this.request('GET', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.getTask.response);
+  }
+
+  /** Open a task (api.ts createTask): `message` is the card Harbor posted, when it is for someone else. */
+  async createTask(spaceId: string, input: Omit<NewTask, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, '/tasks'), routes.createTask.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Change the fields present (api.ts updateTask); null clears the description, assignee, reviewer, parent or due date. */
+  async updateTask(spaceId: string, taskId: string, patch: Omit<TaskPatch, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.updateTask.response, { ...patch, actingMode: 'direct' });
+  }
+
+  /** Take a task no one has (api.ts takeTask): `taken` false means another member has it, which is an outcome and not an error. */
+  async takeTask(spaceId: string, taskId: string): Promise<TaskTakeResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
+  }
+
+  /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
+  async myTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.request('GET', routes.myTasks.path, routes.myTasks.response);
+  }
+
+  // --- the org chart (api.ts, 2026-12-01, "pods, org charts and tasks") ---
+
+  /** The org chart as this member may see it: the pods whose spaces they can read, and those pods' positions (api.ts getChart). Read it again on a `chart_changed` frame. */
+  async getChart(): Promise<Chart> {
+    return this.request('GET', routes.getChart.path, routes.getChart.response);
+  }
+
+  /**
+   * Apply a batch of chart changes, in order, all or none (api.ts applyChart).
+   * A person's direct act: Harbor refuses it from an agent, and from a member
+   * who manages none of the pods it changes, with why. `proposal` names the
+   * proposal these changes came from, which is then marked applied.
+   */
+  async applyChart(ops: ChartOp[], proposal?: { spaceId: string; id: string }): Promise<ChartApplyResult> {
+    return this.request('POST', routes.applyChart.path, routes.applyChart.response, { ops, ...(proposal ? { proposal } : {}), actingMode: 'direct' });
+  }
+
+  /** Propose chart changes for a person to apply (api.ts proposeChart): `ops`, or a `template` with `leads`. Its card is posted in the space; nothing on the chart changes. */
+  async proposeChart(spaceId: string, input: Omit<ProposeChart, 'actingMode' | 'agentName'>): Promise<ChartProposeResult> {
+    return this.request('POST', this.space(spaceId, '/chart-proposals'), routes.proposeChart.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Dismiss an open proposal (api.ts dismissChartProposal); one already applied or dismissed answers as it stands. */
+  async dismissChartProposal(spaceId: string, proposalId: string): Promise<ChartProposal> {
+    return (await this.request('POST', this.space(spaceId, `/chart-proposals/${encodeURIComponent(proposalId)}/dismiss`), routes.dismissChartProposal.response, { actingMode: 'direct' })).proposal;
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

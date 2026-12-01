@@ -37,6 +37,9 @@ import { useSpaceInvocations } from '@/hooks/use-space-invocations'
 import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
 import { MyThreadsView } from '@/components/spaces/my-threads-view'
+import { MyTasksView } from '@/components/spaces/my-tasks-view'
+import { ChartView } from '@/components/spaces/chart-view'
+import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
 import { SpaceContentTabs } from '@/components/spaces/space-content-tabs'
 import { getStreamView, setStreamView, useStreamView } from '@/lib/spaces-stream-view'
@@ -139,7 +142,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, active = true, accountMenu }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenMyTasks, onOpenChart, active = true, accountMenu }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -156,6 +159,10 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     onOpenAgents?: (orgId: string) => void
     /** Your threads across the org, sessions among them (2026-11-05); absent = no row. */
     onOpenThreads?: (orgId: string) => void
+    /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"); absent = no row. */
+    onOpenMyTasks?: (orgId: string) => void
+    /** The org chart (2026-12-01, "pods, org charts and tasks"); absent = no row. */
+    onOpenChart?: (orgId: string) => void
     onOpenActivity?: (orgId: string) => void
     /**
      * False while the view is kept mounted but hidden (the app shows another
@@ -260,6 +267,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 }}
                 onOpenSettings={(orgId, spaceId) => onSwitchSpace(orgId, spaceId, { kind: 'settings' })}
                 onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
+                onOpenMyTasks={onOpenMyTasks} myTasksActive={selection?.view === 'tasks'}
+                onOpenChart={onOpenChart} chartActive={selection?.view === 'chart'}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
                 onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity'}
                 open={railPinned}
@@ -286,6 +295,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     onSelect={onRailSelect}
                     onSwitchSpace={onSwitchSpace}
                     onOpenSession={onOpenSession}
+                    onOpenChart={onOpenChart ? () => onOpenChart(selectedOrg.id) : undefined}
                     railOpen={railPinned}
                     onToggleRail={toggleRailPin}
                     railPeekRef={railPeekRef}
@@ -305,6 +315,14 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             ) : selection?.view === 'threads' ? (
                 <MyThreadsView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenThread={(spaceId, rootMessageId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId })} />
+            ) : selection?.view === 'tasks' ? (
+                <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
+                    onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
+                    onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
+            ) : selection?.view === 'chart' ? (
+                <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
+                    onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)}
+                    onOpenAgents={onOpenAgents ? () => onOpenAgents(selectedOrg.id) : undefined} />
             ) : selection?.view === 'activity' && onOpenMessage ? (
                 <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (
@@ -348,7 +366,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 // One space: header across the top, then the space rail | the selected thing
 // ---------------------------------------------------------------------------
 
-function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, active = true, railOpen, onToggleRail, railPeekRef }: {
+function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef }: {
     org: OrgWithSpaces
     space: spaces.Space
     /** The sidebar, hoisted to SpacesView (2026-11-09): docked or tucked away, its lock, and its hover peek — for the header's "Show sidebar" button. */
@@ -360,6 +378,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     /** The quick switcher can land on another space entirely. */
     onSwitchSpace: (orgId: string, spaceId: string, selection?: RailSelection) => void
     onOpenSession?: (sessionId: string) => void
+    /** The org chart, where a chart proposal's card is reviewed (2026-12-01). */
+    onOpenChart?: () => void
     /** False while the Spaces view is kept mounted but hidden. */
     active?: boolean
 }) {
@@ -370,7 +390,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // 2026-11-03: Threads uses the stream's side-pane layout and keeps its list in place.
     const threadsListOpen = selection.kind === 'discussions'
     // Files and the graph each take the whole pane; the stream stays mounted behind them.
-    const collectionOpen = selection.kind === 'files' || selection.kind === 'graph' || selection.kind === 'calendar'
+    const collectionOpen = selection.kind === 'files' || selection.kind === 'graph' || selection.kind === 'calendar' || selection.kind === 'tasks'
     const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
     // The org listing (module store): resolves a canonical link's org address
     // + space to an org this install is in.
@@ -677,7 +697,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // right; anything from Chat reopens the left — and, narrow, closes the
     // doc so the chat actually shows.
     const placeSelection = (next: RailSelection) => {
-        if (next.kind === 'discussions' || next.kind === 'files' || next.kind === 'graph' || next.kind === 'calendar') return
+        if (next.kind === 'discussions' || next.kind === 'files' || next.kind === 'graph' || next.kind === 'calendar' || next.kind === 'tasks') return
         if (next.kind === 'file' || next.kind === 'whiteboard') {
             setDocKey(next.assetId)
             setDocIsBoard(next.kind === 'whiteboard' || spaces.isWhiteboardPath(entryById.get(next.assetId)?.path ?? ''))
@@ -1009,6 +1029,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     }
 
     const openCalendar = (entryId?: string) => select({ kind: 'calendar', ...(entryId ? { entryId } : {}) })
+    // A task opens in its space's Tasks tab (2026-12-01): here it is a selection, elsewhere a switch of space that lands on the task.
+    const openTask = (taskId?: string) => select({ kind: 'tasks', ...(taskId ? { taskId } : {}) })
+    const openTaskIn = (ref: spaces.TaskRef) => {
+        if (ref.spaceId === space.id) openTask(ref.taskId)
+        else onSwitchSpace(org.id, ref.spaceId, { kind: 'tasks', taskId: ref.taskId })
+    }
 
     if (selection.kind === 'settings' && !isDirect) return <SpaceSettings org={org} space={space} members={members} onBack={() => select({ kind: 'general' })} onShowSidebar={onToggleRail} />
 
@@ -1020,7 +1046,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         <SpaceRefsProvider refs={spaceRefs}>
         <SpaceInvocationsProvider byMessage={invocationsByMessage} orgId={org.id} selfId={org.memberId} isAdmin={selfIsAdmin}>
         <SpaceAssetsProvider entries={entries}>
-        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
+        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} onOpenTask={openTask} onOpenChart={onOpenChart} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
             const url = new URL(src)
             url.searchParams.set('name', name)
             select({ kind: 'attachment', src: url.href, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
@@ -1246,6 +1272,37 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             onShown={() => select({ kind: 'calendar' })}
                             onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
                     </Suspense>}
+                    {/* The space's tasks (2026-12-01, "pods, org charts and tasks"). An open task's thread is the pane's own
+                        thread view, drawn under the task and addressed to it. */}
+                    {selection.kind === 'tasks' && <SpaceTasksView orgId={org.id} space={space} spaceLabel={isDirect ? spaceTitle : `#${spaceTitle}`} members={members}
+                        selfMemberId={org.memberId} selfIsAdmin={selfIsAdmin} writable={writable}
+                        {...(selection.taskId ? { taskId: selection.taskId } : {})}
+                        onOpenTask={openTask} onOpenTaskIn={openTaskIn}
+                        renderThread={(rootMessageId, taskId) => (
+                            <ThreadPane
+                                key={rootMessageId}
+                                org={org}
+                                space={space}
+                                rootMessageId={rootMessageId}
+                                rootFromStream={stream.messages.find((m) => m.id === rootMessageId)}
+                                topicFromStream={stream.topicsByRoot.get(rootMessageId)}
+                                changeSets={feed.changeSets}
+                                entries={entries}
+                                presence={presence}
+                                memberNames={memberNames}
+                                refreshTick={refreshTick}
+                                showBack={false}
+                                onBack={() => openTask()}
+                                onOpenFile={openFileFromThread(rootMessageId)}
+                                onOpenSession={onOpenSession}
+                                artifactsRailOpen={false}
+                                onToggleArtifactsRail={() => {}}
+                                onOpenThread={(id) => select({ kind: 'thread', rootMessageId: id })}
+                                onOpenThreadIn={openThreadIn}
+                                visible={active}
+                                taskId={taskId}
+                            />
+                        )} />}
                     {selection.kind === 'graph' && <SpaceGraphView orgId={org.id} space={space} members={members} admin={canAdminSpace} refreshTick={refreshTick}
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>

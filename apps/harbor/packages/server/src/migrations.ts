@@ -1829,6 +1829,74 @@ export const MIGRATIONS: Migration[] = [
       `create unique index space_connection_calls_approval on space_connection_calls (approval_id) where approval_id is not null`,
     ],
   },
+  {
+    // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
+    // task, the task itself in `data`. The columns beside it are what the
+    // reads filter on: a space's tasks by status and assignee, a member's own
+    // across spaces, and the tasks that name one as their parent, which may
+    // sit in another space. A task's card keeps the task as posted on its
+    // message row, as a calendar entry's card does.
+    id: '071-tasks',
+    statements: [
+      `create table if not exists tasks (
+        space_id text not null,
+        id text not null,
+        status text not null,
+        assignee text,
+        reviewer text,
+        parent_space text,
+        parent_id text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint tasks_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists tasks_assignee on tasks (assignee) where assignee is not null and status not in ('done', 'cancelled')`,
+      `create index if not exists tasks_reviewer on tasks (reviewer) where reviewer is not null and status = 'in_review'`,
+      `create index if not exists tasks_parent on tasks (parent_space, parent_id) where parent_id is not null`,
+      `alter table messages add column if not exists task jsonb`,
+    ],
+  },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat). A
+    // pod is a space with a place on the chart, so `pods` is keyed by the
+    // space and goes with it; the pod above is a column, set null when that
+    // space is deleted, so the pods under it become top-level instead of
+    // pointing at nothing. A position's holder is a column for the same
+    // reason of one source: a member holds at most one position in a pod,
+    // and leaving the pod's space empties it. A task records the position it
+    // follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
+    id: '072-org-chart',
+    statements: [
+      `create table if not exists pods (
+        space_id text primary key,
+        parent text,
+        data jsonb not null,
+        constraint pods_space_fk foreign key (space_id) references spaces(id) on delete cascade,
+        constraint pods_parent_fk foreign key (parent) references spaces(id) on delete set null
+      )`,
+      `create index if not exists pods_parent on pods (parent) where parent is not null`,
+      `create table if not exists positions (
+        space_id text not null,
+        id text not null,
+        holder text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint positions_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists positions_holder on positions (space_id, holder) where holder is not null`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
 ];
 
 /**

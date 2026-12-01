@@ -1,0 +1,107 @@
+/* The org chart (2026-12-01, "pods, org charts and tasks"). A tree drawn top
+   down: pods are soft panels, the positions in them are boxes, and the lines
+   between a pod and the pods under it are borders on the list items, so the
+   tree lays itself out with no measuring and follows whatever its boxes hold.
+   Colours are the theme's; a status is the Tasks tab's dot (spaces.css). */
+
+.space-chart {
+  --chart-line: color-mix(in srgb, var(--foreground) 24%, transparent);
+  --chart-drop: 16px;
+  --chart-pending: var(--stream-you-ink, #97620f);
+}
+
+/* --- the canvas: one layer that pans and zooms ---------------------------------- */
+.space-chart-viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  /* Boxes are clicked and dragged, never read as running text: a pan must not select what it passes over. */
+  user-select: none;
+  /* A quiet dot grid, so an empty stretch still reads as a canvas that moves. */
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 9%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.space-chart-viewport[data-panning='true'] { cursor: grabbing; }
+.space-chart-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; padding: 40px; width: max-content; }
+.space-chart-layer[data-settling='true'] { transition: transform 180ms cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .space-chart-layer[data-settling='true'] { transition: none; } }
+
+/* --- the tree ---------------------------------------------------------------------- */
+.space-chart-forest, .space-chart-children { display: flex; align-items: flex-start; list-style: none; margin: 0; }
+.space-chart-forest { gap: 48px; padding: 0; }
+.space-chart-node { position: relative; display: flex; flex-direction: column; align-items: center; }
+/* The trunk from a pod down to the bar its pods hang from. */
+.space-chart-children { position: relative; padding: var(--chart-drop) 0 0; }
+.space-chart-children::before { content: ''; position: absolute; top: 0; left: calc(50% - 0.75px); height: var(--chart-drop); border-left: 1.5px solid var(--chart-line); }
+/* Each pod under it: half the bar to either side, and the drop to its own panel.
+   Siblings touch (padding, not a gap), so their halves join into one bar. */
+.space-chart-children > .space-chart-node { padding: var(--chart-drop) 14px 0; }
+.space-chart-children > .space-chart-node::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 1.5px solid var(--chart-line); }
+.space-chart-children > .space-chart-node:first-child::before { left: 50%; }
+.space-chart-children > .space-chart-node:last-child::before { right: 50%; }
+.space-chart-children > .space-chart-node:only-child::before { display: none; }
+.space-chart-children > .space-chart-node::after { content: ''; position: absolute; top: 0; left: calc(50% - 0.75px); height: var(--chart-drop); border-left: 1.5px solid var(--chart-line); }
+
+/* --- a pod ------------------------------------------------------------------------- */
+.space-chart-pod {
+  width: 268px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  cursor: default;
+}
+/* A private pod: the same panel with a dashed outline, beside its lock. */
+.space-chart-pod[data-private='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.space-chart-pod[data-archived='true'] { opacity: 0.6; }
+
+/* --- a position ---------------------------------------------------------------------- */
+.space-chart-position {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  background: var(--background);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.03);
+  transition: border-color 120ms, box-shadow 120ms, opacity 160ms;
+}
+.space-chart-position:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
+/* No holder: the box itself is dashed, as an empty seat. */
+.space-chart-position[data-open='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 28%, transparent); background: transparent; box-shadow: none; }
+.space-chart-position[data-selected='true'] { border-style: solid; border-color: var(--stream-link, #1264a3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stream-link, #1264a3) 16%, transparent); }
+.space-chart-position:has(.space-chart-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+/* The filter dims the other kind; it never hides it, so the shape of the chart stays. */
+.space-chart [data-dim='true'] { opacity: 0.32; }
+
+/* The positions under a pod's lead: indented, on a rail that runs down from the lead. */
+.space-chart-reports { position: relative; margin-left: 12px; padding-left: 12px; }
+.space-chart-reports::before { content: ''; position: absolute; left: 0; top: -6px; bottom: 21px; border-left: 1.5px solid var(--chart-line); }
+.space-chart-reports > * { position: relative; }
+.space-chart-reports > *::before { content: ''; position: absolute; left: -12px; top: 20px; width: 12px; border-top: 1.5px solid var(--chart-line); }
+
+/* A manual in the position's panel: the message Markdown, a size down, since it is read beside the chart and not as a page. */
+.spaces-message-prose.space-chart-manual { font-size: 13px; line-height: 1.55; }
+.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4) { font-size: 13.5px; line-height: 1.4; margin-top: 0.9em; }
+.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+
+/* The work a position has in hand: no dot is drawn for one with nothing live. */
+.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+
+/* --- a draft ----------------------------------------------------------------------------
+   What the draft made or changed carries the "you" amber down its left edge; what is wrong
+   with it, the alert red. Neither is told by colour alone: the bar counts the changes and
+   the review lists each problem in words. */
+.space-chart-viewport input { user-select: text; }
+.space-chart-position[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
+.space-chart-pod[data-pending='true'] { box-shadow: inset 0 3px 0 var(--chart-pending); }
+.space-chart-position[data-problem='true'], .space-chart-pod[data-problem='true'] { border-style: solid; border-color: var(--stream-alert, #e01e5a); }
+/* Where what is being dragged would land. */
+.space-chart [data-drop='true'].space-chart-position, .space-chart [data-drop='true'].space-chart-pod {
+  border-style: solid;
+  border-color: var(--stream-link, #1264a3);
+  background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, var(--background));
+}
+.space-chart-viewport[data-drop='true'] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stream-link, #1264a3) 45%, transparent); }
+/* A block or a member in the palette: picked up, not clicked. */
+.space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 8px; background: var(--background); }
+.space-chart-tile:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
+.space-chart-tile:active { cursor: grabbing; }

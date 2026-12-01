@@ -162,6 +162,21 @@ export class Assets {
     });
   }
 
+  /**
+   * A text file, made inside a space lock the caller already holds
+   * (2026-12-01): how a chart change writes a position's manual in the same
+   * transaction as the position. Answers the file already at the path when
+   * there is one, untouched: a manual two positions share is written once.
+   */
+  async createTextWithin(spaceId: string, input: { path: string; content: string; reason: string }, attribution: Attribution): Promise<AssetRecord> {
+    const occupant = await this.k.store.getLiveAssetByPath(spaceId, input.path);
+    if (occupant) return occupant;
+    const record: AssetRecord = { id: this.k.ulid(), path: input.path, version: 1, updatedAt: this.k.now(), state: 'live' };
+    await this.k.store.createAsset(spaceId, record);
+    await this.commit(spaceId, record, { baseVersion: 0, reason: input.reason }, attribution, 1, { content: input.content, blob: null });
+    return record;
+  }
+
   async moveAsset(
     ctx: ActorCtx,
     spaceId: string,

@@ -20,6 +20,8 @@ export type RailSelection =
     | { kind: 'graph' }
     // The space calendar (2026-11-28): what is planned here. `entryId` opens it on one event, from that event's card.
     | { kind: 'calendar'; entryId?: string }
+    // The space's tasks (2026-12-01, "pods, org charts and tasks"): who is doing what here. `taskId` is one task opened in the tab, from its card.
+    | { kind: 'tasks'; taskId?: string }
     | { kind: 'thread'; rootMessageId: string }
     /** `fromThreadRootId` = opened from a thread (an artifact link) — the file view shows a crumb back to it. */
     | { kind: 'file'; assetId: string; fromThreadRootId?: string }
@@ -35,6 +37,7 @@ export function railKey(sel: RailSelection | undefined): string {
     if (sel.kind === 'settings') return sel.kind
     if (sel.kind === 'files' || sel.kind === 'graph') return sel.kind
     if (sel.kind === 'calendar') return sel.entryId ? `calendar:${sel.entryId}` : 'calendar'
+    if (sel.kind === 'tasks') return sel.taskId ? `tasks:${sel.taskId}` : 'tasks'
     if (sel.kind === 'thread') return `thread:${sel.rootMessageId}`
     if (sel.kind === 'attachment') return `attachment:${sel.src}`
     if (sel.kind === 'whiteboard') return `whiteboard:${sel.assetId}`
@@ -63,6 +66,8 @@ export function readRailSelection(raw: unknown): RailSelection {
             return { kind: 'graph' }
         case 'calendar':
             return { kind: 'calendar', ...(typeof sel.entryId === 'string' && sel.entryId ? { entryId: sel.entryId } : {}) }
+        case 'tasks':
+            return { kind: 'tasks', ...(typeof sel.taskId === 'string' && sel.taskId ? { taskId: sel.taskId } : {}) }
         case 'general':
             return { kind: 'general' }
         case 'thread':

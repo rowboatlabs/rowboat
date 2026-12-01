@@ -356,7 +356,9 @@ export class SpacesLive {
       if (
         frame.kind === 'profile_updated' || frame.kind === 'space_added' || frame.kind === 'space_removed' || frame.kind === 'read_mark' ||
         frame.kind === 'notify' || frame.kind === 'space_directory_changed' || frame.kind === 'invite_policy_changed' || frame.kind === 'agent_presence' || frame.kind === 'member_presence' ||
-        frame.kind === 'invocation' || frame.kind === 'invocation_stop' || frame.kind === 'approval_decided'
+        frame.kind === 'invocation' || frame.kind === 'invocation_stop' || frame.kind === 'approval_decided' ||
+        // The org chart changed (2026-12-01, "pods, org charts and tasks"): it says only that, since each member's chart is their own to read again.
+        frame.kind === 'chart_changed'
       ) {
         for (const h of this.memberHandlers) h(frame);
         return;

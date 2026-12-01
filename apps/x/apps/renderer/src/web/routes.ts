@@ -8,12 +8,13 @@ import type { RailSelection } from '@/lib/spaces-selection'
 // /s/<space>/a/<asset>), under the org's slug.
 //
 //   /<org>                      the org (its first space opens)
-//   /<org>/activity | /threads | /browse | /agents   an org-level surface
+//   /<org>/activity | /threads | /tasks | /chart | /browse | /agents   an org-level surface (the org chart, 2026-12-01)
 //   /<org>/s/<space>            the stream
 //   …/discussions | …/files     the space's lists
 //   …/discussions/t/<root>      a thread beside the Threads list (2026-11-03)
 //   …/t/<root>                  a thread
 //   …/a/<asset> | …/w/<asset>   a file | a whiteboard
+//   …/tasks | …/tasks/<task>    the space's tasks | one task open in the tab (2026-12-01)
 //
 // A previewed attachment has no address of its own: it rides history.state
 // and a reload lands on its space.
@@ -39,6 +40,7 @@ export function parseRoute(pathname: string): WebRoute {
         : kind === 'files' ? { kind: 'files' }
         : kind === 'graph' ? { kind: 'graph' }
         : kind === 'calendar' ? { kind: 'calendar', ...(id === 'e' && parts[5] ? { entryId: parts[5] } : {}) }
+        : kind === 'tasks' ? { kind: 'tasks', ...(id ? { taskId: id } : {}) }
         : kind === 't' && id ? { kind: 'thread', rootMessageId: id }
         : kind === 'a' && id ? { kind: 'file', assetId: id }
         : kind === 'w' && id ? { kind: 'whiteboard', assetId: id }
@@ -61,6 +63,8 @@ export function routePath(orgKey: string, target: { spaceId?: string; view?: Org
             return `${space}/${rail.kind}`
         case 'calendar':
             return `${space}/calendar${rail.entryId ? `/e/${encodeURIComponent(rail.entryId)}` : ''}`
+        case 'tasks':
+            return `${space}/tasks${rail.taskId ? `/${encodeURIComponent(rail.taskId)}` : ''}`
         case 'thread':
             return `${space}/t/${encodeURIComponent(rail.rootMessageId)}`
         case 'file':

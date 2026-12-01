@@ -13,7 +13,9 @@ import {
   RestoreAssetResult,
 } from './changeset.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
+import { ApplyChart, ProposeChart } from './chart.js';
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -109,6 +111,13 @@ const NewMessage = z.object({
    * is one thread per entry however many members post about it at once.
    */
   calendarEntryId: CalendarEntryId.optional(),
+  /**
+   * In place of `threadRoot`: a reply in this task's thread (2026-12-01,
+   * "pods, org charts and tasks" in rowboat), as `calendarEntryId` is for an
+   * entry. A task with no thread yet gets one first, its card posted as a new
+   * root by this author.
+   */
+  taskId: TaskId.optional(),
   /** Reply-to-activity-row provenance (root posts only): the change-set this message answers. */
   anchorChangeSetId: ChangeSetId.optional(),
   body: z.string().min(1).max(65_536),
@@ -1826,6 +1835,144 @@ export const routes = {
     params: z.object({ spaceId: SpaceId, entryId: CalendarEntryId }),
     request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ entry: CalendarEntry, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---------------
+  /**
+   * A space's tasks, newest first, at most TASK_LIST_MAX: all of them, or
+   * those in the `status`es named (comma-separated), or one `assignee`'s.
+   * `refs` says what this reader may know of every task those name as a
+   * parent or wait on. Readable wherever the space is.
+   */
+  listTasks: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/tasks',
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({
+      status: z.string().transform((v) => v.split(',').filter(Boolean)).pipe(z.array(TaskStatus).max(6)).optional(),
+      assignee: MemberId.optional(),
+    }),
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
+  /**
+   * One task, with what this reader may know of the tasks it names (`refs`)
+   * and of the tasks that are part of it (`children`: those naming it as
+   * their parent, in this space or any other the reader can read).
+   */
+  getTask: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/tasks/:taskId',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    response: z.object({ task: Task, refs: z.array(TaskRefInfo), children: z.array(TaskRefInfo) }),
+  },
+  /**
+   * Open a task in a space. Any member may, for any member of the space.
+   * Giving it to someone other than yourself tells them: Harbor posts the
+   * task's card as you, mentioning the assignee, as a new root, or as a reply
+   * when `threadRoot` names the task's thread. That is `message`, with the
+   * agents it invoked. A task for yourself, or for no one, posts nothing. A
+   * `parent` or `waitsOn` task must be one you can read.
+   */
+  createTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks',
+    params: z.object({ spaceId: SpaceId }),
+    request: NewTask,
+    response: z.object({ task: Task, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Change a task: any member may, with two exceptions. A task with a
+   * reviewer is marked done by that reviewer alone, and its reviewer is
+   * changed only by the reviewer, the task's creator or an admin. Only the
+   * fields present change; a change that changes nothing is a no-op with no
+   * event. `done` needs a `result` and `blocked` a reason. What concerns
+   * someone other than you is told in the task's thread (`message`): a new
+   * assignee, the reviewer when it is ready for review, and the creator and
+   * assignee when it is done, cancelled, blocked or sent back; `note` rides
+   * that message. A task with no thread gets its card first.
+   */
+  updateTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks/:taskId',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    request: TaskPatch,
+    response: z.object({ task: Task, message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Take a task no one has: you become its assignee and it is in progress.
+   * Decided inside the space's lock, so of two members taking at once one
+   * gets it. `taken` is false when someone else already has it, with the
+   * task as it stands: an outcome, not an error. Taking your own task again
+   * is a no-op.
+   */
+  takeTask: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/tasks/:taskId/take',
+    params: z.object({ spaceId: SpaceId, taskId: TaskId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ task: Task, taken: z.boolean(), message: Message.optional(), invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * The member's own tasks in every space they are in: the live ones
+   * assigned to them, and the ones waiting for their review, newest first,
+   * at most TASK_LIST_MAX.
+   */
+  myTasks: {
+    method: 'GET',
+    path: '/v1/tasks',
+    response: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+  },
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) -------
+  /**
+   * The org chart as the caller may see it: the pods whose spaces they can
+   * read, and those pods' positions, each with the work that follows it. A
+   * pod under one the caller cannot read says only `parentHidden`. Any org
+   * member may ask. Read it again on a `chart_changed` frame.
+   */
+  getChart: {
+    method: 'GET',
+    path: '/v1/chart',
+    response: Chart,
+  },
+  /**
+   * Apply a batch of chart changes, in order, all or none. A person's act,
+   * made directly: an agent proposes instead (proposeChart). The caller must
+   * manage every pod the batch changes, as an admin or as the person who
+   * leads it or a pod above it, and be a member of its space; a top-level
+   * pod is an admin's to make. `created` maps each `ref` in the batch to the
+   * id it was given, and `chart` is the chart afterwards.
+   */
+  applyChart: {
+    method: 'POST',
+    path: '/v1/chart',
+    request: ApplyChart,
+    response: z.object({ chart: Chart, created: z.object({ pods: z.record(z.string(), SpaceId), positions: z.record(z.string(), PositionId) }) }),
+  },
+  /**
+   * Propose chart changes for a person to apply: any member of the space,
+   * person or agent. The changes are checked as applying them would be, but
+   * for who may, so a proposal that could never apply is refused with why.
+   * Harbor posts the proposal's card in the space as the proposer (`message`),
+   * as a new root or as a reply when `threadRoot` names a thread; the card
+   * mentions no one. Nothing on the chart changes until a person applies it.
+   */
+  proposeChart: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals',
+    params: z.object({ spaceId: SpaceId }),
+    request: ProposeChart,
+    response: z.object({ proposal: ChartProposal, message: Message, invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Dismiss an open proposal: a person in its space, acting directly, or
+   * whoever proposed it. Dismissing one that is already applied or dismissed
+   * is a no-op that answers it as it stands.
+   */
+  dismissChartProposal: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss',
+    params: z.object({ spaceId: SpaceId, proposalId: MessageId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ proposal: ChartProposal }),
   },
   /**
    * Toggle a vote on a poll answer (reaction semantics: per-(member, answer),

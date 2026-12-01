@@ -59,7 +59,8 @@
     "@babel/generator": "^7.29.8",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.2.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "catalog:"
   },
   "scripts": {
     "start": "expo start",
@@ -68,6 +69,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "vitest run",
     "eas-build-post-install": "cd ../../../harbor && pnpm install --filter ./packages/protocol --no-frozen-lockfile && pnpm --filter ./packages/protocol run build && cd ../x && pnpm --filter @x/shared --filter @x/spaces-client --filter @x/client run build"
   },
   "private": true

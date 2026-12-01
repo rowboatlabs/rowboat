@@ -5,6 +5,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
+import { resetChartStore } from '@/lib/spaces-chart'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
@@ -51,7 +52,7 @@ vi.mock('@/hooks/use-space-members', async importOriginal => ({
     useOrgRoster: () => [{ id: 'me', kind: 'human', displayName: 'Me', role: permissions.role }, { id: 'p0', displayName: 'Person 0', kind: 'human' }, { id: 'p1', displayName: 'Person 1', kind: 'human' }, { id: 'claude', displayName: 'Claude', kind: 'agent', ownerId: 'me', agentKind: 'claude-code' }],
 }))
 vi.mock('@/components/spaces-view', () => ({}))
-vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null }))
+vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null, AgentBadge: () => null }))
 vi.mock('@/components/spaces/new-direct-dialog', () => ({ NewDirectDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="New message" /> : null }))
 vi.mock('@/components/spaces/personal-link-dialog', () => ({ PersonalLinkDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Your link" /> : null }))
 vi.mock('@/components/spaces/remove-server-dialog', () => ({ RemoveServerDialog: () => null }))
@@ -69,6 +70,7 @@ beforeEach(() => {
 })
 afterEach(() => {
     cleanup()
+    resetChartStore()
     sessionStorage.clear()
     localStorage.clear()
     forgetOrg(org.id)
@@ -115,6 +117,83 @@ describe('the chat list', () => {
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
+    })
+
+    it('offers My tasks beside Activity and Threads, with how many there are (2026-12-01)', async () => {
+        const mine = ['T1', 'T2'].map((id) => ({ id, spaceId: 'main', title: id, status: 'open', waitsOn: [], outputs: [], createdBy: { memberId: 'me', actingMode: 'direct' }, createdAt: '2026-12-01T10:00:00.000Z' }))
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:myTasks' ? { tasks: mine, refs: [] } : { threads: [], spaces: [] })) })
+        const openMyTasks = vi.fn()
+        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn(), onOpenMyTasks: openMyTasks })
+        const row = screen.getByRole('button', { name: /My tasks/ })
+        expect(screen.getByRole('button', { name: /Threads/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(await within(row).findByLabelText('2 tasks')).toHaveTextContent('2')
+        fireEvent.click(row)
+        expect(openMyTasks).toHaveBeenCalledWith(org.id)
+        cleanup()
+        // Without a way to open it, there is no row.
+        nav({ onOpenActivity: vi.fn() })
+        expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
+    })
+
+    it('offers the org chart beside them, as a place with no number (2026-12-01)', () => {
+        const openChart = vi.fn()
+        nav({ onOpenActivity: vi.fn(), onOpenMyTasks: vi.fn(), onOpenChart: openChart, chartActive: true })
+        const row = screen.getByRole('button', { name: 'Org chart' })
+        expect(screen.getByRole('button', { name: /My tasks/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(row).toHaveAttribute('data-active', 'true')
+        fireEvent.click(row)
+        expect(openChart).toHaveBeenCalledWith(org.id)
+        cleanup()
+        nav({ onOpenActivity: vi.fn() })
+        expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    })
+
+    it('lists the pods you are in above Spaces, nested by the pod above, and not again under Spaces (2026-12-01)', async () => {
+        const by = { memberId: 'me', actingMode: 'direct' }
+        const podOf = (spaceId: string, parent?: string) => ({ spaceId, name: spaceId, visibility: 'open', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z', ...(parent ? { parent } : {}) })
+        // product and web are yours; frontend, between them, is a pod you can read but are not in; elsewhere is not yours at all.
+        const chart = { pods: [podOf('product'), podOf('frontend', 'product'), podOf('web', 'frontend'), podOf('elsewhere')], positions: [] }
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : { threads: [], spaces: [] })) })
+        const mine = [...org.spaces, { id: 'product', name: 'product', createdAt: '2026-09-03' }, { id: 'web', name: 'web', createdAt: '2026-09-04' }]
+        const openSpace = vi.fn()
+        nav({ org: { ...org, spaces: mine } as unknown as OrgWithSpaces, onOpenSpace: openSpace, onOpenChart: vi.fn() })
+        // Until the chart is read there are no pods to list: every space is a space.
+        expect(screen.queryByRole('region', { name: 'Pods' })).toBeNull()
+        const pods = await screen.findByRole('region', { name: 'Pods' })
+        expect(names('Pods')).toEqual(['Chart', 'product', 'web'])
+        expect(within(pods).getByRole('button', { name: 'web' }).closest('li')).toHaveAttribute('data-depth', '1')
+        expect(within(pods).getByRole('button', { name: 'product' }).closest('li')).not.toHaveAttribute('data-depth')
+        expect(pods.compareDocumentPosition(screen.getByRole('region', { name: 'Spaces' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        fireEvent.click(within(pods).getByRole('button', { name: 'web' }))
+        expect(openSpace).toHaveBeenCalledWith(org.id, 'web')
+    })
+
+    it('puts a space on the org chart from its menu: an admin’s to offer, and never for a space that is a pod already (2026-12-01)', async () => {
+        const by = { memberId: 'me', actingMode: 'direct' }
+        const chart = { pods: [{ spaceId: 'founders', name: 'founders', visibility: 'private', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z' }], positions: [] }
+        const invoke = vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : channel === 'spaces:applyChart' ? { chart, created: { pods: {}, positions: {} } } : { threads: [], spaces: [] }))
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke })
+        const openSpace = vi.fn()
+        nav({ onOpenSpace: openSpace })
+        await screen.findByRole('region', { name: 'Pods' })
+        // founders is on the chart already.
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
+        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Put on the org chart' }))
+        expect(await screen.findByRole('dialog', { name: 'Put #main on the org chart' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Put on the chart' }))
+        await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith(org.id, 'main'))
+        expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: org.id, ops: [{ op: 'adopt_space', spaceId: 'main', lead: { title: 'Lead', holder: 'me' } }] })
+        cleanup()
+        // A member who is no admin and leads no pod is not offered it.
+        permissions.role = 'member'
+        nav()
+        await screen.findByRole('region', { name: 'Pods' })
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
+        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

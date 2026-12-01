@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
+import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
+import { ChartTemplateId } from './chart.js';
 import {
   Asset,
   ChangeSet,
@@ -12,7 +14,7 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { Attribution, CalendarEntry, CalendarEntryId, InvitePolicy, Member, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
+import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
 import { AssetId, AssetPath, BlobHash, MemberId, MessageId, SpaceId, TopicId } from './ids.js';
 import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
@@ -584,12 +586,15 @@ export const postMessage = tool({
     'to start a session (short-lived work someone ends when done) when your person asks for one. ' +
     'To say something about a calendar entry, pass calendarEntryId in place of threadRoot: the message ' +
     'goes in that entry\'s one thread, which is started with the entry\'s card if it has none. ' +
+    'To say something about a task, pass taskId the same way: the message goes in that task\'s one thread. ' +
     MENTION_GRAMMAR,
   input: z.object({
     spaceId: SpaceId,
     threadRoot: MessageId.optional(),
     /** In place of threadRoot: reply in this calendar entry's thread, starting it if there is none (2026-11-28). */
     calendarEntryId: CalendarEntryId.optional(),
+    /** In place of threadRoot: reply in this task's thread, starting it if there is none (2026-12-01). */
+    taskId: TaskId.optional(),
     body: z.string().min(1).max(65_536),
     /** One or two lines with the outcome of a long body; shown first (2026-10-25). */
     summary: z.string().min(1).max(1_000).optional(),
@@ -736,6 +741,143 @@ export const deleteCalendarEntry = tool({
     'you are told in its thread. A repeating entry is deleted as a whole series.',
   input: z.object({ spaceId: SpaceId, entryId: CalendarEntryId }),
   output: CalendarWriteResult,
+});
+
+// --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---------------
+
+/** What a task write answers: the task, and the message Harbor posted about it, if any. */
+const TaskWriteResult = z.object({
+  task: Task,
+  /** The message Harbor posted in the task's thread to tell who the change concerns, when there was one. */
+  messageId: MessageId.optional(),
+  /** Agents that message invoked, or was refused (spec §8): say so if one was refused. */
+  invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+});
+
+export const listTasks = tool({
+  name: 'list_tasks',
+  description:
+    "A space's tasks, newest first: work members asked for, who has each (`assignee`), and where it stands " +
+    '(`status`: open, in_progress, blocked, in_review, done, cancelled). Narrow with `status` (a list) or ' +
+    '`assignee` (a member id). A task with no assignee is open for any member to take (take_task). `refs` ' +
+    'says what you may know of the tasks these name as `parent` or `waitsOn`: a title and status, or just ' +
+    'the ids when the task is in a space you cannot read. A task waits while any task it waits on is not ' +
+    'done or cancelled. `threadRoot` on a task is the one thread about it (read_thread).',
+  input: z.object({ spaceId: SpaceId, status: z.array(TaskStatus).max(6).optional(), assignee: MemberId.optional() }),
+  output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+});
+
+export const listMyTasks = tool({
+  name: 'list_my_tasks',
+  description:
+    'Your own tasks in every space you are in: the ones assigned to you that are not done or cancelled, and ' +
+    'the ones waiting for your review (`status` in_review with you as `reviewer`). Start here when you ' +
+    'wake up to work on your own schedule. `refs` is as in list_tasks.',
+  input: z.object({}),
+  output: z.object({ tasks: z.array(Task), refs: z.array(TaskRefInfo) }),
+});
+
+export const readTask = tool({
+  name: 'read_task',
+  description:
+    'One task in full, with `refs` (what you may know of its parent and the tasks it waits on) and ' +
+    '`children` (the tasks that are part of it, in this space or others you can read). Read its thread ' +
+    '(`threadRoot`, via read_thread) for the hand-offs and the conversation so far before you work on it.',
+  input: z.object({ spaceId: SpaceId, taskId: TaskId }),
+  output: z.object({ task: Task, refs: z.array(TaskRefInfo), children: z.array(TaskRefInfo) }),
+});
+
+export const createTask = tool({
+  name: 'create_task',
+  description:
+    'Open a task in a space: a piece of work with a `title`, and a `description` that says what done looks ' +
+    'like. `assignee` gives it to a member of the space by member id: giving it to anyone but yourself posts ' +
+    "the task's card in the space mentioning them, which notifies a person and starts a turn for an agent; " +
+    'a task for yourself or for no one posts nothing. Leave `assignee` out for work any member may take. ' +
+    '`reviewer` names the one member who may mark it done. `parent` ({spaceId, taskId}) makes it part of a ' +
+    'larger task, and `waitsOn` lists tasks that must finish first; both may be in another space you can ' +
+    'read. `due` is a date (YYYY-MM-DD) and a record only. When the task comes out of a thread, pass that ' +
+    'thread as `threadRoot`, so what follows about it stays there. To give work to a member of another ' +
+    'space, open the task in that space (join it first if it is open).',
+  input: NewTask.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
+  output: TaskWriteResult,
+});
+
+export const updateTask = tool({
+  name: 'update_task',
+  description:
+    'Change a task (taskId from list_tasks, list_my_tasks, or the `task` on its card): pass only what ' +
+    'changes; null clears the description, assignee, reviewer, parent or due date. Set `status` as the work ' +
+    'moves: in_progress when you start, blocked with `blocked` (why, and who you need) when you cannot go on, ' +
+    'in_review when it has a reviewer and is ready for them, done with `result` (what came of it) when it is ' +
+    'finished. Add what it produced to `outputs` ({title, url}: a pull request, a file, a page). Hand it on ' +
+    'by setting `assignee`, and say in `note` what is done, what is left and where the outputs are: the ' +
+    "note goes in the task's thread with the change. A task that has a reviewer is marked done only by " +
+    'that reviewer, who may also send it back by setting in_progress with a `note`. The members a change ' +
+    'concerns, other than you, are told in the thread.',
+  input: TaskPatch.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId, taskId: TaskId }),
+  output: TaskWriteResult,
+});
+
+export const takeTask = tool({
+  name: 'take_task',
+  description:
+    'Take a task that has no assignee: you become its assignee and it is in progress. `taken` is false when ' +
+    'another member already has it (the task comes back as it stands): leave it to them. Taking a task you ' +
+    'already have changes nothing.',
+  input: z.object({ spaceId: SpaceId, taskId: TaskId }),
+  output: TaskWriteResult.extend({ taken: z.boolean() }),
+});
+
+// --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) -------
+
+export const readChart = tool({
+  name: 'read_chart',
+  description:
+    'The org chart as you may see it. `pods` are the teams: each is a space (`spaceId`, with the space\'s own ' +
+    'name) that may sit under another (`parent`; `parentHidden` when it is under a pod you cannot see). ' +
+    '`positions` are the jobs in them: a `title`, the `holder` (a member id, or absent when it is open), ' +
+    'whether it is its pod\'s `lead`, its `manual` (a file in the pod\'s space saying what the job owns and ' +
+    'how to do it: read it with read_asset), and the work that follows it (`liveTasks`, `current`). A ' +
+    'position reports to its pod\'s lead, and a lead to the lead of the pod above. Find your own positions ' +
+    'by your member id in `holder`, and read their manuals before you work in those pods.',
+  input: z.object({}),
+  output: Chart,
+});
+
+export const proposeChart = tool({
+  name: 'propose_chart',
+  description:
+    'Propose changes to the org chart for a person to apply; nothing changes until they do. Pass `ops`, a ' +
+    'list applied in order, all or none: ' +
+    '{op: "create_pod", ref: "new:<name>", name, visibility?: "open"|"private", purpose?, parent?, lead?: {ref?, title?, holder?, manual?}} ' +
+    'makes a space and puts it on the chart with its lead position; ' +
+    '{op: "adopt_space", spaceId, purpose?, parent?, lead?} puts an existing space on the chart; ' +
+    '{op: "update_pod", pod, name?, purpose?, parent?} renames a pod, or moves it (parent: null makes it top-level); ' +
+    '{op: "remove_pod", pod} takes it off the chart and leaves its space; ' +
+    '{op: "create_position", pod, title, holder?, manual?, count?, ref?} adds positions to a pod; ' +
+    '{op: "update_position", position, title?, holder?, manual?, pod?, lead?: true} renames, fills (holder), ' +
+    'empties (holder: null), moves it, or makes it the lead; {op: "remove_position", position} deletes it. ' +
+    'A `parent`, `pod` or `position` is an id from read_chart, or the `ref` of something made earlier in the ' +
+    'same list. A `manual` is {assetId} for a file already in the pod\'s space, or {path, content} to write ' +
+    'one. A holder is a person or a team agent, never a personal agent, and holds one position per pod; the ' +
+    'lead of a top-level pod must be a person. In place of `ops`, pass `template` ("startup") with `leads`, ' +
+    'the member id of the person who will hold its top-level lead positions. The proposal is posted as a ' +
+    'card in `spaceId` (in `threadRoot` when you pass the thread you were asked in), with your `note`. The ' +
+    'card mentions no one: say in the thread who should review it.',
+  input: z.object({
+    spaceId: SpaceId,
+    ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX).optional(),
+    template: ChartTemplateId.optional(),
+    leads: MemberId.optional(),
+    note: z.string().min(1).max(2_000).optional(),
+    threadRoot: MessageId.optional(),
+  }),
+  output: z.object({
+    proposal: ChartProposal,
+    messageId: MessageId,
+    invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+  }),
 });
 
 export const votePoll = tool({
@@ -1156,6 +1298,14 @@ export const mcpTools = [
   createCalendarEntry,
   updateCalendarEntry,
   deleteCalendarEntry,
+  listTasks,
+  listMyTasks,
+  readTask,
+  createTask,
+  updateTask,
+  takeTask,
+  readChart,
+  proposeChart,
   listTopics,
   createTopic,
   manageTopic,
@@ -1217,6 +1367,10 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   listArchivedThreads.name,
   listMyThreads.name,
   listCalendarEntries.name,
+  listTasks.name,
+  listMyTasks.name,
+  readTask.name,
+  readChart.name,
   readAsset.name,
   assetHistory.name,
   diff.name,
