@@ -161,6 +161,7 @@ export function resetTaskStore(): void {
     listSnapshots.clear()
     readRefs.clear()
     refSnapshots.clear()
+    cardReads.clear()
 }
 
 // --- what a task says ----------------------------------------------------------------
@@ -227,6 +228,20 @@ export function filterTasks(tasks: readonly Task[], filter: { assignee: Assignee
 export function waitingOn(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): Ref[] {
     const byKey = new Map(refs.map((ref) => [taskRefKey(ref), ref]))
     return spaces.taskWaitsOn(task, refs).map((ref) => byKey.get(taskRefKey(ref)) ?? ref)
+}
+
+/**
+ * Whether something is known of every task this one waits on: a read said
+ * what the reader may know of it (its title, or that they cannot see it), or
+ * the store holds the task itself. A card met in the stream carries only its
+ * own task, so until a read has covered the tasks it names nothing can be
+ * said of them, least of all that the reader cannot see them (2026-12-01,
+ * found on the phone).
+ */
+export function refsCover(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): boolean {
+    if (task.waitsOn.length === 0) return true
+    const known = new Set(refs.map(taskRefKey))
+    return task.waitsOn.every((ref) => known.has(taskRefKey(ref)))
 }
 
 /** "Waits on: Draft the note", or null when it waits on nothing. A task the reader cannot see has no title to give. */
@@ -304,6 +319,22 @@ export async function loadSpaceTasks(orgId: string, spaceId: string): Promise<vo
     const read = await invokeSpace('spaces:listTasks', { orgId, spaceId })
     noteTasks(orgId, read.tasks)
     noteTaskRefs(orgId, read.refs)
+}
+
+const cardReads = new Map<string, Promise<void>>()
+
+/**
+ * A card in the stream names tasks nothing has been read about: read its
+ * task once, for what this reader may know of them. A read that failed is
+ * asked for again by the next card that needs it.
+ */
+export function readForCard(orgId: string, task: Pick<Task, 'id' | 'spaceId'>): Promise<void> {
+    const key = `${keyOf(orgId, task.spaceId)}/${task.id}`
+    const running = cardReads.get(key)
+    if (running) return running
+    const read = loadTask(orgId, task.spaceId, task.id).then(() => {}, () => { cardReads.delete(key) })
+    cardReads.set(key, read)
+    return read
 }
 
 /** Read one task into the store and answer the tasks that are part of it, which only this read knows. */
