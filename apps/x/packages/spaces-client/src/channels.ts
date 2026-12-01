@@ -26,6 +26,9 @@ export type HarborChannel =
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph'
   | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
+  | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
+  | 'spaces:authorizeSpaceConnection' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
+  | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
@@ -95,6 +98,44 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:getSpaceGraph': async (args) =>
       getClient(args.orgId).getSpaceGraph(args.spaceId, { ...(args.about !== undefined ? { about: args.about } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
+
+    // Space connections (spec §8 Space connections, 2026-11-28): one Harbor call each, so the desktop and the web app serve them alike.
+    'spaces:listConnectionApps': async (args) =>
+      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
+    'spaces:listConnectionTriggers': async (args) => ({ triggers: await getClient(args.orgId).listConnectionTriggers(args.app) }),
+    'spaces:listSpaceConnections': async (args) => getClient(args.orgId).listSpaceConnections(args.spaceId),
+    'spaces:createSpaceConnection': async (args) =>
+      getClient(args.orgId).createSpaceConnection(args.spaceId, { app: args.app, ...(args.name !== undefined ? { name: args.name } : {}) }),
+    'spaces:authorizeSpaceConnection': async (args) => getClient(args.orgId).authorizeSpaceConnection(args.spaceId, args.connectionId),
+    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess }) => ({
+      connection: await getClient(orgId).updateSpaceConnection(spaceId, connectionId, {
+        ...(name !== undefined ? { name } : {}),
+        ...(triggers !== undefined ? { triggers } : {}),
+        ...(filter !== undefined ? { filter } : {}),
+        ...(paused !== undefined ? { paused } : {}),
+        ...(agentAccess !== undefined ? { agentAccess } : {}),
+      }),
+    }),
+    'spaces:deleteSpaceConnection': async (args) => {
+      await getClient(args.orgId).deleteSpaceConnection(args.spaceId, args.connectionId);
+      return {};
+    },
+    'spaces:listConnectionEvents': async (args) => ({
+      events: await getClient(args.orgId).listConnectionEvents(args.spaceId, args.connectionId, {
+        ...(args.outcome !== undefined ? { outcome: args.outcome } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+    }),
+    // Tools (spec §8 Space connections, tools, 2026-12-01): what agents can run, and what they ran. Running one has no channel: it is an agent's act.
+    'spaces:listConnectionTools': async (args) => ({
+      tools: await getClient(args.orgId).listConnectionTools(args.spaceId, args.connectionId, {
+        ...(args.search !== undefined ? { search: args.search } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+    }),
+    'spaces:listConnectionCalls': async (args) => ({
+      calls: await getClient(args.orgId).listConnectionCalls(args.spaceId, args.connectionId, args.limit !== undefined ? { limit: args.limit } : {}),
+    }),
 
     'spaces:archiveSpace': async (args) => ({
       space: await getClient(args.orgId).archiveSpace(args.spaceId),
