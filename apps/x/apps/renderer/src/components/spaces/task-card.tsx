@@ -1,12 +1,14 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
-import { CalendarClock, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
+import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
+import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUS_LABEL, dueLabel, noteTasks, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { TASK_STATUS_LABEL, dueLabel, noteTasks, takeTask, taskStamp, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -44,6 +46,20 @@ export function TaskAssignee({ memberId, className }: { memberId: string | undef
             <MemberAvatar id={memberId} name={name} size="sm" />
             <span className="truncate">{name}</span>
         </span>
+    )
+}
+
+/**
+ * A task's description, or what came of it, where there is room for a few
+ * lines only: the same Markdown the task view draws, so inline code and
+ * links read as they do there, cut off after `lines` (2026-12-01; the card
+ * first showed the source text, backticks and all).
+ */
+export function TaskExcerpt({ body, lines = 3, className }: { body: string; lines?: number; className?: string }) {
+    return (
+        <div data-task-excerpt className={cn(MESSAGE_PROSE, 'space-task-excerpt text-foreground/90', className)} style={{ '--task-excerpt-lines': lines } as CSSProperties}>
+            <SpaceMarkdown body={body} />
+        </div>
     )
 }
 
@@ -178,6 +194,62 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
     )
 }
 
+/** "Today", "Yesterday", or the date: the day a finished task's entry sits under in the Done view. */
+export function finishedDay(iso: string, now = new Date()): string {
+    const at = new Date(iso)
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000)
+    if (days === 0) return 'Today'
+    if (days === 1) return 'Yesterday'
+    return at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/**
+ * One finished task in the Done view (2026-12-01): what it was, what came
+ * of it, the links it produced, who had it and when it finished. The
+ * answer to "what got done here" without opening each task. Harbor keeps
+ * no finishing time of its own, so "when" is when the task last changed,
+ * which for a finished task is when it was finished unless someone edited
+ * it afterwards.
+ */
+export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void }) {
+    const names = useMemberNames()
+    const cancelled = task.status === 'cancelled'
+    const at = new Date(taskStamp(task))
+    return (
+        <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-[13px] last:border-b-0">
+            {cancelled
+                ? <CircleSlash aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--rowboat-success)]" />}
+            <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                    <button type="button" onClick={onOpen} className={cn('min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline', cancelled && 'text-muted-foreground line-through')}>{task.title}</button>
+                    <time dateTime={taskStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                    </time>
+                </div>
+                {task.result
+                    ? <TaskExcerpt body={task.result} lines={4} className="mt-1" />
+                    : <p className="mt-1 text-muted-foreground">{cancelled ? 'Cancelled, with nothing to show for it.' : 'No result was written.'}</p>}
+                {task.outputs.length > 0 && (
+                    <ul aria-label="Outputs" className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                        {task.outputs.map((o, i) => (
+                            <li key={`${o.url}/${i}`} className="flex min-w-0 items-center gap-1.5">
+                                <ExternalLink aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+                                <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <TaskAssignee memberId={task.assignee} className="text-foreground" />
+                    {task.reviewer && !cancelled && <span>Approved by {names.get(task.reviewer) ?? task.reviewer}</span>}
+                    {task.updatedBy && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(task.updatedBy.memberId) ?? task.updatedBy.memberId}</span>}
+                </div>
+            </div>
+        </li>
+    )
+}
+
 /** The card on the message Harbor posted for a task. It replaces the body, which is the card's text for agents and older clients. */
 export function TaskCard({ task: posted }: { task: Task }) {
     const refs = useSpaceRefs()
@@ -196,12 +268,8 @@ export function TaskCard({ task: posted }: { task: Task }) {
                 <div className={cn('min-w-0 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>{task.title}</div>
                 <TaskStatusPill status={task.status} />
             </div>
-            {task.description && spaces.taskIsLive(task.status) && (
-                <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{task.description}</p>
-            )}
-            {task.status === 'done' && task.result && (
-                <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{task.result}</p>
-            )}
+            {task.description && spaces.taskIsLive(task.status) && <TaskExcerpt body={task.description} className="mt-1.5" />}
+            {task.status === 'done' && task.result && <TaskExcerpt body={task.result} className="mt-1.5" />}
             <TaskHolds task={task} refs={known} className="mt-2" />
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
                 <TaskAssignee memberId={task.assignee} />

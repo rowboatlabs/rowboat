@@ -69,11 +69,12 @@ describe('the Tasks tab', () => {
         expect(column('In progress')).toHaveTextContent('Waits on: Fix the flaky test')
     })
 
-    it('never calls a view a board: the two are Columns and List', async () => {
+    it('never calls a view a board: they are Columns, List and Done', async () => {
         const { container } = mount()
         await screen.findByRole('region', { name: 'Open' })
         expect(screen.getByRole('button', { name: 'Columns' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'List' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
         expect(container.textContent).not.toMatch(/board/i)
     })
 
@@ -89,6 +90,30 @@ describe('the Tasks tab', () => {
         mount()
         expect(await screen.findByRole('list', { name: 'Tasks' })).toBeInTheDocument()
         expect(within(screen.getByRole('list', { name: 'Tasks' })).getAllByRole('listitem')).toHaveLength(6)
+    })
+
+    it('has a Done view: what was finished or cancelled, most recent first, with what came of it, kept on the device like the others', async () => {
+        const { unmount } = mount()
+        await screen.findByRole('region', { name: 'Open' })
+        fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+        // Both finished today, on any clock the test runs on: one day, two entries.
+        const entries = screen.getAllByRole('listitem').filter((li) => li.hasAttribute('data-task'))
+        expect(entries.map((li) => within(li).getAllByRole('button')[0]!.textContent)).toEqual(['Print flyers', 'Pick a date'])
+        expect(entries[1]).toHaveTextContent('Dec 12')
+        expect(entries[0]).toHaveTextContent(/Cancelled/)
+        // Its number is how many are finished, and the live tasks are not in it.
+        expect(screen.getByRole('heading', { name: 'Tasks' }).nextElementSibling).toHaveTextContent('2')
+        expect(screen.queryByText('Fix the flaky test')).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Status' })).not.toBeInTheDocument()
+        fireEvent.click(within(entries[1]!).getByRole('button', { name: 'Pick a date' }))
+        expect(onOpenTask).toHaveBeenCalledWith('T5')
+        expect(localStorage.getItem('rowboat:spaces:tasks-view')).toBe('done')
+        unmount()
+        // A space with nothing finished.
+        resetTaskStore()
+        listed = [open]
+        mount()
+        expect(await screen.findByText(/Nothing is finished here yet/)).toBeInTheDocument()
     })
 
     it('takes a task no one has from its card, and the card moves', async () => {

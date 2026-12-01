@@ -189,6 +189,22 @@ export function groupTasks(tasks: readonly Task[]): Record<TaskColumnId, Task[]>
     return out
 }
 
+/**
+ * The Done view's log: the finished and cancelled tasks, most recently
+ * finished first, under the day each finished on. The day is the reader's
+ * own calendar day, given by `dayOf`.
+ */
+export function doneLog(tasks: readonly Task[], dayOf: (stamp: string) => string): Array<{ day: string; tasks: Task[] }> {
+    const out: Array<{ day: string; tasks: Task[] }> = []
+    for (const task of groupTasks(tasks).done) {
+        const day = dayOf(taskStamp(task))
+        const last = out[out.length - 1]
+        if (last && last.day === day) last.tasks.push(task)
+        else out.push({ day, tasks: [task] })
+    }
+    return out
+}
+
 /** Whose tasks the bar shows: everyone's, no one's, or one member's. */
 export type AssigneeFilter = 'all' | 'unassigned' | (string & {})
 

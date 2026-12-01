@@ -6,12 +6,12 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Segmented } from '@/components/spaces/atoms'
 import { nameIn, useTaskMoves } from '@/components/spaces/task-actions'
-import { TaskRow, TaskTile, useTakeTask } from '@/components/spaces/task-card'
+import { TaskDoneEntry, TaskRow, TaskTile, finishedDay, useTakeTask } from '@/components/spaces/task-card'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { TaskView } from '@/components/spaces/task-view'
 import { useSpaceLive } from '@/hooks/use-spaces'
 import {
-    TASK_COLUMNS, TASK_STATUSES, TASK_STATUS_LABEL, createTask, filterTasks, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
+    TASK_COLUMNS, TASK_STATUSES, TASK_STATUS_LABEL, createTask, doneLog, filterTasks, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
     type AssigneeFilter, type TaskColumnId, type TaskDraft,
 } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
@@ -26,18 +26,21 @@ import { cn } from '@/lib/utils'
 // or an agent, moves here without asking Harbor again.
 
 type Task = spaces.Task
-type TasksLayout = 'columns' | 'list'
+type TasksLayout = 'columns' | 'list' | 'done'
 
 const LAYOUTS: Array<{ value: TasksLayout; label: string }> = [
     { value: 'columns', label: 'Columns' },
     { value: 'list', label: 'List' },
+    // The done log (2026-12-01): what got done here, with what came of it. The Done column says that it is done; this says what was.
+    { value: 'done', label: 'Done' },
 ]
 /** The view a person last chose, kept on the device, as the calendar's is: someone who reads tasks as a list opens every space's as a list. */
 const LAYOUT_KEY = 'rowboat:spaces:tasks-view'
 
 function storedLayout(): TasksLayout {
     try {
-        if (localStorage.getItem(LAYOUT_KEY) === 'list') return 'list'
+        const stored = localStorage.getItem(LAYOUT_KEY)
+        if (stored === 'list' || stored === 'done') return stored
     } catch { /* storage is off: the default view */ }
     return 'columns'
 }
@@ -106,6 +109,8 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     // Columns are the statuses already; the status filter is the List's.
     const shown = useMemo(() => filterTasks(tasks, { assignee, ...(layout === 'list' ? { statuses } : {}) }), [tasks, assignee, statuses, layout])
     const columns = useMemo(() => groupTasks(shown), [shown])
+    const log = useMemo(() => doneLog(shown, (stamp) => finishedDay(stamp)), [shown])
+    const finished = columns.done.length
 
     const create = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
@@ -143,7 +148,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
         <div className="space-tasks flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
                 <h2 className="text-[17px] font-semibold">Tasks</h2>
-                <span className="text-[13px] tabular-nums text-muted-foreground">{shown.length}</span>
+                <span className="text-[13px] tabular-nums text-muted-foreground">{layout === 'done' ? finished : shown.length}</span>
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
                 <div className="min-w-0 flex-1" />
                 <Select value={assignee} onValueChange={(value) => setAssignee(value)}>
@@ -204,6 +209,20 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                             </div>
                         </section>
                     ))}
+                </div>
+            ) : layout === 'done' ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+                    <div className="mx-auto w-full max-w-3xl">
+                        {log.length === 0 && <p className="px-1 py-8 text-sm text-muted-foreground">{assignee === 'all' ? 'Nothing is finished here yet. A task shows up here when it is done or cancelled, with what came of it.' : 'Nothing finished matches this filter.'}</p>}
+                        {log.map((group) => (
+                            <section key={group.day} aria-label={group.day} className="mb-5">
+                                <h3 className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.day}</h3>
+                                <ul className="rounded-xl border border-border bg-background">
+                                    {group.tasks.map((task) => <TaskDoneEntry key={task.id} task={task} onOpen={() => onOpenTask(task.id)} />)}
+                                </ul>
+                            </section>
+                        ))}
+                    </div>
                 </div>
             ) : (
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
