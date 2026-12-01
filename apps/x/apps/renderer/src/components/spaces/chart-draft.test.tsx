@@ -6,7 +6,7 @@ vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn(async () => {}) }))
-vi.mock('@/hooks/use-space-members', () => ({ useSpaceRosters: () => new Map() }))
+vi.mock('@/hooks/use-space-members', () => ({ useSpaceRosters: () => new Map(), refreshMembers: vi.fn() }))
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => <span data-testid="avatar" />, AgentBadge: () => null }))
 vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div data-testid="markdown">{body}</div> }))
 
@@ -22,26 +22,30 @@ import { ChartDraft, accepts } from './chart-draft'
 // The chart as a draft (2026-12-01): every drop, menu and rename becomes the
 // batch, nothing is sent until Apply, and a refusal keeps the draft.
 
-const org = { id: 'org', name: 'Acme', address: 'acme.example', memberId: 'arjun', spaces: [{ id: 'sales', name: 'sales', visibility: 'open' }, { id: 'lobby', name: 'lobby', visibility: 'open' }], directs: [], directLabels: {} } as unknown as OrgWithSpaces
+// The member is in every pod's space, as whoever changes a pod must be, and in one space that is not a pod.
+const space = (id: string) => ({ id, name: id, visibility: 'open' })
+const org = { id: 'org', name: 'Acme', address: 'acme.example', memberId: 'arjun', spaces: ['sales', 'product', 'frontend', 'backend', 'lobby'].map(space), directs: [], directLabels: {} } as unknown as OrgWithSpaces
 let refusal: string | null
 const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> => {
     if (refusal) throw new Error(refusal)
     if (channel === 'spaces:applyChart') return { chart: sampleChart(), created: { pods: {}, positions: {} } }
     if (channel === 'spaces:proposeChart') return { proposal: {}, message: {} }
     if (channel === 'spaces:listTasks') return { tasks: [], refs: [] }
+    if (channel === 'spaces:joinSpace') return { space: {} }
     throw new Error(`unexpected ${channel}`)
 })
 const onOpenSpace = vi.fn()
 const onOpenAgents = vi.fn()
 
-function Harness({ self }: { self: { memberId: string; admin: boolean } }) {
+function Harness({ self, in: memberOf }: { self: { memberId: string; admin: boolean }; in?: string[] }) {
     const session = useDraftSession('org')
     if (!session) return <p>no draft</p>
-    return <div className="flex flex-col"><ChartDraft org={{ ...org, memberId: self.memberId } as OrgWithSpaces} chart={sampleChart()} roster={MEMBERS} members={memberMap()} self={self} session={session} filter="everyone" onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} /></div>
+    const mine = { ...org, memberId: self.memberId, ...(memberOf ? { spaces: memberOf.map(space) } : {}) } as OrgWithSpaces
+    return <div className="flex flex-col"><ChartDraft org={mine} chart={sampleChart()} roster={MEMBERS} members={memberMap()} self={self} session={session} filter="everyone" onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} /></div>
 }
-function mount(ops: spaces.ChartOp[] = [], self = { memberId: 'arjun', admin: true }, proposal?: spaces.ChartProposal) {
+function mount(ops: spaces.ChartOp[] = [], self = { memberId: 'arjun', admin: true }, proposal?: spaces.ChartProposal, memberOf?: string[]) {
     startDraft('org', ops, proposal)
-    return render(<Harness self={self} />)
+    return render(<Harness self={self} in={memberOf} />)
 }
 const ops = (): spaces.ChartOp[] => getDraftSession('org')!.history.ops
 const pod = (name: string) => screen.getByRole('region', { name: `Pod ${name}` })
@@ -88,6 +92,13 @@ describe('where a drag can land', () => {
         expect(accepts({ kind: 'member', id: 'm' }, { kind: 'position', id: 'p' })).toBe(true)
         expect(accepts({ kind: 'position', id: 'p' }, { kind: 'position', id: 'q' })).toBe(false)
         expect(accepts({ kind: 'member', id: 'm' }, { kind: 'run', podId: 'a', title: 'SDR' })).toBe(true)
+        // An archived pod is not changed, but a pod can go under it.
+        const archived = new Set(['a'])
+        expect(accepts({ kind: 'new-pod' }, { kind: 'pod', id: 'a' }, archived)).toBe(true)
+        expect(accepts({ kind: 'pod', id: 'b' }, { kind: 'pod', id: 'a' }, archived)).toBe(true)
+        expect(accepts({ kind: 'new-position' }, { kind: 'pod', id: 'a' }, archived)).toBe(false)
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'pod', id: 'a' }, archived)).toBe(false)
+        expect(accepts({ kind: 'position', id: 'p' }, { kind: 'pod', id: 'a' }, archived)).toBe(false)
     })
 })
 
@@ -337,6 +348,39 @@ describe('review and apply', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the draft' }))
         expect(ops()).toHaveLength(1)
         expect(count()).toBe('1 pod and 1 position')
+    })
+
+    it('asks an admin too to be in a pod’s space before changing it, and joins an open one from the review', async () => {
+        // Arjun is an admin, but not in #sales.
+        mount([], { memberId: 'arjun', admin: true }, undefined, ['product', 'frontend', 'backend'])
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        expect(document.querySelector('[data-draft-problems]')).toHaveTextContent('1 problem')
+        expect(pod('sales')).toHaveAttribute('data-problem', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('region', { name: 'Problems' })).toHaveTextContent('Join #sales first: changing a pod is an act in its space.')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Join #sales' }))
+        await waitFor(() => expect(refreshSpacesOrgs).toHaveBeenCalled())
+        expect(invoke).toHaveBeenCalledWith('spaces:joinSpace', { orgId: 'org', spaceId: 'sales' })
+        // Nothing of the draft was sent by joining.
+        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
+    })
+
+    it('does not ask a member who will propose the draft to be in the pods it changes', () => {
+        mount([], { memberId: 'priya', admin: false }, undefined, ['lobby'])
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        expect(document.querySelector('[data-draft-problems]')).toBeNull()
+        expect(screen.getByRole('button', { name: 'Review and propose' })).toBeInTheDocument()
+    })
+
+    it('says in the review who is told: one message in the pod, and a turn for an agent it names', () => {
+        mount()
+        openRun(/SDR × 3/)
+        drag(tile('scout'), box('p-sdr-2'))
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        expect(within(screen.getByRole('dialog')).getByRole('region', { name: 'Who is told' })).toHaveTextContent('One message in #sales tells Scout; it starts a turn for Scout. Any open tasks Scout already has in #sales follow the position.')
     })
 
     it('sends a proposal’s id with what is applied, adjusted or not', async () => {

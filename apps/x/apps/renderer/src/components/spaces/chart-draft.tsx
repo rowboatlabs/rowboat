@@ -10,6 +10,7 @@ import { ChartCanvas, type ChartDrag, type ChartDropTarget, type ChartEdit, type
 import { ChartPalette } from '@/components/spaces/chart-palette'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { ChartReviewDialog } from '@/components/spaces/chart-review-dialog'
+import { refreshMembers } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { canChangeChart, canHoldPosition, podsBelow } from '@/lib/spaces-chart'
 import {
@@ -18,6 +19,7 @@ import {
     type DraftChart, type DraftPod, type DraftPosition, type DraftSession, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { noteChartProposal } from '@/lib/spaces-chart-proposals'
+import { invokeSpace } from '@/lib/spaces-invoke'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/lib/toast'
@@ -38,12 +40,19 @@ type Member = spaces.Member
 
 const DRAG_TYPE = 'application/x-rowboat-chart'
 
-/** Where what is being dragged can land. A drop it allows may still be refused in words: a pod under itself, an archived pod. */
-export function accepts(drag: ChartDrag | null, target: ChartDropTarget): boolean {
+/**
+ * Where what is being dragged can land. A drop it allows may still be refused
+ * in words: a pod under itself. An archived pod takes a pod under it and
+ * nothing else, since Harbor changes nothing in an archived pod but lets a
+ * pod sit under one.
+ */
+export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archived: ReadonlySet<string> = new Set()): boolean {
     if (!drag) return false
     switch (target.kind) {
         case 'canvas': return drag.kind === 'new-pod' || drag.kind === 'pod'
-        case 'pod': return drag.kind !== 'pod' || drag.id !== target.id
+        case 'pod':
+            if (archived.has(target.id)) return drag.kind === 'new-pod' || (drag.kind === 'pod' && drag.id !== target.id)
+            return drag.kind !== 'pod' || drag.id !== target.id
         case 'position':
         case 'run': return drag.kind === 'member'
     }
@@ -69,12 +78,18 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     const facts = useMemo<SpaceFacts>(() => new Map(org.spaces.map((s) => [s.id, { name: s.name, visibility: s.visibility ?? 'private', archived: s.archived === true }])), [org.spaces])
     const { draft, skipped } = useMemo(() => applyChartOps(chart, ops, facts), [chart, ops, facts])
     const pending = useMemo(() => pendingIn(chart, draft), [chart, draft])
-    const problems = useMemo(() => draftProblems(draft, members, skipped, ops.length), [draft, members, skipped, ops.length])
+    const blockers = useMemo(() => applyBlockers(chart, draft, self), [chart, draft, self])
+    // Being in a pod's space is asked of whoever applies the batch, an admin included: a member who will propose it instead is not asked.
+    const memberOf = useMemo(() => new Set(org.spaces.map((s) => s.id)), [org.spaces])
+    const problems = useMemo(
+        () => draftProblems(chart, draft, members, { skipped, opCount: ops.length, ...(blockers.length === 0 ? { memberOf } : {}) }),
+        [chart, draft, members, skipped, ops.length, blockers.length, memberOf],
+    )
     const problemMarks = useMemo(() => ({
         pods: new Set(problems.flatMap((p) => (p.podId && !p.positionIds ? [p.podId] : []))),
         positions: new Set(problems.flatMap((p) => p.positionIds ?? [])),
     }), [problems])
-    const blockers = useMemo(() => applyBlockers(chart, draft, self), [chart, draft, self])
+    const archivedPods = useMemo(() => new Set(draft.pods.filter((p) => p.archived).map((p) => p.spaceId)), [draft.pods])
 
     const [selected, setSelected] = useState<string | undefined>(undefined)
     const [renaming, setRenaming] = useState<ChartEdit['renaming']>(null)
@@ -100,6 +115,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         }
         const next = diffChartOps(chart, result.draft)
         changeDraft(org.id, (history) => pushHistory(history, next))
+        if (result.note) toast(result.note, 'info')
         return result.id
     }, [draft, chart, org.id])
 
@@ -136,7 +152,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             if (drag.kind === 'new-pod') made('pod', act((d) => addPod(d, target.id)))
             else if (drag.kind === 'new-position') made('position', act((d) => addPosition(d, target.id)))
             else if (drag.kind === 'member') made('position', act((d) => addPosition(d, target.id, { holder: drag.id })))
-            else if (drag.kind === 'position') act((d) => (copy ? duplicatePosition(d, drag.id, target.id) : movePosition(d, drag.id, target.id)))
+            else if (drag.kind === 'position') act((d) => (copy ? duplicatePosition(d, chart, drag.id, target.id) : movePosition(d, drag.id, target.id)))
             else act((d) => movePod(d, drag.id, target.id))
         } else if (drag.kind === 'member') {
             if (target.kind === 'position') act((d) => fillPosition(d, target.id, drag.id))
@@ -151,7 +167,9 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     }
 
     const holders = useMemo(() => roster.filter(canHoldPosition).sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent') || a.displayName.localeCompare(b.displayName)), [roster])
-    const sortedPods = useMemo(() => [...draft.pods].filter((p) => !p.archived).sort((a, b) => a.name.localeCompare(b.name)), [draft.pods])
+    const allPods = useMemo(() => [...draft.pods].sort((a, b) => a.name.localeCompare(b.name)), [draft.pods])
+    /** Where a position can go: an archived pod takes none. A pod can go under any pod. */
+    const sortedPods = useMemo(() => allPods.filter((p) => !p.archived), [allPods])
 
     const positionMenu = (position: DraftPosition): React.ReactNode => {
         const madeWith = position.origin === 'made-with'
@@ -186,7 +204,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                     )}
-                    <DropdownMenuItem onSelect={() => act((d) => duplicatePosition(d, position.id))}>Duplicate</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => act((d) => duplicatePosition(d, chart, position.id))}>Duplicate</DropdownMenuItem>
                     <DropdownMenuItem disabled={position.lead} title={position.lead ? 'A pod keeps one lead: make another position its lead first' : undefined}
                         onSelect={() => act((d) => removePosition(d, position.id))}>
                         Remove
@@ -213,7 +231,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                             <DropdownMenuSubTrigger>Move under</DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="max-h-72 min-w-44 overflow-y-auto">
                                 <DropdownMenuItem disabled={top} onSelect={() => act((d) => movePod(d, pod.spaceId, undefined))}>No pod: the top of the chart</DropdownMenuItem>
-                                {sortedPods.filter((p) => p.spaceId !== pod.spaceId && !below.has(p.spaceId)).map((p) => (
+                                {allPods.filter((p) => p.spaceId !== pod.spaceId && !below.has(p.spaceId)).map((p) => (
                                     <DropdownMenuItem key={p.spaceId} disabled={p.spaceId === pod.parent} onSelect={() => act((d) => movePod(d, pod.spaceId, p.spaceId))}>#{p.name}</DropdownMenuItem>
                                 ))}
                             </DropdownMenuSubContent>
@@ -225,6 +243,8 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         )}
                         <DropdownMenuSeparator />
                     </>}
+                    {/* An archived pod is not changed, but a pod can sit under it, and it can be taken off the chart. */}
+                    {pod.archived && <DropdownMenuItem onSelect={() => renameAfterMenu('pod', act((d) => addPod(d, pod.spaceId)))}>Add a pod under it</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => act((d) => removePod(d, chart, pod.spaceId))}>{pod.origin === 'chart' ? 'Take off the chart' : 'Remove'}</DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -236,7 +256,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         problems: problemMarks,
         onDragStart: startDrag,
         onDragEnd: endDrag,
-        accepts: (target) => accepts(dragging.current, target),
+        accepts: (target) => accepts(dragging.current, target, archivedPods),
         onDrop: (target, copy) => {
             const drag = dragging.current
             dragging.current = null
@@ -310,6 +330,12 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             {reviewing && (
                 <ChartReviewDialog orgId={org.id} chart={chart} draft={draft} ops={ops} problems={problems} blockers={blockers} members={members} selfId={org.memberId} shareable={shareable}
                     {...(session.proposal ? { proposal: session.proposal } : {})}
+                    onJoin={async (spaceId) => {
+                        await invokeSpace('spaces:joinSpace', { orgId: org.id, spaceId })
+                        refreshMembers(org.id, spaceId, { force: true })
+                        // The listing is what says this member is in the space: the problem goes when it comes back.
+                        await refreshSpacesOrgs()
+                    }}
                     onClose={() => setReviewing(false)}
                     onApplied={() => {
                         // Its card says so at once; the `chart_proposal` event says the same when it arrives.

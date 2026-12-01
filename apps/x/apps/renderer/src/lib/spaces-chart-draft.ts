@@ -333,13 +333,47 @@ export function diffChartOps(chart: Chart, draft: DraftChart): ChartOp[] {
     return ops
 }
 
+// --- what a draft changes ------------------------------------------------------------------
+
+const podChanged = (pod: DraftPod, was: spaces.Pod | undefined): boolean =>
+    !was || pod.origin !== 'chart' || pod.name !== was.name || (pod.purpose ?? null) !== (was.purpose ?? null) || pod.parent !== was.parent || (was.parentHidden === true && pod.parentHidden !== true)
+const positionChanged = (position: DraftPosition, was: spaces.Position | undefined): boolean =>
+    !was || position.origin !== 'chart' || position.title !== was.title || position.holder !== was.holder || position.podId !== was.podId || position.lead !== was.lead || position.manualSpec !== undefined
+
+/**
+ * The pods a draft changes, as Harbor counts them (core/chart.ts, `plan.touched`):
+ * a pod made, put on the chart, renamed, moved or removed, and a pod a
+ * position is made in, changed in, removed from, or moved from or to. Harbor
+ * checks its rules on these and on no others, and asks the member applying
+ * the batch to be in the space of each one that already exists. A pod that
+ * only gains a pod under it is not changed.
+ */
+export function touchedPods(chart: Chart, draft: DraftChart): Set<string> {
+    const basePods = new Map(chart.pods.map((p) => [p.spaceId, p]))
+    const basePositions = new Map(chart.positions.map((p) => [p.id, p]))
+    const pods = new Set(draft.pods.map((p) => p.spaceId))
+    const positions = new Set(draft.positions.map((p) => p.id))
+    const touched = new Set<string>()
+    for (const pod of draft.pods) if (podChanged(pod, basePods.get(pod.spaceId))) touched.add(pod.spaceId)
+    for (const was of chart.pods) if (!pods.has(was.spaceId)) touched.add(was.spaceId)
+    for (const position of draft.positions) {
+        const was = basePositions.get(position.id)
+        if (!positionChanged(position, was)) continue
+        touched.add(position.podId)
+        if (was) touched.add(was.podId)
+    }
+    for (const was of chart.positions) if (!positions.has(was.id)) touched.add(was.podId)
+    return touched
+}
+
 // --- gestures ----------------------------------------------------------------------------
 //
 // Each takes a draft and answers the draft after it, or why it cannot be
 // done. A refusal here is one Harbor would give too, said before the batch
-// is sent, where the person is still looking at what they dragged.
+// is sent, where the person is still looking at what they dragged. `note` is
+// something the gesture did that the person did not ask for in so many words.
 
-export type Gesture = { draft: DraftChart; id?: string } | { refused: string }
+export type Gesture = { draft: DraftChart; id?: string; note?: string } | { refused: string }
 
 const NEW_POD_NAME = 'new-pod'
 const NEW_POSITION_TITLE = 'New position'
@@ -363,12 +397,14 @@ function changeable(pod: DraftPod | undefined): string | null {
     return null
 }
 
-/** A new pod, under `parent` or at the top, with the open lead position every pod is made with. Its name is ready to be typed over. */
+/**
+ * A new pod, under `parent` or at the top, with the open lead position every
+ * pod is made with. Its name is ready to be typed over. The pod above may be
+ * archived: a pod under it is not a change to it (harbor core/chart.ts,
+ * create_pod names its parent without asking that it take writes).
+ */
 export function addPod(draft: DraftChart, parent?: string): Gesture {
-    if (parent !== undefined) {
-        const no = changeable(podOf(draft, parent))
-        if (no) return { refused: no }
-    }
+    if (parent !== undefined && !podOf(draft, parent)) return { refused: 'That pod is not on the chart any more.' }
     const id = freshRef((ref) => draft.pods.some((p) => p.spaceId === ref), 'pod')
     const pod: DraftPod = { spaceId: id, name: NEW_POD_NAME, visibility: 'open', archived: false, liveTasks: 0, origin: 'new', ...(parent ? { parent } : {}), createdBy: DRAFTED, createdAt: '' }
     const lead: DraftPosition = { id: madeWithId(id), podId: id, title: 'Lead', lead: true, liveTasks: 0, origin: 'made-with', createdBy: DRAFTED, createdAt: '' }
@@ -464,23 +500,36 @@ export function movePosition(draft: DraftChart, positionId: string, podId: strin
     if (no) return { refused: no }
     // While it leads the pod it was made with, it is that pod's: once another position leads, it moves like any other.
     if (position.origin === 'made-with' && position.lead) return { refused: 'This is the lead a new pod is made with: make another position its lead to move this one.' }
-    return { draft: withPosition(draft, positionId, (p) => ({ ...p, podId, lead: false })), id: positionId }
+    // A manual named by its file is a file in the pod it was in, and Harbor refuses one from another pod's space.
+    // A position on the chart needs nothing said: Harbor copies its manual when it moves. One the draft made goes without.
+    const fileElsewhere = position.manualSpec !== undefined && position.manualSpec !== null && 'assetId' in position.manualSpec
+    const moved = withPosition(draft, positionId, ({ manualSpec, ...rest }) => ({ ...rest, ...(manualSpec !== undefined && !fileElsewhere ? { manualSpec } : {}), podId, lead: false }))
+    return { draft: moved, id: positionId, ...(fileElsewhere && position.origin !== 'chart' ? { note: `${position.title} moves without its manual: a manual is a file in one pod's space.` } : {}) }
 }
 
 /**
  * Another open position like this one, in the same pod or another. It takes
  * the title, and the manual when the batch can carry it: one the draft
- * writes, or a file that is already in the pod it lands in.
+ * writes travels anywhere, and a file is named only for the pod whose space
+ * it is in (Harbor refuses a manual from another pod's space). `base` says
+ * where a position on the chart has its file: the pod it is in on the chart,
+ * which is not where the draft may have moved it. A copy that cannot take
+ * the manual goes without, and says so.
  */
-export function duplicatePosition(draft: DraftChart, positionId: string, podId?: string): Gesture {
+export function duplicatePosition(draft: DraftChart, base: Chart, positionId: string, podId?: string): Gesture {
     const position = positionOf(draft, positionId)
     if (!position) return { refused: 'That position is not on the chart any more.' }
     const to = podId ?? position.podId
-    const manualSpec = position.manualSpec && 'content' in position.manualSpec ? position.manualSpec
-        : to === position.podId && position.origin === 'chart' && position.manual && position.manualSpec === undefined ? { assetId: position.manual.assetId }
-        : to === position.podId && position.manualSpec ? position.manualSpec
+    const spec = position.manualSpec
+    const fileIn = base.positions.find((p) => p.id === positionId)?.podId
+    const manualSpec = spec && 'content' in spec ? spec
+        : spec && to === position.podId ? spec
+        : spec === undefined && position.manual && to === fileIn ? { assetId: position.manual.assetId }
         : undefined
-    return addPosition(draft, to, { title: position.title, ...(manualSpec ? { manualSpec } : {}) })
+    const hadManual = (spec !== undefined && spec !== null) || (spec === undefined && position.manual !== undefined)
+    const made = addPosition(draft, to, { title: position.title, ...(manualSpec ? { manualSpec } : {}) })
+    if ('refused' in made || manualSpec || !hadManual) return made
+    return { ...made, note: `The copy of ${position.title} has no manual: a manual is a file in one pod's space.` }
 }
 
 /** Would `podId` be under itself if it went under `parent`? */
@@ -503,8 +552,8 @@ export function movePod(draft: DraftChart, podId: string, parent: string | undef
         return { draft: withPod(draft, podId, ({ parent: _parent, parentHidden: _hidden, ...rest }) => rest), id: podId }
     }
     if (pod.parent === parent) return { draft, id: podId }
-    const noParent = changeable(podOf(draft, parent))
-    if (noParent) return { refused: noParent }
+    // The pod it goes under may be archived: only the pod that moves is changed.
+    if (!podOf(draft, parent)) return { refused: 'That pod is not on the chart any more.' }
     if (wouldLoop(draft, podId, parent)) return { refused: `${pod.name} cannot be under itself.` }
     return { draft: withPod(draft, podId, ({ parentHidden: _hidden, ...rest }) => ({ ...rest, parent })), id: podId }
 }
@@ -577,14 +626,8 @@ export function pendingIn(chart: Chart, draft: DraftChart): { pods: Set<string>;
     const basePositions = new Map(chart.positions.map((p) => [p.id, p]))
     const pods = new Set<string>()
     const positions = new Set<string>()
-    for (const pod of draft.pods) {
-        const was = basePods.get(pod.spaceId)
-        if (!was || pod.origin !== 'chart' || pod.name !== was.name || (pod.purpose ?? null) !== (was.purpose ?? null) || pod.parent !== was.parent || (was.parentHidden === true && pod.parentHidden !== true)) pods.add(pod.spaceId)
-    }
-    for (const position of draft.positions) {
-        const was = basePositions.get(position.id)
-        if (!was || position.origin !== 'chart' || position.title !== was.title || position.holder !== was.holder || position.podId !== was.podId || position.lead !== was.lead || position.manualSpec !== undefined) positions.add(position.id)
-    }
+    for (const pod of draft.pods) if (podChanged(pod, basePods.get(pod.spaceId))) pods.add(pod.spaceId)
+    for (const position of draft.positions) if (positionChanged(position, basePositions.get(position.id))) positions.add(position.id)
     return { pods, positions }
 }
 
@@ -594,18 +637,54 @@ export interface DraftProblem {
     text: string
     podId?: string
     positionIds?: string[]
+    /** An open pod's space the member can join to clear the problem. */
+    join?: { spaceId: string; name: string }
 }
 
 /**
- * What is wrong with a draft that the app can see without asking: the same
- * rules Harbor checks last (harbor core/chart.ts, "the chart the batch leaves
- * must still be a chart"). Harbor is still the judge; a draft with none of
- * these can be refused for what only it knows, and its words are then shown.
+ * What is wrong with a draft that the app can see without asking: the rules
+ * Harbor checks on a batch (harbor core/chart.ts: "the chart the batch leaves
+ * must still be a chart", an archived pod is not changed, and the member
+ * applying it is in the space of every pod that already exists and that it
+ * changes). They are checked on the pods the draft changes and no others, as
+ * Harbor does: something already odd elsewhere on the chart is not this
+ * draft's problem and does not get it refused. Harbor is still the judge; a
+ * draft with none of these can be refused for what only it knows, and its
+ * words are then shown.
+ *
+ * `memberOf` is the spaces this member is in, given when they would apply the
+ * draft themselves; a member who proposes it need not be in the pods.
  */
-export function draftProblems(draft: DraftChart, members: ReadonlyMap<string, Pick<Member, 'kind' | 'displayName'>>, skipped: readonly SkippedOp[] = [], opCount = 0): DraftProblem[] {
+export function draftProblems(
+    chart: Chart,
+    draft: DraftChart,
+    members: ReadonlyMap<string, Pick<Member, 'kind' | 'displayName'>>,
+    extra: { skipped?: readonly SkippedOp[]; opCount?: number; memberOf?: ReadonlySet<string> } = {},
+): DraftProblem[] {
     const problems: DraftProblem[] = []
     const nameOf = (id: string): string => members.get(id)?.displayName ?? id
+    const touched = touchedPods(chart, draft)
+    const drafted = new Map(draft.pods.map((p) => [p.spaceId, p]))
+    // Changing a pod is an act in its space (harbor policy.ts canChangePodIn): an admin too is in it first.
+    // A pod the draft makes has no space yet, and whoever applies the batch is its first member.
+    if (extra.memberOf) {
+        for (const was of chart.pods) {
+            if (!touched.has(was.spaceId) || extra.memberOf.has(was.spaceId)) continue
+            if (drafted.get(was.spaceId)?.origin === 'new') continue
+            problems.push({
+                text: `Join #${was.name} first: changing a pod is an act in its space.`,
+                ...(drafted.has(was.spaceId) ? { podId: was.spaceId } : {}),
+                ...(was.visibility === 'open' && !was.archived ? { join: { spaceId: was.spaceId, name: was.name } } : {}),
+            })
+        }
+    }
     for (const pod of draft.pods) {
+        if (!touched.has(pod.spaceId)) continue
+        // Harbor changes nothing in an archived pod; taking it off the chart is the one thing it allows, and then it is not here.
+        if (pod.archived) {
+            problems.push({ text: `${pod.name} is archived: unarchive its space to change it, or take it off the chart.`, podId: pod.spaceId })
+            continue
+        }
         const inPod = draft.positions.filter((p) => p.podId === pod.spaceId)
         const leads = inPod.filter((p) => p.lead)
         if (leads.length === 0) problems.push({ text: `${pod.name} has no lead position: make one of its positions the lead.`, podId: pod.spaceId })
@@ -622,7 +701,8 @@ export function draftProblems(draft: DraftChart, members: ReadonlyMap<string, Pi
             if (ids.length > 1) problems.push({ text: `${nameOf(memberId)} holds ${ids.length} positions in ${pod.name}: a member holds one position in a pod.`, podId: pod.spaceId, positionIds: ids })
         }
     }
-    for (const skip of skipped) problems.push({ text: `One of these changes cannot be drawn (${skip.why}). Harbor will refuse it as it is.` })
+    for (const skip of extra.skipped ?? []) problems.push({ text: `One of these changes cannot be drawn (${skip.why}). Harbor will refuse it as it is.` })
+    const opCount = extra.opCount ?? 0
     if (opCount > spaces.CHART_OPS_MAX) problems.push({ text: `This draft is ${opCount} changes, and one batch carries ${spaces.CHART_OPS_MAX}: apply part of it first.` })
     return problems
 }
@@ -632,9 +712,17 @@ export function draftProblems(draft: DraftChart, members: ReadonlyMap<string, Pi
 /**
  * Why this member cannot apply a draft themselves, following Harbor's rules
  * (policy.ts canManagePod, canPlaceAtTop): a pod at the top is an admin's to
- * make or move, and every other change is for an admin or whoever leads the
- * pod or one above it, on the chart as it stood. Empty means they can; with
+ * make, move or remove, and every other change is for an admin or whoever
+ * leads the pod or one above it, on the chart as it stood. Moving or removing
+ * a pod takes managing the pod it was under. Empty means they can; with
  * anything in it the draft is proposed instead.
+ *
+ * An admin is refused none of these, a pod under one they cannot see
+ * included. Being in a pod's space is asked of everyone, and is a problem to
+ * fix (`draftProblems`), not a reason to propose. A member who leads a pod
+ * above one they cannot see is not known to here, so the app may offer
+ * Propose where Harbor would have let them apply; it never offers Apply
+ * where Harbor would refuse for who they are.
  */
 export function applyBlockers(chart: Chart, draft: DraftChart, self: { memberId: string | undefined; admin: boolean }): string[] {
     if (self.admin) return []
@@ -643,11 +731,16 @@ export function applyBlockers(chart: Chart, draft: DraftChart, self: { memberId:
     const leads = (podId: string): boolean => leadsPodOrAbove(chart, podId, self.memberId)
     const out = new Set<string>()
     const need = (podId: string | undefined): void => {
-        if (podId === undefined) return void out.add('Only an admin can make or move a top-level pod.')
+        if (podId === undefined) return void out.add('Only an admin can make, move or remove a top-level pod.')
         const was = basePods.get(podId)
         // A pod the draft makes is the member's own once whatever it sits under is.
         if (!was) return need(draft.pods.find((p) => p.spaceId === podId)?.parent)
         if (!leads(podId)) out.add(`Only an admin, or the person who leads ${was.name} or a pod above it, can change it.`)
+    }
+    /** Moving or removing a pod is for whoever manages the pod it was under: one this member cannot see is one they do not lead. */
+    const needAbove = (was: spaces.Pod): void => {
+        if (was.parentHidden) out.add(`Only an admin, or the person who leads the pod ${was.name} is under or a pod above it, can move or remove it.`)
+        else need(was.parent)
     }
     const draftPods = new Map(draft.pods.map((p) => [p.spaceId, p]))
     for (const pod of draft.pods) {
@@ -656,12 +749,11 @@ export function applyBlockers(chart: Chart, draft: DraftChart, self: { memberId:
         if (pod.name !== was.name || (pod.purpose ?? null) !== (was.purpose ?? null)) need(pod.spaceId)
         if (pod.parent !== was.parent || (was.parentHidden === true && pod.parentHidden !== true)) {
             // Moving a pod is an act of whoever manages where it was and where it goes.
-            if (was.parentHidden) out.add(`Only someone who manages the pod above ${was.name} can move it.`)
-            else need(was.parent)
+            needAbove(was)
             need(pod.parent)
         }
     }
-    for (const was of chart.pods) if (!draftPods.has(was.spaceId)) need(was.parent)
+    for (const was of chart.pods) if (!draftPods.has(was.spaceId)) needAbove(was)
     const draftPositions = new Map(draft.positions.map((p) => [p.id, p]))
     for (const position of draft.positions) {
         const was = basePositions.get(position.id)
@@ -711,9 +803,19 @@ const tasksWords = (n: number): string => `${n} open ${n === 1 ? 'task' : 'tasks
  * There is no dry run, so this is the app's reading and Harbor is the judge
  * (2026-12-01). It therefore says only what the app can know: a member joins
  * "if not in it already" where it has no roster to tell, a manual is written
- * or copied "unless a file is already at that path", the task counts are the
+ * or copied unless a file is already at that path, the task counts are the
  * chart's as last read, and when the draft is to be proposed the member who
- * applies it is "whoever applies this", not "you".
+ * applies it is "whoever applies this", not "you". It never says the member
+ * applying joins a pod that already exists and that the batch changes: they
+ * have to be in it before Harbor takes the batch, which is a problem listed
+ * for them to fix (`draftProblems`), not something the batch does.
+ *
+ * It also says what else a batch sets off: the one message Harbor posts in
+ * each pod where someone other than the member applying was put in a
+ * position, which notifies the people it names and starts a turn for each
+ * agent it names, and that a new holder's own open tasks in the pod follow
+ * the position. How many those are the chart does not carry, so no number
+ * is given.
  */
 export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext): ReviewSection[] {
     const basePods = new Map(chart.pods.map((p) => [p.spaceId, p]))
@@ -722,6 +824,11 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     const positions = new Map(draft.positions.map((p) => [p.id, p]))
     const podName = (id: string | undefined): string => (id === undefined ? 'the top' : `#${pods.get(id)?.name ?? basePods.get(id)?.name ?? 'a pod'}`)
     const who = (id: string | undefined): string => (id === undefined ? 'no one' : id === ctx.selfId ? 'You' : ctx.members.get(id)?.displayName ?? id)
+    /** Several names in a sentence: "Quill", "Quill and Gagan", "Quill, Gagan and you". */
+    const named = (ids: readonly string[]): string => {
+        const names = ids.map((id) => (id === ctx.selfId ? 'you' : ctx.members.get(id)?.displayName ?? id))
+        return names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    }
     const leadHolder = (state: ReadonlyMap<string, { podId: string; lead: boolean; holder?: string }>, podId: string): string | undefined => {
         for (const p of state.values()) if (p.podId === podId && p.lead) return p.holder
         return undefined
@@ -735,18 +842,15 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     section('Spaces put on the chart', draft.pods.filter((p) => p.origin === 'adopted').map((p) => `#${p.name}${p.parent ? `, under ${podName(p.parent)}` : ', at the top of the chart'}. Its messages and files stay as they are.`))
 
     // --- who joins which space -----------------------------------------------------------------
-    const touched = new Set<string>()
+    const touched = touchedPods(chart, draft)
     const arrivals: Array<{ podId: string; memberId: string; why: string }> = []
+    /** Who the batch puts in a position, by pod: a holder set on a position that is new, was someone else's, or came from another pod. */
+    const seated = new Map<string, string[]>()
     for (const position of draft.positions) {
         const was = basePositions.get(position.id)
-        const changed = !was || position.title !== was.title || position.holder !== was.holder || position.podId !== was.podId || position.lead !== was.lead || position.manualSpec !== undefined
-        if (changed) { touched.add(position.podId); if (was) touched.add(was.podId) }
-        if (position.holder && (!was || was.holder !== position.holder || was.podId !== position.podId)) arrivals.push({ podId: position.podId, memberId: position.holder, why: `to hold ${position.title}` })
-    }
-    for (const was of chart.positions) if (!positions.has(was.id)) touched.add(was.podId)
-    for (const pod of draft.pods) {
-        const was = basePods.get(pod.spaceId)
-        if (!was || pod.origin !== 'chart' || pod.name !== was.name || (pod.purpose ?? null) !== (was.purpose ?? null) || pod.parent !== was.parent || (was.parentHidden === true && pod.parentHidden !== true)) touched.add(pod.spaceId)
+        if (!position.holder || (was && was.holder === position.holder && was.podId === position.podId)) continue
+        arrivals.push({ podId: position.podId, memberId: position.holder, why: `to hold ${position.title}` })
+        if (!seated.get(position.podId)?.includes(position.holder)) seated.set(position.podId, [...(seated.get(position.podId) ?? []), position.holder])
     }
     // Membership flows down: the lead of the pod above is in every pod under it. That is news only where
     // the pod is new to the chart, sits under a different pod, or the pod above has a new lead.
@@ -770,13 +874,32 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         joined.add(key)
         const pod = pods.get(podId)
         if (!pod) continue
-        if (pod.origin === 'new' && memberId === ctx.selfId && applies) continue
+        // Whoever applies the batch is the first member of a space it makes, and is already in every other pod it
+        // changes: Harbor takes no change to a pod from a member who is not in its space (CONTRACT.md, Who may).
+        if (memberId === ctx.selfId && applies && (pod.origin === 'new' || touched.has(podId))) continue
         // In a space that exists, someone the app knows is already there joins nothing.
         if (pod.origin !== 'new' && ctx.inSpace?.(podId, memberId) === true) continue
         const known = pod.origin === 'new' || ctx.inSpace?.(podId, memberId) === false
         joins.push(`${who(memberId)} ${memberId === ctx.selfId ? 'join' : 'joins'} #${pod.name} ${why}${known ? '' : ', if not in it already'}.`)
     }
     section('Who joins which space', joins)
+
+    // --- who is told, and the work that follows them -----------------------------------------------
+    const told: string[] = []
+    for (const [podId, holders] of seated) {
+        const pod = pods.get(podId)
+        if (!pod) continue
+        // The member applying the batch posts the message, and is not told of a position they gave themselves.
+        const others = holders.filter((id) => !(applies && id === ctx.selfId))
+        const agents = others.filter((id) => ctx.members.get(id)?.kind === 'agent')
+        const bits: string[] = []
+        if (others.length > 0) bits.push(`One message in #${pod.name} tells ${named(others)}${agents.length > 0 ? `; it starts a turn for ${named(agents)}` : ''}.`)
+        // A space the batch makes has no tasks yet. In one that exists, the holder may have work there already; how much, the chart does not say.
+        if (pod.origin !== 'new') bits.push(`Any open tasks ${holders.length === 1 ? `${named(holders)} already ${holders[0] === ctx.selfId ? 'have' : 'has'}` : 'they already have'} in #${pod.name} follow the position.`)
+        if (bits.length > 0) told.push(bits.join(' '))
+    }
+    if (told.length > 0 && !applies) told.push('Whoever applies this is not told of a position they take themselves.')
+    section('Who is told', told)
 
     // --- positions that change hands -------------------------------------------------------------
     const hands: string[] = []
@@ -786,8 +909,8 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         if (!was) continue
         if (position.podId !== was.podId) {
             const bits = [`${position.title} moves from ${podName(was.podId)} to ${podName(position.podId)}${position.holder ? `, with ${who(position.holder)}` : ''}.`]
-            // A file belongs to one space, so the position takes a copy; a file already at that path there is used as it is.
-            if (was.manual && position.manualSpec === undefined) bits.push(`Its manual ${was.manual.path} is copied to ${podName(position.podId)}, unless a file is already at that path there.`)
+            // A file belongs to one space, so the position takes a copy, unless the path is taken there.
+            if (was.manual && position.manualSpec === undefined) bits.push(`Its manual ${was.manual.path} is copied to ${podName(position.podId)}; a file already at that path there is used as it is.`)
             if (was.liveTasks > 0) bits.push(`Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'stays' : 'stay'} in ${podName(was.podId)}, unassigned, for anyone to take.`)
             moves.push(bits.join(' '))
         } else if (position.holder !== was.holder) {
