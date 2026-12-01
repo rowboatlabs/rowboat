@@ -11,7 +11,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type Invocation, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
+import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 
 import { DayHeader, MessageActionSheet, MessageRow, applyReaction, dayKey } from '@/components/space-message';
@@ -19,6 +19,7 @@ import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-comp
 import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -30,6 +31,7 @@ import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob'
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
+import { noteTasks } from '@/lib/spaces/tasks';
 import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
 
 /**
@@ -328,6 +330,8 @@ export default function SpaceChatScreen() {
         if (frame.kind !== 'event') return;
         const event = frame.event;
         if (event.type === 'approval') patchApproval(event.approval);
+        // A task's card shows the task as it stands (2026-12-01): the store folds each change onto it by id.
+        else if (event.type === 'task') noteTasks(org, [event.task]);
         else if (event.type === 'message') foldMessage(event.message);
         else if (event.type === 'message_deleted') {
           // A deleted reply leaves its root's count (the server's count is live replies only).
@@ -625,6 +629,24 @@ export default function SpaceChatScreen() {
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
   );
+  // A task's card (2026-12-01, "pods, org charts and tasks"): the message Harbor
+  // posts when a task is given to someone. It opens the task's own screen.
+  const openTask = useCallback(
+    (task: Task) => {
+      // The task screen draws this task at once: it has to know it before it has asked for it.
+      noteTasks(org, [task]);
+      router.push({ pathname: '/spaces/task', params: { org, space: task.spaceId, task: task.id, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } });
+    },
+    [org, me, title, direct],
+  );
+  const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
+  const isMember = members.size === 0 || members.has(me);
+  const taskCardFor = useCallback(
+    (message: Message) =>
+      message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
+    [client, org, profiles, openTask, takingTask, isMember],
+  );
   const renderRow: ListRenderItem<StreamRow> = useCallback(
     ({ item: { message: m, newDay } }) => (
       <>
@@ -648,11 +670,12 @@ export default function SpaceChatScreen() {
           onOpenBlob={openBlobLink}
           onOpenMember={openProfile}
           approvalCard={cardFor(m)}
+          taskCard={taskCardFor(m)}
           invocationLines={linesFor(m)}
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -671,6 +694,8 @@ export default function SpaceChatScreen() {
           ...(direct ? [] : [{ key: 'members', label: 'Members', icon: 'person.2' as const, onPress: () => router.push({ pathname: '/spaces/members', params: { org, space, title, me } }) }]),
           // Every thread in this space (2026-11-13, the web's Threads tab).
           { key: 'threads', label: 'Threads', icon: 'bubble.left.and.bubble.right', onPress: () => router.push({ pathname: '/spaces/threads', params: { org, space, title, me } }) },
+          // The space's tasks (2026-12-01, the web's Tasks tab): every space has them, a DM included.
+          { key: 'tasks', label: 'Tasks', icon: 'checklist', onPress: () => router.push({ pathname: '/spaces/tasks', params: { org, space, me, ...(title ? { title } : {}), ...(direct ? { kind: 'direct' } : {}) } }) },
           { key: 'saved', label: 'Pinned & saved', icon: 'bookmark', onPress: () => router.push({ pathname: '/spaces/saved', params: { org, space, title, me } }) },
           { key: 'files', label: 'Files', icon: 'folder', onPress: () => router.push({ pathname: '/spaces/files', params: { org, space, title } }) },
         ]}

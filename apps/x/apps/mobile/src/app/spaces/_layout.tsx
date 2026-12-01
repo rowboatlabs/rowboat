@@ -72,6 +72,10 @@ export default function SpacesLayout() {
       <Stack.Screen name="agent" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="threads" options={{ title: 'Threads', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="my-threads" options={{ title: 'Your threads', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="tasks" options={{ title: 'Tasks', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="task" options={{ title: 'Task', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="new-task" options={{ title: 'New task', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="my-tasks" options={{ title: 'My tasks', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="browse" options={{ title: 'Browse spaces', headerBackButtonDisplayMode: 'minimal' }} />
     </Stack>
   );

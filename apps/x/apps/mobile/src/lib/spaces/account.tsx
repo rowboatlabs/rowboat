@@ -1,6 +1,7 @@
 import { listAccountOrgs } from '@x/spaces-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearSpacesCache } from '@/lib/spaces/cache';
+import { resetTaskStore } from '@/lib/spaces/tasks';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -131,6 +132,8 @@ export function SpacesAccountProvider({ children }: { children: ReactNode }) {
     await persist(null);
     void AsyncStorage.removeItem(ORGS_CACHE_KEY).catch(() => {});
     void clearSpacesCache();
+    // The task store holds titles and texts too (2026-12-01).
+    resetTaskStore();
     setOrgs(null);
     setOrgsError(null);
     setStatus('signedOut');

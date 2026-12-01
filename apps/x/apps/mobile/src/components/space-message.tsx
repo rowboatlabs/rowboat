@@ -375,6 +375,7 @@ export const MessageRow = memo(function MessageRow({
   onOpenBlob,
   onOpenMember,
   approvalCard,
+  taskCard,
   invocationLines,
   org,
 }: {
@@ -409,6 +410,8 @@ export const MessageRow = memo(function MessageRow({
   onOpenMember?: (memberId: string) => void;
   /** An agent's approval card (2026-11-13): replaces the body, which is its text fallback. Pass only for a message with `approval`. */
   approvalCard?: ReactNode;
+  /** A task's card (2026-12-01): replaces the body, which is Harbor's text for it, read by agents and older clients. Pass only for a message with `task`. */
+  taskCard?: ReactNode;
   /** What the agents this message invoked are doing (InvocationLines). Pass only when there is something to say, so other rows stay memoized. */
   invocationLines?: ReactNode;
 }) {
@@ -540,6 +543,8 @@ export const MessageRow = memo(function MessageRow({
         </View>
         {message.approval && approvalCard ? (
           approvalCard
+        ) : message.task && taskCard ? (
+          taskCard
         ) : message.poll ? (
           <PollCard
             message={message}

@@ -10,7 +10,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
 import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
-import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Topic } from '@rowboat/spaces-protocol';
+import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Task, type Topic } from '@rowboat/spaces-protocol';
 
 import { spaces } from '@x/shared';
 
@@ -21,6 +21,7 @@ import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, Se
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
+import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -40,14 +41,48 @@ import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderati
 import { SpacesLive } from '@x/spaces-client';
 import { ThreadOptionsSheet, type ThreadChange } from '@/components/thread-options';
 import { withArchived, withSession } from '@/lib/spaces/threads';
+import { noteTasks } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 
 type ReplyRow = { message: Message; newDay: boolean };
 const replyKey = (row: ReplyRow) => row.message.id;
 
+export default function SpaceThreadScreen() {
+  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string; focus?: string }>();
+  return <SpaceThread org={params.org} space={params.space} root={params.root} me={params.me} title={params.title} focus={params.focus} onRoot={(id) => router.setParams({ root: id })} />;
+}
+
+/**
+ * A thread drawn under its task (2026-12-01, "pods, org charts and tasks"):
+ * the task screen is this thread with the task above it. A reply is then
+ * addressed to the task and Harbor finds its thread, the task's own card is
+ * left out, since the task is what is above it, and the header is the task's.
+ */
+export interface ThreadTask {
+  id: string;
+  /** The task itself, drawn above the thread and scrolling with it. */
+  details: ReactNode;
+  /** Opens the task's ⋯ menu, which takes the place of the thread's options. Absent for a reader who cannot change the task. */
+  onMenu?: () => void;
+}
+
 // One flat thread: root pinned on top, replies below, composer posts with
 // threadRoot. Live folds replies + reactions addressed to this thread.
-export default function SpaceThreadScreen() {
+// Exported from the route's own file (2026-12-01) so the task screen can draw
+// the same thread under a task without a second copy of it.
+export function SpaceThread({ org, space, root, me, title: titleParam, focus, onRoot, task }: {
+  org: string;
+  space: string;
+  root: string;
+  me: string;
+  /** The space's name, when whoever opened the thread knew it. */
+  title?: string;
+  /** 'latest' lands on the newest reply (a notification, an Activity row). */
+  focus?: string;
+  /** A message link may name a reply: called with the root Harbor answered, to load again under it. */
+  onRoot?: (rootMessageId: string) => void;
+  task?: ThreadTask;
+}) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
@@ -55,9 +90,6 @@ export default function SpaceThreadScreen() {
   // Android's header is solid (spaces/_layout.tsx), so content already starts below it.
   const headerHeight = useHeaderHeight() * (process.env.EXPO_OS === 'android' ? 0 : 1);
   const account = useSpacesAccount();
-  const params = useLocalSearchParams<{ org: string; space: string; root: string; title: string; me: string; focus?: string }>();
-  const { org, space, root, me } = params;
-
   const client = useMemo(
     () => new SpacesClient({ baseUrl: `https://${org}`, token: (opts) => account.getAccessToken(opts) }),
     [org, account],
@@ -131,8 +163,8 @@ export default function SpaceThreadScreen() {
   }, []);
   useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); }, []);
 
-  const pinLatest = useRef(params.focus === 'latest');
-  const [revealed, setRevealed] = useState(params.focus !== 'latest');
+  const pinLatest = useRef(focus === 'latest');
+  const [revealed, setRevealed] = useState(focus !== 'latest');
   const onThreadContentSize = useCallback(() => {
     if (!pinLatest.current) return;
     requestAnimationFrame(() => {
@@ -186,7 +218,7 @@ export default function SpaceThreadScreen() {
         // its root. Live replies, read marks and sends key on the root, so take
         // the root's id as the param and load again under it.
         if (thread.root.id !== root) {
-          router.setParams({ root: thread.root.id });
+          onRoot?.(thread.root.id);
           return;
         }
         const freshLast = thread.messages.at(-1)?.offset ?? thread.root.offset;
@@ -201,6 +233,7 @@ export default function SpaceThreadScreen() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoot is the caller's inline closure; the thread loads once per root
   }, [client, org, space, root]);
 
   // Deleted replies vanish (Slack) — they anchor nothing.
@@ -245,12 +278,17 @@ export default function SpaceThreadScreen() {
         const event = frame.event;
         if (event.type === 'approval') {
           patchApproval(event.approval);
+        } else if (event.type === 'task') {
+          // A task's card, and the task above this thread, follow the task as it stands (2026-12-01).
+          noteTasks(org, [event.task]);
         } else if (event.type === 'message' && event.message.threadRoot === root) {
           setReplies((prev) => {
             if (!prev || prev.some((m) => m.id === event.message.id)) return prev;
             // Your own echo may take its pending copy's place (2026-11-13).
             const next = foldLive(prev, event.message);
-            if (next.length > prev.length) scrollToNewest();
+            // Under a task the screen stays where it is: the line a change writes here arrives
+            // just as the person is looking at the task they changed, at the top (2026-12-01).
+            if (next.length > prev.length && !task) scrollToNewest();
             return next;
           });
         } else if (event.type === 'message_deleted') {
@@ -364,8 +402,10 @@ export default function SpaceThreadScreen() {
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        { body, threadRoot: root, ...(toPeople ? { peopleOnly: true } : {}) },
+        // Harbor takes one address: the task, or the thread's root.
+        { body, ...(task ? { taskId: task.id } : { threadRoot: root }), ...(toPeople ? { peopleOnly: true } : {}) },
         me,
+        root,
       );
       setInvocations((prev) => foldInvocations(prev, started));
       setReplies((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
@@ -432,6 +472,22 @@ export default function SpaceThreadScreen() {
         <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
       ) : undefined,
     [client, me, memberNames, members, patchApproval],
+  );
+  // A task's card (2026-12-01): the task as it stands, opening its own screen.
+  const openTask = useCallback(
+    (t: Task) => {
+      noteTasks(org, [t]);
+      router.push({ pathname: '/spaces/task', params: { org, space: t.spaceId, task: t.id, me } });
+    },
+    [org, me],
+  );
+  const { take: takeTask, taking: takingTask } = useTakeTask(client, org, profiles);
+  const isMember = members.size === 0 || members.has(me);
+  const taskCardFor = useCallback(
+    (message: Message) =>
+      message.task ? <TaskCard client={client} org={org} task={message.task} members={profiles} onOpen={openTask} taking={takingTask === message.task.id} {...(isMember ? { onTake: takeTask } : {})} /> : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
+    [client, org, profiles, openTask, takingTask, isMember],
   );
   const quote = useCallback((message: Message) => composerRef.current?.quote(spaces.resolveMentions(message.body, memberNames)), [memberNames]);
   const beginEdit = useCallback((message: Message) => composerRef.current?.beginEdit(message.id, message.body), []);
@@ -540,7 +596,7 @@ export default function SpaceThreadScreen() {
   // Links and pushes pass no space name (title 'Thread', 2026-11-10): name it
   // from Home's cached list, and leave a DM unnamed.
   const cachedSpace = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space);
-  const spaceName = params.title && params.title !== 'Thread' ? params.title : cachedSpace?.kind === 'direct' ? undefined : cachedSpace?.name;
+  const spaceName = titleParam && titleParam !== 'Thread' ? titleParam : cachedSpace?.kind === 'direct' ? undefined : cachedSpace?.name;
 
   // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
   // skips this screen (it disables a hooks lint rule), so an inline closure
@@ -560,10 +616,10 @@ export default function SpaceThreadScreen() {
         {newDay ? <DayHeader iso={m.postedAt} /> : null}
         <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
           onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
-          approvalCard={cardFor(m)} invocationLines={linesFor(m)} />
+          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} invocationLines={linesFor(m)} />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -576,8 +632,9 @@ export default function SpaceThreadScreen() {
           // under it (2026-11-13): a title line above the root message repeated the
           // root's own text, since a session is usually named after it.
           headerTitle: () => {
-            const kind = topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
-            const named = topic?.title ?? rootMessage?.session?.title;
+            // Under a task the header is the task's; its title is the first thing on the screen.
+            const kind = task ? 'Task' : topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
+            const named = task ? undefined : topic?.title ?? rootMessage?.session?.title;
             return (
               <View style={{ alignItems: 'center', maxWidth: 220 }}>
                 <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{named ?? kind}</Text>
@@ -610,7 +667,13 @@ export default function SpaceThreadScreen() {
                   <Image source={following ? 'sf:bell.fill' : 'sf:bell.slash'} style={{ width: 20, height: 20 }} contentFit="contain" tintColor={following ? colors.label : colors.tertiaryLabel} />
                 </Pressable>
               )}
-              {topic === undefined || !rootMessage || rootMessage.deletedAt ? null : (
+              {task ? (
+                task.onMenu ? (
+                  <Pressable hitSlop={10} accessibilityLabel="Task options" onPress={task.onMenu}>
+                    <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
+                  </Pressable>
+                ) : null
+              ) : topic === undefined || !rootMessage || rootMessage.deletedAt ? null : (
                 <Pressable hitSlop={10} accessibilityLabel="Thread options" onPress={() => setOptionsOpen(true)}>
                   <Image source="sf:ellipsis.circle" style={{ width: 21, height: 21 }} contentFit="contain" tintColor={colors.label} />
                 </Pressable>
@@ -619,7 +682,7 @@ export default function SpaceThreadScreen() {
           ),
         }}
       />
-      {rootMessage === null && !error ? (
+      {rootMessage === null && !error && !task ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator />
         </View>
@@ -641,6 +704,7 @@ export default function SpaceThreadScreen() {
           contentContainerStyle={{ paddingVertical: 12 }}
           ListHeaderComponent={
             <>
+              {task?.details}
               <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
               {rootMessage ? (
                 <ThreadHeading
@@ -650,7 +714,7 @@ export default function SpaceThreadScreen() {
                   onOpenFile={(assetId) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } })}
                 />
               ) : null}
-              {rootMessage?.deletedAt ? (
+              {task && rootMessage?.task?.id === task.id ? null : rootMessage?.deletedAt ? (
                 <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={() => {}} />
               ) : rootMessage ? (
                 <RootMessage
@@ -667,6 +731,7 @@ export default function SpaceThreadScreen() {
                   onEndPoll={endPoll}
                   onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
                   approvalCard={cardFor(rootMessage)}
+                  taskCard={taskCardFor(rootMessage)}
                   invocationLines={linesFor(rootMessage)}
                 />
               ) : null}
@@ -674,7 +739,7 @@ export default function SpaceThreadScreen() {
                 <Pressable
                   onPress={visibleReplies.length === 0 ? () => composerRef.current?.focus() : undefined}
                   style={{
-                    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 4,
+                    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: task ? 0 : 8, marginBottom: 4,
                     paddingHorizontal: 16, paddingVertical: 12,
                     borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
                   }}
@@ -781,7 +846,7 @@ export default function SpaceThreadScreen() {
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -800,6 +865,8 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   onOpenMember: (memberId: string) => void;
   /** As on MessageRow (2026-11-13): an approval card in place of the body, and the agent lines under it. */
   approvalCard?: ReactNode;
+  /** As on MessageRow (2026-12-01): a task's thread opens on its card, as the stream shows it. */
+  taskCard?: ReactNode;
   invocationLines?: ReactNode;
 }) {
   const colors = useColors();
@@ -850,6 +917,8 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
       </View>
       {message.approval && approvalCard ? (
         approvalCard
+      ) : message.task && taskCard ? (
+        taskCard
       ) : message.poll ? (
         <PollCard message={message} poll={message.poll} me={me} onVote={onVote} onRemoveVote={onRemoveVote} onEndPoll={onEndPoll} />
       ) : (

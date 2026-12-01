@@ -17,7 +17,8 @@ import { useParentHeader } from '@/lib/use-parent-header';
 import { pickProfileImage } from '@/lib/spaces/profile-image';
 import { loadValue, peekValue, saveValue } from '@/lib/spaces/cache';
 import { isNetworkError } from '@/lib/spaces/errors';
-import { canInvite, takeSpacesChanged, useOrgSettings } from '@/lib/spaces/invites';
+import { canInvite, takeSpacesChanged, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
+import { refreshMyTasks, useMyTasks } from '@/lib/spaces/tasks';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { SearchHits, noHits, type HitSpace } from '@/components/search-results';
@@ -226,6 +227,8 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
                     <Chevron />
                   </CardRow>
                 ) : null}
+                {/* Your tasks across every space (2026-12-01, the web's My tasks row): beside Your threads, the other list that is yours across the org. */}
+                {current ? <MyTasksRow org={current} /> : null}
                 <CardRow first={!who && !current} onPress={() => router.push('/spaces/settings')}>
                   <Glyph icon="sf:gearshape" />
                   <Text style={{ flex: 1, ...type.body, color: colors.label }}>Settings</Text>
@@ -293,6 +296,36 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
         onClose={() => setSwitching(false)}
       />
     </View>
+  );
+}
+
+/**
+ * My tasks (2026-12-01, "pods, org charts and tasks"): one row for the tasks
+ * that are yours to do or to review across the org's spaces. Its number is
+ * how many there are, drawn quietly: it counts work, not unread messages, so
+ * it is never the unread badge's red.
+ */
+function MyTasksRow({ org }: { org: SpacesOrg }) {
+  const colors = useColors();
+  const client = useOrgClient(org.address);
+  const { tasks } = useMyTasks(org.address);
+  // Asked when the More tab comes to the front. An older Harbor has no route: no number, never an error on this tab.
+  useFocusEffect(
+    useCallback(() => {
+      refreshMyTasks(client, org.address).catch(() => {});
+    }, [client, org.address]),
+  );
+  return (
+    <CardRow onPress={() => router.push({ pathname: '/spaces/my-tasks', params: { org: org.address, me: org.memberId } })}>
+      <Glyph icon="sf:checklist" />
+      <Text style={{ flex: 1, ...type.body, color: colors.label }}>My tasks</Text>
+      {tasks.length > 0 ? (
+        <Text accessibilityLabel={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`} style={{ ...type.caption, color: colors.tertiaryLabel, fontVariant: ['tabular-nums'] }}>
+          {tasks.length > 99 ? '99+' : tasks.length}
+        </Text>
+      ) : null}
+      <Chevron />
+    </CardRow>
   );
 }
 
