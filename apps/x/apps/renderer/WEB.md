@@ -23,7 +23,11 @@ The renderer's Spaces section also builds as a standalone web app (2026-10-09): 
   - Videos play the same way (2026-11-04): a `<video>` loads the blob URL on the cookie and seeks with byte ranges, which is why the Content Security Policy's `media-src` allows `https:`, as `img-src` does.
   - Downloads are links with `download=1`.
   - HTML documents render as `srcdoc` in the viewer's sandbox, without their relative files.
-- **No local runtime.** Nothing that needs the person's own machine is shown: `LOCAL_RUNTIME` in `lib/feature-flags.ts` is false here. That covers their Rowboat agent, scheduled sends and reminders, and voice.
+- **No local runtime.** Nothing that needs the person's own machine is shown: `LOCAL_RUNTIME` in `lib/feature-flags.ts` is false here. That covers their Rowboat agent, scheduled sends and reminders, and voice outside huddles.
+- **Huddles** (2026-12-01, [docs/huddles.md](../../../../docs/huddles.md)). Off unless the deployment sets `VITE_WEB_HUDDLES=1`; `localStorage['rowboat.web.huddles'] = '1'` turns them on in one browser. Not in Firefox, which can't feed the microphone to the 16 kHz audio graph the call listens with.
+  - The Huddle button opens a window of its own at `/_huddle` (`src/web/huddle-window.ts`), running the desktop's huddle screens. The tab hands it what to start from and opens its threads, over a `BroadcastChannel`. Without the tab it opens them itself.
+  - `src/web/huddle-handlers.ts` answers what those screens ask of the desktop: the talker and extractor (`huddle-brain.ts`), the voice (`huddle-voice.ts`) and the sign-in. Only that window serves them.
+  - Rowboat's API takes no cross-origin calls, so the page asks its own domain under `/_rowboat/v1` and Vercel passes on five paths: config, the model list, chat completions, and the two voice routes. Speech-to-text is a socket and goes to its own host.
 
 ## Run it
 
@@ -44,9 +48,10 @@ Against a deployment, with real sign-in: set `VITE_SPACES_APEX_URL` (default pro
 
 - **Vercel.** The project's Root Directory is `apps/x/apps/renderer`. `vercel.json` there carries:
   - the install and build commands, as `scripts/vercel-install.sh` and `scripts/vercel-build.sh`, because Vercel caps a command at 256 characters (Harbor's protocol package first, then the renderer's workspace dependencies)
-  - the rewrite of every path to `web.html`
+  - the huddles' paths to Rowboat's API, for the two domains below; on any other they don't exist (2026-12-01)
+  - the rewrite of every other path to `web.html`
   - the Content Security Policy. Tokens sit in page storage, so no inline or foreign script may run, and `components/streamdown.tsx` sanitizes every Markdown it renders.
-- **Environment:** `VITE_SPACES_APEX_URL` for the deployment it serves, and `VITE_ROWBOAT_ACCOUNT_URL` for the Rowboat account app the account menu's **Plan & usage** opens (2026-11-04; default production, `https://app.x.rowboatlabs.com`). Two Vercel projects, one per deployment:
+- **Environment:** `VITE_WEB_HUDDLES` (above), `VITE_SPACES_APEX_URL` for the deployment it serves, and `VITE_ROWBOAT_ACCOUNT_URL` for the Rowboat account app the account menu's **Plan & usage** opens (2026-11-04; default production, `https://app.x.rowboatlabs.com`). Two Vercel projects, one per deployment:
   - staging: `https://staging.spaces.rowboatlabs.com`, with `VITE_SPACES_APEX_URL=https://spaces.staging.x.rowboatlabs.com`
   - production: `https://spaces.rowboatlabs.com`, with the default apex
 - **The deploy build doesn't typecheck.** `build:web` is `vite build` only, because CI typechecks every PR. A web-only install has no Electron types, and the renderer's `tsc -b` reaches into the desktop's main process. pnpm is pinned with `npx pnpm@10`, because this workspace's lockfile is not in the Vercel project's root directory, so Vercel can't pick the pnpm version from it.

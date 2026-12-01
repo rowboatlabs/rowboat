@@ -1,8 +1,10 @@
 import { generatedOrgSlug, harborChannelHandlers, orgForFlatLink, parseInviteLink, SpacesClient, SpaceSubscriptions } from '@x/spaces-client'
+import { toast } from '@/lib/toast'
 import { blobAppUrl } from '@/lib/spaces-presentation'
 import type { ipc, spaces } from '@x/shared'
 import { beginSignIn, getAccessToken, hasSession } from './account'
 import { APEX_HOST, APEX_URL, DEV_HARBOR } from './config'
+import { openHuddleWindow } from './huddle-window'
 import { inviteOpenPath, rememberJoinClick } from './links'
 import * as orgs from './orgs'
 import { harborSession } from './session'
@@ -147,6 +149,13 @@ export function webChannelHandlers(emit: (event: spaces.SpacesBusEvent) => void)
         'spaces:saveImageUrl': async (args) => {
             window.open(args.url, '_blank', 'noopener,noreferrer')
             return { saved: false }
+        },
+
+        // Huddles (2026-12-01): a window of their own, opened in the click itself.
+        'huddle:open': async (args) => {
+            // Said here, since only this knows why: the button's own message doesn't.
+            if (!openHuddleWindow(args)) toast('Allow pop-ups for this site to start a huddle', 'error')
+            return {}
         },
 
         'spaces:linkPreview': async () => ({ preview: null }),

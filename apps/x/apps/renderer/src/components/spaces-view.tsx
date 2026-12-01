@@ -2,7 +2,7 @@ import { SpaceSettings } from '@/components/spaces/space-settings'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { MemberDirectory } from '@/components/spaces/member-directory'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { HUDDLES, LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { canActInSpace, SpaceAccessProvider, useSpaceAccess } from '@/lib/spaces-access'
 import { SpaceBrowser } from '@/components/spaces/space-browser'
 import '@/styles/spaces.css'
@@ -479,7 +479,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
-    // Huddles (2026-11-24, docs/huddles.md): desktop only, since the extractor runs in core.
+    // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browser where they are on (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
     const openHuddle = () => {
@@ -1208,7 +1208,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <Columns2 className="size-3.5 shrink-0" />
                     </button>
                 )}
-                {LOCAL_RUNTIME && writable && !isDirect && (
+                {HUDDLES && writable && !isDirect && (
                     <button
                         type="button"
                         aria-label="Huddle"

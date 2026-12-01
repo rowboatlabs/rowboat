@@ -8,6 +8,7 @@ import '../App.css'
 import { CALLBACK_PATH, completeSignIn } from './account'
 import { webChannelHandlers } from './handlers'
 import { installBrowserHost } from './host'
+import { HUDDLE_PATH } from './huddle-window'
 import { captureOpenLink, forgetJoinClick } from './links'
 
 // The web app's entry (2026-10-09). The flags go in first (flags.ts), the host
@@ -18,7 +19,14 @@ import { captureOpenLink, forgetJoinClick } from './links'
 
 async function start() {
     const host = installBrowserHost()
-    host.serve(webChannelHandlers((event) => host.emit('spaces:events', event)) as Parameters<typeof host.serve>[0])
+    const spaces = webChannelHandlers((event) => host.emit('spaces:events', event))
+    host.serve(spaces as Parameters<typeof host.serve>[0])
+
+    // A huddle's own window (2026-12-01): its screens alone, none of the app.
+    if (window.location.pathname === HUDDLE_PATH) {
+        const { startHuddle } = await import('./huddle-main')
+        return startHuddle(host, spaces)
+    }
 
     let signInError: string | null = null
     if (window.location.pathname === CALLBACK_PATH) {
