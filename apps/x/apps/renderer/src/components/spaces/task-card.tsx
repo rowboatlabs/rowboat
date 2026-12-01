@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUS_LABEL, dueLabel, noteTasks, finishedStamp, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -259,6 +259,12 @@ export function TaskCard({ task: posted }: { task: Task }) {
     // The task as it stands: a card posted last week shows today's status and assignee.
     const task = useTask(refs?.orgId, posted)
     const known = useTaskRefs(refs?.orgId)
+    // A card knows only its own task: what it waits on is said once a read has covered the tasks it names, and asked for here.
+    const covered = refsCover(task, known)
+    const orgId = refs?.orgId
+    useEffect(() => {
+        if (orgId && !covered) void readForCard(orgId, { id: task.id, spaceId: task.spaceId })
+    }, [orgId, covered, task.id, task.spaceId])
     const { take, taking } = useTakeTask(refs?.orgId)
     const over = !spaces.taskIsLive(task.status)
     const open = nav?.onOpenTask
@@ -270,7 +276,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
             </div>
             {task.description && spaces.taskIsLive(task.status) && <TaskExcerpt body={task.description} className="mt-1.5" />}
             {task.status === 'done' && task.result && <TaskExcerpt body={task.result} className="mt-1.5" />}
-            <TaskHolds task={task} refs={known} className="mt-2" />
+            <TaskHolds task={covered ? task : { ...task, waitsOn: [] }} refs={known} className="mt-2" />
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
                 <TaskAssignee memberId={task.assignee} />
                 {writable && !task.assignee && spaces.taskIsLive(task.status) && (

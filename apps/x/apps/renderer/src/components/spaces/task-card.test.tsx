@@ -94,6 +94,18 @@ describe('the task card', () => {
         expect(screen.getByText('Waits on a task you can’t see')).toBeInTheDocument()
     })
 
+    it('says nothing of a task it waits on until a read has covered it, and asks for that read once', async () => {
+        const named = { spaceId: 'S1', taskId: 'T2' }
+        const posted = task({ waitsOn: [named] })
+        invoke.mockImplementationOnce(async () => ({ task: posted, refs: [{ ...named, title: 'Draft the note', status: 'open' }], children: [] }))
+        mount(posted)
+        // Not "a task you can’t see": nothing is known of it yet.
+        expect(screen.queryByText(/Waits on/)).not.toBeInTheDocument()
+        expect(await screen.findByText('Waits on: Draft the note')).toBeInTheDocument()
+        expect(invoke).toHaveBeenCalledTimes(1)
+        expect(invoke).toHaveBeenCalledWith('spaces:getTask', { orgId: 'org', spaceId: posted.spaceId, taskId: posted.id })
+    })
+
     it('stops waiting when the task it names is finished', () => {
         const seen = { spaceId: 'S1', taskId: 'T2' }
         act(() => noteTaskRefs('org', [{ ...seen, title: 'Draft the note', status: 'open' }]))
