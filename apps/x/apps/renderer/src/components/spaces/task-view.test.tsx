@@ -15,6 +15,7 @@ vi.mock('@/components/spaces/composer', () => ({
 }))
 vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <p>{body}</p> }))
 
+import { resetChartStore } from '@/lib/spaces-chart'
 import { noteTasks, resetTaskStore } from '@/lib/spaces-tasks'
 import { SpaceMembersProvider } from './member-text'
 import { later, members, names, space, task } from './task-fixtures.test-util'
@@ -25,10 +26,13 @@ import { TaskView } from './task-view'
 let stored: spaces.Task
 let children: spaces.TaskRefInfo[]
 let refusal: string | null
+/** The org chart, for a task that follows a position (2026-12-01). */
+let chart: spaces.Chart
 // Harbor stamps each change later than the last.
 let clock = 30
 const invoke = vi.fn(async (channel: string, args: Record<string, unknown>): Promise<unknown> => {
     if (channel === 'spaces:getTask') return { task: stored, refs: [], children }
+    if (channel === 'spaces:getChart') return chart
     if (refusal) throw new Error(refusal)
     if (channel === 'spaces:updateTask') {
         const { orgId: _o, spaceId: _s, taskId: _t, note: _n, ...patch } = args
@@ -65,6 +69,8 @@ beforeEach(() => {
     resetTaskStore()
     children = []
     refusal = null
+    chart = { pods: [], positions: [] }
+    resetChartStore()
     invoke.mockClear()
     onBack.mockClear()
     onOpenTask.mockClear()
@@ -82,6 +88,25 @@ describe('the task view', () => {
         expect(screen.getByRole('link', { name: 'PR #12' })).toHaveAttribute('href', 'https://example.com/pr/12')
         expect(screen.getByText(/Asked by Arjun on .* last changed by Gagan/)).toBeInTheDocument()
         await waitFor(() => expect(sent('spaces:getTask')).toEqual([{ orgId: 'org', spaceId: 'S1', taskId: task().id }]))
+    })
+
+    it('names the position a task follows beside its assignee, and says an unassigned one waits for the next holder (2026-12-01)', async () => {
+        const by = { memberId: 'arjun', actingMode: 'direct' as const }
+        chart = {
+            pods: [{ spaceId: 'S1', name: 'launch', visibility: 'open', archived: false, liveTasks: 1, createdBy: by, createdAt: later(0) }],
+            positions: [{ id: 'P1', podId: 'S1', title: 'Release Engineer', lead: false, holder: 'gagan', liveTasks: 1, createdBy: by, createdAt: later(0) }],
+        }
+        const { unmount } = mount(task({ assignee: 'gagan', position: 'P1' }))
+        const field = () => screen.getByText('Assignee', { selector: 'dt' }).nextElementSibling as HTMLElement
+        expect(await within(field()).findByText('Release Engineer')).toBeInTheDocument()
+        unmount()
+        // The position was emptied: the task waits with it.
+        mount(task({ position: 'P1', updatedAt: later(5) }))
+        expect(within(field()).getByText('Waits for the next Release Engineer')).toBeInTheDocument()
+        cleanup()
+        // A task that follows no position says nothing more than who has it.
+        mount(task({ assignee: 'gagan', updatedAt: later(6) }))
+        expect(field().querySelector('[data-task-position]')).toBeNull()
     })
 
     it('offers each member the moves Harbor will accept from them', () => {

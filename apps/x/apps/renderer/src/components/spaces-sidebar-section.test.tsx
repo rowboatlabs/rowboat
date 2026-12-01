@@ -5,6 +5,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
+import { resetChartStore } from '@/lib/spaces-chart'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
@@ -69,6 +70,7 @@ beforeEach(() => {
 })
 afterEach(() => {
     cleanup()
+    resetChartStore()
     sessionStorage.clear()
     localStorage.clear()
     forgetOrg(org.id)
@@ -131,6 +133,40 @@ describe('the chat list', () => {
         // Without a way to open it, there is no row.
         nav({ onOpenActivity: vi.fn() })
         expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
+    })
+
+    it('offers the org chart beside them, as a place with no number (2026-12-01)', () => {
+        const openChart = vi.fn()
+        nav({ onOpenActivity: vi.fn(), onOpenMyTasks: vi.fn(), onOpenChart: openChart, chartActive: true })
+        const row = screen.getByRole('button', { name: 'Org chart' })
+        expect(screen.getByRole('button', { name: /My tasks/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(row).toHaveAttribute('data-active', 'true')
+        fireEvent.click(row)
+        expect(openChart).toHaveBeenCalledWith(org.id)
+        cleanup()
+        nav({ onOpenActivity: vi.fn() })
+        expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    })
+
+    it('lists the pods you are in above Spaces, nested by the pod above, and not again under Spaces (2026-12-01)', async () => {
+        const by = { memberId: 'me', actingMode: 'direct' }
+        const podOf = (spaceId: string, parent?: string) => ({ spaceId, name: spaceId, visibility: 'open', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z', ...(parent ? { parent } : {}) })
+        // product and web are yours; frontend, between them, is a pod you can read but are not in; elsewhere is not yours at all.
+        const chart = { pods: [podOf('product'), podOf('frontend', 'product'), podOf('web', 'frontend'), podOf('elsewhere')], positions: [] }
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : { threads: [], spaces: [] })) })
+        const mine = [...org.spaces, { id: 'product', name: 'product', createdAt: '2026-09-03' }, { id: 'web', name: 'web', createdAt: '2026-09-04' }]
+        const openSpace = vi.fn()
+        nav({ org: { ...org, spaces: mine } as unknown as OrgWithSpaces, onOpenSpace: openSpace, onOpenChart: vi.fn() })
+        // Until the chart is read there are no pods to list: every space is a space.
+        expect(screen.queryByRole('region', { name: 'Pods' })).toBeNull()
+        const pods = await screen.findByRole('region', { name: 'Pods' })
+        expect(names('Pods')).toEqual(['Chart', 'product', 'web'])
+        expect(within(pods).getByRole('button', { name: 'web' }).closest('li')).toHaveAttribute('data-depth', '1')
+        expect(within(pods).getByRole('button', { name: 'product' }).closest('li')).not.toHaveAttribute('data-depth')
+        expect(pods.compareDocumentPosition(screen.getByRole('region', { name: 'Spaces' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        fireEvent.click(within(pods).getByRole('button', { name: 'web' }))
+        expect(openSpace).toHaveBeenCalledWith(org.id, 'web')
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

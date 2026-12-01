@@ -38,6 +38,7 @@ import { SelectionCopy } from '@/components/spaces/selection-copy'
 import { ActivityView, type ActivityTarget } from '@/components/spaces/activity-view'
 import { MyThreadsView } from '@/components/spaces/my-threads-view'
 import { MyTasksView } from '@/components/spaces/my-tasks-view'
+import { ChartView } from '@/components/spaces/chart-view'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
 import { SpaceContentTabs } from '@/components/spaces/space-content-tabs'
@@ -140,7 +141,7 @@ const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-
 // Root view: the selected space (the org/space list lives in the app sidebar)
 // ---------------------------------------------------------------------------
 
-export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenMyTasks, active = true, accountMenu }: {
+export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, onRailSelect, onOpenSession, onOpenMessage, onOpenActivity, onOpenBrowse, onOpenAgents, onOpenThreads, onOpenMyTasks, onOpenChart, active = true, accountMenu }: {
     selection: SpaceSelection
     onSelect: (selection: SpaceSelection) => void
     /** Navigate to the destination and its rail together, without using the current space's selection. */
@@ -159,6 +160,8 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     onOpenThreads?: (orgId: string) => void
     /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"); absent = no row. */
     onOpenMyTasks?: (orgId: string) => void
+    /** The org chart (2026-12-01, "pods, org charts and tasks"); absent = no row. */
+    onOpenChart?: (orgId: string) => void
     onOpenActivity?: (orgId: string) => void
     /**
      * False while the view is kept mounted but hidden (the app shows another
@@ -264,6 +267,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 onOpenSettings={(orgId, spaceId) => onSwitchSpace(orgId, spaceId, { kind: 'settings' })}
                 onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
                 onOpenMyTasks={onOpenMyTasks} myTasksActive={selection?.view === 'tasks'}
+                onOpenChart={onOpenChart} chartActive={selection?.view === 'chart'}
                 onOpenAgents={onOpenAgents} agentsActive={selection?.view === 'agents'}
                 onOpenActivity={onOpenActivity} activityActive={selection?.view === 'activity'}
                 open={railPinned}
@@ -313,6 +317,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <MyTasksView key={selectedOrg.id} org={selectedOrg} active={active}
                     onOpenTask={(spaceId, taskId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks', taskId })}
                     onOpenSpaceTasks={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'tasks' })} />
+            ) : selection?.view === 'chart' ? (
+                <ChartView key={selectedOrg.id} org={selectedOrg} active={active}
+                    onOpenSpace={(spaceId, rail) => onSwitchSpace(selectedOrg.id, spaceId, rail)} />
             ) : selection?.view === 'activity' && onOpenMessage ? (
                 <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (

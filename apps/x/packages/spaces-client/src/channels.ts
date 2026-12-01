@@ -27,6 +27,7 @@ export type HarborChannel =
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph'
   | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
   | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
+  | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
@@ -383,6 +384,14 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:takeTask': async (args) => getClient(args.orgId).takeTask(args.spaceId, args.taskId),
 
     'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
+
+    'spaces:getChart': async (args) => getClient(args.orgId).getChart(),
+
+    'spaces:applyChart': async (args) => getClient(args.orgId).applyChart(args.ops, args.proposal),
+
+    'spaces:proposeChart': async ({ orgId, spaceId, ...proposal }) => getClient(orgId).proposeChart(spaceId, proposal),
+
+    'spaces:dismissChartProposal': async (args) => ({ proposal: await getClient(args.orgId).dismissChartProposal(args.spaceId, args.proposalId) }),
 
     'spaces:reactToMessage': async (args) => ({
       message: await getClient(args.orgId).reactToMessage(args.spaceId, args.messageId, {

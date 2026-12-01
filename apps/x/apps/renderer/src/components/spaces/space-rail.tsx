@@ -9,7 +9,7 @@ import { useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 /** Stable space/people navigation. Space contents live in the top strip. */
-export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, account }: {
+export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSettings, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, activityActive = false, onOpenAgents, agentsActive = false, open, onTogglePin, peekRef, edgeless = false, account }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -20,6 +20,9 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     /** Your tasks across the org (2026-12-01); absent = no row. */
     onOpenMyTasks?: (orgId: string) => void
     myTasksActive?: boolean
+    /** The org chart (2026-12-01); absent = no row. */
+    onOpenChart?: (orgId: string) => void
+    chartActive?: boolean
     onOpenBrowse?: (orgId: string) => void
     browseActive?: boolean
     onOpenAgents?: (orgId: string) => void
@@ -49,7 +52,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                 {onOpenBrowse && <button className="spaces-rail-row text-left text-sm" onClick={() => onOpenBrowse(org.id)}>Browse spaces</button>}
                 <ServerSpaceNavigation onOpenActivity={onOpenActivity} activityActive={activityActive}
-                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} showDiscussions={false} />
+                    onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} showDiscussions={false} />
             </div>
             {account && <div className="shrink-0 border-t border-border px-2 pb-2 pt-1.5">{account}</div>}
         </SpaceRailSections>}
