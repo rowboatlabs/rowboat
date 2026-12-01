@@ -2,10 +2,14 @@ import { describeChartOps, mentionToken, mentionsAsText, type ChartOp } from '@r
 
 // What Harbor writes about the org chart (2026-12-01, "pods, org charts and
 // tasks" in rowboat): a proposal's card, and the one message a pod's space
-// gets when positions in it are filled. A member Harbor is telling is written
-// as a mention token, which notifies a person and invokes an agent, so a new
-// holder's first turn in the pod is the one that tells it the job. The member
-// who made the change is never told of their own act.
+// gets when positions in it are filled. A person it names is written as a
+// mention token, which notifies them. An agent is written as a plain name:
+// a mention would invoke it, and a change to the chart starts no agent's
+// turn (Arjun, 2026-12-01: "nothing should start its turn. It should be upto
+// the DRI to assign and wake up the agents"; the message mentioned agents
+// too at first). An agent learns its position and manual on the first turn
+// someone does start for it in the pod (protocol agent-prompt.ts). The
+// member who made the change is never told of their own act.
 
 const plain = (text: string): string => mentionsAsText(text, new Map());
 
@@ -21,6 +25,8 @@ export function chartProposalBody(ops: readonly ChartOp[], note: string | undefi
 export interface NewHolder {
   memberId: string;
   name: string;
+  /** An agent is named and not mentioned: being given a position does not start its turn. */
+  agent: boolean;
   title: string;
   /** The manual's path, when the position has one. */
   manual?: string;
@@ -34,7 +40,7 @@ function tasksCame(n: number): string {
 
 /** One message for everyone a change put in a position in this pod. */
 export function positionsFilledBody(holders: readonly NewHolder[]): string {
-  const token = (h: NewHolder) => mentionToken({ kind: 'member', id: h.memberId, label: h.name });
+  const token = (h: NewHolder) => (h.agent ? `@${plain(h.name)}` : mentionToken({ kind: 'member', id: h.memberId, label: h.name }));
   const title = (h: NewHolder) => `**${plain(h.title).replace(/\s+/g, ' ').trim()}**`;
   if (holders.length === 1) {
     const h = holders[0]!;

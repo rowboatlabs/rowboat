@@ -454,16 +454,16 @@ describe('the review', () => {
             'Tushar joins #sdrs to hold SDR.',
         ])
         expect(review['New positions']).toEqual(['#sdrs: Lead (Scout), SDR (Tushar).'])
-        // One message in the pod names them both, and starts a turn for the agent. A new space has no tasks to follow anyone.
-        expect(review['Who is told']).toEqual(['One message in #sdrs tells Scout and Tushar; it starts a turn for Scout.'])
+        // One message in the pod names them both and notifies the person. It starts no turn for the agent. A new space has no tasks to follow anyone.
+        expect(review['Who is told']).toEqual(['One message in #sdrs names Scout and Tushar, and notifies Tushar. It does not start Scout: an agent starts when someone gives it a task or mentions it.'])
     })
 
-    it('says who is told and what follows them: one message a pod, a turn for each agent, and their own open tasks there', () => {
+    it('says who is told and what follows them: one message a pod, which starts no agent, and their own open tasks there', () => {
         // A person given a position in a pod that exists.
         expect(said(done(fillPosition(lens(chartWithWork()), 'p-sdr-1', 'tushar')))['Who is told']).toEqual(['One message in #sales tells Tushar. Any open tasks Tushar already has in #sales follow the position.'])
         // Two in one pod are one message.
         const two = done(fillPosition(done(fillPosition(lens(chartWithWork()), 'p-sdr-2', 'tushar')), 'p-sdr-3', 'scout'))
-        expect(said(two)['Who is told']).toEqual(['One message in #sales tells Tushar and Scout; it starts a turn for Scout. Any open tasks they already have in #sales follow the position.'])
+        expect(said(two)['Who is told']).toEqual(['One message in #sales names Tushar and Scout, and notifies Tushar. It does not start Scout: an agent starts when someone gives it a task or mentions it. Any open tasks they already have in #sales follow the position.'])
         // Whoever applies the batch posts the message: Arjun is not told of a position he gives himself, but his tasks there follow it.
         const mine = done(fillPosition(lens(chartWithWork()), 'p-fe-2', 'arjun'))
         expect(said(mine)['Who is told']).toEqual(['Any open tasks you already have in #frontend follow the position.'])

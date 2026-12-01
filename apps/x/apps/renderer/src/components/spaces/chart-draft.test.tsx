@@ -405,7 +405,7 @@ describe('review and apply', () => {
         openRun(/SDR × 3/)
         drag(tile('scout'), box('p-sdr-2'))
         fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
-        expect(within(screen.getByRole('dialog')).getByRole('region', { name: 'Who is told' })).toHaveTextContent('One message in #sales tells Scout; it starts a turn for Scout. Any open tasks Scout already has in #sales follow the position.')
+        expect(within(screen.getByRole('dialog')).getByRole('region', { name: 'Who is told' })).toHaveTextContent('One message in #sales names Scout. It does not start Scout: an agent starts when someone gives it a task or mentions it. Any open tasks Scout already has in #sales follow the position.')
     })
 
     it('sends a proposal’s id with what is applied, adjusted or not', async () => {

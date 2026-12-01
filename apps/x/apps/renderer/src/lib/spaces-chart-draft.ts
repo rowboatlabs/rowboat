@@ -818,10 +818,12 @@ const tasksWords = (n: number): string => `${n} open ${n === 1 ? 'task' : 'tasks
  *
  * It also says what else a batch sets off: the one message Harbor posts in
  * each pod where someone other than the member applying was put in a
- * position, which notifies the people it names and starts a turn for each
- * agent it names, and that a new holder's own open tasks in the pod follow
- * the position. How many those are the chart does not carry, so no number
- * is given.
+ * position, which notifies the people it names and starts no agent's turn
+ * (2026-12-01, Arjun: it is up to the DRI to assign and wake the agents; the
+ * review says so, since a person filling a position with an agent may expect
+ * it to begin), and that a new holder's own open tasks in the pod follow the
+ * position. How many those are the chart does not carry, so no number is
+ * given.
  */
 export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext): ReviewSection[] {
     const basePods = new Map(chart.pods.map((p) => [p.spaceId, p]))
@@ -898,8 +900,13 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         // The member applying the batch posts the message, and is not told of a position they gave themselves.
         const others = holders.filter((id) => !(applies && id === ctx.selfId))
         const agents = others.filter((id) => ctx.members.get(id)?.kind === 'agent')
+        const people = others.filter((id) => !agents.includes(id))
         const bits: string[] = []
-        if (others.length > 0) bits.push(`One message in #${pod.name} tells ${named(others)}${agents.length > 0 ? `; it starts a turn for ${named(agents)}` : ''}.`)
+        // People are told by it. Where an agent is among them the sentence says who is notified, since the agent is only named.
+        if (others.length > 0) bits.push(agents.length === 0
+            ? `One message in #${pod.name} tells ${named(others)}.`
+            : `One message in #${pod.name} names ${named(others)}${people.length > 0 ? `, and notifies ${named(people)}` : ''}.`)
+        if (agents.length > 0) bits.push(`It does not start ${named(agents)}: ${agents.length === 1 ? 'an agent starts' : 'agents start'} when someone gives ${agents.length === 1 ? 'it' : 'them'} a task or mentions ${agents.length === 1 ? 'it' : 'them'}.`)
         // A space the batch makes has no tasks yet. In one that exists, the holder may have work there already; how much, the chart does not say.
         if (pod.origin !== 'new') bits.push(`Any open tasks ${holders.length === 1 ? `${named(holders)} already ${holders[0] === ctx.selfId ? 'have' : 'has'}` : 'they already have'} in #${pod.name} follow the position.`)
         if (bits.length > 0) told.push(bits.join(' '))

@@ -137,10 +137,14 @@ export function PodDialog({ orgId, chart, members, selfMemberId, selfIsAdmin, ad
         : null
     const canSubmit = (adopt !== undefined || name.trim().length > 0) && !problem && !busy
 
-    const told = [...new Set(taken)].filter((id) => id !== selfMemberId).map(nameOf)
+    const others = [...new Set(taken)].filter((id) => id !== selfMemberId)
+    const told = others.map(nameOf)
+    // Being given a position starts no agent's turn (2026-12-01, Arjun: the DRI assigns and wakes the agents): said here, where an agent is being picked.
+    const agentsPicked = others.filter((id) => byId.get(id)?.kind === 'agent').length
     const label = adopt ? `#${adopt.name}` : name.trim() ? `#${name.trim()}` : 'the pod’s space'
     const tell = told.length === 0 ? null
-        : `${told.length <= 3 ? told.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${told.length} members`} will ${adopt ? 'be added to' : 'join'} ${label} and get one message there naming ${told.length === 1 ? 'their position' : 'their positions'}.`
+        : `${told.length <= 3 ? told.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${told.length} members`} will ${adopt ? 'be added to' : 'join'} ${label}, and one message there names ${told.length === 1 ? 'their position' : 'their positions'}.`
+            + (agentsPicked > 0 ? ` ${agentsPicked === 1 ? 'An agent is' : 'Agents are'} not started by it: give ${agentsPicked === 1 ? 'it' : 'them'} a task or mention ${agentsPicked === 1 ? 'it' : 'them'}.` : '')
 
     const setRow = (key: number, patch: Partial<Row>): void => setRows((list) => list.map((row) => (row.key === key ? { ...row, ...patch } : row)))
     const addRow = (): void => setRows((list) => [...list, { key: nextKey.n++, title: '', holder: undefined, count: 1 }])

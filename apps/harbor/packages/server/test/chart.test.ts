@@ -123,7 +123,7 @@ describe('making a pod', () => {
     }
   });
 
-  it('fills positions: holders join the space, are told in one message, and an agent is invoked knowing its job', async () => {
+  it('fills positions: holders join the space and are named in one message, which tells a person and starts no agent’s turn', async () => {
     const spaceId = await makePod('backend', [
       { op: 'create_position', pod: 'new:p', title: 'Backend Engineer', holder: scout.id, manual: { path: 'manuals/backend-engineer.md', content: '# Backend Engineer\n\nOwns the API.' } },
       { op: 'create_position', pod: 'new:p', title: 'QA Tester', holder: 'tushar' },
@@ -143,15 +143,20 @@ describe('making a pod', () => {
 
     const [message] = await stream(spaceId);
     expect(message).toMatchObject({ author: { memberId: 'arjun' } });
-    expect(message!.mentions.sort()).toEqual([scout.id, 'tushar'].sort());
-    expect(message!.body).toContain(`- ${token(scout)} holds **Backend Engineer**. Manual: \`manuals/backend-engineer.md\`.`);
+    // A person is mentioned, which notifies them. The agent is named in plain words: being given a position starts no turn
+    // (Arjun, 2026-12-01: it is up to the DRI to assign and wake the agents).
+    expect(message!.mentions).toEqual(['tushar']);
+    expect(message!.body).toContain(`- @${scout.displayName} holds **Backend Engineer**. Manual: \`manuals/backend-engineer.md\`.`);
     expect(message!.body).toContain(`- ${token({ displayName: 'Tushar', id: 'tushar' })} holds **QA Tester**.`);
+    const turns = async () => ((await arjun().get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[]).filter((i) => i.agentId === scout.id);
+    expect(await turns()).toEqual([]);
 
-    // The agent's turn tells it its position and the manual to read.
-    const invocations = (await arjun().get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[];
-    const turn = invocations.find((i) => i.agentId === scout.id)!;
-    expect(turn.where).toMatchObject({ spaceName: 'backend', position: { title: 'Backend Engineer', lead: false, manual: 'manuals/backend-engineer.md' } });
-    expect(standingParagraph({ invocation: turn, agentId: scout.id, names: new Map(), orgAddress: 'x' })).toContain(
+    // The turn someone does start for it tells it its position and the manual to read.
+    expect((await arjun().post(`/v1/spaces/${spaceId}/messages`, { body: `${token(scout)} start on the export API`, actingMode: 'direct' })).status).toBe(200);
+    const [turn] = await turns();
+    expect(turn).toBeDefined();
+    expect(turn!.where).toMatchObject({ spaceName: 'backend', position: { title: 'Backend Engineer', lead: false, manual: 'manuals/backend-engineer.md' } });
+    expect(standingParagraph({ invocation: turn!, agentId: scout.id, names: new Map(), orgAddress: 'x' })).toContain(
       'In this space you hold the position "Backend Engineer". Its manual is the file manuals/backend-engineer.md in this space: read it with read_asset before you work',
     );
     // And it finds itself on the chart through its own tool.

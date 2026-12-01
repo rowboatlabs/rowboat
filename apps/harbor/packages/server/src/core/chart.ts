@@ -713,7 +713,7 @@ export class OrgChart {
         if (position.podId !== id || !arrived(position) || position.holder === ctx.memberId) continue;
         const member = await store.getMember(position.holder!);
         const path = manualPaths.get(position.id) ?? (position.manual ? (await store.getAssetById(id, position.manual))?.path : undefined);
-        holders.push({ memberId: position.holder!, name: member?.displayName ?? position.holder!, title: position.title, ...(path ? { manual: path } : {}), tasks: came.get(position.id) ?? 0 });
+        holders.push({ memberId: position.holder!, name: member?.displayName ?? position.holder!, agent: member?.kind === 'agent', title: position.title, ...(path ? { manual: path } : {}), tasks: came.get(position.id) ?? 0 });
       }
       if (holders.length === 0) continue;
       const batch = this.feed.newBatch();

@@ -87,7 +87,7 @@ describe('the New pod form', () => {
         pick('Holder', /Scout/, 1)
         // One position for one holder: the count is not offered beside a name.
         expect(screen.getAllByLabelText('How many')[1]).toBeDisabled()
-        expect(screen.getByText('Scout will join #growth and get one message there naming their position.')).toBeInTheDocument()
+        expect(screen.getByText('Scout will join #growth, and one message there names their position. An agent is not started by it: give it a task or mention it.')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('radio', { name: /^Private/ }))
         fireEvent.click(screen.getByRole('button', { name: 'Create pod' }))
         await waitFor(() => expect(onDone).toHaveBeenCalled())
@@ -134,7 +134,7 @@ describe('the New pod form', () => {
         // Nor is Scout promised a place the batch would not have made.
         expect(screen.queryByText(/Scout will join/)).toBeNull()
         fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Analyst' } })
-        expect(screen.getByText('Scout will join #growth and get one message there naming their position.')).toBeInTheDocument()
+        expect(screen.getByText('Scout will join #growth, and one message there names their position. An agent is not started by it: give it a task or mention it.')).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Add a position' }))
         fireEvent.change(screen.getAllByLabelText('How many')[1]!, { target: { value: '3' } })
