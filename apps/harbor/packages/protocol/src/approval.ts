@@ -50,6 +50,22 @@ export const ApprovalAction = z.discriminatedUnion('kind', [
     connection: z.string().min(1).max(32).optional(),
   }),
   z.object({ kind: z.literal('delete_agent'), agentId: MemberId }),
+  /**
+   * An agent's write through a space connection (spec §8 Space connections,
+   * tools, 2026-12-01): the action and its arguments exactly as they will
+   * run. Unlike a super agent's request, any person in the space may decide
+   * it, since the account is the space's and not the agent's owner's.
+   */
+  z.object({
+    kind: z.literal('connection_tool'),
+    connectionId: z.string().min(1).max(64),
+    /** The connection's name and its app's, as they stood when asked, for the card. */
+    connectionName: z.string().min(1).max(128),
+    appName: z.string().min(1).max(128),
+    tool: z.string().min(1).max(128),
+    toolName: z.string().min(1).max(200),
+    arguments: z.record(z.string(), z.unknown()),
+  }),
 ]);
 export type ApprovalAction = z.infer<typeof ApprovalAction>;
 
@@ -83,7 +99,7 @@ export const Approval = z.object({
   /** Harbor's own action, for a super agent's request (ApprovalAction). */
   action: ApprovalAction.optional(),
   /** What applying the action did: the agent it created or deleted, or why it failed. */
-  outcome: z.object({ agentId: MemberId.optional(), error: z.string().max(1000).optional() }).optional(),
+  outcome: z.object({ agentId: MemberId.optional(), error: z.string().max(1000).optional() }).optional(), // a connection's action leaves `{}` when it ran, `error` when the app refused it
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

@@ -1,7 +1,7 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
-import type { ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
+import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
@@ -53,6 +53,7 @@ import {
   type UnreadThreadRow,
   type StoredGraphThread,
   type StoredConnection,
+  type StoredConnectionCall,
   type StoredConnectionEvent,
   type StoredConnectionTrigger,
   type StoredGraphTopic,
@@ -447,6 +448,7 @@ interface ConnectionRow {
   triggers: StoredConnectionTrigger[];
   filter: boolean;
   paused: boolean;
+  agent_access: ConnectionAgentAccess;
   customer: string;
   sealed_key: string | null;
   created_by: string;
@@ -466,10 +468,47 @@ function connectionOf(r: ConnectionRow): StoredConnection {
     triggers: r.triggers,
     filter: r.filter,
     paused: r.paused,
+    agentAccess: r.agent_access,
     customer: r.customer,
     ...(r.sealed_key !== null ? { sealedKey: r.sealed_key } : {}),
     createdBy: r.created_by,
     createdAt: r.created_at,
+  };
+}
+
+interface ConnectionCallRow {
+  id: string;
+  connection_id: string;
+  space_id: string;
+  tool: string;
+  tool_name: string | null;
+  read_only: boolean;
+  called_by: string;
+  asked_by: string | null;
+  decided_by: string | null;
+  approval_id: string | null;
+  status: ConnectionCallStatus;
+  successful: boolean | null;
+  result: unknown;
+  at: string;
+}
+
+function connectionCallOf(r: ConnectionCallRow): StoredConnectionCall {
+  return {
+    id: r.id,
+    connectionId: r.connection_id,
+    spaceId: r.space_id,
+    tool: r.tool,
+    ...(r.tool_name !== null ? { toolName: r.tool_name } : {}),
+    readOnly: r.read_only,
+    calledBy: r.called_by,
+    ...(r.asked_by !== null ? { askedBy: r.asked_by } : {}),
+    ...(r.decided_by !== null ? { decidedBy: r.decided_by } : {}),
+    ...(r.approval_id !== null ? { approvalId: r.approval_id } : {}),
+    status: r.status,
+    ...(r.successful !== null ? { successful: r.successful } : {}),
+    ...(r.result !== null && r.result !== undefined ? { result: r.result } : {}),
+    at: r.at,
   };
 }
 
@@ -1274,12 +1313,12 @@ export class PgStore implements Store {
 
   async putConnection(c: StoredConnection): Promise<void> {
     await this.sql.query(
-      `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at, agent_access)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        on conflict (id) do update set name = excluded.name, status = excluded.status, problem = excluded.problem, account_id = excluded.account_id,
-         triggers = excluded.triggers, filter = excluded.filter, paused = excluded.paused, sealed_key = excluded.sealed_key`,
+         triggers = excluded.triggers, filter = excluded.filter, paused = excluded.paused, sealed_key = excluded.sealed_key, agent_access = excluded.agent_access`,
       [c.id, c.spaceId, c.memberId, c.app.slug, c.app.name, c.app.logo ?? null, c.name, c.status, c.problem ?? null, c.accountId ?? null,
-        JSON.stringify(c.triggers), c.filter, c.paused, c.customer, c.sealedKey ?? null, c.createdBy, c.createdAt],
+        JSON.stringify(c.triggers), c.filter, c.paused, c.customer, c.sealedKey ?? null, c.createdBy, c.createdAt, c.agentAccess],
     );
   }
 
@@ -1376,6 +1415,37 @@ export class PgStore implements Store {
       [connectionId, subject],
     );
     return rows[0]?.root_message_id;
+  }
+
+  async putConnectionCall(c: StoredConnectionCall, keep: number): Promise<void> {
+    await this.sql.query(
+      `insert into space_connection_calls (id, connection_id, space_id, tool, tool_name, read_only, called_by, asked_by, decided_by, approval_id, status, successful, result, at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       on conflict (id) do update set decided_by = excluded.decided_by, status = excluded.status, successful = excluded.successful, result = excluded.result`,
+      [c.id, c.connectionId, c.spaceId, c.tool, c.toolName ?? null, c.readOnly, c.calledBy, c.askedBy ?? null, c.decidedBy ?? null, c.approvalId ?? null,
+        c.status, c.successful ?? null, c.result === undefined ? null : JSON.stringify(c.result), c.at],
+    );
+    await this.sql.query(
+      `delete from space_connection_calls where connection_id = $1 and status <> 'pending' and id in (
+         select id from space_connection_calls where connection_id = $1 order by at desc, id desc offset $2)`,
+      [c.connectionId, keep],
+    );
+  }
+
+  async getConnectionCallByApproval(approvalId: string): Promise<StoredConnectionCall | undefined> {
+    const rows = await this.sql.query<ConnectionCallRow>(
+      `select k.* from space_connection_calls k join spaces s on s.id = k.space_id where s.org_id = $1 and k.approval_id = $2`,
+      [this.orgId, approvalId],
+    );
+    return rows[0] ? connectionCallOf(rows[0]) : undefined;
+  }
+
+  async listConnectionCalls(connectionId: string, limit: number): Promise<StoredConnectionCall[]> {
+    const rows = await this.sql.query<ConnectionCallRow>(
+      'select * from space_connection_calls where connection_id = $1 order by at desc, id desc limit $2',
+      [connectionId, limit],
+    );
+    return rows.map(connectionCallOf);
   }
 
   async listGraphThreads(spaceId: string): Promise<StoredGraphThread[]> {

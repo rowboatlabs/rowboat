@@ -199,7 +199,19 @@ async function dispatch(
     case 'list_connections':
       return service.listSpaceConnections(ctx, (args as { spaceId: string }).spaceId);
     case 'list_connection_apps':
-      return service.listConnectionApps(ctx, (args as { search?: string }).search);
+      return service.listConnectionApps(ctx, args as { search?: string; limit?: number });
+    case 'list_connection_tools': {
+      const { spaceId, connectionId, ...opts } = args as { spaceId: string; connectionId: string; search?: string; limit?: number };
+      return { tools: await service.listConnectionTools(ctx, spaceId, connectionId, opts) };
+    }
+    case 'call_connection_tool': {
+      const { spaceId, connectionId, ...input } = args as { spaceId: string; connectionId: string; tool?: string; arguments?: Record<string, unknown>; threadRootId?: string; reason?: string; approvalId?: string };
+      return service.callConnectionTool(ctx, spaceId, connectionId, input);
+    }
+    case 'list_connection_calls': {
+      const a = args as { spaceId: string; connectionId: string; limit?: number };
+      return { calls: await service.listConnectionCalls(ctx, a.spaceId, a.connectionId, { limit: a.limit ?? 30 }) };
+    }
     case 'list_connection_triggers':
       return { triggers: await service.listConnectionTriggers(ctx, (args as { app: string }).app) };
     case 'create_connection': {
@@ -211,7 +223,7 @@ async function dispatch(
       return service.authorizeSpaceConnection(ctx, a.spaceId, a.connectionId, attribution);
     }
     case 'update_connection': {
-      const { spaceId, connectionId, ...change } = args as { spaceId: string; connectionId: string; name?: string; triggers?: Array<{ slug: string; config: Record<string, unknown> }>; filter?: boolean; paused?: boolean };
+      const { spaceId, connectionId, ...change } = args as { spaceId: string; connectionId: string; name?: string; triggers?: Array<{ slug: string; config: Record<string, unknown> }>; filter?: boolean; paused?: boolean; agentAccess?: 'off' | 'read' | 'write' };
       return { connection: await service.updateSpaceConnection(ctx, spaceId, connectionId, { ...change, ...attribution }) };
     }
     case 'delete_connection': {

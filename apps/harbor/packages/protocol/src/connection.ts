@@ -25,6 +25,8 @@ export const ConnectionApp = z.object({
   description: z.string().max(2000).optional(),
   /** How many kinds of event it can send. */
   triggersCount: z.number().int().nonnegative(),
+  /** How many actions an agent could run on it (2026-12-01); absent from a server that predates tools. */
+  toolsCount: z.number().int().nonnegative().optional(),
 });
 export type ConnectionApp = z.infer<typeof ConnectionApp>;
 
@@ -67,6 +69,17 @@ export type ConnectionTriggerInput = z.infer<typeof ConnectionTriggerInput>;
 export const ConnectionStatus = z.enum(['pending', 'active', 'failed']);
 export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
 
+/**
+ * Whether the members of the space may use the connected app through this
+ * connection (spec §8 Space connections, tools, 2026-12-01). `off`: it only
+ * posts. `read`: any member, in practice their agents, may run the app's
+ * read-only actions. `write`: reads as before, and any other action runs
+ * once a person in the space allows it on an approval card. Whoever calls
+ * acts as the connected account.
+ */
+export const ConnectionAgentAccess = z.enum(['off', 'read', 'write']);
+export type ConnectionAgentAccess = z.infer<typeof ConnectionAgentAccess>;
+
 export const CONNECTION_NAME_MAX = 64;
 /** The most triggers one connection listens for. */
 export const CONNECTION_TRIGGERS_MAX = 20;
@@ -91,6 +104,8 @@ export const SpaceConnection = z.object({
   filter: z.boolean(),
   /** Paused: events that arrive are dropped, neither posted nor kept. */
   paused: z.boolean(),
+  /** What agents may do with the connected app; `off` from a server that predates tools. */
+  agentAccess: ConnectionAgentAccess.default('off'),
   /** Who connected it; what it uses bills to their Rowboat account. */
   createdBy: MemberId,
   createdAt: z.string(),
@@ -137,3 +152,50 @@ export const ConnectionDelivery = z.object({
   data: z.unknown(),
 });
 export type ConnectionDelivery = z.infer<typeof ConnectionDelivery>;
+
+/** An action of a connected app, as Composio names it (`LINEAR_CREATE_LINEAR_ISSUE`). */
+export const ConnectionToolSlug = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, 'expected a tool slug');
+
+/**
+ * One action a connected app offers. `input` is the JSON Schema of its
+ * arguments, passed through from Composio. `readOnly` is Composio's own
+ * marking: anything not marked read-only counts as a write.
+ */
+export const ConnectionTool = z.object({
+  slug: ConnectionToolSlug,
+  name: z.string().min(1).max(200),
+  description: z.string().max(8000).default(''),
+  input: z.record(z.string(), z.unknown()).default({}),
+  readOnly: z.boolean(),
+});
+export type ConnectionTool = z.infer<typeof ConnectionTool>;
+
+/** The largest arguments one call may carry, serialised. */
+export const CONNECTION_CALL_ARGUMENTS_MAX = 64 * 1024;
+
+/**
+ * `done`: it ran; `successful` and `data` are the app's answer (`error` when
+ * the app refused the action). `pending`: a write, waiting on the approval
+ * card `approval` names. `denied`: a person denied it, or the card was
+ * closed.
+ */
+export const ConnectionCallStatus = z.enum(['done', 'pending', 'denied']);
+export type ConnectionCallStatus = z.infer<typeof ConnectionCallStatus>;
+
+/** One use of a connection's tools, as the space's admins review it: who, which action, what came of it; never its arguments or its result. */
+export const ConnectionCall = z.object({
+  id: Ulid,
+  tool: ConnectionToolSlug,
+  toolName: z.string().max(200).optional(),
+  readOnly: z.boolean(),
+  /** The member that called: an agent, or a person through their assistant. */
+  calledBy: MemberId,
+  /** The person whose request the agent was working on, when it called from a turn. */
+  askedBy: MemberId.optional(),
+  /** Who allowed or denied a write. */
+  decidedBy: MemberId.optional(),
+  status: ConnectionCallStatus,
+  successful: z.boolean().optional(),
+  at: z.string(),
+});
+export type ConnectionCall = z.infer<typeof ConnectionCall>;

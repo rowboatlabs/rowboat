@@ -18,8 +18,27 @@ export interface BackendApp {
   logo?: string;
   description?: string;
   triggersCount: number;
+  /** How many actions it offers; absent from a control plane that does not say. */
+  toolsCount?: number;
   /** Whether Composio provides the OAuth app: without it a person cannot authorise from a link. */
   managedAuth: boolean;
+}
+
+/** One action of an app, as the control plane lists it. `app` is the toolkit it belongs to; `readOnly` is Composio's own marking, false unless marked. */
+export interface BackendTool {
+  slug: string;
+  app: string;
+  name: string;
+  description: string;
+  input: Record<string, unknown>;
+  readOnly: boolean;
+}
+
+/** What running an action answered: the app's data, or why it refused. */
+export interface BackendExecution {
+  successful: boolean;
+  data?: unknown;
+  error?: string;
 }
 
 export interface ConnectionsBackend {
@@ -32,6 +51,12 @@ export interface ConnectionsBackend {
   account(ref: string, accountId: string): Promise<{ status: string } | undefined>;
   createTrigger(ref: string, input: { customer: string; accountId: string; slug: string; config: Record<string, unknown>; deliverUrl: string }): Promise<{ triggerId: string }>;
   deleteTrigger(ref: string, triggerId: string): Promise<void>;
+  /** An app's actions, best match for `search` first (tools, 2026-12-01). */
+  tools(app: string, opts?: { search?: string; limit?: number }): Promise<BackendTool[]>;
+  /** One action by its slug; undefined when there is none. */
+  tool(slug: string): Promise<BackendTool | undefined>;
+  /** Run an action as the connection's account. Billed to `customer`, so refused without credits. */
+  execute(ref: string, input: { customer: string; accountId: string; tool: string; arguments: Record<string, unknown> }): Promise<BackendExecution>;
   /** Everything the backend holds for the connection: its triggers and its accounts. Idempotent. */
   deleteConnection(ref: string): Promise<void>;
   /** Whether a delivery was signed by the control plane, recently. */
@@ -116,6 +141,22 @@ export function httpConnectionsBackend(options: { url: string; key: string; fetc
     },
     async deleteTrigger(ref, triggerId) {
       await call('DELETE', `${connection(ref)}/triggers/${encodeURIComponent(triggerId)}`, undefined, [404]);
+    },
+    async tools(app, opts = {}) {
+      const query = new URLSearchParams();
+      if (opts.search) query.set('search', opts.search);
+      if (opts.limit) query.set('limit', String(opts.limit));
+      const { data } = await call<{ items?: BackendTool[] }>('GET', `/apps/${encodeURIComponent(app)}/tools${query.size > 0 ? `?${query}` : ''}`);
+      return data.items ?? [];
+    },
+    async tool(slug) {
+      const { status, data } = await call<Partial<BackendTool>>('GET', `/tools/${encodeURIComponent(slug)}`, undefined, [404]);
+      return status === 404 || typeof data.slug !== 'string' ? undefined : (data as BackendTool);
+    },
+    async execute(ref, input) {
+      const { tool, ...body } = input;
+      const { data } = await call<BackendExecution>('POST', `${connection(ref)}/tools/${encodeURIComponent(tool)}/execute`, body);
+      return { successful: data.successful === true, ...(data.data !== undefined ? { data: data.data } : {}), ...(typeof data.error === 'string' ? { error: data.error } : {}) };
     },
     async deleteConnection(ref) {
       await call('DELETE', connection(ref), undefined, [404]);

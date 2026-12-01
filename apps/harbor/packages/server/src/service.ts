@@ -1,7 +1,7 @@
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
-import type { ConnectionApp, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
+import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
 import type { SpaceGraph } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
@@ -129,7 +129,7 @@ export class HarborService {
     this.presence = new AgentPresence(this.k, options.presenceGraceMs);
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations);
     this.graph = new Graph(this.k);
-    this.connections = new Connections(this.k, this.spaces, this.feed);
+    this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -172,8 +172,17 @@ export class HarborService {
   stopConnections(): Promise<void> {
     return this.connections.stop();
   }
-  listConnectionApps(ctx: ActorCtx, search?: string): Promise<{ apps: ConnectionApp[]; available: boolean }> {
-    return this.connections.apps(ctx, search);
+  listConnectionApps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+    return this.connections.apps(ctx, opts);
+  }
+  listConnectionTools(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
+    return this.connections.tools(ctx, spaceId, connectionId, opts);
+  }
+  callConnectionTool(ctx: ActorCtx, spaceId: string, connectionId: string, input: z.infer<(typeof protocolRoutes)['callConnectionTool']['request']>): Promise<z.infer<(typeof protocolRoutes)['callConnectionTool']['response']>> {
+    return this.connections.call(ctx, spaceId, connectionId, input);
+  }
+  listConnectionCalls(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { limit?: number } = {}): Promise<ConnectionCall[]> {
+    return this.connections.calls(ctx, spaceId, connectionId, opts);
   }
   listConnectionTriggers(ctx: ActorCtx, app: string): Promise<ConnectionTriggerType[]> {
     return this.connections.triggerTypes(ctx, app);
@@ -778,8 +787,9 @@ export class HarborService {
     }
   }
   async decideApproval(ctx: ActorCtx, spaceId: string, approvalId: string, input: ApprovalDecision & { actingMode: ActingMode }): Promise<Approval> {
-    // A super agent's request is applied by Harbor once decided (2026-11-02); any other goes to its connector.
-    return this.superAgents.apply(await this.invocations.decideApproval(ctx, spaceId, approvalId, input));
+    // A super agent's request is applied by Harbor once decided (2026-11-02), and so is a write through a
+    // space connection (2026-12-01); any other goes to its connector.
+    return this.connections.applyApproval(await this.superAgents.apply(await this.invocations.decideApproval(ctx, spaceId, approvalId, input)));
   }
   closeApproval(ctx: ActorCtx, approvalId: string, close: ApprovalClose): Promise<Approval> {
     return this.invocations.closeApproval(ctx, approvalId, close);

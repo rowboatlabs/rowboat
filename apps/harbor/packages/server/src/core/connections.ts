@@ -1,8 +1,16 @@
 import {
   COMPOSIO_CONNECTION,
   CONNECTION_KIND,
+  CONNECTION_CALL_ARGUMENTS_MAX,
   ConnectionDelivery,
+  type Approval,
+  type ApprovalAction,
+  type ApprovalRequest,
   type ConnectionApp,
+  type ConnectionCall,
+  type ConnectionCallStatus,
+  type ConnectionTool,
+  type Message,
   type ConnectionEvent,
   type ConnectionEventOutcome,
   type ConnectionTriggerInput,
@@ -13,7 +21,7 @@ import {
 import type { z } from 'zod';
 import type { routes } from '@rowboat/spaces-protocol';
 import type { BillingAccounts } from '../billing.js';
-import { ConnectionsBackendError, type BackendApp, type ConnectionsBackend } from '../connections/backend.js';
+import { ConnectionsBackendError, type BackendApp, type BackendTool, type ConnectionsBackend } from '../connections/backend.js';
 import { digest, subjectOf, titleOf, urlOf } from '../connections/payload.js';
 import { WORTH_MIN, worthAnswer, worthRequest } from '../connections/questions.js';
 import { clean, fallbackUpdate, writePrompt } from '../connections/write.js';
@@ -21,9 +29,11 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, enforce } from '../policy.js';
-import type { StoredConnection, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
+import { canManageConnections, canUseConnectionTool, enforce } from '../policy.js';
+import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
+import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
+import type { Invocations } from './invocations.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import type { Spaces } from './spaces.js';
 
@@ -45,6 +55,8 @@ import type { Spaces } from './spaces.js';
 type CreateInput = z.infer<Routes['createSpaceConnection']['request']>;
 type AuthorizeInput = z.infer<Routes['authorizeSpaceConnection']['request']>;
 type UpdateInput = z.infer<Routes['updateSpaceConnection']['request']>;
+type CallInput = z.infer<Routes['callConnectionTool']['request']>;
+type CallResult = z.infer<Routes['callConnectionTool']['response']>;
 type Routes = typeof routes;
 
 export interface ConnectionsDeps {
@@ -81,6 +93,14 @@ const APPS_TTL_MS = 60 * 60_000;
 /** The most apps asked for at once, and the most pages read: a bound on a catalogue that never ends. */
 const APPS_PAGE = 100;
 const APPS_MAX_PAGES = 60;
+/** How many apps one read of the catalogue answers unless asked for more: the picker searches. */
+const APPS_LISTED = 50;
+/** Uses of a connection's tools kept per connection, for its admins to review. */
+export const CALLS_KEPT = 500;
+/** The most of an action's answer handed to an agent, serialised: more would not fit what it can read. */
+const RESULT_MAX = 256 * 1024;
+/** A write allowed this long ago with no outcome did not run: Harbor stopped between the decision and the action. */
+const APPLY_GRACE_MS = 5 * 60_000;
 /** Largest event body taken: a trigger payload, not a file. */
 export const MAX_DELIVERY_BYTES = 512 * 1024;
 
@@ -95,12 +115,14 @@ export class Connections {
   private readonly refreshing = new Map<string, Promise<StoredConnection>>();
   private catalogue: { at: number; apps: Map<string, BackendApp> } | undefined;
   private loadingCatalogue: Promise<Map<string, BackendApp>> | undefined;
+  private readonly toolCache = new Map<string, { at: number; tool: BackendTool | undefined }>();
   private readonly triggerCache = new Map<string, { at: number; types: ConnectionTriggerType[] }>();
 
   constructor(
     private readonly k: Kernel,
     private readonly spaces: Spaces,
     private readonly feed: Feed,
+    private readonly invocations: Invocations,
   ) {}
 
   attach(deps: ConnectionsDeps, options: ConnectionsOptions = {}): void {
@@ -131,18 +153,22 @@ export class Connections {
   // --- the catalogue ----------------------------------------------------------------
 
   /**
-   * Every app a space can connect, most used first (2026-11-30, Arjun in
+   * The apps a space can connect, most used first (2026-11-30, Arjun in
    * "channel has direct connections": no list of chosen apps). What is left
-   * out is what cannot work here, never a choice: an app with no triggers has
-   * nothing to post, and one Composio provides no OAuth app for cannot be
-   * authorised from a link.
+   * out is what cannot work here, never a choice: an app with neither
+   * triggers nor actions has nothing to post or to use, and one Composio
+   * provides no OAuth app for cannot be authorised from a link. Since an app
+   * may be connected for agents alone (tools, 2026-12-01) the list runs to
+   * most of the catalogue, so it answers the first few and says when more
+   * matched.
    */
-  async apps(ctx: ActorCtx, search?: string): Promise<{ apps: ConnectionApp[]; available: boolean }> {
+  async apps(ctx: ActorCtx, opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
     await this.k.requireOrgMember(ctx);
     if (!this.deps) return { apps: [], available: false };
-    const needle = search?.trim().toLowerCase() ?? '';
+    const needle = opts.search?.trim().toLowerCase() ?? '';
     const found = [...(await this.allApps()).values()].filter((app) => app.managedAuth && (!needle || app.slug.toLowerCase().includes(needle) || app.name.toLowerCase().includes(needle)));
-    return { apps: found.map(appOf), available: true };
+    const limit = opts.limit ?? APPS_LISTED;
+    return { apps: found.slice(0, limit).map(appOf), available: true, ...(found.length > limit ? { truncated: true } : {}) };
   }
 
   async triggerTypes(ctx: ActorCtx, app: string): Promise<ConnectionTriggerType[]> {
@@ -152,7 +178,7 @@ export class Connections {
   }
 
   /**
-   * The apps that have triggers, by slug. The control plane lists every
+   * The apps that have triggers or actions, by slug. The control plane lists every
    * Composio app a page at a time and cannot be asked for only these, so the
    * whole list is read once and kept: the picker opens on what is kept, and a
    * list past its hour is served as it is while a new one is read.
@@ -173,7 +199,7 @@ export class Connections {
       let cursor: string | undefined;
       for (let page = 0; page < APPS_MAX_PAGES; page++) {
         const read = await deps.backend.apps({ limit: APPS_PAGE, ...(cursor ? { cursor } : {}) });
-        for (const app of read.items) if (app.triggersCount > 0) apps.set(app.slug.toLowerCase(), app);
+        for (const app of read.items) if (app.triggersCount > 0 || (app.toolsCount ?? 0) > 0) apps.set(app.slug.toLowerCase(), app);
         cursor = read.nextCursor;
         if (!cursor) break;
       }
@@ -194,10 +220,10 @@ export class Connections {
     return types;
   }
 
-  /** The app, if a space can connect it: one that has triggers and can be authorised from a link. */
+  /** The app, if a space can connect it: one that has triggers or actions and can be authorised from a link. */
   private async connectableApp(slug: string): Promise<BackendApp> {
     const app = (await this.allApps()).get(slug.toLowerCase());
-    if (!app) throw new HarborError('not_found', `${slug} is not an app that sends events a space could receive`);
+    if (!app) throw new HarborError('not_found', `${slug} is not an app a space could connect: it sends no events and offers no actions`);
     if (!app.managedAuth) throw new HarborError('invalid_request', `${app.name} cannot be authorised from a link yet`);
     return app;
   }
@@ -243,6 +269,8 @@ export class Connections {
         triggers: [],
         filter: true,
         paused: false,
+        // Off until an admin says otherwise: connecting an app for its updates must not open its account to every agent in the space (2026-12-01).
+        agentAccess: 'off',
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
@@ -288,6 +316,11 @@ export class Connections {
       }
       await this.checkTriggers(connection, input.triggers);
     }
+    const opening = input.agentAccess !== undefined && input.agentAccess !== 'off' && input.agentAccess !== connection.agentAccess;
+    if (opening) {
+      if (connection.status === 'pending') connection = await this.refresh(connection);
+      if (connection.status !== 'active') throw new HarborError('invalid_request', `${connection.app.name} is not authorised yet: authorise it, then let agents use it`);
+    }
     if (name !== undefined && name !== connection.name) {
       connection = { ...connection, name };
       await this.k.store.putConnection(connection);
@@ -301,6 +334,12 @@ export class Connections {
       const first = connection.triggers.length === 0;
       connection = await this.setTriggers(deps, connection, input.triggers);
       if (first && connection.triggers.length > 0) await this.announce(connection, ctx.memberId);
+    }
+    if (input.agentAccess !== undefined && input.agentAccess !== connection.agentAccess) {
+      connection = { ...connection, agentAccess: input.agentAccess };
+      await this.k.store.putConnection(connection);
+      // Said in the space each time it changes: from here everyone who can ask an agent in it acts as the connected account.
+      await this.announceAccess(connection, ctx.memberId);
     }
     return (await this.wire([connection]))[0]!;
   }
@@ -495,6 +534,7 @@ export class Connections {
         triggers: c.triggers.map(({ triggerId: _id, ...t }) => t),
         filter: c.filter,
         paused: c.paused,
+        agentAccess: c.agentAccess,
         createdBy: c.createdBy,
         createdAt: c.createdAt,
         posted: count?.posted ?? 0,
@@ -513,9 +553,214 @@ export class Connections {
     await this.post(connection, body).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
   }
 
-  private async post(connection: StoredConnection, body: string, threadRoot?: string): Promise<{ id: string; rootId: string }> {
+  private async announceAccess(connection: StoredConnection, byMemberId: string): Promise<void> {
+    const by = (await this.k.store.getMember(byMemberId))?.displayName ?? 'An admin';
+    const app = connection.app.name;
+    const said =
+      connection.agentAccess === 'off'
+        ? `${by} turned off agents' use of ${app} through this connection.`
+        : connection.agentAccess === 'read'
+          ? `${by} let agents in this space look things up in ${app} through this connection. They read it as the connected account, whoever asks.`
+          : `${by} let agents in this space use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`;
+    await this.post(connection, clean(said)).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
+  }
+
+  private async post(connection: StoredConnection, body: string, threadRoot?: string): Promise<{ id: string; rootId: string; message: Message }> {
     const { message } = await this.feed.postMessage({ memberId: connection.memberId, agent: true }, connection.spaceId, { body, actingMode: 'direct', ...(threadRoot ? { threadRoot } : {}) });
-    return { id: message.id, rootId: message.threadRoot ?? message.id };
+    return { id: message.id, rootId: message.threadRoot ?? message.id, message };
+  }
+
+  // --- tools: the connected app, used by the space's members (2026-12-01) --------------
+  // A connection's account is the space's, so its admin decides whether the
+  // space's members may use it, and every member is treated alike: an agent
+  // on its own key, or a person through their assistant. A read-only action
+  // runs at once. Anything else changes the app, so it runs only after a
+  // person in the space allows that exact action on a card. Composio says
+  // which actions are read-only; an action it has not marked counts as a write.
+
+  async tools(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
+    const { connection, deps } = await this.usable(ctx, spaceId, connectionId);
+    enforce(canUseConnectionTool(connection.agentAccess, undefined, connection.name));
+    const found = await this.platform(() => deps.backend.tools(connection.app.slug, { ...(opts.search?.trim() ? { search: opts.search.trim() } : {}), limit: opts.limit ?? 10 }));
+    for (const tool of found) this.toolCache.set(tool.slug, { at: Date.now(), tool });
+    return found.filter((tool) => tool.app.toLowerCase() === connection.app.slug).map(toolOf);
+  }
+
+  async call(ctx: ActorCtx, spaceId: string, connectionId: string, input: CallInput): Promise<CallResult> {
+    const { connection, deps } = await this.usable(ctx, spaceId, connectionId);
+    if (input.approvalId !== undefined) return this.decided(ctx, connection, input.approvalId);
+    if (!input.tool) throw new HarborError('invalid_request', 'name the tool to run');
+    enforce(canUseConnectionTool(connection.agentAccess, undefined, connection.name));
+    if (connection.status !== 'active' || !connection.accountId) throw new HarborError('invalid_request', `${connection.app.name} is not authorised: an admin has to authorise it again`);
+    const tool = await this.toolNamed(deps, connection, input.tool);
+    enforce(canUseConnectionTool(connection.agentAccess, tool, connection.name));
+    const args = input.arguments ?? {};
+    if (JSON.stringify(args).length > CONNECTION_CALL_ARGUMENTS_MAX) throw new HarborError('payload_too_large', `a call's arguments are limited to ${CONNECTION_CALL_ARGUMENTS_MAX} bytes`);
+    this.k.guardWrite();
+    // The turn the caller is working on in the thread it names: whose request this is, and where a card goes.
+    const turn = input.threadRootId
+      ? (await this.k.store.listSpaceInvocations(spaceId, input.threadRootId, 50)).find((i) => i.agentId === ctx.memberId && (i.state === 'working' || i.state === 'waiting'))
+      : undefined;
+    const record: StoredConnectionCall = {
+      id: this.k.ulid(),
+      connectionId: connection.id,
+      spaceId,
+      tool: tool.slug,
+      toolName: tool.name.slice(0, 200),
+      readOnly: tool.readOnly,
+      calledBy: ctx.memberId,
+      ...(turn ? { askedBy: turn.trigger.authorId } : {}),
+      status: 'done',
+      at: this.k.now(),
+    };
+    if (tool.readOnly) {
+      const ran = await this.platform(() => deps.backend.execute(connection.id, { customer: connection.customer, accountId: connection.accountId!, tool: tool.slug, arguments: args }));
+      await this.k.store.putConnectionCall({ ...record, successful: ran.successful }, CALLS_KEPT);
+      return { status: 'done', successful: ran.successful, ...(ran.data !== undefined ? { data: bounded(ran.data) } : {}), ...(ran.error ? { error: ran.error } : {}) };
+    }
+    // A write. The card is the agent's own message on its own turn, as a super agent's request is (super-agents.ts),
+    // so only an agent that is working in the thread can ask: a person's assistant has no turn to put a card on.
+    if (!ctx.agent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
+    const reason = input.reason?.trim();
+    if (!input.threadRootId || !reason) throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}, so it needs a person's OK: pass the threadRootId you are working in and a reason`);
+    if (!turn) throw new HarborError('invalid_request', 'ask from the thread you are working in: pass its threadRootId');
+    const agent = await this.k.store.getMember(ctx.memberId);
+    const action: ApprovalAction = { kind: 'connection_tool', connectionId: connection.id, connectionName: connection.name, appName: connection.app.name, tool: tool.slug, toolName: tool.name.slice(0, 200), arguments: args };
+    const request: ApprovalRequest = {
+      requestKey: `connection:${this.k.ulid()}`,
+      title: `${tool.name} on ${connection.name}`.slice(0, 200),
+      detail: `${tool.slug}\n${JSON.stringify(args, null, 2)}`.slice(0, 8000),
+      reason,
+      choices: ['allow_once', 'deny'],
+    };
+    const { message } = await this.feed.postMessage(
+      ctx,
+      spaceId,
+      { body: approvalCardBody(agent?.displayName ?? 'The agent', request), threadRoot: turn.conversation.threadRootId, actingMode: 'direct' },
+      { approval: { invocationId: turn.id, request, action } },
+    );
+    const approval = message.approval!;
+    await this.k.store.putConnectionCall({ ...record, status: 'pending', approvalId: approval.id }, CALLS_KEPT);
+    return { status: 'pending', approval };
+  }
+
+  /** A write asked for earlier, read by the agent that asked: still waiting, denied, or what it answered. */
+  private async decided(ctx: ActorCtx, connection: StoredConnection, approvalId: string): Promise<CallResult> {
+    const approval = await this.k.store.getApproval(approvalId);
+    if (!approval || approval.action?.kind !== 'connection_tool' || approval.action.connectionId !== connection.id || approval.agentId !== ctx.memberId) {
+      throw new HarborError('not_found', 'no such request of yours on this connection');
+    }
+    if (approval.state === 'open') return { status: 'pending', approval };
+    if (approval.state !== 'allowed') return { status: 'denied', approval, ...(approval.note ? { error: approval.note } : {}) };
+    if (!approval.appliedAt) {
+      if (Date.now() - Date.parse(approval.decidedAt ?? approval.updatedAt) < APPLY_GRACE_MS) return { status: 'pending', approval };
+      return { status: 'done', successful: false, error: 'It was allowed but did not run: ask for it again.', approval };
+    }
+    const call = await this.k.store.getConnectionCallByApproval(approval.id);
+    return {
+      status: 'done',
+      successful: !approval.outcome?.error,
+      ...(call?.result !== undefined ? { data: call.result } : {}),
+      ...(approval.outcome?.error ? { error: approval.outcome.error } : {}),
+      approval,
+    };
+  }
+
+  /**
+   * What follows a person's decision on a write (service.decideApproval,
+   * after the decision's commit, since the app is called). Allowed, the
+   * action runs once, exactly as the card showed it, with the rights the
+   * connection has now; what the app answered is kept for the agent and the
+   * card says whether it ran. The agent is then asked to carry on, as it
+   * also is on a deny that carries a note for it. Any other approval is
+   * returned as it is.
+   */
+  async applyApproval(approval: Approval): Promise<Approval> {
+    const action = approval.action;
+    if (action?.kind !== 'connection_tool') return approval;
+    const call = await this.k.store.getConnectionCallByApproval(approval.id);
+    const decidedBy = approval.decidedBy ? { decidedBy: approval.decidedBy } : {};
+    if (approval.state === 'denied') {
+      if (call) await this.k.store.putConnectionCall({ ...call, ...decidedBy, status: 'denied' }, CALLS_KEPT);
+      if (approval.note) await this.tell(approval, action, `denied **${action.toolName}**: ${approval.note}`);
+      return approval;
+    }
+    if (approval.state !== 'allowed' || approval.appliedAt) return approval;
+    let error: string | undefined;
+    let data: unknown;
+    try {
+      const connection = await this.k.store.getConnection(action.connectionId);
+      if (!connection || !this.deps) throw new Error('the connection is gone');
+      if (connection.agentAccess !== 'write') throw new Error(`${connection.name} no longer lets agents make changes`);
+      if (connection.status !== 'active' || !connection.accountId) throw new Error(`${connection.app.name} is not authorised`);
+      const ran = await this.deps.backend.execute(connection.id, { customer: connection.customer, accountId: connection.accountId, tool: action.tool, arguments: action.arguments });
+      data = ran.data;
+      if (!ran.successful) error = ran.error ?? `${action.appName} refused it`;
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    const applied = await this.invocations.recordOutcome(approval.id, error ? { error: error.slice(0, 1000) } : {});
+    if (call) await this.k.store.putConnectionCall({ ...call, ...decidedBy, status: 'done', successful: !error, ...(data !== undefined ? { result: bounded(data) } : {}) }, CALLS_KEPT);
+    await this.tell(applied, action, error ? `allowed **${action.toolName}**, but ${action.appName} did not do it: ${error.slice(0, 300)}` : `allowed **${action.toolName}**, and it ran on ${action.appName}.`);
+    return applied;
+  }
+
+  /**
+   * Say in the thread what came of a write, as the connection, and ask the
+   * agent that wanted it to carry on (Invocations.resume): its turn ended
+   * when it asked, and nothing else would tell it. Best effort: the card
+   * already carries the outcome.
+   */
+  private async tell(approval: Approval, action: Extract<ApprovalAction, { kind: 'connection_tool' }>, what: string): Promise<void> {
+    try {
+      const connection = await this.k.store.getConnection(action.connectionId);
+      const space = connection ? await this.k.store.getSpace(connection.spaceId) : undefined;
+      if (!connection || !space || space.archived || !approval.decidedBy) return;
+      const by = (await this.k.store.getMember(approval.decidedBy))?.displayName ?? 'Someone';
+      const { message } = await this.post(connection, clean(`${by} ${what}`), approval.conversation.threadRootId);
+      await this.invocations.resume(space, message, approval.agentId, approval.decidedBy);
+    } catch (err) {
+      console.log('[harbor] connections: could not say what came of a request', { approvalId: approval.id, error: (err as Error).message });
+    }
+  }
+
+  async calls(ctx: ActorCtx, spaceId: string, connectionId: string, opts: { limit?: number } = {}): Promise<ConnectionCall[]> {
+    const space = await this.k.requireMember(ctx, spaceId);
+    enforce(canManageConnections(await this.k.store.getMember(ctx.memberId), space));
+    const connection = await this.k.store.getConnection(connectionId);
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    return (await this.k.store.listConnectionCalls(connectionId, opts.limit ?? 50)).map((c) => ({
+      id: c.id,
+      tool: c.tool,
+      ...(c.toolName ? { toolName: c.toolName } : {}),
+      readOnly: c.readOnly,
+      calledBy: c.calledBy,
+      ...(c.askedBy ? { askedBy: c.askedBy } : {}),
+      ...(c.decidedBy ? { decidedBy: c.decidedBy } : {}),
+      status: c.status as ConnectionCallStatus,
+      ...(c.successful !== undefined ? { successful: c.successful } : {}),
+      at: c.at,
+    }));
+  }
+
+  /** The gate every use shares: a member of the space, a connection of it, on a server that connects apps. */
+  private async usable(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ connection: StoredConnection; deps: ConnectionsDeps }> {
+    await this.k.requireMember(ctx, spaceId);
+    const connection = await this.k.store.getConnection(connectionId);
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    return { connection, deps: this.requireDeps() };
+  }
+
+  /** One of the connection's own app's actions: another app's is not found, so a Linear connection never runs a Gmail tool. */
+  private async toolNamed(deps: ConnectionsDeps, connection: StoredConnection, slug: string): Promise<BackendTool> {
+    const cached = this.toolCache.get(slug);
+    let tool = cached && Date.now() - cached.at < CATALOGUE_TTL_MS ? cached.tool : undefined;
+    if (!tool) {
+      tool = await this.platform(() => deps.backend.tool(slug));
+      this.toolCache.set(slug, { at: Date.now(), tool });
+    }
+    if (!tool || tool.app.toLowerCase() !== connection.app.slug) throw new HarborError('not_found', `${connection.app.name} has no tool ${slug}: find one with list_connection_tools`);
+    return tool;
   }
 
   // --- receiving --------------------------------------------------------------------
@@ -705,7 +950,18 @@ function appOf(app: BackendApp): ConnectionApp {
     ...(app.logo ? { logo: app.logo } : {}),
     ...(app.description ? { description: app.description.slice(0, 2000) } : {}),
     triggersCount: app.triggersCount,
+    ...(app.toolsCount !== undefined ? { toolsCount: app.toolsCount } : {}),
   };
+}
+
+function toolOf(tool: BackendTool): ConnectionTool {
+  return { slug: tool.slug, name: tool.name.slice(0, 200) || tool.slug, description: (tool.description ?? '').slice(0, 8000), input: tool.input ?? {}, readOnly: tool.readOnly === true };
+}
+
+/** An action's answer as an agent can take it: whole when it fits, else the start of it, said to be cut. */
+function bounded(data: unknown): unknown {
+  const text = JSON.stringify(data) ?? 'null';
+  return text.length <= RESULT_MAX ? data : { truncated: true, text: text.slice(0, RESULT_MAX) };
 }
 
 /** What makes two triggers the same one: the slug and the settings. */

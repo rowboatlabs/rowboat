@@ -105,6 +105,21 @@ export function canManageConnections(actor: Member | undefined, space: Space): D
 }
 
 /**
+ * Using a space's connected app (spec §8 Space connections, tools,
+ * 2026-12-01): the admin's setting on the connection decides, for every
+ * member of the space alike, since the account is the space's. `read` admits
+ * read-only actions; anything else is a write, which needs `write`, and then
+ * a person's OK on a card (the caller's part of that is in the core).
+ */
+export function canUseConnectionTool(access: 'off' | 'read' | 'write', tool: { readOnly: boolean } | undefined, connectionName: string): Decision {
+  if (access === 'off') return { code: 'forbidden', message: `${connectionName} only posts updates: an admin has not let agents use it` };
+  if (tool && !tool.readOnly && access !== 'write') {
+    return { code: 'forbidden', message: `${connectionName} lets agents read only: an admin has not let them make changes through it` };
+  }
+  return null;
+}
+
+/**
  * A connection's member leaves its space when the app is disconnected, never
  * by removal: removed, the connection would keep receiving events it could
  * no longer post (spec §8 Space connections, 2026-11-28).
