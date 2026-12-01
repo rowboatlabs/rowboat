@@ -1,6 +1,8 @@
 import type { ActivityKind } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
+  Task,
+  TaskStatus,
   AgentCredential,
   AgentHook,
   AgentHosting,
@@ -667,6 +669,19 @@ export interface Store {
   listCalendarEntries(spaceId: string, onOrAfter: string, before: string): Promise<CalendarEntry[]>;
   /** These entries as they stand, deleted ones included: what their cards show. */
   listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]>;
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  /** Write a task as it now stands, new or changed. */
+  putTask(task: Task): Promise<void>;
+  getTask(spaceId: string, id: string): Promise<Task | undefined>;
+  /** A space's tasks, newest first: all, or those in these statuses, or one assignee's. */
+  listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]>;
+  /** These tasks as they stand: what their cards show. */
+  listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]>;
+  /** The tasks naming this one as their parent, in any of the org's spaces, oldest first. */
+  listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]>;
+  /** A member's own tasks in these spaces, newest first: live ones assigned to them, and ones in review they review. */
+  listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]>;
   getAgentCapabilities(agentId: string): Promise<ConnectorCapabilities | undefined>;
   /** The defaults an agent's owner set for its declared options (spec §8, 2026-10-01). */
   getAgentOptionDefaults(agentId: string): Promise<InvocationOptionValues | undefined>;

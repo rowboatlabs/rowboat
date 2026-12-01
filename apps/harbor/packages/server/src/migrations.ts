@@ -1747,6 +1747,33 @@ export const MIGRATIONS: Migration[] = [
       `alter table messages add column if not exists calendar_entry jsonb`,
     ],
   },
+  {
+    // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
+    // task, the task itself in `data`. The columns beside it are what the
+    // reads filter on: a space's tasks by status and assignee, a member's own
+    // across spaces, and the tasks that name one as their parent, which may
+    // sit in another space. A task's card keeps the task as posted on its
+    // message row, as a calendar entry's card does.
+    id: '069-tasks',
+    statements: [
+      `create table if not exists tasks (
+        space_id text not null,
+        id text not null,
+        status text not null,
+        assignee text,
+        reviewer text,
+        parent_space text,
+        parent_id text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint tasks_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists tasks_assignee on tasks (assignee) where assignee is not null and status not in ('done', 'cancelled')`,
+      `create index if not exists tasks_reviewer on tasks (reviewer) where reviewer is not null and status = 'in_review'`,
+      `create index if not exists tasks_parent on tasks (parent_space, parent_id) where parent_id is not null`,
+      `alter table messages add column if not exists task jsonb`,
+    ],
+  },
 ];
 
 /**

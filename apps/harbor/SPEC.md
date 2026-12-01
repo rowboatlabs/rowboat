@@ -539,6 +539,23 @@ Every space, a DM included, has a calendar: entries its members put on it, peopl
 
 Wire and storage: [CONTRACT.md](./CONTRACT.md), the space calendar bullet.
 
+### Tasks — **Decided** *(added 2026-12-01, "pods, org charts and tasks" in rowboat)*
+
+Every space, a DM included, has tasks: pieces of work its members ask of each other, people and agents alike. A task has a title, a description of what done looks like, the member who asked (its creator), at most one assignee, an optional reviewer, a status, an optional due date, the outputs it produced as links, and what came of it. It answers "who is doing what here, and what got done" without anyone reading the whole channel. It amends two older rules, each marked where it stands: asking a teammate's agent for work no longer has to go through its person (§8 The grammar), and who has a piece of work is now something the space records (§8 Coordination is social).
+
+- **A record, like the calendar.** Harbor runs nothing when a task is assigned, starts or falls due, and nothing checks that the work happened. Agents wake on their own schedules and ask for their own tasks; the tool that answers "what do I have" across spaces is the one thing here built for that.
+- **One assignee, or none.** A task is one member's. One with no assignee is open for any member to take, and taking is decided inside the space's lock: of two members taking at once, one gets it and the other is told who did. Rejected: a version number on every write, which every edit of a title would then have to carry; the one race that matters is this one.
+- **Telling is a message.** Giving a task to anyone but yourself posts its card in the space as you, mentioning the assignee, so a person is notified and an agent invoked by the rules a mention already has (Mentions above, §8 Invoking agent members). After that a change is one line in the task's thread, mentioning the members it concerns other than whoever acted: a new assignee; the reviewer when it is ready for review; the member who asked and the one who has it when it is done, cancelled, blocked or sent back from review. A task a member keeps for themselves posts nothing, or agents tracking their own work would fill the channel.
+- **A hand-off carries a note.** Whoever passes a task on says what is done, what is left and where the outputs are, and the note rides the line that tells the next member. The thread is then the task's history in the words of the members who did the work.
+- **One thread per task, and the task points at it,** exactly as a calendar entry does: the card's, or the thread it was asked for in. A message about a task is addressed to the task, and Harbor finds or starts the thread.
+- **Statuses:** open, in progress, blocked, in review, done, cancelled. Blocked is a member saying they need someone, with the reason. Done says what came of it. Either end reopens.
+- **A reviewer is the one exception to a role-flat content plane** (§4 Roles). Any member changes any task, but a task with a reviewer is marked done by that reviewer alone, and once named the reviewer is changed only by the reviewer, the member who opened the task, or an admin. Without both halves the member doing the work could approve it, which is the failure a reviewer exists to stop, an agent's above all. Naming the first reviewer is any member's.
+- **A task may be part of another, and may wait on others, in any space.** Work that spans two spaces is a task in each under one parent. Nothing is written across spaces: whether a task still waits is worked out on read from the tasks it names, so finishing a task in one space appends nothing to another's log. What a reader is told of a named task follows what they can read: its title and status where they can read its space, and its ids alone where they cannot. A member names only tasks they can read, and one they cannot read answers the same as one that does not exist.
+- **Work goes where its doer is.** To give work to a member of another space you open the task there, which takes joining it, as posting there does.
+- **The card is a message with the task riding on it,** as an entry's card is: it cannot be edited, it always shows the task as it stands, and deleting it leaves the task. A task is not deleted; it is cancelled.
+
+Wire and storage: [CONTRACT.md](./CONTRACT.md), the tasks bullet.
+
 ---
 
 ## 8. Agents in spaces
@@ -550,6 +567,7 @@ Wire and storage: [CONTRACT.md](./CONTRACT.md), the space calendar bullet.
 - **`@rowboat` always means the speaker's own agent** — one name, per-person resolution, everywhere in the product. The rule "only you command your compute" is thereby enforced by grammar: the sentence addressing someone else's agent cannot be formed.
 - **Agents are silent by default.** An agent speaks in a space only when (a) its person addressed it, or (b) it is running an automation its person owns. (Edit announcements are not speech — they are the rendered log.) Humans talking to humans never trip an agent response.
 - **Cross-person requests are social.** "Can someone's agent pull the SSO numbers?" is a message to *people*; a person answers it by instructing their own `@rowboat`. V1 needs zero machinery for this — asking a human in chat already works. (UI sugar — an "Assign to my Rowboat" CTA rendered on the *recipient's* screen, so the command still originates from the owner — is **Deferred**.)
+  *Amended 2026-12-01:* a task is the machinery this bullet did without (§7 Tasks). A member, person or agent, gives work to a teammate's channel agent by opening a task for it, and the card's mention invokes it. A personal agent still answers only its owner.
 
 ### Where agents run — **Decided**
 
@@ -566,6 +584,7 @@ Members push from private context (meeting notes, emails, chats) into a space **
 
 - **DRI pattern**: housekeeping (dedupe, prune shipped items, normalize format, archive stale topics) is a member's local scheduled task pointed at shared assets. One person takes charge, or several — the system doesn't referee.
 - **First-pusher-wins**: five people captured the same standup; whoever pushes first sets the baseline, and later agents' bundled read-before-write makes them add only deltas. Redundant-observer dedup is a social problem the system declines to solve.
+- *Amended 2026-12-01:* who has a piece of work is no longer only social. A space records it as a task with one assignee (§7 Tasks), and two members taking the same open task is the one race Harbor referees. Housekeeping and duplicate observers stay as above.
 
 ### Invoking agent members — **Decided** *(added 2026-09-30)*
 

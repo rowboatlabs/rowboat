@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -136,6 +136,18 @@ function binaryNote(origin: string, tool: string, args: unknown, result: unknown
     text: `This file is binary, so read_asset carries no bytes. Download them with the bearer you call this ` +
       `server with: GET ${origin}/v1/spaces/${spaceId}/blobs/${blob.hash}`,
   }];
+}
+
+/** A task write as a tool answers it: the task, and the id of the message Harbor posted about it, if any. */
+function taskWritten(written: { task: Task; message?: Message; invocations: Invocation[] }) {
+  return {
+    task: written.task,
+    ...(written.message ? { messageId: written.message.id } : {}),
+    // A refused hand-off comes back to the agent whose task named it (spec §8).
+    ...(written.invocations.length > 0
+      ? { invocations: written.invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) }
+      : {}),
+  };
 }
 
 /** A calendar write as a tool answers it: the entry, and the id of the message Harbor posted about it, if any. */
@@ -388,6 +400,7 @@ async function dispatch(
         spaceId: string;
         threadRoot?: string;
         calendarEntryId?: string;
+        taskId?: string;
         body: string;
         summary?: string;
         poll?: z.infer<typeof NewPoll>;
@@ -397,6 +410,7 @@ async function dispatch(
       const { message, invocations } = await service.postMessage(ctx, a.spaceId, {
         ...(a.threadRoot ? { threadRoot: a.threadRoot } : {}),
         ...(a.calendarEntryId ? { calendarEntryId: a.calendarEntryId } : {}),
+        ...(a.taskId ? { taskId: a.taskId } : {}),
         body: a.body,
         ...(a.summary ? { summary: a.summary } : {}),
         ...(a.poll !== undefined ? { poll: a.poll } : {}),
@@ -477,6 +491,30 @@ async function dispatch(
     case 'delete_calendar_entry': {
       const a = args as { spaceId: string; entryId: string };
       return calendarWritten(await service.deleteCalendarEntry(ctx, a.spaceId, a.entryId, attribution));
+    }
+    // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
+    case 'list_tasks': {
+      const a = args as { spaceId: string; status?: TaskStatus[]; assignee?: string };
+      return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
+    }
+    case 'list_my_tasks':
+      return service.myTasks(ctx);
+    case 'read_task': {
+      const a = args as { spaceId: string; taskId: string };
+      return service.getTask(ctx, a.spaceId, a.taskId);
+    }
+    case 'create_task': {
+      const { spaceId, ...task } = args as Omit<NewTask, 'actingMode' | 'agentName'> & { spaceId: string };
+      return taskWritten(await service.createTask(ctx, spaceId, { ...task, ...attribution }));
+    }
+    case 'update_task': {
+      const { spaceId, taskId, ...patch } = args as Omit<TaskPatch, 'actingMode' | 'agentName'> & { spaceId: string; taskId: string };
+      return taskWritten(await service.updateTask(ctx, spaceId, taskId, { ...patch, ...attribution }));
+    }
+    case 'take_task': {
+      const a = args as { spaceId: string; taskId: string };
+      const taken = await service.takeTask(ctx, a.spaceId, a.taskId, attribution);
+      return { ...taskWritten(taken), taken: taken.taken };
     }
     case 'restore_asset': {
       const a = args as { spaceId: string; assetId: string; reason: string };

@@ -4,6 +4,7 @@ import {
   type Attribution,
   type Approval,
   type CalendarEntry,
+  type Task,
   type ApprovalAction,
   type ApprovalRequest,
   type Invocation,
@@ -81,6 +82,8 @@ export interface PostOptions {
   approval?: { invocationId: string; request: ApprovalRequest; action?: ApprovalAction };
   relayOf?: string;
   calendarEntry?: CalendarEntry;
+  /** A task's card (2026-12-01): the task it shows, as `calendarEntry` is an entry's. */
+  task?: Task;
   quiet?: boolean;
 }
 
@@ -169,12 +172,16 @@ export class Feed {
     // A calendar entry's card shows the entry as it stands (2026-11-28), fetched the same way.
     const entries = new Map<string, CalendarEntry>();
     for (const e of await this.k.store.listCalendarEntriesByIds(spaceId, [...new Set(messages.flatMap((m) => (m.calendarEntry ? [m.calendarEntry.id] : [])))])) entries.set(e.id, e);
+    // A task's card shows the task as it stands (2026-12-01), fetched the same way.
+    const tasks = new Map<string, Task>();
+    for (const t of await this.k.store.listTasksByIds(spaceId, [...new Set(messages.flatMap((m) => (m.task ? [m.task.id] : [])))])) tasks.set(t.id, t);
     return messages.map((m) => ({
       ...m,
       reactions: foldReactions(byMessage.get(m.id) ?? []),
       ...(m.poll ? { poll: foldPollVotes(m.poll, votesByMessage.get(m.id) ?? []) } : {}),
       ...(m.approval && !m.deletedAt ? { approval: approvals.get(m.id) ?? m.approval } : {}),
       ...(m.calendarEntry ? { calendarEntry: entries.get(m.calendarEntry.id) ?? m.calendarEntry } : {}),
+      ...(m.task ? { task: tasks.get(m.task.id) ?? m.task } : {}),
     }));
   }
 
@@ -367,6 +374,9 @@ export class Feed {
     if (message.calendarEntry) {
       folded.calendarEntry = (await this.k.store.getCalendarEntry(spaceId, message.calendarEntry.id)) ?? message.calendarEntry;
     }
+    if (message.task) {
+      folded.task = (await this.k.store.getTask(spaceId, message.task.id)) ?? message.task;
+    }
     return folded;
   }
 
@@ -480,6 +490,7 @@ export class Feed {
           ...(poll ? { poll } : {}),
           ...(raising && opts.approval ? { approval: this.invocations!.approvalFor(raising, id, opts.approval.request, opts.approval.action) } : {}),
           ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
+          ...(opts.task ? { task: opts.task } : {}),
           ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
           ...(secrets ? { secrets: secrets.card } : {}),
           ...stampFields(stamps),
@@ -538,6 +549,7 @@ export class Feed {
         reactions: [],
         ...(poll ? { poll } : {}),
         ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
+        ...(opts.task ? { task: opts.task } : {}),
         ...(secrets ? { secrets: secrets.card } : {}),
         ...(input.session ? { session: input.session } : {}),
         ...stampFields(stamps),
@@ -819,7 +831,7 @@ export class Feed {
         },
       });
       // A poll is content: redacted with the body (the store already dropped it). A tombstone addresses nobody.
-      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, summary: _summary, ...rest } = message;
+      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, summary: _summary, ...rest } = message;
       return this.foldLive(spaceId, { ...rest, body: '', deletedAt: at, mentions: [], mentionsHere: false, mentionsRowboat: false });
     });
   }
@@ -852,6 +864,8 @@ export class Feed {
       if (message.poll) throw new HarborError('invalid_request', 'poll messages cannot be edited');
       // A calendar entry's card is Harbor's text for the entry (2026-11-28): the entry changes, and its thread says so.
       if (message.calendarEntry) throw new HarborError('invalid_request', "a calendar entry's card cannot be edited: change the entry");
+      // A task's card is Harbor's text for the task (2026-12-01), as an entry's card is.
+      if (message.task) throw new HarborError('invalid_request', "a task's card cannot be edited: change the task");
       // The summary (2026-10-25): left out = kept, null = removed.
       const summary = input.summary === undefined ? message.summary : (input.summary ?? undefined);
       if (message.body === input.body && message.summary === summary) return this.foldLive(spaceId, message);
