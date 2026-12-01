@@ -230,6 +230,34 @@ describe('what the chart must stay', () => {
     expect(positionsIn(swapped.chart, spaceId).map((p) => [p.title, p.holder])).toEqual([['A', 'tushar'], ['B', 'arjun']]);
   });
 
+  it('a batch names what it made, a new pod’s lead included, to change or remove it', async () => {
+    const top = await makePod('refs', [{ op: 'create_position', pod: 'new:p', title: 'Engineer', holder: 'tushar' }]);
+    const engineer = titled(await chart(), top, 'Engineer');
+    // A new pod whose lead is a position that already exists: move it in, make it the lead, and drop the lead the pod was made with.
+    const made = await apply([
+      { op: 'create_pod', ref: 'new:x', name: 'refs-under', parent: top, lead: { ref: 'new:l' } },
+      { op: 'update_pod', pod: 'new:x', purpose: 'Named by its ref' },
+      { op: 'update_position', position: engineer.id, pod: 'new:x', lead: true },
+      { op: 'remove_position', position: 'new:l' },
+    ]);
+    const under = made.created.pods['new:x']!;
+    expect(made.created.positions).toEqual({});
+    expect(pod(made.chart, 'refs-under')).toMatchObject({ purpose: 'Named by its ref', parent: top });
+    expect(positionsIn(made.chart, under).map((p) => [p.id, p.title, p.lead, p.holder])).toEqual([[engineer.id, 'Engineer', true, 'tushar']]);
+    // A lead named by its ref is in the answer, and can be filled later in the batch.
+    const named = await apply([{ op: 'create_pod', ref: 'new:y', name: 'refs-named', parent: top, lead: { ref: 'new:l', title: 'Head' } }, { op: 'update_position', position: 'new:l', holder: 'priya' }]);
+    expect(leadOf(named.chart, named.created.pods['new:y']!)).toMatchObject({ id: named.created.positions['new:l'], title: 'Head', holder: 'priya' });
+
+    // Made and removed in one batch, a pod was never there: no space, nothing in the answer.
+    const before = await spaceNames();
+    const none = await apply([{ op: 'create_pod', ref: 'new:z', name: 'refs-never', parent: top }, { op: 'create_position', pod: 'new:z', title: 'Ghost' }, { op: 'remove_pod', pod: 'new:z' }, { op: 'update_pod', pod: top, purpose: 'Still here' }]);
+    expect(none.created.pods).toEqual({});
+    expect(await spaceNames()).toEqual(before);
+    // But not while another pod the batch made is under it.
+    expect((await refused([{ op: 'create_pod', ref: 'new:a', name: 'refs-a', parent: top }, { op: 'create_pod', ref: 'new:b', name: 'refs-b', parent: 'new:a' }, { op: 'remove_pod', pod: 'new:a' }])).message).toContain('move or remove it first');
+    expect(await spaceNames()).toEqual(before);
+  });
+
   it('no pod is under itself, and one with pods under it is not removed', async () => {
     const a = await makePod('loop-a');
     const made = await apply([{ op: 'create_pod', ref: 'new:b', name: 'loop-b', parent: a }, { op: 'create_pod', ref: 'new:c', name: 'loop-c', parent: 'new:b' }]);

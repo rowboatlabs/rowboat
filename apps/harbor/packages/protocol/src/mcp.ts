@@ -704,7 +704,7 @@ export const proposeChart = tool({
   description:
     'Propose changes to the org chart for a person to apply; nothing changes until they do. Pass `ops`, a ' +
     'list applied in order, all or none: ' +
-    '{op: "create_pod", ref: "new:<name>", name, visibility?: "open"|"private", purpose?, parent?, lead?: {title?, holder?, manual?}} ' +
+    '{op: "create_pod", ref: "new:<name>", name, visibility?: "open"|"private", purpose?, parent?, lead?: {ref?, title?, holder?, manual?}} ' +
     'makes a space and puts it on the chart with its lead position; ' +
     '{op: "adopt_space", spaceId, purpose?, parent?, lead?} puts an existing space on the chart; ' +
     '{op: "update_pod", pod, name?, purpose?, parent?} renames a pod, or moves it (parent: null makes it top-level); ' +

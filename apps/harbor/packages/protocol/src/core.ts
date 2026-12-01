@@ -968,8 +968,8 @@ export type ManualSpec = z.infer<typeof ManualSpec>;
 const PodRef = z.union([SpaceId, ChartRef]);
 const positionTitle = z.string().trim().min(1).max(120);
 const podPurpose = z.string().trim().min(1).max(1_000);
-/** A new pod's lead position. Its title is "Lead" when left out. */
-const NewLead = z.object({ title: positionTitle.optional(), holder: MemberId.optional(), manual: ManualSpec.optional() });
+/** A new pod's lead position. Its title is "Lead" when left out; `ref` names it for later changes in the batch. */
+const NewLead = z.object({ ref: ChartRef.optional(), title: positionTitle.optional(), holder: MemberId.optional(), manual: ManualSpec.optional() });
 
 /**
  * One change to the org chart (2026-12-01, "pods, org charts and tasks" in
@@ -988,15 +988,20 @@ const NewLead = z.object({ title: positionTitle.optional(), holder: MemberId.opt
  *   (`holder: null`), sets its manual, moves it to another pod, or makes it
  *   its pod's lead.
  * - `remove_position` deletes it.
+ *
+ * Every `pod` and `position` a change names is an id, or the `ref` of one an
+ * earlier change in the batch made, a pod's lead included (`lead.ref`): a
+ * draft can make a pod, move an existing position in as its lead, and remove
+ * the lead the pod was made with, in one batch.
  */
 export const ChartOp = z.discriminatedUnion('op', [
   z.object({ op: z.literal('create_pod'), ref: ChartRef, name: z.string().trim().min(1).max(128), visibility: SpaceVisibility.optional(), purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional() }),
   z.object({ op: z.literal('adopt_space'), spaceId: SpaceId, purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional() }),
-  z.object({ op: z.literal('update_pod'), pod: SpaceId, name: z.string().trim().min(1).max(128).optional(), purpose: podPurpose.nullable().optional(), parent: PodRef.nullable().optional() }),
-  z.object({ op: z.literal('remove_pod'), pod: SpaceId }),
+  z.object({ op: z.literal('update_pod'), pod: PodRef, name: z.string().trim().min(1).max(128).optional(), purpose: podPurpose.nullable().optional(), parent: PodRef.nullable().optional() }),
+  z.object({ op: z.literal('remove_pod'), pod: PodRef }),
   z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), pod: PodRef, title: positionTitle, holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
   z.object({ op: z.literal('update_position'), position: z.union([PositionId, ChartRef]), title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), pod: PodRef.optional(), lead: z.literal(true).optional() }),
-  z.object({ op: z.literal('remove_position'), position: PositionId }),
+  z.object({ op: z.literal('remove_position'), position: z.union([PositionId, ChartRef]) }),
 ]);
 export type ChartOp = z.infer<typeof ChartOp>;
 
