@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { taskIsLive, type Member, type Task, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
+import { ChatMarkdown } from '@/components/markdown';
 import { Image } from '@/components/sf-image';
 import type { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
@@ -117,6 +118,23 @@ export function TaskDue({ task }: { task: Pick<Task, 'due' | 'status'> }) {
     <View accessibilityLabel={due.overdue ? `${due.text}, past its due date` : due.text} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <Image source="sf:calendar" style={{ width: 12, height: 12 }} contentFit="contain" tintColor={tint} />
       <Text style={{ ...type.caption, fontWeight: due.overdue ? '600' : '400', color: tint, fontVariant: ['tabular-nums'] }}>{due.text}</Text>
+    </View>
+  );
+}
+
+// The message body's line height (components/markdown.tsx), which an excerpt is cut by.
+const EXCERPT_LINE = 24;
+
+/**
+ * A task's description, or what came of it, where there is room for a few
+ * lines only: the same Markdown the task screen draws, so inline code and
+ * links read as they do there, cut off after `lines` (2026-12-01, as the
+ * desktop's card: source text showed its backticks).
+ */
+export function TaskExcerpt({ body, lines = 3 }: { body: string; lines?: number }) {
+  return (
+    <View style={{ maxHeight: lines * EXCERPT_LINE, overflow: 'hidden' }}>
+      <ChatMarkdown>{body}</ChatMarkdown>
     </View>
   );
 }
@@ -252,7 +270,7 @@ export function TaskCard({ client, org, task: posted, members, onOpen, onTake, t
         </Text>
         <TaskStatusPill status={task.status} />
       </View>
-      {words ? <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: colors.secondaryLabel }}>{words}</Text> : null}
+      {words ? <TaskExcerpt body={words} /> : null}
       <TaskHolds task={task} refs={refs} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6 }}>
         <TaskAssignee memberId={task.assignee} members={members} />
