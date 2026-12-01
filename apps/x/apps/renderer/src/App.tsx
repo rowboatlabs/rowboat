@@ -4877,7 +4877,7 @@ function App() {
       case 'apps': return 'Apps'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : currentViewState.view === 'tasks' ? 'My tasks' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
         return org && space ? spaceDisplayName(org, space) : 'Spaces'
       }
@@ -5539,6 +5539,11 @@ function App() {
   /** Your threads across the org, sessions among them (2026-11-05). */
   const openThreads = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'threads' })
+  }, [navigateToView])
+
+  /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"). */
+  const openMyTasks = useCallback((orgId: string) => {
+    void navigateToView({ type: 'spaces', orgId, view: 'tasks' })
   }, [navigateToView])
 
   /**
@@ -7702,6 +7707,7 @@ function App() {
                     onOpenBrowse={openBrowse}
                     onOpenAgents={openAgents}
                     onOpenThreads={openThreads}
+                    onOpenMyTasks={openMyTasks}
                     onOpenActivity={openActivity}
                     onOpenSession={openAssistantRun}
                   />

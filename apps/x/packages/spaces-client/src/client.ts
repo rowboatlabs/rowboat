@@ -55,6 +55,11 @@ import {
   type CalendarEntryPatch,
   type CalendarOccurrence,
   type NewCalendarEntry,
+  type NewTask,
+  type Task,
+  type TaskPatch,
+  type TaskRefInfo,
+  type TaskStatus,
   type SearchKind,
   type SearchResults,
   type Space,
@@ -169,6 +174,8 @@ type DeleteMessageInput = z.infer<Routes['deleteMessage']['request']>;
 type EditMessageInput = z.infer<Routes['editMessage']['request']>;
 type VotePollInput = z.infer<Routes['votePoll']['request']>;
 type CalendarWriteResult = z.infer<Routes['createCalendarEntry']['response']>;
+type TaskWriteResult = z.infer<Routes['createTask']['response']>;
+type TaskTakeResult = z.infer<Routes['takeTask']['response']>;
 type EndPollInput = z.infer<Routes['endPoll']['request']>;
 type DecideApprovalInput = z.infer<Routes['decideApproval']['request']>;
 
@@ -1077,6 +1084,42 @@ export class SpacesClient {
 
   async deleteCalendarEntry(spaceId: string, entryId: string): Promise<CalendarWriteResult> {
     return this.request('POST', this.space(spaceId, `/calendar/${encodeURIComponent(entryId)}/delete`), routes.deleteCalendarEntry.response, { actingMode: 'direct' });
+  }
+
+  // --- tasks (api.ts, 2026-12-01, "pods, org charts and tasks") ---
+
+  /** A space's tasks, newest first, narrowed by status or assignee when given, with what this reader may know of the tasks they name (api.ts listTasks). */
+  async listTasks(spaceId: string, filter: { status?: TaskStatus[]; assignee?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    const qs = new URLSearchParams();
+    if (filter.status?.length) qs.set('status', filter.status.join(','));
+    if (filter.assignee) qs.set('assignee', filter.assignee);
+    const query = qs.toString();
+    return this.request('GET', this.space(spaceId, `/tasks${query ? `?${query}` : ''}`), routes.listTasks.response);
+  }
+
+  /** One task, the tasks it names (`refs`) and the tasks that are part of it (`children`) (api.ts getTask). */
+  async getTask(spaceId: string, taskId: string): Promise<{ task: Task; refs: TaskRefInfo[]; children: TaskRefInfo[] }> {
+    return this.request('GET', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.getTask.response);
+  }
+
+  /** Open a task (api.ts createTask): `message` is the card Harbor posted, when it is for someone else. */
+  async createTask(spaceId: string, input: Omit<NewTask, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, '/tasks'), routes.createTask.response, { ...input, actingMode: 'direct' });
+  }
+
+  /** Change the fields present (api.ts updateTask); null clears the description, assignee, reviewer, parent or due date. */
+  async updateTask(spaceId: string, taskId: string, patch: Omit<TaskPatch, 'actingMode' | 'agentName'>): Promise<TaskWriteResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}`), routes.updateTask.response, { ...patch, actingMode: 'direct' });
+  }
+
+  /** Take a task no one has (api.ts takeTask): `taken` false means another member has it, which is an outcome and not an error. */
+  async takeTask(spaceId: string, taskId: string): Promise<TaskTakeResult> {
+    return this.request('POST', this.space(spaceId, `/tasks/${encodeURIComponent(taskId)}/take`), routes.takeTask.response, { actingMode: 'direct' });
+  }
+
+  /** The member's own live tasks, and the ones waiting for their review, in every space they are in (api.ts myTasks). */
+  async myTasks(): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.request('GET', routes.myTasks.path, routes.myTasks.response);
   }
 
   async archiveThread(spaceId: string, rootMessageId: string, archived: boolean): Promise<Message> {

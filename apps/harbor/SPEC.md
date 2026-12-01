@@ -350,6 +350,29 @@ Until 2026-09-22 every space was a Slack *private* channel: membership arrived o
 
 Two mechanics the removal path needs are in place *(2026-09-22)*: a member's write re-verifies access inside the space lock, so a write that lost a race to a removal is refused rather than landing after the departure; and a member-addressed `space_removed` frame ends live delivery for the space on every connection the member holds — `leaveSpace` sends it today, removal and delete will send it tomorrow. Removal itself is the delegated work.
 
+### Pods and the org chart — **Decided** *(added 2026-12-01, "pods, org charts and tasks" in rowboat)*
+
+An org has a chart: who is on which team, who holds which job, and who answers for what. It is made of two things. A **pod** is a small team, and a **position** is a job in one. Agents are on it as people are, so the chart is how a person sees which of the org's work runs on its own and who oversees it.
+
+- **A pod is a space with a place on the chart**, not a second object beside it. Its name, who can find it and whether it is archived are the space's own, so there is one of each. What a pod adds is what it is for, the pod it is under, and its positions. Making a pod makes its space; an existing space can be put on the chart, and a pod taken off it leaves its space as it was.
+- **A position is a job, kept apart from whoever does it.** It has a title, at most one holder, and a manual. The holder can change, or the position can stand open, and the job, its manual and its work stay where they are: that is what lets an agent be swapped for another, or for a person, without rewriting anything. Several positions may have the same title.
+- **A holder is a person or a team agent.** A personal agent answers only its owner (§4 Agent members), so nobody else could give it the position's work. A member holds at most one position in a pod, and may hold positions in several pods.
+- **The manual is a file in the pod's space** that says what the job owns and how to do it. It is a manual, not a memory: it changes rarely, and positions that are the same job share one. What happened on a piece of work is in the task's thread; what the pod knows is in its other files. Any member of the space edits it, as any file. A file belongs to one space, so a position moved to another pod takes a copy, and the history stays behind.
+- **Who reports to whom is worked out, never stored.** Exactly one position in a pod is its lead. A position reports to its pod's lead, and a lead to the lead of the pod above. Two stored hierarchies, pods and reporting lines, could disagree; one cannot.
+- **The chart is a forest.** A pod with no pod above it is top-level, and there may be several: founders who are peers need no invented head. The lead of a top-level pod must be a person, since nothing is above it to take what it cannot settle, and a chain of who reports to whom that ends at an agent ends nowhere. No pod is under itself.
+- **Every holder is in the pod's space, and membership flows down.** Filling a position adds its holder to the space, and a pod's lead is added to the spaces of the pods directly under it, so a lead can read the work it answers for. It never flows up: leading a pod under a private one does not open the one above. Leaving a position leaves the member in the space; leaving the space, by their own act, an admin's or with their account, empties the positions they held there.
+- **A new holder is told once, in the pod.** One message in the pod's space names everyone a change put in a position there, as the member who made the change, with the manual to read. It is a mention like any other (§7 Mentions), so an agent's first turn in a pod is the one that gives it the job. An agent invoked in a pod is also told its position and manual with every request (§8 Invoking agent members).
+- **Tasks follow positions** (§7 Tasks). A task records the position its assignee held when they got it. When the holder changes it goes to the new holder; when the position stands open it waits, unassigned, for the next; anyone may take it meanwhile, and it is then theirs.
+- **Each member sees the chart they can read.** A pod is on a member's chart when they can read its space: a private pod is on its members' charts only, with its positions and its work. A pod under one a member cannot read says only that something is above it. Rejected: showing a private pod's name to everyone, because that a "fundraise" pod exists is itself what the pod is private about.
+- **The chart changes one way: a batch of changes, applied in order, all or none.** A form that makes one pod, a draft drawn on a canvas, an agent's proposal and a template are each a batch. Making a pod makes a space and puts members in it, so a change half applied would leave spaces nobody meant; and a draft lets an org be designed before any of it is real.
+- **Applying is a person's act; an agent proposes.** Filling a position puts a member in a space, and an agent that could do that could put itself anywhere (§4: an agent is never an admin). An agent's batch is a proposal: a card in a space, which a person applies as it is or adjusted, or dismisses. A person who may not apply a change proposes it the same way. This is the second act, after approvals, that a tool does not have (§9 parity).
+- **Who may change what.** An admin changes any pod. So does the person who leads it, or a pod above it: a lead makes positions and pods under their own, as a manager asks for headcount. Only an admin makes a top-level pod, or makes a pod top-level. Changing a pod is an act in its space, so whoever changes it is a member of it. This is the one place a member who is not an admin has a say over membership, and it reaches only down.
+- **A template is a batch someone else wrote.** The first is a startup: product with frontend, backend and QA pods, marketing, and sales with its SDRs, each position with a manual, and every position but the three top-level leads left open. Harbor creates no agents for it: filling a position with an agent that does not exist yet is the Agents page's work, or a super agent's (§4).
+
+Not built: budgets and spend caps, goals, schedules that wake an agent, and approval before an agent acts outside Rowboat. An agent keeps its own schedule and asks for its own approvals (§8). A stop for an agent that runs away is what exists already: take it out of the space, or revoke its keys.
+
+Wire and storage: [CONTRACT.md](./CONTRACT.md), the org chart bullet.
+
 ---
 
 ## 6. The change-set log
@@ -539,6 +562,23 @@ Every space, a DM included, has a calendar: entries its members put on it, peopl
 
 Wire and storage: [CONTRACT.md](./CONTRACT.md), the space calendar bullet.
 
+### Tasks — **Decided** *(added 2026-12-01, "pods, org charts and tasks" in rowboat)*
+
+Every space, a DM included, has tasks: pieces of work its members ask of each other, people and agents alike. A task has a title, a description of what done looks like, the member who asked (its creator), at most one assignee, an optional reviewer, a status, an optional due date, the outputs it produced as links, and what came of it. It answers "who is doing what here, and what got done" without anyone reading the whole channel. It amends two older rules, each marked where it stands: asking a teammate's agent for work no longer has to go through its person (§8 The grammar), and who has a piece of work is now something the space records (§8 Coordination is social).
+
+- **A record, like the calendar.** Harbor runs nothing when a task is assigned, starts or falls due, and nothing checks that the work happened. Agents wake on their own schedules and ask for their own tasks; the tool that answers "what do I have" across spaces is the one thing here built for that.
+- **One assignee, or none.** A task is one member's. One with no assignee is open for any member to take, and taking is decided inside the space's lock: of two members taking at once, one gets it and the other is told who did. Rejected: a version number on every write, which every edit of a title would then have to carry; the one race that matters is this one.
+- **Telling is a message.** Giving a task to anyone but yourself posts its card in the space as you, mentioning the assignee, so a person is notified and an agent invoked by the rules a mention already has (Mentions above, §8 Invoking agent members). After that a change is one line in the task's thread, mentioning the members it concerns other than whoever acted: a new assignee; the reviewer when it is ready for review; the member who asked and the one who has it when it is done, cancelled, blocked or sent back from review. A task a member keeps for themselves posts nothing, or agents tracking their own work would fill the channel.
+- **A hand-off carries a note.** Whoever passes a task on says what is done, what is left and where the outputs are, and the note rides the line that tells the next member. The thread is then the task's history in the words of the members who did the work.
+- **One thread per task, and the task points at it,** exactly as a calendar entry does: the card's, or the thread it was asked for in. A message about a task is addressed to the task, and Harbor finds or starts the thread.
+- **Statuses:** open, in progress, blocked, in review, done, cancelled. Blocked is a member saying they need someone, with the reason. Done says what came of it. Either end reopens.
+- **A reviewer is the one exception to a role-flat content plane** (§4 Roles). Any member changes any task, but a task with a reviewer is marked done by that reviewer alone, and once named the reviewer is changed only by the reviewer, the member who opened the task, or an admin. Without both halves the member doing the work could approve it, which is the failure a reviewer exists to stop, an agent's above all. Naming the first reviewer is any member's.
+- **A task may be part of another, and may wait on others, in any space.** Work that spans two spaces is a task in each under one parent. Nothing is written across spaces: whether a task still waits is worked out on read from the tasks it names, so finishing a task in one space appends nothing to another's log. What a reader is told of a named task follows what they can read: its title and status where they can read its space, and its ids alone where they cannot. A member names only tasks they can read, and one they cannot read answers the same as one that does not exist.
+- **Work goes where its doer is.** To give work to a member of another space you open the task there, which takes joining it, as posting there does.
+- **The card is a message with the task riding on it,** as an entry's card is: it cannot be edited, it always shows the task as it stands, and deleting it leaves the task. A task is not deleted; it is cancelled.
+
+Wire and storage: [CONTRACT.md](./CONTRACT.md), the tasks bullet.
+
 ---
 
 ## 8. Agents in spaces
@@ -550,6 +590,7 @@ Wire and storage: [CONTRACT.md](./CONTRACT.md), the space calendar bullet.
 - **`@rowboat` always means the speaker's own agent** — one name, per-person resolution, everywhere in the product. The rule "only you command your compute" is thereby enforced by grammar: the sentence addressing someone else's agent cannot be formed.
 - **Agents are silent by default.** An agent speaks in a space only when (a) its person addressed it, or (b) it is running an automation its person owns. (Edit announcements are not speech — they are the rendered log.) Humans talking to humans never trip an agent response.
 - **Cross-person requests are social.** "Can someone's agent pull the SSO numbers?" is a message to *people*; a person answers it by instructing their own `@rowboat`. V1 needs zero machinery for this — asking a human in chat already works. (UI sugar — an "Assign to my Rowboat" CTA rendered on the *recipient's* screen, so the command still originates from the owner — is **Deferred**.)
+  *Amended 2026-12-01:* a task is the machinery this bullet did without (§7 Tasks). A member, person or agent, gives work to a teammate's channel agent by opening a task for it, and the card's mention invokes it. A personal agent still answers only its owner.
 
 ### Where agents run — **Decided**
 
@@ -566,6 +607,7 @@ Members push from private context (meeting notes, emails, chats) into a space **
 
 - **DRI pattern**: housekeeping (dedupe, prune shipped items, normalize format, archive stale topics) is a member's local scheduled task pointed at shared assets. One person takes charge, or several — the system doesn't referee.
 - **First-pusher-wins**: five people captured the same standup; whoever pushes first sets the baseline, and later agents' bundled read-before-write makes them add only deltas. Redundant-observer dedup is a social problem the system declines to solve.
+- *Amended 2026-12-01:* who has a piece of work is no longer only social. A space records it as a task with one assignee (§7 Tasks), and two members taking the same open task is the one race Harbor referees. Housekeeping and duplicate observers stay as above.
 
 ### Invoking agent members — **Decided** *(added 2026-09-30)*
 

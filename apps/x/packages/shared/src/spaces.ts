@@ -8,9 +8,14 @@ export { weighGraph, GRAPH_HALF_LIFE_DAYS } from '@rowboat/spaces-protocol';
 // The space calendar (harbor spec §7 The space calendar, 2026-11-28): the one computation of a repeat's occurrences, so the grid and the server agree.
 export { expandOccurrences, describeCalendarWhen, describeRecurrence, dateInZone, nextDate, zonedToUtc } from '@rowboat/spaces-protocol';
 export type { CalendarEntry, CalendarRecurrence, CalendarOccurrence, NewCalendarEntry, CalendarEntryPatch } from '@rowboat/spaces-protocol';
+// Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): the one computation of whether a task still waits, so the app and the server agree.
+export { taskWaitsOn, taskIsLive } from '@rowboat/spaces-protocol';
+export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskPatch } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
+  Task,
+  TaskRefInfo,
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
@@ -255,6 +260,19 @@ export interface SpacesCalendarWrite {
   entry: CalendarEntry;
   message?: Message;
   invocations?: Invocation[];
+}
+
+/** What a task write answers (harbor createTask, 2026-12-01): the task, and the message Harbor posted about it, if any. */
+export interface SpacesTaskWrite {
+  task: Task;
+  message?: Message;
+  invocations?: Invocation[];
+}
+
+/** Tasks as a reader is given them (harbor listTasks, myTasks, 2026-12-01): `refs` is what they may know of the tasks those name. */
+export interface SpacesTaskList {
+  tasks: Task[];
+  refs: TaskRefInfo[];
 }
 
 /** Promote (rootMessageId) or post + annotate (body) — exactly one of the two. */

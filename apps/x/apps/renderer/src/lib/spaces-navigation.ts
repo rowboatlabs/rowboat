@@ -12,13 +12,15 @@ export const LAST_SPACE_STORAGE_KEY = 'x:last-space'
  */
 /**
  * The org-level surfaces that replace a space in the pane: Activity, Browse
- * spaces, Agents (2026-10-21, every agent in the org), and Threads
- * (2026-11-05, every thread you are in, sessions among them).
+ * spaces, Agents (2026-10-21, every agent in the org), Threads
+ * (2026-11-05, every thread you are in, sessions among them), and My tasks
+ * (2026-12-01, "pods, org charts and tasks": the tasks that are yours to do
+ * or to review, in every space).
  */
-export type OrgView = 'activity' | 'browse' | 'agents' | 'threads'
+export type OrgView = 'activity' | 'browse' | 'agents' | 'threads' | 'tasks'
 
 export function isOrgView(value: unknown): value is OrgView {
-    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads'
+    return value === 'activity' || value === 'browse' || value === 'agents' || value === 'threads' || value === 'tasks'
 }
 
 export type SpaceLocation = {

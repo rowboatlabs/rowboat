@@ -35,6 +35,8 @@ describe('space content tabs', () => {
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'files' })
         fireEvent.click(tab('Calendar'))
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'calendar' })
+        fireEvent.click(tab('Tasks'))
+        expect(onSelect).toHaveBeenLastCalledWith({ kind: 'tasks' })
         fireEvent.click(tab('Messages'))
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'general' })
     })
@@ -56,6 +58,7 @@ describe('space content tabs', () => {
         [{ kind: 'thread', rootMessageId: 'root-old' }, 'Threads'],
         [{ kind: 'whiteboard', assetId: 'board' }, 'Files'],
         [{ kind: 'calendar', entryId: 'entry' }, 'Calendar'],
+        [{ kind: 'tasks', taskId: 'task' }, 'Tasks'],
     ] as [RailSelection, string][])('marks the view %o belongs to as current', (selection, label) => {
         mount({ selection })
         expect(tab(label)).toHaveAttribute('aria-current', 'page')
