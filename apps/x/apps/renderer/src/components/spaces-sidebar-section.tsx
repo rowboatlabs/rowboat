@@ -177,7 +177,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
     // Pods (2026-12-01, "pods, org charts and tasks"): a space that is a pod is listed under Pods, nested by the pod
     // it is under, and not again under Spaces. The chart is one read per org, shared with the chart's own page.
-    const { chart } = useChart(org.id)
+    const { chart } = useChart(org.id, false)
     const podRows = useMemo(() => {
         const mine = new Map(org.spaces.map((space) => [space.id, space]))
         return myPodRows(chart, new Set(mine.keys())).flatMap((row) => {

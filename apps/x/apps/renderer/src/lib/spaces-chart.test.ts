@@ -60,6 +60,20 @@ describe('useChart', () => {
         expect(invoke).toHaveBeenCalledTimes(2)
     })
 
+    it('a surface that only needs the pods reads once, follows the chart, and leaves tasks to whoever shows the figures', async () => {
+        const { result } = renderHook(() => useChart('org-a', false))
+        await waitFor(() => expect(result.current.loaded).toBe(true))
+        act(() => { emit({ kind: 'event', spaceId: 'sales', event: { type: 'task' } }) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(invoke).toHaveBeenCalledTimes(1)
+        act(() => { emit({ kind: 'chart_changed', at: '2026-12-01T10:00:00.000Z' }) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+        expect(invoke).toHaveBeenCalledTimes(2)
+        // Mounted again it asks nothing: the store is already true.
+        renderHook(() => useChart('org-a', false))
+        expect(invoke).toHaveBeenCalledTimes(2)
+    })
+
     it('is an empty chart with the reason, never a throw, against a Harbor with no such route', async () => {
         invoke.mockRejectedValueOnce(new Error('not found'))
         const { result } = renderHook(() => useChart('org-b'))
