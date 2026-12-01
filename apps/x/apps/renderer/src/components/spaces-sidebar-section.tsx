@@ -27,7 +27,8 @@ import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { useMyTasks } from '@/lib/spaces-my-tasks'
-import { myPodRows, useChart } from '@/lib/spaces-chart'
+import { canChangeChart, myPodRows, useChart } from '@/lib/spaces-chart'
+import { PodDialog } from '@/components/spaces/chart-pod-dialog'
 
 
 
@@ -176,7 +177,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
     // Pods (2026-12-01, "pods, org charts and tasks"): a space that is a pod is listed under Pods, nested by the pod
     // it is under, and not again under Spaces. The chart is one read per org, shared with the chart's own page.
-    const { chart } = useChart(org.id)
+    const { chart } = useChart(org.id, false)
     const podRows = useMemo(() => {
         const mine = new Map(org.spaces.map((space) => [space.id, space]))
         return myPodRows(chart, new Set(mine.keys())).flatMap((row) => {
@@ -185,6 +186,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         })
     }, [chart, org.spaces])
     const podIds = useMemo(() => new Set(podRows.map((row) => row.space.id)), [podRows])
+    // Put on the org chart (2026-12-01): a space that is not a pod, offered to a member Harbor would accept the change from.
+    const onChart = useMemo(() => new Set(chart.pods.map((pod) => pod.spaceId)), [chart.pods])
+    const mayChangeChart = canChangeChart(chart, { memberId: org.memberId, admin: selfIsAdmin })
+    const [adopting, setAdopting] = useState<OrgWithSpaces['spaces'][number] | null>(null)
     const groups = org.spaces.filter((space) => !space.archived && !podIds.has(space.id)).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
@@ -252,6 +257,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             <ContextMenuItem disabled={space.archived || space.isDefault} onClick={() => startRename(space)}>
                                 <Pencil className="mr-2 size-3.5" /> Rename space
                             </ContextMenuItem>
+                            {mayChangeChart && !space.archived && !onChart.has(space.id) && (
+                                <ContextMenuItem onClick={() => setAdopting(space)}><Network className="mr-2 size-3.5" /> Put on the org chart</ContextMenuItem>
+                            )}
                         </ContextMenuContent>
                     </ContextMenu>
                     {/* Spaces redesign (2026-10-21): rename was right-click only; a quiet
@@ -269,6 +277,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             <DropdownMenuItem disabled={space.isDefault} onSelect={() => startRename(space)}>
                                 <Pencil className="size-3.5" /> Rename space
                             </DropdownMenuItem>
+                            {mayChangeChart && !onChart.has(space.id) && (
+                                <DropdownMenuItem onSelect={() => setAdopting(space)}><Network className="size-3.5" /> Put on the org chart</DropdownMenuItem>
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>}
                     </>) }}
@@ -479,6 +490,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </form>
                 </DialogContent>
             </Dialog>
+            {adopting && (
+                <PodDialog orgId={org.id} chart={chart} members={profileRoster} selfMemberId={org.memberId} selfIsAdmin={selfIsAdmin} adopt={{ id: adopting.id, name: adopting.name, visibility: adopting.visibility ?? 'private' }}
+                    onClose={() => setAdopting(null)} onDone={(spaceId) => { onChanged(); if (spaceId) onOpenSpace(org.id, spaceId) }} />
+            )}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
             <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
         </>

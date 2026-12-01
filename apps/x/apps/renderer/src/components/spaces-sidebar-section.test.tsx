@@ -52,7 +52,7 @@ vi.mock('@/hooks/use-space-members', async importOriginal => ({
     useOrgRoster: () => [{ id: 'me', kind: 'human', displayName: 'Me', role: permissions.role }, { id: 'p0', displayName: 'Person 0', kind: 'human' }, { id: 'p1', displayName: 'Person 1', kind: 'human' }, { id: 'claude', displayName: 'Claude', kind: 'agent', ownerId: 'me', agentKind: 'claude-code' }],
 }))
 vi.mock('@/components/spaces-view', () => ({}))
-vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null }))
+vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null, AgentBadge: () => null }))
 vi.mock('@/components/spaces/new-direct-dialog', () => ({ NewDirectDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="New message" /> : null }))
 vi.mock('@/components/spaces/personal-link-dialog', () => ({ PersonalLinkDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Your link" /> : null }))
 vi.mock('@/components/spaces/remove-server-dialog', () => ({ RemoveServerDialog: () => null }))
@@ -167,6 +167,33 @@ describe('the chat list', () => {
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         fireEvent.click(within(pods).getByRole('button', { name: 'web' }))
         expect(openSpace).toHaveBeenCalledWith(org.id, 'web')
+    })
+
+    it('puts a space on the org chart from its menu: an admin’s to offer, and never for a space that is a pod already (2026-12-01)', async () => {
+        const by = { memberId: 'me', actingMode: 'direct' }
+        const chart = { pods: [{ spaceId: 'founders', name: 'founders', visibility: 'private', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z' }], positions: [] }
+        const invoke = vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : channel === 'spaces:applyChart' ? { chart, created: { pods: {}, positions: {} } } : { threads: [], spaces: [] }))
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke })
+        const openSpace = vi.fn()
+        nav({ onOpenSpace: openSpace })
+        await screen.findByRole('region', { name: 'Pods' })
+        // founders is on the chart already.
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
+        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Put on the org chart' }))
+        expect(await screen.findByRole('dialog', { name: 'Put #main on the org chart' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Put on the chart' }))
+        await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith(org.id, 'main'))
+        expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: org.id, ops: [{ op: 'adopt_space', spaceId: 'main', lead: { title: 'Lead', holder: 'me' } }] })
+        cleanup()
+        // A member who is no admin and leads no pod is not offered it.
+        permissions.role = 'member'
+        nav()
+        await screen.findByRole('region', { name: 'Pods' })
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
+        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

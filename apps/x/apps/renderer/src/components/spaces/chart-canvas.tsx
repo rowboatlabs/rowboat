@@ -190,6 +190,9 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
     const drag = useRef<{ id: number; x: number; y: number; from: View } | null>(null)
     const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
         if (event.button !== 0 || (event.target as Element).closest(NO_PAN)) return
+        // A box's menu is drawn in a portal, and React hands its events up through here all the same: a press
+        // on a menu item is not a press on the canvas, and capturing it would take the click from the item.
+        if (!event.currentTarget.contains(event.target as Node)) return
         drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: view }
         event.currentTarget.setPointerCapture?.(event.pointerId)
         setSettling(false)

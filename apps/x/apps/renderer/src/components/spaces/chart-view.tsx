@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, Maximize2, Minus, Network, Plus } from 'lucide-react'
-import type { spaces } from '@x/shared'
+import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
+import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
+import { ChartDraft } from '@/components/spaces/chart-draft'
+import { PodDialog } from '@/components/spaces/chart-pod-dialog'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { FilterTabs, SpacesEmpty } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
-import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { chartLine, useChart } from '@/lib/spaces-chart'
+import { refreshSpacesOrgs, useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { canChangeChart, chartLine, useChart } from '@/lib/spaces-chart'
+import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
 
@@ -19,6 +22,11 @@ import type { RailSelection } from '@/lib/spaces-selection'
 // a pod, and who reports to whom follows from where the pods sit. A reader
 // sees the pods whose spaces they can read, so two members' charts differ;
 // a pod under one they cannot read is drawn as a root that says so.
+//
+// The chart changes one way, a batch of changes applied all or none, and
+// the page offers the two ends of that: New pod, a form that is one small
+// batch, and Edit chart, which turns the page into a draft (chart-draft.tsx)
+// where nothing is sent until it is applied.
 
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
 
@@ -50,12 +58,14 @@ function Legend() {
     )
 }
 
-export function ChartView({ org, active = true, onOpenSpace }: {
+export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     org: OrgWithSpaces
     /** False while the Spaces view is kept mounted but hidden: the chart is not read for a page nobody sees. */
     active?: boolean
     /** Opens a pod's space, on what is named in it: a file, a task. */
     onOpenSpace: (spaceId: string, rail?: RailSelection) => void
+    /** The Agents page, where an agent is made: the draft's palette links to it. */
+    onOpenAgents?: () => void
 }) {
     const { chart, loaded, error } = useChart(active ? org.id : null)
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -82,7 +92,16 @@ export function ChartView({ org, active = true, onOpenSpace }: {
     }, [selected])
 
     const openPod = useCallback((podId: string) => onOpenSpace(podId), [onOpenSpace])
-    const empty = loaded && chart.pods.length === 0
+    const session = useDraftSession(org.id)
+    const self = useMemo(() => ({ memberId: org.memberId, admin: members.get(org.memberId)?.role === 'admin' }), [org.memberId, members])
+    // New pod is for a member Harbor would accept one from: an admin, or the lead of a pod to put it under. Everyone may draft, and proposes.
+    const mayChange = canChangeChart(chart, self)
+    const [makingPod, setMakingPod] = useState(false)
+    const empty = loaded && chart.pods.length === 0 && !session
+    const landIn = (spaceId: string): void => {
+        // The new pod is a new space: the listing learns it before the pane opens on it.
+        void refreshSpacesOrgs().finally(() => { if (spaceId) onOpenSpace(spaceId) })
+    }
 
     return (
         <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
@@ -94,11 +113,17 @@ export function ChartView({ org, active = true, onOpenSpace }: {
                                 <div className="min-w-0">
                                     <h1 className="text-2xl font-semibold tracking-tight">Org chart</h1>
                                     <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">
-                                        {empty || !loaded ? 'Who does what on this server: people and agents, in pods.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
+                                        {chart.pods.length === 0 || !loaded ? 'Who does what on this server: people and agents, in pods.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
                                     </p>
                                 </div>
+                                {loaded && !error && !session && (
+                                    <div className="flex shrink-0 items-center gap-2">
+                                        {mayChange && <Button variant="outline" size="sm" onClick={() => setMakingPod(true)}><Plus className="size-3.5" />New pod</Button>}
+                                        <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Edit chart</Button>
+                                    </div>
+                                )}
                             </div>
-                            {!empty && (
+                            {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                                     <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
@@ -119,9 +144,24 @@ export function ChartView({ org, active = true, onOpenSpace }: {
                                 <SpacesEmpty icon={<Network />} title={error ? 'The org chart could not be read' : 'No pods yet'}>
                                     {error ?? 'A pod is a space with a place on the chart: a team, with a lead and the positions under it. Pods you can read show up here.'}
                                 </SpacesEmpty>
+                                {/* An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied. */}
+                                {!error && (
+                                    <div className="flex flex-wrap items-center gap-2 px-3">
+                                        {spaces.CHART_TEMPLATES.map((template) => (
+                                            <Button key={template.id} size="sm" title={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
+                                                <LayoutTemplate className="size-3.5" />Start from the {template.name} template
+                                            </Button>
+                                        ))}
+                                        <span className="basis-full text-xs text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                    </div>
+                                )}
                             </div>
                         )}
-                        {loaded && !empty && (
+                        {loaded && session && (
+                            <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
+                                viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
+                        )}
+                        {loaded && !empty && !session && (
                             <div className="flex min-h-0 flex-1">
                                 <ChartCanvas orgId={org.id} chart={chart} members={members} filter={filter} selected={selected}
                                     onOpenPosition={setSelected} onOpenPod={openPod} viewport={viewport} onZoom={setZoom} />
@@ -132,6 +172,10 @@ export function ChartView({ org, active = true, onOpenSpace }: {
                                         onOpenTask={(podId, taskId) => onOpenSpace(podId, { kind: 'tasks', taskId })} />
                                 )}
                             </div>
+                        )}
+                        {makingPod && (
+                            <PodDialog orgId={org.id} chart={chart} members={roster} selfMemberId={org.memberId} selfIsAdmin={self.admin}
+                                onClose={() => setMakingPod(false)} onDone={landIn} />
                         )}
                     </section>
                 </SpaceRefsProvider>

@@ -45,6 +45,8 @@ const inFlight = new Map<string, Promise<void>>()
 /** Orgs whose chart moved while a read was in the air: that read may be older than the change. */
 const stale = new Set<string>()
 const pending = new Map<string, ReturnType<typeof setTimeout>>()
+/** How many surfaces are showing each org's chart now, figures and all: the page, not the sidebar. */
+const watchers = new Map<string, number>()
 
 function emit(): void {
     for (const l of listeners) l()
@@ -101,8 +103,8 @@ function wire(): void {
         const frame = event.frame
         // Being put in a space, or taken out of one, changes which pods this member may see.
         if (frame.kind === 'chart_changed' || frame.kind === 'space_added' || frame.kind === 'space_removed') return refreshSoon(event.orgId)
-        // The work that follows a position is worked out when the chart is read.
-        if (frame.kind === 'event' && frame.event.type === 'task') refreshSoon(event.orgId)
+        // The work that follows a position is worked out when the chart is read: worth a read only while someone is looking at it.
+        if (frame.kind === 'event' && frame.event.type === 'task' && (watchers.get(event.orgId) ?? 0) > 0) refreshSoon(event.orgId)
     })
 }
 
@@ -112,10 +114,11 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * The org chart as this member may see it. `watch` is for a surface that is
- * showing it now (the page, the sidebar): it reads on mount and keeps the
- * figures fresh; a surface that only looks something up leaves it off and
- * reads once.
+ * The org chart as this member may see it. `watch` is for a surface that
+ * shows the chart's figures (the page): it reads on mount, follows tasks as
+ * they move, and reads once a minute. A surface that only needs the pods and
+ * positions (the sidebar, a task's position) leaves it off: it reads once,
+ * and the frames that say the chart itself changed keep it true.
  */
 export function useChart(orgId: string | null | undefined, watch = true): ChartEntry {
     const entry = useSyncExternalStore(subscribe, () => (orgId ? entries.get(orgId) ?? EMPTY : EMPTY))
@@ -126,10 +129,14 @@ export function useChart(orgId: string | null | undefined, watch = true): ChartE
         if (!known) entries.set(orgId, EMPTY)
         if (!known || watch) void refreshChart(orgId)
         if (!watch) return
+        watchers.set(orgId, (watchers.get(orgId) ?? 0) + 1)
         const timer = setInterval(() => {
             if (document.visibilityState === 'visible') void refreshChart(orgId)
         }, REFRESH_MS)
-        return () => clearInterval(timer)
+        return () => {
+            clearInterval(timer)
+            watchers.set(orgId, Math.max(0, (watchers.get(orgId) ?? 1) - 1))
+        }
     }, [orgId, watch])
     return entry
 }
@@ -146,6 +153,7 @@ export function resetChartStore(): void {
     stale.clear()
     for (const timer of pending.values()) clearTimeout(timer)
     pending.clear()
+    watchers.clear()
 }
 
 // --- writing ---------------------------------------------------------------------------
