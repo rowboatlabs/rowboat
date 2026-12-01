@@ -151,3 +151,73 @@ export function connectionStatusLabel(connection: Pick<spaces.SpaceConnection, '
 export function connectionLogo(app: { logo?: string | undefined } | undefined): string | undefined {
     return app?.logo?.startsWith('https://') ? app.logo : undefined
 }
+
+// --- tools (spec §8 Space connections, tools, 2026-12-01) -------------------
+// Agents in the space may use a connected app through its connection, as the
+// connected account. What follows is the wording of that, kept here so the
+// panel, the picker and the approval card say the same things.
+
+/** The three answers to "may agents use it", in the order the editor offers them. */
+export const AGENT_ACCESS_OPTIONS: readonly spaces.ConnectionAgentAccess[] = ['off', 'read', 'write']
+
+export function agentAccessLabel(access: spaces.ConnectionAgentAccess): string {
+    return access === 'off' ? 'Can’t use it' : access === 'read' ? 'Can read it' : 'Can read it, and change it with approval'
+}
+
+/**
+ * What choosing an access means. `read` names the consequence an admin should
+ * weigh: the account's view becomes the space's. `posts` is false for an app
+ * that sends no events, which with agents kept out does nothing at all.
+ */
+export function agentAccessConsequence(access: spaces.ConnectionAgentAccess, app: string, posts = true): string {
+    if (access === 'off') return posts ? 'The connection only posts updates.' : `${app} stays connected, and nothing here uses it.`
+    if (access === 'read') return `Agents here can look things up in ${app} as this connection’s account. Anyone who can ask an agent in this space can see what that account can see.`
+    return 'Every change an agent wants to make is put on a card in the thread, and someone here must allow it first.'
+}
+
+/** What agents may do, for a connection's row. Nothing while they may do nothing: the row then says only what it posts. */
+export function agentAccessSummary(access: spaces.ConnectionAgentAccess): string | undefined {
+    return access === 'read' ? 'Agents can read it' : access === 'write' ? 'Agents can read and, with approval, change it' : undefined
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * What an app offers, for the picker: "3 kinds of event · 12 actions". An app
+ * with no events is connected for its actions alone. A server that predates
+ * tools sends no action count, and then only events are named.
+ */
+export function appOffers(app: Pick<spaces.ConnectionApp, 'triggersCount' | 'toolsCount'>): string {
+    const events = count(app.triggersCount, 'kind of event', 'kinds of event')
+    if (app.toolsCount === undefined) return events
+    const actions = count(app.toolsCount, 'action', 'actions')
+    return app.triggersCount === 0 ? `${actions}, no events` : `${events} · ${actions}`
+}
+
+/** How one use of a connection's tools ended, as the activity list says it. `failed` is a call that ran and the app refused. */
+export type CallState = 'done' | 'failed' | 'waiting' | 'denied'
+
+export function callState(call: Pick<spaces.ConnectionCall, 'status' | 'successful'>): CallState {
+    if (call.status === 'pending') return 'waiting'
+    if (call.status === 'denied') return 'denied'
+    return call.successful === false ? 'failed' : 'done'
+}
+
+/**
+ * How long Harbor may take to run an allowed action before it counts as not
+ * run. Harbor's own rule (core/connections.ts APPLY_GRACE_MS) and not on the
+ * wire, so it is mirrored here: past it Harbor tells the agent the action
+ * did not run, and a card still saying "Running…" would contradict that.
+ */
+const RUN_GRACE_MS = 5 * 60_000
+
+/** Whether an allowed action that has no outcome was given up on: Harbor stopped between the decision and the action. */
+export function toolRunStalled(approval: Pick<spaces.Approval, 'decidedAt' | 'updatedAt'>, now: number = Date.now()): boolean {
+    return now - Date.parse(approval.decidedAt ?? approval.updatedAt) > RUN_GRACE_MS
+}
+
+/** One argument of an action as an approval card shows it: text as it is, anything else as its JSON. */
+export function argumentText(value: unknown): string {
+    if (typeof value === 'string') return value
+    return JSON.stringify(value) ?? String(value)
+}

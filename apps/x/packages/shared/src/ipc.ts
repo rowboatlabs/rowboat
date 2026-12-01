@@ -3943,9 +3943,11 @@ export const ipcSchemas = {
   // One Harbor route each (api.ts), so the desktop and the web app serve them
   // from the same table. Harbor sends no live event for a connection, which
   // is why the settings panel asks again instead of listening.
+  // `limit` and `truncated` (2026-12-01, tools): the catalogue now holds every
+  // app with actions, so Harbor answers the first few and says when more matched.
   'spaces:listConnectionApps': {
-    req: z.object({ orgId: z.string(), search: z.string().optional() }),
-    res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean() }),
+    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean(), truncated: z.boolean().optional() }),
   },
   'spaces:listConnectionTriggers': {
     req: z.object({ orgId: z.string(), app: z.string() }),
@@ -3972,6 +3974,7 @@ export const ipcSchemas = {
       triggers: z.array(z.custom<SpacesTypes.ConnectionTriggerInput>()).optional(),
       filter: z.boolean().optional(),
       paused: z.boolean().optional(),
+      agentAccess: z.enum(['off', 'read', 'write']).optional(),
     }),
     res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>() }),
   },
@@ -3982,6 +3985,18 @@ export const ipcSchemas = {
   'spaces:listConnectionEvents': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), outcome: z.enum(['pending', 'posted', 'skipped', 'failed']).optional(), limit: z.number().optional() }),
     res: z.object({ events: z.array(z.custom<SpacesTypes.ConnectionEvent>()) }),
+  },
+  // Tools (2026-12-01, harbor spec §8 Space connections, tools): the actions
+  // agents may run on a connected app, and how they were used. There is no
+  // channel for running one: a person does not call a tool from the app, an
+  // agent does through the org's MCP face, and a write waits on its approval card.
+  'spaces:listConnectionTools': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ tools: z.array(z.custom<SpacesTypes.ConnectionTool>()) }),
+  },
+  'spaces:listConnectionCalls': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), limit: z.number().optional() }),
+    res: z.object({ calls: z.array(z.custom<SpacesTypes.ConnectionCall>()) }),
   },
   // Archive, unarchive and delete a shared space (2026-10-14, harbor #1186
   // and #1189): admin only. A delete's departure reaches every window as

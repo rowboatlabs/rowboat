@@ -61,6 +61,9 @@ import {
   type ConnectionTriggerInput,
   type ConnectionEvent,
   type ConnectionEventOutcome,
+  type ConnectionAgentAccess,
+  type ConnectionTool,
+  type ConnectionCall,
   type Topic,
   type TopicListing,
   type UnreadSnapshot,
@@ -410,9 +413,14 @@ export class SpacesClient {
   // An app connected to a shared space posts its events there. The client is
   // one method per route; what each means is api.ts's doc comment.
 
-  /** The apps a space can connect (api.ts listConnectionApps). `available` false = this server connects none. */
-  async listConnectionApps(search?: string): Promise<{ apps: ConnectionApp[]; available: boolean }> {
-    return this.request('GET', `${routes.listConnectionApps.path}${search ? `?search=${encodeURIComponent(search)}` : ''}`, routes.listConnectionApps.response);
+  /** The apps a space can connect (api.ts listConnectionApps). `available` false = this server connects none; `truncated` = more matched than came back (2026-12-01). */
+  async listConnectionApps(opts: { search?: string; limit?: number } = {}): Promise<{ apps: ConnectionApp[]; available: boolean; truncated?: boolean }> {
+    const qs = new URLSearchParams();
+    if (opts.search) qs.set('search', opts.search);
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    const query = qs.toString();
+    const { truncated, ...listed } = await this.request('GET', `${routes.listConnectionApps.path}${query ? `?${query}` : ''}`, routes.listConnectionApps.response);
+    return { ...listed, ...(truncated !== undefined ? { truncated } : {}) };
   }
 
   /** The kinds of event one app can send, each with the config its setup needs (api.ts listConnectionTriggers). */
@@ -439,7 +447,7 @@ export class SpacesClient {
   async updateSpaceConnection(
     spaceId: string,
     connectionId: string,
-    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean },
+    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess },
   ): Promise<SpaceConnection> {
     return (await this.request('POST', this.connection(spaceId, connectionId, ''), routes.updateSpaceConnection.response, { ...input, actingMode: 'direct' })).connection;
   }
@@ -456,6 +464,23 @@ export class SpacesClient {
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     const query = qs.toString();
     return (await this.request('GET', this.connection(spaceId, connectionId, `/events${query ? `?${query}` : ''}`), routes.listConnectionEvents.response)).events;
+  }
+
+  // Tools (spec §8 Space connections, tools, 2026-12-01). Running one is not
+  // here: callConnectionTool is an agent's, through the org's MCP face.
+
+  /** The actions a connection's app offers (api.ts listConnectionTools). Refused while the connection's `agentAccess` is `off`. */
+  async listConnectionTools(spaceId: string, connectionId: string, opts: { search?: string; limit?: number } = {}): Promise<ConnectionTool[]> {
+    const qs = new URLSearchParams();
+    if (opts.search) qs.set('search', opts.search);
+    if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
+    const query = qs.toString();
+    return (await this.request('GET', this.connection(spaceId, connectionId, `/tools${query ? `?${query}` : ''}`), routes.listConnectionTools.response)).tools;
+  }
+
+  /** How a connection's tools were used, newest first (api.ts listConnectionCalls): an org admin's. */
+  async listConnectionCalls(spaceId: string, connectionId: string, opts: { limit?: number } = {}): Promise<ConnectionCall[]> {
+    return (await this.request('GET', this.connection(spaceId, connectionId, `/calls${opts.limit !== undefined ? `?limit=${opts.limit}` : ''}`), routes.listConnectionCalls.response)).calls;
   }
 
   private connection(spaceId: string, connectionId: string, rest: string): string {
