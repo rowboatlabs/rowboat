@@ -727,8 +727,11 @@ export function buildHttpApp(deps: {
   // --- space connections (spec §8 Space connections, 2026-11-28) -------------------
   // The fixed paths come before the ones with a connection id, so `apps` and `events` are never read as one.
   app.get(routes.listConnectionApps.path, async (c) => {
-    const q = parseWith(routes.listConnectionApps.query, { ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}) });
-    return reply(c, routes.listConnectionApps.response, await service.listConnectionApps(actor(c), q.search));
+    const q = parseWith(routes.listConnectionApps.query, {
+      ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    return reply(c, routes.listConnectionApps.response, await service.listConnectionApps(actor(c), q));
   });
   app.get(routes.listConnectionTriggers.path, async (c) => {
     const { app: slug } = parseWith(routes.listConnectionTriggers.params, c.req.param());
@@ -773,6 +776,24 @@ export function buildHttpApp(deps: {
     const { spaceId, connectionId } = parseWith(routes.deleteSpaceConnection.params, c.req.param());
     await service.deleteSpaceConnection(actor(c), spaceId, connectionId);
     return reply(c, routes.deleteSpaceConnection.response, {});
+  });
+  app.get(routes.listConnectionTools.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.listConnectionTools.params, c.req.param());
+    const q = parseWith(routes.listConnectionTools.query, {
+      ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}),
+      ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}),
+    });
+    return reply(c, routes.listConnectionTools.response, { tools: await service.listConnectionTools(actor(c), spaceId, connectionId, q) });
+  });
+  app.post(routes.callConnectionTool.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.callConnectionTool.params, c.req.param());
+    const input = await body(c, routes.callConnectionTool.request);
+    return reply(c, routes.callConnectionTool.response, await service.callConnectionTool(actor(c), spaceId, connectionId, input));
+  });
+  app.get(routes.listConnectionCalls.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.listConnectionCalls.params, c.req.param());
+    const q = parseWith(routes.listConnectionCalls.query, { ...(c.req.query('limit') !== undefined ? { limit: c.req.query('limit') } : {}) });
+    return reply(c, routes.listConnectionCalls.response, { calls: await service.listConnectionCalls(actor(c), spaceId, connectionId, q) });
   });
   app.get(routes.listConnectionEvents.path, async (c) => {
     const { spaceId, connectionId } = parseWith(routes.listConnectionEvents.params, c.req.param());

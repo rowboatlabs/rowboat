@@ -13,6 +13,7 @@ import {
   canArchiveSpace,
   canSetSpaceGraph,
   canManageConnections,
+  canUseConnectionTool,
   canRemoveConnectionMember,
   canDeleteSpace,
   canRemoveFromSpace,
@@ -103,6 +104,15 @@ describe('policy', () => {
     expect(canRemoveConnectionMember(hermes)).toBeNull();
     expect(canRemoveConnectionMember(undefined)).toBeNull();
     expect(canRemoveFromOrg(adminRow, connection)).toMatchObject({ code: 'invalid_request' });
+    // Its tools: the admin's setting decides for every member alike; a tool not marked read-only is a write (2026-12-01).
+    const reads = { readOnly: true };
+    const writes = { readOnly: false };
+    expect(canUseConnectionTool('off', undefined, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('off', reads, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('read', undefined, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', reads, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', writes, 'Linear – Eng')).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/read only/) });
+    expect(canUseConnectionTool('write', writes, 'Linear – Eng')).toBeNull();
     // A mention of it is refused whoever asks, its owner included.
     expect(invocationRefusal(true, 0, { agent: connection, authorId: 'a' })).toEqual({ reason: 'not_permitted', message: 'Linear – Eng is a connection: it posts updates and takes no requests.' });
     expect(invocationRefusal(true, 0, { agent: hermes, authorId: 'a' })).toBeNull();
