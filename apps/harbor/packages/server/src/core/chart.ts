@@ -340,6 +340,11 @@ export class OrgChart {
       plan.dirtyPositions.add(position.id);
       return position;
     };
+    const namePosition = (ref: string, position: WorkingPosition): void => {
+      if (positionRefs.has(ref)) throw new HarborError('invalid_request', `${ref} is used twice`);
+      positionRefs.set(ref, position.id);
+      plan.created.positions[ref] = position.id;
+    };
     const change = (position: WorkingPosition): void => {
       position.updatedBy = by;
       position.updatedAt = at;
@@ -349,12 +354,13 @@ export class OrgChart {
       if (parent === undefined) atTop();
       else manages(podOf(parent));
     };
-    const addPod = (pod: WorkingPod, lead: { title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
+    const addPod = (pod: WorkingPod, lead: { ref?: string; title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
       pods.set(pod.spaceId, pod);
       plan.dirtyPods.add(pod.spaceId);
       plan.touched.add(pod.spaceId);
       reparented.add(pod.spaceId);
-      addPosition(pod, { title: lead?.title ?? 'Lead', lead: true, ...(lead?.holder ? { holder: lead.holder } : {}), ...(lead?.manual ? { manual: lead.manual } : {}) });
+      const made = addPosition(pod, { title: lead?.title ?? 'Lead', lead: true, ...(lead?.holder ? { holder: lead.holder } : {}), ...(lead?.manual ? { manual: lead.manual } : {}) });
+      if (lead?.ref !== undefined) namePosition(lead.ref, made);
     };
 
     for (const op of ops) {
@@ -419,9 +425,20 @@ export class OrgChart {
             if (pod.parent === undefined) atTop();
             else manages(podOf(pod.parent));
           }
-          for (const position of [...positions.values()]) if (position.podId === pod.spaceId) positions.delete(position.id);
+          for (const position of [...positions.values()]) {
+            if (position.podId !== pod.spaceId) continue;
+            positions.delete(position.id);
+            plan.dirtyPositions.delete(position.id);
+          }
           pods.delete(pod.spaceId);
           plan.dirtyPods.delete(pod.spaceId);
+          if (pod.newSpace) {
+            // Made and removed in one batch: there was never a space, so there is nothing to write or lock.
+            plan.touched.delete(pod.spaceId);
+            reparented.delete(pod.spaceId);
+            for (const [ref, id] of podIds) if (id === pod.spaceId) delete plan.created.pods[ref];
+            break;
+          }
           plan.removedPods.add(pod.spaceId);
           plan.touched.add(pod.spaceId);
           break;
@@ -433,11 +450,7 @@ export class OrgChart {
           if (count > 1 && (op.holder !== undefined || op.ref !== undefined)) throw new HarborError('invalid_request', 'several positions at once take no holder and no ref: fill them one by one');
           for (let i = 0; i < count; i++) {
             const position = addPosition(pod, { title: op.title, lead: false, ...(op.holder ? { holder: op.holder } : {}), ...(op.manual ? { manual: op.manual } : {}) });
-            if (op.ref !== undefined) {
-              if (positionRefs.has(op.ref)) throw new HarborError('invalid_request', `${op.ref} is used twice`);
-              positionRefs.set(op.ref, position.id);
-              plan.created.positions[op.ref] = position.id;
-            }
+            if (op.ref !== undefined) namePosition(op.ref, position);
           }
           plan.touched.add(pod.spaceId);
           break;
@@ -481,6 +494,8 @@ export class OrgChart {
           manages(pod);
           positions.delete(position.id);
           plan.dirtyPositions.delete(position.id);
+          // One the batch made and then removed was never there: its ref names nothing in the answer.
+          for (const [ref, id] of positionRefs) if (id === position.id) delete plan.created.positions[ref];
           plan.touched.add(pod.spaceId);
           break;
         }
@@ -489,7 +504,7 @@ export class OrgChart {
 
     // --- the chart the batch leaves must still be a chart -------------------------
     for (const pod of pods.values()) {
-      if (pod.parent !== undefined && plan.removedPods.has(pod.parent)) throw new HarborError('invalid_request', `${pod.name} is under a pod these changes remove: move or remove it first`);
+      if (pod.parent !== undefined && !pods.has(pod.parent)) throw new HarborError('invalid_request', `${pod.name} is under a pod these changes remove: move or remove it first`);
     }
     for (const id of reparented) {
       let up = pods.get(id)?.parent;
