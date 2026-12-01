@@ -27,7 +27,7 @@ import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { useMyTasks } from '@/lib/spaces-my-tasks'
-import { canChangeChart, myPodRows, useChart } from '@/lib/spaces-chart'
+import { canChangeChart, useChart } from '@/lib/spaces-chart'
 import { PodDialog } from '@/components/spaces/chart-pod-dialog'
 
 
@@ -175,22 +175,15 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    // Pods (2026-12-01, "pods, org charts and tasks"): a space that is a pod is listed under Pods, nested by the pod
-    // it is under, and not again under Spaces. The chart is one read per org, shared with the chart's own page.
+    // A pod is a space, and the sidebar lists it with the rest, as any channel: who sits under whom is the org chart's
+    // to show (Arjun, 2026-12-01: no Pods section and no indent; keep it as teams' channels are in Slack). The chart is
+    // still read here, once per org and shared with the chart's own page, to know which spaces are on it already.
     const { chart } = useChart(org.id, false)
-    const podRows = useMemo(() => {
-        const mine = new Map(org.spaces.map((space) => [space.id, space]))
-        return myPodRows(chart, new Set(mine.keys())).flatMap((row) => {
-            const space = mine.get(row.pod.spaceId)
-            return space && !space.archived ? [{ space, depth: row.depth }] : []
-        })
-    }, [chart, org.spaces])
-    const podIds = useMemo(() => new Set(podRows.map((row) => row.space.id)), [podRows])
     // Put on the org chart (2026-12-01): a space that is not a pod, offered to a member Harbor would accept the change from.
     const onChart = useMemo(() => new Set(chart.pods.map((pod) => pod.spaceId)), [chart.pods])
     const mayChangeChart = canChangeChart(chart, { memberId: org.memberId, admin: selfIsAdmin })
     const [adopting, setAdopting] = useState<OrgWithSpaces['spaces'][number] | null>(null)
-    const groups = org.spaces.filter((space) => !space.archived && !podIds.has(space.id)).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
+    const groups = org.spaces.filter((space) => !space.archived).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -209,7 +202,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         setRenameValue(space.name)
         setRenamingId(space.id)
     }
-    const spaceRow = (space: OrgWithSpaces['spaces'][number], depth = 0) => {
+    const spaceRow = (space: OrgWithSpaces['spaces'][number]) => {
         const active = activeSpace?.orgId === org.id && activeSpace.spaceId === space.id
         // Collapsed, the row carries the stream plus every followed
         // discussion; expanded, the discussions show their own and the
@@ -228,7 +221,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuItem>
         }
         return (
-                <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name} depth={depth}
+                <CollapsibleSpace key={space.id} orgId={org.id} spaceId={space.id} name={space.name}
                 showArchived={showArchived} countOverride={active ? activeDiscussionCount : undefined} enabled={!!renderDiscussions}
                 discussions={() => renderDiscussions?.(space.id)}>
                     {(expanded) => { const badge = expanded ? streamBadge(org.id, space.id, false) : summed; return (<>
@@ -405,16 +398,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
                 </SidebarMenu>
             </section>
-
-            {/* The pods you are in, above the ordinary spaces: each under the pod above it that you are also in. */}
-            {podRows.length > 0 && (
-                <section aria-label="Pods" className="spaces-sec mt-3.5">
-                    {sectionHead('Pods', onOpenChart ? { label: 'Open the org chart', text: chartActive ? 'Viewing' : 'Chart', onClick: () => onOpenChart(org.id) } : undefined)}
-                    <SidebarMenu className="mt-0.5 gap-0.5">
-                        {podRows.map((row) => spaceRow(row.space, row.depth))}
-                    </SidebarMenu>
-                </section>
-            )}
 
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {sectionHead('Spaces')}
@@ -613,10 +596,8 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
     </div>
 }
 
-function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, enabled = true, depth = 0 }: {
+function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, discussions, children, enabled = true }: {
     enabled?: boolean
-    /** How far under other pods this row sits (2026-12-01, the Pods section): each step is one indent. */
-    depth?: number
     orgId: string
     spaceId: string
     name: string
@@ -634,7 +615,7 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     // The highlight spans the whole row, arrow gutter included (2026-10-21), so it
     // lines up with the full-width rows above (Browse spaces, Agents). Without
     // discussions there is no gutter (spaces redesign, 2026-10-21): one left edge.
-    return <SidebarMenuItem data-depth={depth > 0 ? depth : undefined} style={depth > 0 ? { paddingLeft: Math.min(depth, 6) * 14 } : undefined}>
+    return <SidebarMenuItem>
         <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
                 className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"

@@ -4,7 +4,7 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 
 // The org chart in the renderer (2026-12-01, "pods, org charts and tasks";
 // harbor spec §7 The org chart). One chart per org, as this member may see
-// it: the page, the sidebar's Pods section, a task's position and a proposal's
+// it: the page, the sidebar's space menu, a task's position and a proposal's
 // card all read the same store.
 //
 // The chart is not on any space's log, so there is nothing to fold: Harbor
@@ -295,45 +295,6 @@ export function podsBelow<P extends Pick<Pod, 'spaceId' | 'parent'>>(pods: reado
     }
     walk(podId, 0)
     return out
-}
-
-export interface PodRow {
-    pod: Pod
-    depth: number
-}
-
-/**
- * The pods a member is in, for the sidebar: each under the nearest pod above
- * it that they are also in, so the nesting never shows a pod they are not a
- * member of. `memberOf` is the spaces in their own listing; archived pods
- * are left to the sidebar's Archived fold.
- */
-export function myPodRows(chart: Pick<Chart, 'pods'>, memberOf: ReadonlySet<string>): PodRow[] {
-    const mine = chart.pods.filter((p) => memberOf.has(p.spaceId) && !p.archived)
-    const byId = new Map(chart.pods.map((p) => [p.spaceId, p]))
-    const isMine = new Set(mine.map((p) => p.spaceId))
-    const nearest = (pod: Pod): string | undefined => {
-        let up = pod.parent
-        for (let depth = 0; up !== undefined && depth < 100; depth++) {
-            if (isMine.has(up)) return up
-            up = byId.get(up)?.parent
-        }
-        return undefined
-    }
-    const under = new Map<string | undefined, Pod[]>()
-    for (const pod of mine) {
-        const parent = nearest(pod)
-        under.set(parent, [...(under.get(parent) ?? []), pod])
-    }
-    const rows: PodRow[] = []
-    const walk = (parent: string | undefined, depth: number): void => {
-        for (const pod of (under.get(parent) ?? []).sort((a, b) => a.name.localeCompare(b.name))) {
-            rows.push({ pod, depth })
-            if (depth < 100) walk(pod.spaceId, depth + 1)
-        }
-    }
-    walk(undefined, 0)
-    return rows
 }
 
 /** The other positions a position's holder has, anywhere on the chart this reader sees. */

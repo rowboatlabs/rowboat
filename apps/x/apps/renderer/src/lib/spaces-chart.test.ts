@@ -10,7 +10,7 @@ const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => voi
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 
 import {
-    applyChart, canChangeChart, canHoldPosition, canManagePod, chartLine, childPods, countHolders, holdersLine, leadsPodOrAbove, myPodRows, otherPositionsOf,
+    applyChart, canChangeChart, canHoldPosition, canManagePod, chartLine, childPods, countHolders, holdersLine, leadsPodOrAbove, otherPositionsOf,
     positionRows, positionWork, resetChartStore, runLabel, topPods, useChart,
 } from './spaces-chart'
 import { MEMBERS, memberMap, pod, position, sampleChart } from './spaces-chart-fixtures.test-util'
@@ -126,13 +126,6 @@ describe('what a chart says', () => {
         expect(topPods(chart.pods).map((p) => p.name)).toEqual(['product', 'sales'])
         expect(childPods(chart.pods, 'product').map((p) => p.name)).toEqual(['backend', 'frontend'])
         expect(topPods([pod('orphan', { parent: 'gone' })]).map((p) => p.name)).toEqual(['orphan'])
-    })
-
-    it('lists the pods a member is in under the nearest pod above that they are also in', () => {
-        const deep: spaces.Chart = { pods: [...chart.pods, pod('web', { parent: 'frontend' }), pod('old', { archived: true })], positions: [] }
-        // In product, web and sales, but not in frontend between product and web.
-        expect(myPodRows(deep, new Set(['product', 'web', 'sales', 'old'])).map((row) => [row.pod.name, row.depth])).toEqual([['product', 0], ['web', 1], ['sales', 0]])
-        expect(myPodRows(deep, new Set())).toEqual([])
     })
 
     it('finds what else a holder holds, and who may hold a position at all', () => {
