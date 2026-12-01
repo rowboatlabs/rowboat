@@ -15,7 +15,7 @@ import { SpaceAccessContext } from '@/lib/spaces-access'
 import { noteTaskRefs, noteTasks, resetTaskStore } from '@/lib/spaces-tasks'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
-import { TaskCard, TaskRow, TaskTile } from './task-card'
+import { TaskCard, TaskDoneEntry, TaskRow, TaskTile, finishedDay } from './task-card'
 import { later, names, task } from './task-fixtures.test-util'
 
 // A task's card on its message, and the tile and row drawn from the same parts (2026-12-01).
@@ -57,6 +57,17 @@ describe('the task card', () => {
         expect(screen.getByText('Reviewer: Arjun')).toBeInTheDocument()
         expect(screen.getByText('Due Dec 10')).toBeInTheDocument()
         expect(screen.getByLabelText('2 outputs')).toHaveTextContent('2')
+    })
+
+    it('draws the description as Markdown, as the task view does, not as its source text', () => {
+        const { container } = mount(task({ description: 'Done when `sync.reconnect` passes **200 runs** on CI.' }))
+        const excerpt = container.querySelector('[data-task-excerpt]')!
+        expect(excerpt.querySelector('code')).toHaveTextContent('sync.reconnect')
+        expect(excerpt.querySelector('strong, [data-streamdown="strong"]')).toHaveTextContent('200 runs')
+        expect(excerpt.textContent).not.toMatch(/[`*]/)
+        // Cut off after a few lines, by the excerpt's own rule.
+        expect(excerpt).toHaveClass('space-task-excerpt')
+        expect((excerpt as HTMLElement).style.getPropertyValue('--task-excerpt-lines')).toBe('3')
     })
 
     it('shows the task as it stands: a live change folds onto a card posted earlier', () => {
@@ -143,5 +154,47 @@ describe('a tile and a row', () => {
         expect(screen.getByText('waiting on legal')).toBeInTheDocument()
         expect(screen.getByText('Release Bot')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Take' })).not.toBeInTheDocument()
+    })
+})
+
+describe('a finished task in the Done view', () => {
+    const entry = (of: spaces.Task, onOpen = vi.fn()) => render(<SpaceMembersProvider members={names}><ul><TaskDoneEntry task={of} onOpen={onOpen} /></ul></SpaceMembersProvider>)
+
+    it('says what came of it, links its outputs, and names who had it, who approved it and when it finished', () => {
+        const onOpen = vi.fn()
+        const { container } = entry(task({
+            status: 'done', result: 'p95 fell to `210 ms`.', assignee: 'bot', reviewer: 'arjun', updatedAt: later(90),
+            updatedBy: { memberId: 'arjun', actingMode: 'direct' }, outputs: [{ title: 'Report', url: 'https://example.com/report' }],
+        }), onOpen)
+        expect(container.querySelector('[data-task-excerpt] code')).toHaveTextContent('210 ms')
+        expect(screen.getByRole('link', { name: 'Report' })).toHaveAttribute('href', 'https://example.com/report')
+        expect(screen.getByText('Release Bot')).toBeInTheDocument()
+        expect(screen.getByText('Approved by Arjun')).toBeInTheDocument()
+        expect(container.querySelector('time')).toHaveAttribute('datetime', later(90))
+        expect(container.querySelector('time')).toHaveTextContent(/^Finished /)
+        fireEvent.click(screen.getByRole('button', { name: 'Ship the launch' }))
+        expect(onOpen).toHaveBeenCalled()
+    })
+
+    it('names who marked a task with no reviewer done, and says so when no result was written', () => {
+        entry(task({ status: 'done', assignee: 'gagan', updatedAt: later(5), updatedBy: { memberId: 'gagan', actingMode: 'direct' } }))
+        expect(screen.getByText('Marked done by Gagan')).toBeInTheDocument()
+        expect(screen.getByText('No result was written.')).toBeInTheDocument()
+    })
+
+    it('shows a cancelled task as cancelled, by whom', () => {
+        const { container } = entry(task({ status: 'cancelled', reviewer: 'arjun', updatedAt: later(5), updatedBy: { memberId: 'gagan', actingMode: 'direct' } }))
+        expect(container.querySelector('time')).toHaveTextContent(/^Cancelled /)
+        expect(screen.getByText('Cancelled by Gagan')).toBeInTheDocument()
+        expect(screen.queryByText(/Approved by/)).not.toBeInTheDocument()
+        expect(screen.getByText('Unassigned')).toBeInTheDocument()
+    })
+
+    it('files it under the day it finished, on the reader’s own calendar', () => {
+        const now = new Date(2026, 11, 10, 9, 0)
+        expect(finishedDay(new Date(2026, 11, 10, 0, 5).toISOString(), now)).toBe('Today')
+        expect(finishedDay(new Date(2026, 11, 9, 23, 55).toISOString(), now)).toBe('Yesterday')
+        expect(finishedDay(new Date(2026, 11, 1, 12, 0).toISOString(), now)).toMatch(/Dec 1$/)
+        expect(finishedDay(new Date(2025, 11, 1, 12, 0).toISOString(), now)).toMatch(/2025/)
     })
 })
