@@ -1,10 +1,8 @@
-import { useSpaceAccess, canActInSpace } from '@/lib/spaces-access'
-import { createContext, useContext, useMemo, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useContext, useMemo, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { AlertCircle, Ban, Clock, ExternalLink, Hand, Loader2, XCircle } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { useMemberNames } from '@/components/spaces/member-text'
-import { noteInvocations, useAgentCapabilities } from '@/hooks/use-space-invocations'
-import { toast } from '@/lib/toast'
+import { InvocationsContext, RUNNING, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
 import { cn } from '@/lib/utils'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 
@@ -19,53 +17,23 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 // (`steers`, 2026-11-05) says so: it can be cancelled until the agent takes
 // it, and is stopped with the turn, never on its own.
 
-interface InvocationsContextValue {
-    byMessage: ReadonlyMap<string, spaces.Invocation[]>
-    orgId: string
-    selfId: string | null
-    isAdmin: boolean
-}
-
-const InvocationsContext = createContext<InvocationsContextValue>({ byMessage: new Map(), orgId: '', selfId: null, isAdmin: false })
-
 export function SpaceInvocationsProvider({ children, ...value }: InvocationsContextValue & { children: ReactNode }) {
     const memo = useMemo(() => value, [value.byMessage, value.orgId, value.selfId, value.isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
     return <InvocationsContext.Provider value={memo}>{children}</InvocationsContext.Provider>
 }
 
-const RUNNING: readonly spaces.InvocationState[] = ['working', 'waiting']
-
 export function InvocationLines({ messageId }: { messageId: string }) {
-    const { byMessage, orgId, selfId, isAdmin } = useContext(InvocationsContext)
-    const { writable } = useSpaceAccess()
+    const { byMessage } = useContext(InvocationsContext)
     const names = useMemberNames()
     const list = (byMessage.get(messageId) ?? []).filter((i) => i.state !== 'done')
-    const running = list.filter((i) => RUNNING.includes(i.state)).map((i) => i.agentId)
-    const caps = useAgentCapabilities(orgId || undefined, running)
-    const [busy, setBusy] = useState<string | null>(null)
+    const actOn = useInvocationAct(list)
     if (list.length === 0) return null
-
-    const cancel = async (invocation: spaces.Invocation) => {
-        if (!canActInSpace(orgId, invocation.conversation.spaceId)) return
-        setBusy(invocation.id)
-        try {
-            const { invocation: updated } = await window.ipc.invoke('spaces:cancelInvocation', { orgId, invocationId: invocation.id })
-            noteInvocations(orgId, invocation.conversation.spaceId, [updated])
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not stop it', 'error')
-        } finally {
-            setBusy(null)
-        }
-    }
 
     return (
         <div className="mt-1 flex flex-col gap-0.5">
             {list.map((invocation) => {
                 const name = names.get(invocation.agentId) ?? 'The agent'
-                const mine = invocation.trigger.authorId === selfId
-                const canCancel = writable && mine && (invocation.state === 'queued' || invocation.state === 'pending')
-                // A folded steer is stopped with its turn (2026-11-05): Stop sits on the turn's own line.
-                const canStop = writable && RUNNING.includes(invocation.state) && !invocation.steers && (mine || isAdmin) && caps.get(invocation.agentId)?.stop === true
+                const act = actOn(invocation)
                 const { Icon, text, tone } = describe(invocation, name)
                 return (
                     <div key={invocation.id} data-invocation={invocation.state} className={cn('flex items-center gap-1.5 text-[12.5px]', tone)}>
@@ -76,19 +44,14 @@ export function InvocationLines({ messageId }: { messageId: string }) {
                                 Open <ExternalLink className="size-3" />
                             </button>
                         )}
-                        {canCancel && (
-                            <button type="button" disabled={busy === invocation.id} onClick={() => void cancel(invocation)} className="shrink-0 font-medium underline-offset-2 hover:underline">
-                                Cancel
-                            </button>
-                        )}
-                        {canStop && (
+                        {act && (
                             <button
                                 type="button"
-                                disabled={busy === invocation.id || invocation.stopRequested}
-                                onClick={() => void cancel(invocation)}
-                                className="shrink-0 font-medium text-destructive underline-offset-2 hover:underline disabled:text-muted-foreground disabled:no-underline"
+                                disabled={act.disabled}
+                                onClick={act.run}
+                                className={cn('shrink-0 font-medium underline-offset-2 hover:underline', act.stops && 'text-destructive disabled:text-muted-foreground disabled:no-underline')}
                             >
-                                {invocation.stopRequested ? 'Stopping…' : 'Stop'}
+                                {act.label}
                             </button>
                         )}
                     </div>
