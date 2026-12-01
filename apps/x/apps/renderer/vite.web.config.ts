@@ -39,7 +39,12 @@ export default defineConfig({
   },
   // Its own static files: the theme script and the icon, not the desktop's public/.
   publicDir: 'web-public',
-  server: { port: 5174, strictPort: true },
+  server: {
+    port: 5174,
+    strictPort: true,
+    // What vercel.json passes on in production (web huddles, 2026-12-01).
+    proxy: { '/_rowboat': { target: process.env.ROWBOAT_API_URL ?? 'https://api.x.rowboatlabs.com', changeOrigin: true, rewrite: (p) => p.replace(/^\/_rowboat/, '') } },
+  },
   preview: { port: 5174, strictPort: true },
   build: {
     outDir: OUT_DIR,

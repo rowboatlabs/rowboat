@@ -15,6 +15,11 @@ export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskP
 export { positionsIn, leadOf, reportsTo, rootPods, podsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
 export type { Chart, Pod, Position, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
+// Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
+export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
+export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionTrigger, ConnectionTriggerInput, ConnectionEvent, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
+// Tools (harbor spec §8 Space connections, tools, 2026-12-01): what agents may do with a connected app, its actions, and the record of their use.
+export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   Chart,

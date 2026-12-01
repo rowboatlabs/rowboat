@@ -27,6 +27,8 @@
 #     runs bill to their owners' Rowboat plans and there is no trial)
 #     HARBOR_BILLING_ISSUER (the issuer whose subjects are Rowboat accounts)
 #     HARBOR_BILLING_UPGRADE_URL (else the backend's own app address)
+#     With them spaces can also connect apps (space connections, 2026-11-28),
+#     which needs HARBOR_INTEGRATION_KEY to seal each connection's gateway key.
 
 FROM node:22-slim AS build
 RUN corepack enable

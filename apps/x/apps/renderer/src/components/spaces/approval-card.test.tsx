@@ -90,6 +90,101 @@ describe('ApprovalCard', () => {
         expect(screen.getByText(/Cancelled/)).toBeInTheDocument()
     })
 
+    // An agent's change through a space connection (spec §8 Space connections, tools, 2026-12-01): the account is the
+    // space's, so anyone here decides it, on a card that shows exactly what will run, and Harbor runs it once allowed.
+    describe('a connection’s action', () => {
+        const action = {
+            kind: 'connection_tool' as const, connectionId: 'C1', connectionName: 'Linear – Eng', appName: 'Linear', tool: 'LINEAR_CREATE_LINEAR_ISSUE', toolName: 'Create issue',
+            arguments: { team_id: 'ENG', title: 'Thread pane loses scroll position', priority: 2, labels: ['bug', 'p1'] } as Record<string, unknown>,
+        }
+        const request: spaces.Approval = {
+            ...open, agentId: 'scout', title: 'Create issue in Linear – Eng', detail: 'Linear Scout wants to run Create issue on Linear – Eng.', reason: 'Arjun asked for a ticket',
+            choices: ['allow_once', 'deny'], action,
+        }
+        const allowed = decided({ ...request, state: 'allowed', decision: 'allow_once', decidedBy: 'harsh' })
+        const pairs = () => {
+            const list = screen.getByLabelText('What it will run with')
+            const values = [...list.querySelectorAll('dd')].map((dd) => dd.textContent)
+            return [...list.querySelectorAll('dt')].map((dt, i) => [dt.textContent, values[i]])
+        }
+        beforeEach(() => {
+            // The agent is Harsh's; the person looking is not Harsh.
+            roster.members = [{ id: 'scout', displayName: 'Linear Scout', role: 'member', kind: 'agent', ownerId: 'harsh' }]
+        })
+
+        it('open: shows what will run, argument by argument, and anyone here may allow or deny it, not only the agent’s owner', async () => {
+            render(<ApprovalCard approval={request} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText('Create issue in Linear – Eng')).toBeInTheDocument()
+            expect(screen.getByText('Linear Scout wants to run Create issue on Linear – Eng.')).toBeInTheDocument()
+            expect(screen.getByText('Why: Arjun asked for a ticket')).toBeInTheDocument()
+            expect(pairs()).toEqual([['team_id', 'ENG'], ['title', 'Thread pane loses scroll position'], ['priority', '2'], ['labels', '["bug","p1"]']])
+            expect(screen.queryByText(/Waiting for Harsh/)).toBeNull()
+            expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Allow once', 'Deny'])
+
+            reply = allowed
+            fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+            await screen.findByText(/Allowed once by Harsh/)
+            expect(invoke).toHaveBeenCalledWith('spaces:decideApproval', { orgId: 'org-1', spaceId: 'S1', approvalId: 'ap1', decision: 'allow_once' })
+        })
+
+        it('keeps a long action readable: long values are cut and arguments past the eighth are folded, until asked for', () => {
+            const long = 'x'.repeat(400)
+            const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`field_${i + 1}`, i === 0 ? long : `value ${i + 1}`]))
+            render(<ApprovalCard approval={{ ...request, action: { ...action, arguments: many } }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(pairs()).toHaveLength(8)
+            expect(pairs()[0]![1]).toBe(`${'x'.repeat(160)}…`)
+            fireEvent.click(screen.getByRole('button', { name: 'Show all 11 arguments' }))
+            expect(pairs()).toHaveLength(11)
+            expect(pairs()[0]![1]).toBe(long)
+            expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+            cleanup()
+
+            // Few arguments, one of them long: the button offers the values, not more arguments.
+            render(<ApprovalCard approval={{ ...request, action: { ...action, arguments: { body: long } } }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            fireEvent.click(screen.getByRole('button', { name: 'Show the full values' }))
+            expect(pairs()).toEqual([['body', long]])
+            cleanup()
+
+            render(<ApprovalCard approval={{ ...request, action: { ...action, arguments: {} } }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText('It takes no arguments.')).toBeInTheDocument()
+        })
+
+        it('allowed: says it is running until Harbor records what the app answered', () => {
+            const justNow = new Date().toISOString()
+            render(<ApprovalCard approval={{ ...allowed, decidedAt: justNow, updatedAt: justNow }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText(/Allowed once by Harsh/)).toBeInTheDocument()
+            expect(screen.getByText('Running…')).toBeInTheDocument()
+            expect(screen.queryAllByRole('button')).toHaveLength(0)
+            // What ran stays on the card.
+            expect(pairs()[0]).toEqual(['team_id', 'ENG'])
+        })
+
+        it('allowed long ago with nothing recorded: says it did not run, as Harbor tells the agent, instead of running forever', () => {
+            render(<ApprovalCard approval={allowed} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText('It was allowed but did not run.')).toBeInTheDocument()
+            expect(screen.queryByText('Running…')).toBeNull()
+        })
+
+        it('ran: names the connection it ran on', () => {
+            render(<ApprovalCard approval={{ ...allowed, outcome: {} }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText('Ran on Linear – Eng.')).toBeInTheDocument()
+            expect(screen.queryByText('Running…')).toBeNull()
+        })
+
+        it('refused: says the app refused it, in the app’s words', () => {
+            render(<ApprovalCard approval={{ ...allowed, outcome: { error: 'Team ENG is archived' } }} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText('Linear refused it: Team ENG is archived')).toBeInTheDocument()
+            expect(screen.queryByText(/Ran on/)).toBeNull()
+        })
+
+        it('denied: says who denied it and why, and nothing ran', () => {
+            render(<ApprovalCard approval={decided({ ...request, state: 'denied', decision: 'deny', decidedBy: 'me', note: 'wrong team' })} orgId="org-1" selfMemberId="me" memberNames={names} />)
+            expect(screen.getByText(/Denied by you/)).toBeInTheDocument()
+            expect(screen.getByText(/wrong team/)).toBeInTheDocument()
+            expect(screen.queryByText(/Running|Ran on|refused/)).toBeNull()
+        })
+    })
+
     // A super agent's request (2026-11-02): its owner decides, and the card says what Harbor did.
     describe('a super agent’s request', () => {
         const request: spaces.Approval = { ...open, agentId: 'boss', title: 'Create a Hermes agent named Helper', choices: ['allow_once', 'deny'], action: { kind: 'create_agent', displayName: 'Helper', agentKind: 'hermes' } }

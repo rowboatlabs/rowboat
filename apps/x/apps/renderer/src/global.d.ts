@@ -41,6 +41,7 @@ declare global {
       spaces: boolean;
       /** False in the browser build: no core runs beside the page (src/web/host.ts). */
       localRuntime?: boolean;
+      webHuddles?: boolean;
     };
   }
 }
