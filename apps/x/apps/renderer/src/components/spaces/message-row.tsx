@@ -24,6 +24,7 @@ import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
 import { ApprovalCard } from '@/components/spaces/approval-card'
 import { CalendarCard } from '@/components/spaces/calendar-card'
+import { TaskCard } from '@/components/spaces/task-card'
 import { PollCard } from '@/components/spaces/poll-card'
 import { MessageSecretsCard } from '@/components/spaces/message-secrets'
 import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
@@ -437,6 +438,10 @@ function MessageRowImpl({
                     // A calendar event's card (2026-11-28) replaces the body, which is
                     // Harbor's text for it, read by agents and older clients.
                     <CalendarCard entry={message.calendarEntry} />
+                ) : message.task ? (
+                    // A task's card (2026-12-01, "pods, org charts and tasks") replaces the
+                    // body, which is Harbor's text for it, read by agents and older clients.
+                    <TaskCard task={message.task} />
                 ) : message.poll ? (
                     // The card replaces the body — the body is the poll's
                     // markdown fallback for poll-blind clients, not content.

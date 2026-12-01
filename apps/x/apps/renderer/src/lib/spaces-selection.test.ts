@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { railKey, readRailSelection } from './spaces-selection'
 
 describe('space collection navigation', () => {
-    it.each(['files', 'discussions', 'settings', 'graph', 'calendar'] as const)('round-trips the %s destination through history', (kind) => {
+    it.each(['files', 'discussions', 'settings', 'graph', 'calendar', 'tasks'] as const)('round-trips the %s destination through history', (kind) => {
         const restored = readRailSelection(JSON.parse(JSON.stringify({ kind })))
         expect(restored).toEqual({ kind })
         expect(railKey(restored)).toBe(kind)
@@ -20,6 +20,13 @@ describe('space collection navigation', () => {
         expect(readRailSelection(JSON.parse(JSON.stringify(onEvent)))).toEqual(onEvent)
         expect(railKey(onEvent)).not.toBe(railKey({ kind: 'calendar' }))
         expect(readRailSelection({ kind: 'calendar', entryId: 42 })).toEqual({ kind: 'calendar' })
+    })
+    it('keeps the task a tasks selection has open, and drops one that is not an id', () => {
+        const onTask = { kind: 'tasks', taskId: 'task-1' } as const
+        expect(readRailSelection(JSON.parse(JSON.stringify(onTask)))).toEqual(onTask)
+        expect(railKey(onTask)).not.toBe(railKey({ kind: 'tasks' }))
+        expect(railKey(onTask)).not.toBe(railKey({ kind: 'tasks', taskId: 'task-2' }))
+        expect(readRailSelection({ kind: 'tasks', taskId: 42 })).toEqual({ kind: 'tasks' })
     })
     it('continues rejecting malformed asset selections', () => {
         expect(readRailSelection({ kind: 'file', path: 'README.md' })).toEqual({ kind: 'general' })

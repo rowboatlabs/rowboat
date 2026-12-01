@@ -1,4 +1,4 @@
-import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space } from '@rowboat/spaces-protocol';
+import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space, Task } from '@rowboat/spaces-protocol';
 import { BUILT_IN_CONNECTION } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
@@ -402,6 +402,29 @@ export function agentsManagedBy(actor: Member): 'all' | 'owned' {
 }
 
 // --- invoking agent members (spec §8 Invoking agent members, 2026-09-30) -----
+
+/**
+ * Marking a task done (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * The content plane is role-flat and any member changes any task, with this
+ * exception: a task that has a reviewer is finished by that reviewer alone,
+ * or the member doing the work could approve it themselves. On the member
+ * id, never the acting mode: a member's agent counts as the member.
+ */
+export function canFinishTask(actor: { memberId: string }, task: Pick<Task, 'reviewer'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.memberId) return null;
+  return { code: 'forbidden', message: 'this task has a reviewer: only they can mark it done' };
+}
+
+/**
+ * Changing or removing a task's reviewer, once it has one: the reviewer, the
+ * member who opened the task, or an admin. Otherwise `canFinishTask` would
+ * fall to anyone who first took the reviewer off. Naming the first reviewer
+ * is any member's.
+ */
+export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 'createdBy'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.id || task.createdBy.memberId === actor.id || actor.role === 'admin') return null;
+  return { code: 'forbidden', message: "only a task's reviewer, the member who opened it, or an admin can change its reviewer" };
+}
 
 /**
  * How many agent hand-offs may lead to an invocation. A person's mention is

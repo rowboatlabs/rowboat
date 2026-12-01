@@ -117,6 +117,22 @@ describe('the chat list', () => {
         expect(openAgents).toHaveBeenCalledTimes(2)
     })
 
+    it('offers My tasks beside Activity and Threads, with how many there are (2026-12-01)', async () => {
+        const mine = ['T1', 'T2'].map((id) => ({ id, spaceId: 'main', title: id, status: 'open', waitsOn: [], outputs: [], createdBy: { memberId: 'me', actingMode: 'direct' }, createdAt: '2026-12-01T10:00:00.000Z' }))
+        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:myTasks' ? { tasks: mine, refs: [] } : { threads: [], spaces: [] })) })
+        const openMyTasks = vi.fn()
+        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn(), onOpenMyTasks: openMyTasks })
+        const row = screen.getByRole('button', { name: /My tasks/ })
+        expect(screen.getByRole('button', { name: /Threads/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(await within(row).findByLabelText('2 tasks')).toHaveTextContent('2')
+        fireEvent.click(row)
+        expect(openMyTasks).toHaveBeenCalledWith(org.id)
+        cleanup()
+        // Without a way to open it, there is no row.
+        nav({ onOpenActivity: vi.fn() })
+        expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
+    })
+
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {
         nav()
         fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])

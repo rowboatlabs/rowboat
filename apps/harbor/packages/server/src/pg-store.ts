@@ -10,6 +10,8 @@ import type {
   ConnectorCapabilities,
   Approval,
   CalendarEntry,
+  Task,
+  TaskStatus,
   ApprovalState,
   Invocation,
   InvocationOptionValues,
@@ -326,6 +328,7 @@ interface MessageRow {
   poll: Poll | null;
   approval?: Approval | null;
   calendar_entry?: CalendarEntry | null;
+  task?: Task | null;
   stream_offset: number;
   mentions: string[] | null;
   mentions_here: boolean | null;
@@ -373,6 +376,8 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.approval !== null && r.approval !== undefined ? { approval: r.approval } : {}),
     // A calendar entry's card keeps the entry as posted; the current one folds in on reads (2026-11-28).
     ...(r.calendar_entry ? { calendarEntry: r.calendar_entry } : {}),
+    // A task's card keeps the task as posted; the current one folds in on reads (2026-12-01).
+    ...(r.task ? { task: r.task } : {}),
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
@@ -1317,8 +1322,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1341,6 +1346,7 @@ export class PgStore implements Store {
         message.secrets ? JSON.stringify(message.secrets) : null,
         message.session?.title ?? null,
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
+        message.task ? JSON.stringify(message.task) : null,
       ],
     );
   }
@@ -1452,7 +1458,7 @@ export class PgStore implements Store {
 
   async markMessageDeleted(spaceId: string, messageId: string, deletedAt: string): Promise<void> {
     await this.sql.query(
-      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
+      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
        where space_id = $1 and id = $2`,
       [spaceId, messageId, deletedAt],
     );
@@ -1463,7 +1469,7 @@ export class PgStore implements Store {
     // Redact the stored message event too — replay must never resurrect the
     // body (nor a poll, which is content the same way).
     await this.sql.query(
-      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
+      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
          'body', '', 'deletedAt', $3::text, 'mentions', '[]'::jsonb, 'mentionsHere', false, 'mentionsRowboat', false))
        where space_id = $1 and event->>'type' = 'message' and event->'message'->>'id' = $2`,
       [spaceId, messageId, deletedAt],
@@ -2149,6 +2155,63 @@ export class PgStore implements Store {
   async listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]> {
     if (ids.length === 0) return [];
     const rows = await this.sql.query<{ data: CalendarEntry }>('select data from calendar_entries where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  async putTask(task: Task): Promise<void> {
+    await this.sql.query(
+      `insert into tasks (space_id, id, status, assignee, reviewer, parent_space, parent_id, data)
+       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       on conflict (space_id, id) do update set
+         status = excluded.status, assignee = excluded.assignee, reviewer = excluded.reviewer,
+         parent_space = excluded.parent_space, parent_id = excluded.parent_id, data = excluded.data`,
+      [task.spaceId, task.id, task.status, task.assignee ?? null, task.reviewer ?? null, task.parent?.spaceId ?? null, task.parent?.taskId ?? null, JSON.stringify(task)],
+    );
+  }
+
+  async getTask(spaceId: string, id: string): Promise<Task | undefined> {
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]> {
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = $1 and ($2::text[] is null or status = any($2::text[])) and ($3::text is null or assignee = $3)
+       order by id desc limit $4`,
+      [spaceId, filter.statuses ? [...filter.statuses] : null, filter.assignee ?? null, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]> {
+    // Org-scoped through the space, as getSpace is: another org's task can never name this one into view.
+    const rows = await this.sql.query<{ data: Task }>(
+      `select t.data from tasks t join spaces s on s.id = t.space_id
+       where s.org_id = $1 and t.parent_space = $2 and t.parent_id = $3
+       order by t.id limit $4`,
+      [this.orgId, parentSpaceId, parentTaskId, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = any($2::text[])
+         and ((assignee = $1 and status not in ('done', 'cancelled')) or (reviewer = $1 and status = 'in_review'))
+       order by id desc limit $3`,
+      [memberId, spaceIds, limit],
+    );
     return rows.map((r) => r.data);
   }
 

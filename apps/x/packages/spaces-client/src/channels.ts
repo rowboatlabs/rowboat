@@ -26,6 +26,7 @@ export type HarborChannel =
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
   | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph'
   | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
+  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
@@ -348,6 +349,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       getClient(args.orgId).postMessage(args.spaceId, {
         ...(args.threadRoot ? { threadRoot: args.threadRoot } : {}),
         ...(args.calendarEntryId ? { calendarEntryId: args.calendarEntryId } : {}),
+        ...(args.taskId ? { taskId: args.taskId } : {}),
         ...(args.anchorChangeSetId ? { anchorChangeSetId: args.anchorChangeSetId } : {}),
         body: args.body,
         ...(args.poll ? { poll: args.poll } : {}),
@@ -365,6 +367,22 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:updateCalendarEntry': async ({ orgId, spaceId, entryId, ...patch }) => getClient(orgId).updateCalendarEntry(spaceId, entryId, patch),
 
     'spaces:deleteCalendarEntry': async (args) => getClient(args.orgId).deleteCalendarEntry(args.spaceId, args.entryId),
+
+    'spaces:listTasks': async (args) =>
+      getClient(args.orgId).listTasks(args.spaceId, {
+        ...(args.status ? { status: args.status } : {}),
+        ...(args.assignee ? { assignee: args.assignee } : {}),
+      }),
+
+    'spaces:getTask': async (args) => getClient(args.orgId).getTask(args.spaceId, args.taskId),
+
+    'spaces:createTask': async ({ orgId, spaceId, ...task }) => getClient(orgId).createTask(spaceId, task),
+
+    'spaces:updateTask': async ({ orgId, spaceId, taskId, ...patch }) => getClient(orgId).updateTask(spaceId, taskId, patch),
+
+    'spaces:takeTask': async (args) => getClient(args.orgId).takeTask(args.spaceId, args.taskId),
+
+    'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
 
     'spaces:reactToMessage': async (args) => ({
       message: await getClient(args.orgId).reactToMessage(args.spaceId, args.messageId, {

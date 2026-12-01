@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ChangeSet } from './changeset.js';
-import { Attribution, CalendarEntry, Member, Membership, Message, MessageDeletion, MessageEdit, PollEnd, PollVote, Reaction, SessionMark, Space, SpaceKind, Topic, TopicRemoval } from './core.js';
+import { Attribution, CalendarEntry, Member, Membership, Message, MessageDeletion, MessageEdit, PollEnd, PollVote, Reaction, SessionMark, Space, SpaceKind, Task, Topic, TopicRemoval } from './core.js';
 import { AssetId, MemberId, MessageId, SpaceId, StreamOffset } from './ids.js';
 import { Approval } from './approval.js';
 import { Invocation, InvocationActivity, InvocationId } from './invocation.js';
@@ -91,6 +91,18 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     type: z.literal('calendar_entry'),
     entry: CalendarEntry,
     action: z.enum(['created', 'updated', 'deleted']),
+    by: Attribution,
+  }),
+  /**
+   * A task created or changed (2026-12-01, "pods, org charts and tasks" in
+   * rowboat): the whole task as it now stands. Clients redraw it in the
+   * space's tasks and on its card, the message whose `task` has this id. A
+   * change that changes nothing emits nothing.
+   */
+  z.object({
+    type: z.literal('task'),
+    task: Task,
+    action: z.enum(['created', 'updated']),
     by: Attribution,
   }),
   MembershipEvent,
