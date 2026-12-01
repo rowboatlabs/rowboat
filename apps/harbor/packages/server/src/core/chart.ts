@@ -20,7 +20,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
-import { canAccessSpace, canApplyChart, canDismissChartProposal, canHoldPosition, canManagePod, canPlaceAtTop, canWriteSpace, enforce } from '../policy.js';
+import { canAccessSpace, canApplyChart, canChangePodIn, canDismissChartProposal, canHoldPosition, canManagePod, canPlaceAtTop, canWriteSpace, enforce } from '../policy.js';
 import type { StoredPod, StoredPosition } from '../store.js';
 import type { Assets } from './assets.js';
 import { chartProposalBody, positionsFilledBody, type NewHolder } from './chart-card.js';
@@ -82,6 +82,8 @@ interface Plan {
   /** The pod spaces the batch changes directly: the member applying it must be in each that already exists. */
   touched: Set<string>;
   created: { pods: Record<string, string>; positions: Record<string, string> };
+  /** The pods the batch made, adopted or moved: each has a new pod above it, or none. */
+  reparented: Set<string>;
   /** Every space the batch writes to. */
   lockSpaces: string[];
 }
@@ -283,9 +285,9 @@ export class OrgChart {
       if (space) pods.set(p.spaceId, { ...p, name: space.name, visibility: space.visibility, fresh: false, newSpace: false });
     }
     const positions = new Map<string, WorkingPosition>(storedPositions.map((p) => [p.id, { ...p }]));
-    const plan: Plan = { pods, positions, before, spaces, removedPods: new Set(), dirtyPods: new Set(), renamed: new Set(), dirtyPositions: new Set(), touched: new Set(), created: { pods: {}, positions: {} }, lockSpaces: [] };
+    const plan: Plan = { pods, positions, before, spaces, removedPods: new Set(), dirtyPods: new Set(), renamed: new Set(), dirtyPositions: new Set(), touched: new Set(), created: { pods: {}, positions: {} }, reparented: new Set(), lockSpaces: [] };
     const positionRefs = new Map<string, string>();
-    const reparented = new Set<string>();
+    const reparented = plan.reparented;
 
     const leadHolder = (state: ReadonlyMap<string, StoredPosition>, podId: string): string | undefined => {
       for (const p of state.values()) if (p.podId === podId && p.lead) return p.holder;
@@ -303,6 +305,17 @@ export class OrgChart {
     const manages = (pod: WorkingPod): void => {
       if (mode === 'propose' || pod.fresh) return;
       enforce(canManagePod(actor, leadsOrAbove(pod.spaceId), pod.name));
+    };
+    /**
+     * Managing the pod a pod is under, to move or remove it. Judged by id on
+     * the chart as it stood, so it holds whether or not the member can see
+     * that pod (an admin moves a pod out from under a private one they are
+     * not in) and whether or not the batch has already removed it (a pod and
+     * the pods under it go in one batch, in any order). It never names it.
+     */
+    const managesAbove = (parentId: string): void => {
+      if (mode === 'propose' || pods.get(parentId)?.fresh) return;
+      enforce(canManagePod(actor, leadsOrAbove(parentId), 'the pod it is under'));
     };
     const atTop = (): void => {
       if (mode === 'apply') enforce(canPlaceAtTop(actor));
@@ -340,6 +353,11 @@ export class OrgChart {
       plan.dirtyPositions.add(position.id);
       return position;
     };
+    const namePosition = (ref: string, position: WorkingPosition): void => {
+      if (positionRefs.has(ref)) throw new HarborError('invalid_request', `${ref} is used twice`);
+      positionRefs.set(ref, position.id);
+      plan.created.positions[ref] = position.id;
+    };
     const change = (position: WorkingPosition): void => {
       position.updatedBy = by;
       position.updatedAt = at;
@@ -349,12 +367,13 @@ export class OrgChart {
       if (parent === undefined) atTop();
       else manages(podOf(parent));
     };
-    const addPod = (pod: WorkingPod, lead: { title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
+    const addPod = (pod: WorkingPod, lead: { ref?: string; title?: string; holder?: string; manual?: ManualSpec } | undefined): void => {
       pods.set(pod.spaceId, pod);
       plan.dirtyPods.add(pod.spaceId);
       plan.touched.add(pod.spaceId);
       reparented.add(pod.spaceId);
-      addPosition(pod, { title: lead?.title ?? 'Lead', lead: true, ...(lead?.holder ? { holder: lead.holder } : {}), ...(lead?.manual ? { manual: lead.manual } : {}) });
+      const made = addPosition(pod, { title: lead?.title ?? 'Lead', lead: true, ...(lead?.holder ? { holder: lead.holder } : {}), ...(lead?.manual ? { manual: lead.manual } : {}) });
+      if (lead?.ref !== undefined) namePosition(lead.ref, made);
     };
 
     for (const op of ops) {
@@ -399,7 +418,7 @@ export class OrgChart {
               // Moving a pod is an act of whoever manages where it was and where it goes: its own lead cannot lift it out.
               if (mode === 'apply' && !pod.fresh) {
                 if (pod.parent === undefined) atTop();
-                else manages(podOf(pod.parent));
+                else managesAbove(pod.parent);
               }
               place(parent);
               if (parent === undefined) delete pod.parent;
@@ -417,11 +436,22 @@ export class OrgChart {
           const pod = podOf(op.pod);
           if (mode === 'apply' && !pod.fresh) {
             if (pod.parent === undefined) atTop();
-            else manages(podOf(pod.parent));
+            else managesAbove(pod.parent);
           }
-          for (const position of [...positions.values()]) if (position.podId === pod.spaceId) positions.delete(position.id);
+          for (const position of [...positions.values()]) {
+            if (position.podId !== pod.spaceId) continue;
+            positions.delete(position.id);
+            plan.dirtyPositions.delete(position.id);
+          }
           pods.delete(pod.spaceId);
           plan.dirtyPods.delete(pod.spaceId);
+          if (pod.newSpace) {
+            // Made and removed in one batch: there was never a space, so there is nothing to write or lock.
+            plan.touched.delete(pod.spaceId);
+            reparented.delete(pod.spaceId);
+            for (const [ref, id] of podIds) if (id === pod.spaceId) delete plan.created.pods[ref];
+            break;
+          }
           plan.removedPods.add(pod.spaceId);
           plan.touched.add(pod.spaceId);
           break;
@@ -433,11 +463,7 @@ export class OrgChart {
           if (count > 1 && (op.holder !== undefined || op.ref !== undefined)) throw new HarborError('invalid_request', 'several positions at once take no holder and no ref: fill them one by one');
           for (let i = 0; i < count; i++) {
             const position = addPosition(pod, { title: op.title, lead: false, ...(op.holder ? { holder: op.holder } : {}), ...(op.manual ? { manual: op.manual } : {}) });
-            if (op.ref !== undefined) {
-              if (positionRefs.has(op.ref)) throw new HarborError('invalid_request', `${op.ref} is used twice`);
-              positionRefs.set(op.ref, position.id);
-              plan.created.positions[op.ref] = position.id;
-            }
+            if (op.ref !== undefined) namePosition(op.ref, position);
           }
           plan.touched.add(pod.spaceId);
           break;
@@ -481,6 +507,8 @@ export class OrgChart {
           manages(pod);
           positions.delete(position.id);
           plan.dirtyPositions.delete(position.id);
+          // One the batch made and then removed was never there: its ref names nothing in the answer.
+          for (const [ref, id] of positionRefs) if (id === position.id) delete plan.created.positions[ref];
           plan.touched.add(pod.spaceId);
           break;
         }
@@ -489,7 +517,7 @@ export class OrgChart {
 
     // --- the chart the batch leaves must still be a chart -------------------------
     for (const pod of pods.values()) {
-      if (pod.parent !== undefined && plan.removedPods.has(pod.parent)) throw new HarborError('invalid_request', `${pod.name} is under a pod these changes remove: move or remove it first`);
+      if (pod.parent !== undefined && !pods.has(pod.parent)) throw new HarborError('invalid_request', `${pod.name} is under a pod these changes remove: move or remove it first`);
     }
     for (const id of reparented) {
       let up = pods.get(id)?.parent;
@@ -553,7 +581,7 @@ export class OrgChart {
       if (pod?.newSpace) continue;
       const space = spaces.get(id);
       if (!space) continue;
-      enforce(canAccessSpace(space, await store.getMembership(id, ctx.memberId)));
+      enforce(canChangePodIn(space, await store.getMembership(id, ctx.memberId)));
       if (!plan.removedPods.has(id)) enforce(canWriteSpace(space));
     }
     for (const id of plan.renamed) {
@@ -630,7 +658,9 @@ export class OrgChart {
       const pod = pods.get(id);
       if (!pod) continue;
       for (const position of changed) if (position.podId === id && arrived(position)) await this.join(id, position.holder!, at, by, added);
-      const above = pod.parent !== undefined ? leadOf(positions, pod.parent)?.holder : undefined;
+      // The lead above joins when the pod comes under it, or when it becomes the lead: not on every change, or a lead who left would be put back.
+      const under = pod.parent !== undefined && (pod.fresh || plan.reparented.has(id) || leadOf(before.positions, pod.parent)?.holder !== leadOf(positions, pod.parent)?.holder);
+      const above = under ? leadOf(positions, pod.parent!)?.holder : undefined;
       if (above !== undefined) await this.join(id, above, at, by, added);
     }
 

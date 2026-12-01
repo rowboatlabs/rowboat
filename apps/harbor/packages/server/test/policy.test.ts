@@ -28,6 +28,7 @@ import {
   canPlaceAtTop,
   canHoldPosition,
   canDismissChartProposal,
+  canChangePodIn,
   canHandSecrets,
   canReadSecret,
   canCreateAgentKey,
@@ -379,6 +380,12 @@ describe('the org chart (2026-12-01)', () => {
     expect(canManagePod(person, false, 'sales')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('leads sales') });
     expect(canPlaceAtTop(admin)).toBeNull();
     expect(canPlaceAtTop(person)).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('a pod is changed by a member of its space, an admin included', () => {
+    const space = { id: 'S1', name: 'sales', createdAt: '2026-12-01T00:00:00.000Z', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false } as Space;
+    expect(canChangePodIn(space, { spaceId: 'S1', memberId: 'arjun', joinedAt: '2026-12-01T00:00:00.000Z' })).toBeNull();
+    expect(canChangePodIn(space, undefined)).toMatchObject({ code: 'forbidden', message: expect.stringContaining('join sales to change it') });
   });
 
   it('a person or a team agent holds a position; a personal agent, or no one of this org, does not', () => {

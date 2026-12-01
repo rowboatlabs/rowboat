@@ -230,6 +230,56 @@ describe('what the chart must stay', () => {
     expect(positionsIn(swapped.chart, spaceId).map((p) => [p.title, p.holder])).toEqual([['A', 'tushar'], ['B', 'arjun']]);
   });
 
+  it('a batch names what it made, a new pod’s lead included, to change or remove it', async () => {
+    const top = await makePod('refs', [{ op: 'create_position', pod: 'new:p', title: 'Engineer', holder: 'tushar' }]);
+    const engineer = titled(await chart(), top, 'Engineer');
+    // A new pod whose lead is a position that already exists: move it in, make it the lead, and drop the lead the pod was made with.
+    const made = await apply([
+      { op: 'create_pod', ref: 'new:x', name: 'refs-under', parent: top, lead: { ref: 'new:l' } },
+      { op: 'update_pod', pod: 'new:x', purpose: 'Named by its ref' },
+      { op: 'update_position', position: engineer.id, pod: 'new:x', lead: true },
+      { op: 'remove_position', position: 'new:l' },
+    ]);
+    const under = made.created.pods['new:x']!;
+    expect(made.created.positions).toEqual({});
+    expect(pod(made.chart, 'refs-under')).toMatchObject({ purpose: 'Named by its ref', parent: top });
+    expect(positionsIn(made.chart, under).map((p) => [p.id, p.title, p.lead, p.holder])).toEqual([[engineer.id, 'Engineer', true, 'tushar']]);
+    // A lead named by its ref is in the answer, and can be filled later in the batch.
+    const named = await apply([{ op: 'create_pod', ref: 'new:y', name: 'refs-named', parent: top, lead: { ref: 'new:l', title: 'Head' } }, { op: 'update_position', position: 'new:l', holder: 'priya' }]);
+    expect(leadOf(named.chart, named.created.pods['new:y']!)).toMatchObject({ id: named.created.positions['new:l'], title: 'Head', holder: 'priya' });
+
+    // Made and removed in one batch, a pod was never there: no space, nothing in the answer.
+    const before = await spaceNames();
+    const none = await apply([{ op: 'create_pod', ref: 'new:z', name: 'refs-never', parent: top }, { op: 'create_position', pod: 'new:z', title: 'Ghost' }, { op: 'remove_pod', pod: 'new:z' }, { op: 'update_pod', pod: top, purpose: 'Still here' }]);
+    expect(none.created.pods).toEqual({});
+    expect(await spaceNames()).toEqual(before);
+    // But not while another pod the batch made is under it.
+    expect((await refused([{ op: 'create_pod', ref: 'new:a', name: 'refs-a', parent: top }, { op: 'create_pod', ref: 'new:b', name: 'refs-b', parent: 'new:a' }, { op: 'remove_pod', pod: 'new:a' }])).message).toContain('move or remove it first');
+    expect(await spaceNames()).toEqual(before);
+  });
+
+  it('a pod and the pods under it go in one batch in any order, and an admin moves a pod out from under one they cannot see', async () => {
+    const top = await makePod('going', [{ op: 'create_pod', ref: 'new:c', name: 'going-child', parent: 'new:p', lead: { holder: 'tushar' } }]);
+    const child = pod(await chart(), 'going-child')!.spaceId;
+    // Parent first: the pod it was under is judged on the chart as it stood.
+    const gone = await apply([{ op: 'remove_pod', pod: top }, { op: 'remove_pod', pod: child }]);
+    expect(gone.chart.pods.some((p) => p.spaceId === top || p.spaceId === child)).toBe(false);
+
+    const hidden = await makePod('veiled', [{ op: 'create_pod', ref: 'new:c', name: 'veiled-child', parent: 'new:p', lead: { holder: 'tushar' } }], { visibility: 'private' });
+    const under = pod(await chart(), 'veiled-child')!.spaceId;
+    await arjun().post(`/v1/spaces/${hidden}/leave`, {});
+    expect(pod(await chart(), 'veiled')).toBeUndefined();
+    expect(pod(await chart(), 'veiled-child')).toMatchObject({ parentHidden: true });
+    const lifted = await apply([{ op: 'update_pod', pod: under, parent: null }]);
+    expect(pod(lifted.chart, 'veiled-child')).not.toHaveProperty('parentHidden');
+    // Tushar leads it, but it is not his to lift out: he does not lead what it was under, and the refusal does not name that pod.
+    const back = await makePod('veiled-again', [], { visibility: 'private' });
+    await apply([{ op: 'update_pod', pod: under, parent: back }]);
+    const no = await refused([{ op: 'update_pod', pod: under, parent: null }], tushar());
+    expect(no).toMatchObject({ status: 403 });
+    expect(no.message).not.toContain('veiled-again');
+  });
+
   it('no pod is under itself, and one with pods under it is not removed', async () => {
     const a = await makePod('loop-a');
     const made = await apply([{ op: 'create_pod', ref: 'new:b', name: 'loop-b', parent: a }, { op: 'create_pod', ref: 'new:c', name: 'loop-c', parent: 'new:b' }]);
@@ -289,7 +339,7 @@ describe('who may change the chart', () => {
     await arjun().post(`/v1/spaces/${spaceId}/join`, {});
     await apply([{ op: 'adopt_space', spaceId, lead: { holder: 'tushar' } }]);
     await arjun().post(`/v1/spaces/${spaceId}/leave`, {});
-    expect(await refused([{ op: 'create_position', pod: spaceId, title: 'Engineer' }])).toMatchObject({ status: 403 });
+    expect(await refused([{ op: 'create_position', pod: spaceId, title: 'Engineer' }])).toMatchObject({ status: 403, message: expect.stringContaining('join tushars-open to change it') });
   });
 });
 
@@ -326,6 +376,10 @@ describe('who sees what', () => {
     expect((await members(child)).sort()).toEqual(['arjun', scout.id].sort());
     await apply([{ op: 'update_position', position: leadOf(c, top)!.id, holder: 'priya' }]);
     expect(await members(child, priya())).toContain('priya');
+    // She joined when she became the lead above. Having left, she is not put back by a change that is not about her.
+    await priya().post(`/v1/spaces/${child}/leave`, {});
+    await apply([{ op: 'create_position', pod: child, title: 'Writer' }]);
+    expect(await members(child)).not.toContain('priya');
   });
 });
 
