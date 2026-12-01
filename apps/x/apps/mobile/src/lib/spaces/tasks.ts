@@ -40,6 +40,16 @@ export function taskStamp(task: Task): string {
 }
 
 /**
+ * When a finished task was finished. Harbor records it (`finishedAt`,
+ * 2026-12-01), so a finished task that is edited afterwards stays where it
+ * was in a list of what got done; a task from before Harbor kept it falls
+ * back to its last change.
+ */
+export function finishedStamp(task: Task): string {
+  return task.finishedAt ?? taskStamp(task);
+}
+
+/**
  * The newer of two copies of one task. A card's copy can be older than the
  * store's (the message was read before the task moved) or newer (the store
  * only knows what a screen last read). On a tie the copy that knows the
@@ -169,14 +179,42 @@ export const TASK_GROUPS: readonly { id: TaskGroupId; label: string }[] = [
 
 /**
  * Tasks by section. The live sections keep the order given (newest first);
- * Done is the most recently finished first, since that is what was asked
- * about last.
+ * Done is the most recently finished first (`finishedStamp`), since that is
+ * what was asked about last.
  */
 export function groupTasks(tasks: readonly Task[]): Record<TaskGroupId, Task[]> {
   const out: Record<TaskGroupId, Task[]> = { open: [], in_progress: [], blocked: [], in_review: [], done: [] };
   for (const task of tasks) out[task.status === 'cancelled' ? 'done' : task.status].push(task);
-  out.done.sort((a, b) => (taskStamp(a) < taskStamp(b) ? 1 : taskStamp(a) > taskStamp(b) ? -1 : 0));
+  out.done.sort((a, b) => (finishedStamp(a) < finishedStamp(b) ? 1 : finishedStamp(a) > finishedStamp(b) ? -1 : 0));
   return out;
+}
+
+/** "Today 3:12 PM", "Yesterday 9:40 AM", "Nov 28", and the year once it is not this one: when a task was finished, for the Done list. */
+export function finishedWhen(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000);
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  return at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/**
+ * Who brought a finished task to its end, in words: its reviewer approved
+ * it, or whoever Harbor recorded marked it done or cancelled it
+ * (`finishedBy`, falling back to its last change for a task from before
+ * Harbor kept it). The desktop's Done view, word for word.
+ */
+export function finishedByLine(task: Pick<Task, 'status' | 'reviewer' | 'finishedBy' | 'updatedBy'>, nameOf: (memberId: string) => string): string | null {
+  const cancelled = task.status === 'cancelled';
+  if (task.reviewer && !cancelled) return `Approved by ${nameOf(task.reviewer)}`;
+  const finisher = task.finishedBy ?? task.updatedBy;
+  return finisher ? `${cancelled ? 'Cancelled' : 'Marked done'} by ${nameOf(finisher.memberId)}` : null;
+}
+
+/** What a finished task's entry says when nothing was written of what came of it. */
+export function noResultLine(task: Pick<Task, 'status'>): string {
+  return task.status === 'cancelled' ? 'Cancelled, with nothing to show for it.' : 'No result was written.';
 }
 
 /** Whose tasks the screen shows: everyone's, no one's, or one member's. */

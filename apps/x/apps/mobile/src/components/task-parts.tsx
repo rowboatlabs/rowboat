@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { taskIsLive, type Member, type Task, type TaskRefInfo, type TaskStatus } from '@rowboat/spaces-protocol';
 
 import { Avatar } from '@/components/avatar';
@@ -9,7 +9,7 @@ import { Image } from '@/components/sf-image';
 import type { SpacesClient } from '@/lib/spaces/client';
 import { friendlyError } from '@/lib/spaces/errors';
 import { memberLabel } from '@/lib/spaces/profiles';
-import { TASK_STATUS_LABEL, dueLabel, readForCards, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces/tasks';
+import { TASK_STATUS_LABEL, dueLabel, finishedByLine, finishedStamp, finishedWhen, noResultLine, readForCards, refsCover, takeTask, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces/tasks';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
@@ -133,7 +133,9 @@ const EXCERPT_LINE = 24;
  */
 export function TaskExcerpt({ body, lines = 3 }: { body: string; lines?: number }) {
   return (
-    <View style={{ maxHeight: lines * EXCERPT_LINE, overflow: 'hidden' }}>
+    // `scroll`, not `hidden`: both clip, but under `hidden` the height limit reaches the text itself, which then
+    // runs its last line off the edge instead of wrapping it. A scroll container measures what is in it unbounded.
+    <View style={{ maxHeight: lines * EXCERPT_LINE, overflow: 'scroll' }}>
       <ChatMarkdown>{body}</ChatMarkdown>
     </View>
   );
@@ -225,6 +227,76 @@ export function TaskRow({ task, refs, members, first, onOpen, onTake, taking = f
 }
 
 /**
+ * One finished task in the Done list (2026-12-01, the desktop's Done view):
+ * what it was, what came of it, the links it produced, who had it and who
+ * brought it to its end, and when. The answer to "what got done here"
+ * without opening each task. "When" and "who" are what Harbor recorded as
+ * the task reached its end (`finishedAt`, `finishedBy`), so a later edit
+ * does not move it or rename who finished it.
+ */
+export function TaskDoneRow({ task, members, first, onOpen }: {
+  task: Task;
+  members: ReadonlyMap<string, Member>;
+  first: boolean;
+  onOpen: () => void;
+}) {
+  const colors = useColors();
+  const cancelled = task.status === 'cancelled';
+  const nameOf = (id: string) => {
+    const m = members.get(id);
+    return m ? memberLabel(m) : 'Unknown member';
+  };
+  const by = finishedByLine(task, nameOf);
+  return (
+    <Pressable
+      onPress={() => {
+        if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
+        onOpen();
+      }}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondaryBackground : 'transparent' })}
+    >
+      {first ? null : <View style={{ height: 0.5, marginLeft: 14, backgroundColor: colors.separator }} />}
+      <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12 }}>
+        <Image
+          source={cancelled ? 'sf:xmark.circle' : 'sf:checkmark.circle.fill'}
+          accessibilityLabel={cancelled ? 'Cancelled' : 'Done'}
+          style={{ width: 17, height: 17, marginTop: 2 }}
+          contentFit="contain"
+          tintColor={cancelled ? colors.tertiaryLabel : GREEN}
+        />
+        <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <Text numberOfLines={2} style={{ flex: 1, ...type.body, fontWeight: '500', color: cancelled ? colors.tertiaryLabel : colors.label, textDecorationLine: cancelled ? 'line-through' : 'none' }}>{task.title}</Text>
+            <Text style={{ ...type.caption, color: colors.tertiaryLabel, fontVariant: ['tabular-nums'] }}>{finishedWhen(finishedStamp(task))}</Text>
+          </View>
+          {task.result ? <TaskExcerpt body={task.result} lines={4} /> : <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>{noResultLine(task)}</Text>}
+          {task.outputs.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
+              {task.outputs.map((output, at) => (
+                <Pressable
+                  key={`${output.url}/${at}`}
+                  accessibilityRole="link"
+                  hitSlop={6}
+                  onPress={() => void Linking.openURL(output.url).catch(() => Alert.alert("Couldn't open the link", output.url))}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%', opacity: pressed ? 0.6 : 1 })}
+                >
+                  <Image source="sf:link" style={{ width: 12, height: 12 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
+                  <Text numberOfLines={1} style={{ flexShrink: 1, ...type.caption, fontWeight: '500', color: LINK_BLUE }}>{output.title}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 }}>
+            <TaskAssignee memberId={task.assignee} members={members} />
+            {by ? <Text numberOfLines={1} style={{ ...type.caption, color: colors.tertiaryLabel, flexShrink: 1 }}>{by}</Text> : null}
+          </View>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * The card on the message Harbor posted for a task. It replaces the body,
  * which is the card's text for agents and older clients. It shows the task
  * as it stands: the store's copy once a `task` event or a read has brought a
@@ -259,7 +331,7 @@ export function TaskCard({ client, org, task: posted, members, onOpen, onTake, t
         onOpen(task);
       }}
       style={({ pressed }) => ({
-        alignSelf: 'stretch', maxWidth: 360, marginTop: 4, marginBottom: 2, paddingHorizontal: 12, paddingVertical: 11, gap: 8,
+        alignSelf: 'stretch', marginTop: 4, marginBottom: 2, paddingHorizontal: 12, paddingVertical: 11, gap: 8,
         borderRadius: 12, borderCurve: 'continuous', borderWidth: 0.5, borderColor: colors.separator,
         backgroundColor: pressed ? colors.separator : colors.secondaryBackground,
       })}

@@ -8,6 +8,9 @@ import {
   dueAsDate,
   dueLabel,
   filterTasks,
+  finishedByLine,
+  finishedStamp,
+  finishedWhen,
   groupTasks,
   isToReview,
   knownTask,
@@ -16,6 +19,7 @@ import {
   maySetReviewer,
   moveTo,
   newerTask,
+  noResultLine,
   noteTaskRefs,
   noteTasks,
   outputOf,
@@ -143,6 +147,37 @@ describe('what the Tasks screen shows', () => {
     expect(groups.blocked).toEqual([blocked]);
     expect(groups.in_review).toEqual([review]);
     expect(groups.done.map((t) => t.id)).toEqual([cancelled.id, done.id]);
+  });
+
+  it('orders Done by when Harbor says a task was finished, so a later edit does not move it', () => {
+    const first = aTask({ status: 'done', result: 'x', finishedAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T15:00:00.000Z' });
+    const second = aTask({ status: 'cancelled', finishedAt: '2026-12-01T11:00:00.000Z', updatedAt: '2026-12-01T11:00:00.000Z' });
+    // A task from before Harbor kept the time falls back to its last change.
+    const old = aTask({ status: 'done', result: 'y', updatedAt: '2026-12-01T10:00:00.000Z' });
+    expect(groupTasks([first, second, old]).done.map((t) => t.id)).toEqual([second.id, old.id, first.id]);
+    expect(finishedStamp(first)).toBe('2026-12-01T09:00:00.000Z');
+    expect(finishedStamp(old)).toBe('2026-12-01T10:00:00.000Z');
+  });
+
+  it('says who brought a finished task to its end, and when', () => {
+    const nameOf = (id: string) => ({ [ANA]: 'Ana', [BO]: 'Bo', [CY]: 'Cy' })[id] ?? 'Unknown member';
+    const by = (memberId: string) => ({ memberId, actingMode: 'direct' as const });
+    // A reviewed task was approved by its reviewer.
+    expect(finishedByLine({ status: 'done', reviewer: BO, finishedBy: by(BO) }, nameOf)).toBe('Approved by Bo');
+    expect(finishedByLine({ status: 'done', finishedBy: by(ANA) }, nameOf)).toBe('Marked done by Ana');
+    // What Harbor recorded, not whoever edited it afterwards.
+    expect(finishedByLine({ status: 'done', finishedBy: by(ANA), updatedBy: by(CY) }, nameOf)).toBe('Marked done by Ana');
+    expect(finishedByLine({ status: 'cancelled', reviewer: BO, finishedBy: by(CY) }, nameOf)).toBe('Cancelled by Cy');
+    expect(finishedByLine({ status: 'done', updatedBy: by(CY) }, nameOf)).toBe('Marked done by Cy');
+    expect(finishedByLine({ status: 'done' }, nameOf)).toBeNull();
+    expect(noResultLine({ status: 'done' })).toBe('No result was written.');
+    expect(noResultLine({ status: 'cancelled' })).toBe('Cancelled, with nothing to show for it.');
+
+    const now = new Date(2026, 11, 1, 18, 0);
+    expect(finishedWhen(new Date(2026, 11, 1, 9, 5).toISOString(), now)).toMatch(/^Today /);
+    expect(finishedWhen(new Date(2026, 10, 30, 23, 0).toISOString(), now)).toMatch(/^Yesterday /);
+    expect(finishedWhen(new Date(2026, 10, 20, 12, 0).toISOString(), now)).not.toMatch(/Today|Yesterday|2026/);
+    expect(finishedWhen(new Date(2025, 10, 20, 12, 0).toISOString(), now)).toContain('2025');
   });
 
   it('filters by whose tasks they are', () => {

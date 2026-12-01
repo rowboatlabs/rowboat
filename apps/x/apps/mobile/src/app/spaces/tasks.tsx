@@ -9,7 +9,7 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import { Group, PrimaryButton } from '@/components/grouped';
 import { Image } from '@/components/sf-image';
 import { StatusBanner } from '@/components/status-banner';
-import { TaskRow, useTakeTask } from '@/components/task-parts';
+import { TaskDoneRow, TaskRow, useTakeTask } from '@/components/task-parts';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { loadRoster, loadValue, peekRoster, saveRoster, saveValue } from '@/lib/spaces/cache';
 import { useOrgClient } from '@/lib/spaces/invites';
@@ -22,7 +22,8 @@ import { type } from '@/theme/type';
 // Tasks; the desktop's Tasks tab, space-tasks-view.tsx): who is doing what
 // here, and what got done, without reading the whole channel. One list,
 // grouped by status: Open, In progress, Blocked, In review, then Done, which
-// holds done and cancelled together. The header filters by whose tasks they
+// holds done and cancelled together, most recently finished first, each
+// with what came of it (the desktop's Done view, as the last section). The header filters by whose tasks they
 // are and opens New task. Everything drawn comes from the task store, so a
 // task taken or finished anywhere, by a person or an agent, moves here
 // without asking Harbor again. Opened from the space's ⋯ menu, as its
@@ -220,7 +221,12 @@ export default function SpaceTasksScreen() {
                 borderBottomLeftRadius: last ? 20 : 0, borderBottomRightRadius: last ? 20 : 0,
               }}
             >
-              <TaskRow task={task} refs={refs} members={members} first={index === 0} onOpen={() => openTask(task)} taking={taking === task.id} {...(writable ? { onTake: () => take(task) } : {})} />
+              {section.id === 'done' ? (
+                // What got done here, without opening each task: what came of it, its links, who had it and who finished it.
+                <TaskDoneRow task={task} members={members} first={index === 0} onOpen={() => openTask(task)} />
+              ) : (
+                <TaskRow task={task} refs={refs} members={members} first={index === 0} onOpen={() => openTask(task)} taking={taking === task.id} {...(writable ? { onTake: () => take(task) } : {})} />
+              )}
             </View>
           );
         }}
