@@ -2,7 +2,7 @@ import { SpaceSettings } from '@/components/spaces/space-settings'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { MemberDirectory } from '@/components/spaces/member-directory'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { HUDDLES, LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { canActInSpace, SpaceAccessProvider, useSpaceAccess } from '@/lib/spaces-access'
 import { SpaceBrowser } from '@/components/spaces/space-browser'
 import '@/styles/spaces.css'
@@ -13,7 +13,7 @@ import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -25,6 +25,8 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
+import { huddleKeyterms, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { cleanKeyterms } from '@/lib/huddle-stt'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
@@ -50,7 +52,7 @@ import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
-import { directAvatarId, directLabel, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
+import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcut'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -129,6 +131,8 @@ const isAttachmentKey = (key: string) => isBlobAppUrl(key)
 // The whiteboard is heavy (the Excalidraw editor); it loads as its own chunk
 // the first time a board opens, never inflating the main renderer bundle.
 const WhiteboardPane = lazy(() => import('@/components/spaces/whiteboard-pane'))
+// The calendar's grid library is as heavy as the board's canvas, and most visits never open the tab (2026-11-28).
+const SpaceCalendarView = lazy(() => import('@/components/spaces/space-calendar-view').then((m) => ({ default: m.SpaceCalendarView })))
 
 
 // ---------------------------------------------------------------------------
@@ -366,7 +370,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // 2026-11-03: Threads uses the stream's side-pane layout and keeps its list in place.
     const threadsListOpen = selection.kind === 'discussions'
     // Files and the graph each take the whole pane; the stream stays mounted behind them.
-    const collectionOpen = selection.kind === 'files' || selection.kind === 'graph'
+    const collectionOpen = selection.kind === 'files' || selection.kind === 'graph' || selection.kind === 'calendar'
     const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
     // The org listing (module store): resolves a canonical link's org address
     // + space to an org this install is in.
@@ -479,6 +483,18 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
+    // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browser where they are on (2026-12-01).
+    // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
+    // here, and each one's briefing from what this window has loaded.
+    const openHuddle = () => {
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted })
+        if (agents.length === 0) {
+            toast('Add one of your agents to this space to huddle with it', 'info')
+            return
+        }
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, keyterms: cleanKeyterms(huddleKeyterms({ agents, members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
+            .catch(() => toast('Couldn’t open the huddle', 'error'))
+    }
 
     const markAllRead = () => {
         // Everything: the stream up to head (or the newest loaded root, if
@@ -661,7 +677,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // right; anything from Chat reopens the left — and, narrow, closes the
     // doc so the chat actually shows.
     const placeSelection = (next: RailSelection) => {
-        if (next.kind === 'discussions' || next.kind === 'files' || next.kind === 'graph') return
+        if (next.kind === 'discussions' || next.kind === 'files' || next.kind === 'graph' || next.kind === 'calendar') return
         if (next.kind === 'file' || next.kind === 'whiteboard') {
             setDocKey(next.assetId)
             setDocIsBoard(next.kind === 'whiteboard' || spaces.isWhiteboardPath(entryById.get(next.assetId)?.path ?? ''))
@@ -992,6 +1008,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
     }
 
+    const openCalendar = (entryId?: string) => select({ kind: 'calendar', ...(entryId ? { entryId } : {}) })
+
     if (selection.kind === 'settings' && !isDirect) return <SpaceSettings org={org} space={space} members={members} onBack={() => select({ kind: 'general' })} onShowSidebar={onToggleRail} />
 
     return (
@@ -1002,7 +1020,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         <SpaceRefsProvider refs={spaceRefs}>
         <SpaceInvocationsProvider byMessage={invocationsByMessage} orgId={org.id} selfId={org.memberId} isAdmin={selfIsAdmin}>
         <SpaceAssetsProvider entries={entries}>
-        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
+        <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
             const url = new URL(src)
             url.searchParams.set('name', name)
             select({ kind: 'attachment', src: url.href, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
@@ -1194,6 +1212,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <Columns2 className="size-3.5 shrink-0" />
                     </button>
                 )}
+                {HUDDLES && writable && !isDirect && (
+                    <button
+                        type="button"
+                        aria-label="Huddle"
+                        title="Huddle with one of your agents"
+                        onClick={openHuddle}
+                        className="spaces-header-button"
+                    >
+                        <Headphones className="size-4" />
+                    </button>
+                )}
                 <button
                     type="button"
                     aria-label="Whiteboard"
@@ -1208,6 +1237,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
             <div ref={paneRef} className="flex-1 min-h-0 flex">
                 <div className="flex min-w-0 min-h-0 flex-1 flex-col">
+                    {/* The calendar (2026-11-28): its grid library loads when the tab first opens. */}
+                    {selection.kind === 'calendar' && <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>}>
+                        <SpaceCalendarView orgId={org.id} space={space} spaceLabel={isDirect ? spaceTitle : `#${spaceTitle}`} members={members} selfMemberId={org.memberId} writable={writable}
+                            {...(selection.entryId ? { entryId: selection.entryId } : {})}
+                            onShown={() => select({ kind: 'calendar' })}
+                            onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} />
+                    </Suspense>}
                     {selection.kind === 'graph' && <SpaceGraphView orgId={org.id} space={space} members={members} admin={canAdminSpace} refreshTick={refreshTick}
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>

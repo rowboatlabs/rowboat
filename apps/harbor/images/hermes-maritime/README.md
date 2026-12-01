@@ -48,7 +48,7 @@ Maritime to pull it.
 
 Tests: `python3 -m unittest discover -s apps/harbor/images/hermes-maritime`.
 
-From the monorepo root, exercise fresh managed creation, first reply and native watcher delivery with a local Harbor, a simulated Maritime API, the built image and a scripted model endpoint:
+From the monorepo root, exercise fresh managed creation, first reply, native watcher delivery and a correction during a running turn with a local Harbor, a simulated Maritime API, the built image and a scripted model endpoint:
 
 ```sh
 docker buildx build --load --platform linux/amd64 -t rowboat-hermes-managed:local --build-context rowboat-spaces=./skills/rowboat-spaces apps/harbor/images/hermes-maritime

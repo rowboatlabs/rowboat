@@ -26,6 +26,12 @@ async function until<T>(read: () => Promise<T | undefined>, what: string): Promi
 
 const modelTurns: string[] = [];
 const ack = 'The watcher is running.';
+const steeringRequest = 'Test a mid-turn correction';
+const correction = 'Use the existing fork';
+const steeringReply = 'I will use the existing fork.';
+const steeringCalls: string[] = [];
+let releaseModel!: () => void;
+const holdFirstResponse = new Promise<void>(resolve => { releaseModel = resolve; });
 const model = createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -36,11 +42,23 @@ const model = createServer(async (req, res) => {
     return;
   }
   let content = 'OK';
-  let arm = false;
+  let command: Record<string, unknown> | undefined;
   if (body.tools?.some((t: { function?: { name: string } }) => t.function?.name === 'terminal')) {
     const last = body.messages.at(-1);
-    if (modelTurns.length === 0) {
-      arm = true;
+    if (JSON.stringify(body.messages).includes(steeringRequest)) {
+      if (!steeringCalls.length) {
+        steeringCalls.push('before tool');
+        await holdFirstResponse;
+        command = { command: 'sleep 1 && echo TOOL_BOUNDARY' };
+      } else {
+        const afterTool = body.messages.some((m: { role: string; content: unknown }) =>
+          m.role === 'tool' && JSON.stringify(m.content).includes('TOOL_BOUNDARY'));
+        const corrected = JSON.stringify(body.messages).includes(correction);
+        content = afterTool && corrected ? steeringReply : 'Correction missed the tool boundary.';
+        steeringCalls.push(content);
+      }
+    } else if (modelTurns.length === 0) {
+      command = { command: 'sleep 5 && echo WATCH_$$', background: true, notify: true };
       modelTurns.push('start watcher');
     } else if (last.role === 'tool') {
       content = ack;
@@ -51,18 +69,18 @@ const model = createServer(async (req, res) => {
       modelTurns.push(content);
     }
   }
-  const fn = { name: 'terminal', arguments: JSON.stringify({ command: 'sleep 5 && echo WATCH_$$', background: true, notify: true }) };
+  const fn = { name: 'terminal', arguments: JSON.stringify(command) };
   const tool = { type: 'function', id: 'call_watch', function: fn };
   const base = { id: 'chatcmpl-' + randomUUID(), created: Math.floor(Date.now() / 1000), model: body.model };
-  const finish = arm ? 'tool_calls' : 'stop';
+  const finish = command ? 'tool_calls' : 'stop';
   if (body.stream) {
     res.setHeader('Content-Type', 'text/event-stream');
     const chunk = (delta: object, reason: string | null) => 'data: ' + JSON.stringify({
       ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: reason }],
     }) + '\n\n';
-    res.end(chunk({ role: 'assistant', ...(arm ? { tool_calls: [{ index: 0, ...tool }] } : { content }) }, null) + chunk({}, finish) + 'data: [DONE]\n\n');
+    res.end(chunk({ role: 'assistant', ...(command ? { tool_calls: [{ index: 0, ...tool }] } : { content }) }, null) + chunk({}, finish) + 'data: [DONE]\n\n');
   } else {
-    res.end(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content, ...(arm ? { tool_calls: [tool] } : {}) }, finish_reason: finish }] }));
+    res.end(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message: { role: 'assistant', content, ...(command ? { tool_calls: [tool] } : {}) }, finish_reason: finish }] }));
   }
 });
 
@@ -97,7 +115,11 @@ async function main() {
     const exports = Object.entries(vars).map(([k, v]) => "export " + k + "='" + v.replaceAll("'", "'\\''") + "'").join('\n');
     execFileSync('docker', ['exec', '-i', vm, 'sh', '-c', 'umask 077 && cat > /etc/maritime-env.new && mv /etc/maritime-env.new /etc/maritime-env'], { input: exports });
   };
-  const harbor = await startHarbor({ store: db.store, seedMembers: [{ id: 'owner', displayName: 'Owner' }], hosting: { provider, tickMs: 300 } });
+  const harbor = await startHarbor({
+    store: db.store,
+    seedMembers: [{ id: 'owner', displayName: 'Owner' }, { id: 'teammate', displayName: 'Teammate' }],
+    hosting: { provider, tickMs: 300 },
+  });
   try {
     const api = restClient(harbor, 'dev-owner');
     const made = await api.post('/v1/agents/managed', { displayName: 'Watcher', kind: 'hermes' });
@@ -106,7 +128,7 @@ async function main() {
     assert.equal(agent.agentConnection, 'plugin');
     await until(async () => (await api.get('/v1/agents/' + agent.id + '/hosting')).body.hosting.status === 'ready' ? true : undefined, 'gateway readiness');
     const space = (await api.post('/v1/spaces', { name: 'Watcher check' })).body.space.id;
-    await api.post('/v1/spaces/' + space + '/members', { memberIds: [agent.id], actingMode: 'direct' });
+    await api.post('/v1/spaces/' + space + '/members', { memberIds: [agent.id, 'teammate'], actingMode: 'direct' });
     const request = await api.post('/v1/spaces/' + space + '/messages', {
       body: '[@Watcher](#member:' + agent.id + ') Start a watcher and report its result here.', actingMode: 'direct',
     });
@@ -121,9 +143,36 @@ async function main() {
     assert.deepEqual(modelTurns, ['start watcher', 'acknowledge', replies[1]]);
     const invocations = (await api.get('/v1/spaces/' + space + '/invocations')).body.invocations;
     assert.deepEqual(invocations.map((i: { state: string }) => i.state), ['done']);
+    const asked = await api.post('/v1/spaces/' + space + '/messages', {
+      body: '[@Watcher](#member:' + agent.id + ') ' + steeringRequest, actingMode: 'direct',
+    });
+    const root = asked.body.message.id;
+    const turn = asked.body.invocations[0].id;
+    await until(async () => steeringCalls.length ? true : undefined, 'Hermes entering the first model call');
+    const teammate = restClient(harbor, 'dev-teammate');
+    const amended = await teammate.post('/v1/spaces/' + space + '/messages', {
+      body: '[@Watcher](#member:' + agent.id + ') ' + correction, threadRoot: root, actingMode: 'direct',
+    });
+    assert.equal(amended.status, 200);
+    const steer = amended.body.invocations[0];
+    assert.equal(steer.trigger.authorId, 'teammate');
+    assert.equal(steer.steers, turn);
+    const states = async () => (await api.get('/v1/spaces/' + space + '/invocations?threadRootId=' + root)).body.invocations;
+    await until(async () => (await states()).some((i: { id: string; foldedAt?: string }) =>
+      i.id === steer.id && i.foldedAt) ? true : undefined, 'Hermes accepting the correction');
+    releaseModel();
+    await until(async () => {
+      const invocations = await states();
+      return invocations.length === 2 && invocations.every((i: { state: string }) => i.state === 'done') ? true : undefined;
+    }, 'steered turn finishing');
+    const messages: Message[] = (await api.get('/v1/spaces/' + space + '/threads/' + root)).body.messages;
+    assert.deepEqual(steeringCalls, ['before tool', steeringReply]);
+    assert.deepEqual(messages.filter(m => m.author.memberId === agent.id).map(m => m.body), [steeringReply]);
     assert.equal(platform.submits().length, 0);
     console.log('Managed Hermes connected, acknowledged, and posted its native watcher result in the same thread.');
+    console.log('A second team member’s follow-up reached the model at the next tool boundary and the thread received one answer.');
   } finally {
+    releaseModel();
     if (launched) execFileSync('docker', ['rm', '-fv', vm], { stdio: 'ignore' });
     await harbor.close();
     await platform.close();

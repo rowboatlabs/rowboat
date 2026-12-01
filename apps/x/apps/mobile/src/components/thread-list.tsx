@@ -12,6 +12,7 @@ import { Chevron, Glyph, Group, Row, Tick } from '@/components/grouped';
 import { THREAD_KINDS, threadStatusLabel, type ThreadItem, type ThreadsFilters, type ThreadsKind } from '@/lib/spaces/threads';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { sessionKind } from '@/lib/spaces/session';
 
 // The threads lists' pieces (2026-11-13), shared by a space's Threads screen
 // and Your threads: the filters (web FilterTabs + ParticipantFilter +
@@ -296,7 +297,7 @@ function ThreadRow({ item, first, nameOf, onPress, onLongPress }: {
 }) {
   const colors = useColors();
   const root = item.root;
-  const kind = item.topic ? 'Discussion' : root?.session ? (root.archived ? 'Session, ended' : 'Session') : null;
+  const kind = item.topic ? 'Discussion' : root?.session ? (root.archived ? `${sessionKind(root.session)}, ended` : sessionKind(root.session)) : null;
   const replies = root?.replyCount ?? 0;
   const bold = item.unread > 0;
   const meta = [

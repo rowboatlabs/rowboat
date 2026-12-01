@@ -1,0 +1,66 @@
+/* The huddle window's look (2026-12-01): the app's tokens, a step calmer, so
+   the orb is the one colour in it. Scoped to the window; the accent is the
+   agent's, set on .huddle-agent by whoever shows one. */
+.huddle-window {
+  --background: #fbfbfc;
+  --foreground: #111113;
+  --card: #f1f1f3;
+  --card-foreground: #111113;
+  --muted: rgba(0, 0, 0, 0.05);
+  --muted-foreground: #5f5f66;
+  --border: rgba(0, 0, 0, 0.08);
+  --primary: #111113;
+  --primary-foreground: #ffffff;
+  --huddle-faint: #6b6b72;
+  --huddle-pill: rgba(0, 0, 0, 0.09);
+}
+
+.huddle-agent {
+  --huddle-accent: var(--huddle-accent-light);
+  --huddle-accent-ink: #ffffff;
+}
+
+.dark .huddle-window {
+  --background: #1b1b1d;
+  --foreground: #f4f4f5;
+  --card: #29292c;
+  --card-foreground: #f4f4f5;
+  --muted: rgba(255, 255, 255, 0.07);
+  --muted-foreground: #a8a8ae;
+  --border: rgba(255, 255, 255, 0.08);
+  --primary: #f4f4f5;
+  --primary-foreground: #111113;
+  --huddle-faint: #8d8d94;
+  --huddle-pill: rgba(255, 255, 255, 0.12);
+}
+
+.dark .huddle-agent {
+  --huddle-accent: var(--huddle-accent-dark);
+  --huddle-accent-ink: var(--huddle-ink-dark);
+}
+
+/* One curve for everything that moves in the window. */
+.huddle-move {
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Older words fade out under the orb. */
+.huddle-words {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 8px, black 60px);
+  mask-image: linear-gradient(to bottom, transparent 8px, black 60px);
+  scrollbar-width: none;
+}
+.huddle-words::-webkit-scrollbar { display: none; }
+
+/* The task an agent is on, in a huddle's task card: light runs along its segment. */
+@keyframes huddle-seg {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(270%); }
+}
+.huddle-seg { animation: huddle-seg 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .huddle-move { transition-duration: 0s; }
+  .huddle-seg { animation: none; }
+}

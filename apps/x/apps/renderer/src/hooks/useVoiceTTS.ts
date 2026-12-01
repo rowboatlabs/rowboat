@@ -49,17 +49,27 @@ function playAudio(
 }
 
 /** A queue entry: text to synthesize, or a ready-to-play audio URL (e.g. a bundled clip). */
-type QueueItem = { text: string } | { url: string };
+type QueueItem = { text: string } | { url: string; text?: string };
+
+export interface VoiceTTSOptions {
+    /** A live call: Rowboat's streaming voice route (huddles, 2026-11-30). */
+    live?: boolean;
+    /** An item began to sound: its words (empty for a clip without any). */
+    onItemStart?: (text: string) => void;
+}
 
 type TtsChunkMsg = { requestId: string; chunkBase64?: string; done: boolean; error?: string };
 
-export function useVoiceTTS() {
+export function useVoiceTTS(options: VoiceTTSOptions = {}) {
+    const optionsRef = useRef(options);
+    useEffect(() => { optionsRef.current = options; });
     const [state, setState] = useState<TTSState>('idle');
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const queueRef = useRef<QueueItem[]>([]);
     const processingRef = useRef(false);
     // Pre-fetched audio ready to play immediately
-    const prefetchedRef = useRef<Promise<SynthesizedAudio> | null>(null);
+    // (with its words: it is played only for the item it was made for).
+    const prefetchedRef = useRef<{ text: string; audio: Promise<SynthesizedAudio> } | null>(null);
     // Streaming synthesis: per-request chunk handlers + the in-flight request
     // id (so cancel() can abort the main-process fetch).
     const streamHandlersRef = useRef<Map<string, (msg: TtsChunkMsg) => void>>(new Map());
@@ -222,7 +232,7 @@ export function useVoiceTTS() {
             audio.onerror = () => finish(new Error('stream playback failed'));
 
             window.ipc
-                .invoke('voice:synthesizeStreamStart', { requestId, text })
+                .invoke('voice:synthesizeStreamStart', { requestId, text, ...(optionsRef.current.live ? { live: true } : {}) })
                 .then((res) => {
                     if (!res.ok) finish(new Error(res.error || 'stream start failed'));
                 })
@@ -256,36 +266,46 @@ export function useVoiceTTS() {
         return Math.min(1, rms * 4);
     }, []);
 
+    // Make the next queued text's audio while the current one plays — keeps
+    // sentence-to-sentence playback gapless.
+    const prefetchNext = useCallback(() => {
+        const next = queueRef.current[0];
+        if (next && 'text' in next && !('url' in next) && next.text.trim() && !prefetchedRef.current) {
+            console.log('[tts] pre-fetching next:', next.text.substring(0, 80));
+            const audio = synthesize(next.text);
+            // Awaited when its turn comes; until then a failure is not unhandled.
+            audio.catch(() => {});
+            prefetchedRef.current = { text: next.text, audio };
+        }
+    }, []);
+
     const processQueue = useCallback(async () => {
         if (processingRef.current) return;
         processingRef.current = true;
         const gen = generationRef.current;
-
-        // Kick off full-body pre-fetch for the next queued text while the
-        // current one plays — keeps sentence-to-sentence playback gapless.
-        const prefetchNext = () => {
-            const next = queueRef.current[0];
-            if (next && 'text' in next && next.text.trim() && !prefetchedRef.current) {
-                console.log('[tts] pre-fetching next:', next.text.substring(0, 80));
-                prefetchedRef.current = synthesize(next.text);
-            }
+        const started = (text: string) => {
+            setState('speaking');
+            optionsRef.current.onItemStart?.(text);
+            prefetchNext();
         };
 
         while (queueRef.current.length > 0) {
             const item = queueRef.current.shift()!;
-            if ('text' in item && !item.text.trim()) continue;
+            const isClip = 'url' in item;
+            if (!isClip && !item.text.trim()) continue;
+            const ready = !isClip && prefetchedRef.current?.text === item.text ? prefetchedRef.current.audio : null;
+            if (ready) prefetchedRef.current = null;
 
-            // Cold start (nothing playing, nothing pre-fetched): stream the
-            // synthesis so audio begins on the first chunk instead of after
-            // the full body — this is where first-response latency lives.
-            if ('text' in item && !prefetchedRef.current) {
+            // Cold start (nothing pre-fetched): stream the synthesis so audio
+            // begins on the first chunk instead of after the full body — this
+            // is where first-response latency lives.
+            if (!isClip && !ready) {
                 setState('synthesizing');
                 console.log('[tts] stream-synthesizing:', item.text.substring(0, 80));
                 try {
                     await streamSynthesizeAndPlay(item.text, () => {
                         if (generationRef.current !== gen) return;
-                        setState('speaking');
-                        prefetchNext();
+                        started(item.text);
                     });
                     if (generationRef.current !== gen) return;
                     continue;
@@ -300,12 +320,11 @@ export function useVoiceTTS() {
                 // Pre-recorded URL plays as-is; text uses the pre-fetched
                 // result if available, otherwise synthesizes now.
                 let audioPromise: Promise<SynthesizedAudio>;
-                if ('url' in item) {
+                if (isClip) {
                     audioPromise = Promise.resolve({ dataUrl: item.url });
-                } else if (prefetchedRef.current) {
+                } else if (ready) {
                     console.log('[tts] using pre-fetched audio');
-                    audioPromise = prefetchedRef.current;
-                    prefetchedRef.current = null;
+                    audioPromise = ready;
                 } else {
                     setState('synthesizing');
                     console.log('[tts] synthesizing:', item.text.substring(0, 80));
@@ -316,9 +335,7 @@ export function useVoiceTTS() {
                 // Cancelled while synthesizing — cancel() already reset all
                 // state (and a new loop may be running), so just bail.
                 if (generationRef.current !== gen) return;
-                setState('speaking');
-
-                prefetchNext();
+                started(item.text ?? '');
 
                 await playAudio(audio.dataUrl, audioRef, connectAnalyser);
                 if (generationRef.current !== gen) return;
@@ -333,19 +350,21 @@ export function useVoiceTTS() {
         prefetchedRef.current = null;
         processingRef.current = false;
         setState('idle');
-    }, [connectAnalyser, streamSynthesizeAndPlay]);
+    }, [connectAnalyser, prefetchNext, streamSynthesizeAndPlay]);
 
     const speak = useCallback((text: string) => {
         console.log('[tts] speak() called:', text.substring(0, 80));
         queueRef.current.push({ text });
+        // A sentence that arrives while one plays (streamed replies) is made now, not after.
+        if (processingRef.current) prefetchNext();
         processQueue();
-    }, [processQueue]);
+    }, [prefetchNext, processQueue]);
 
     // Play a pre-recorded clip (e.g. bundled tour narration) through the same
     // queue, so lip-sync levels, state, and cancel() all work unchanged.
-    const speakUrl = useCallback((url: string) => {
+    const speakUrl = useCallback((url: string, text?: string) => {
         console.log('[tts] speakUrl() called:', url.substring(0, 120));
-        queueRef.current.push({ url });
+        queueRef.current.push({ url, ...(text ? { text } : {}) });
         processQueue();
     }, [processQueue]);
 

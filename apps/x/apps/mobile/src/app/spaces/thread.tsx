@@ -2,12 +2,13 @@ import { reportMobileActivity } from '../../lib/spaces/activity';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Image } from '@/components/sf-image';
 import * as Haptics from 'expo-haptics';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, Text, View, type ListRenderItem } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useHomeBackButton } from '@/components/home-back';
+import { openMember } from '@/lib/spaces/open-member';
 import { useKeyboardVisible } from '@/lib/use-keyboard-visible';
 import { onServer, type Approval, type Invocation, type Member, type Message, type Space, type Topic } from '@rowboat/spaces-protocol';
 
@@ -16,7 +17,7 @@ import { spaces } from '@x/shared';
 import { ChatMarkdown } from '@/components/markdown';
 import { MessageLinkPreviews } from '@/components/link-preview-card';
 import { SpaceBlobImage, parseBlobLink } from '@/components/space-blob-image';
-import { DayHeader, MessageActionSheet, MessageBody, MessageRow, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
+import { DayHeader, MessageActionSheet, MessageBody, MEMBER_HREF, MessageRow, SessionPill, dayKey, applyReaction, chipMentions, fileLinkRule, nameFileLinks, parseAssetLink } from '@/components/space-message';
 import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-composer';
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
@@ -31,14 +32,18 @@ import { blobLinkName, isVideoName, openBlobFile } from '@/lib/spaces/open-blob'
 import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, settlePending, withoutPending } from '@/lib/spaces/send';
 import { PIN_EMOJI } from '@/lib/spaces/pins';
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
+import { sessionKind, sessionTitleFromBody, sessionTitleOf } from '@/lib/spaces/session';
 import { loadRoster, loadThread, peekRoster, peekThread, peekValue, saveRoster, saveThread } from '@/lib/spaces/cache';
 import { SpacesClient } from '@/lib/spaces/client';
-import { isDeparted, isOthersPersonalAgent, memberLabel, useProfiles } from '@/lib/spaces/profiles';
+import { isDeparted, isOthersPersonalAgent, memberLabel, useFileNames, useProfiles } from '@/lib/spaces/profiles';
 import { blockMember, reportMessage, useBlockedIds } from '@/lib/spaces/moderation';
 import { SpacesLive } from '@x/spaces-client';
 import { ThreadOptionsSheet, type ThreadChange } from '@/components/thread-options';
 import { withArchived, withSession } from '@/lib/spaces/threads';
 import { useColors } from '@/theme/colors';
+
+type ReplyRow = { message: Message; newDay: boolean };
+const replyKey = (row: ReplyRow) => row.message.id;
 
 // One flat thread: root pinned on top, replies below, composer posts with
 // threadRoot. Live folds replies + reactions addressed to this thread.
@@ -60,24 +65,14 @@ export default function SpaceThreadScreen() {
 
   // Paint from cache synchronously when we can (stream-seeded root, or a
   // thread opened earlier this session); the fetch below replaces it.
-  const initial = peekThread(org, space, root);
+  const [initial] = useState(() => peekThread(org, space, root));
   const [rootMessage, setRootMessage] = useState<Message | null>(initial?.root ?? null);
   const [replies, setReplies] = useState<Message[] | null>(initial?.messages ?? null);
   const [members, setMembers] = useState<Map<string, Member>>(() => new Map((peekRoster(org, space) ?? []).map((m) => [m.id, m])));
-  const profiles = useProfiles(client, members);
-  // File names by id (2026-10-28), so a bare file link in a message shows the
-  // file's name instead of its URL.
-  const [fileNames, setFileNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  useEffect(() => {
-    let cancelled = false;
-    client
-      .listAssets(space)
-      .then((list) => !cancelled && setFileNames(new Map(list.map((a) => [a.id, a.path]))))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [client, space]);
+  const profiles = useProfiles(client, org, members);
+  // A tapped name, avatar or mention opens that person's profile (2026-11-30).
+  const openProfile = useCallback((id: string) => openMember({ org, me, id, member: profiles.get(id) }), [org, me, profiles]);
+  const fileNames = useFileNames(client, org, space);
   // People you blocked (2026-10-20): their messages are hidden on this phone.
   const blockedIds = useBlockedIds(org);
   const blockedKey = [...blockedIds].join(',');
@@ -112,7 +107,12 @@ export default function SpaceThreadScreen() {
     const agent = id ? members.get(id) : undefined;
     return agent && !isOthersPersonalAgent(agent, me) ? agent : undefined;
   }, [invocations, root, me, members, rootMessage, replies]);
-  const scrollRef = useRef<ScrollView>(null);
+  // Virtualized like the space chat (2026-11-30, #1449): the root and its
+  // header ride along as the list's header.
+  const scrollRef = useRef<FlatList<ReplyRow>>(null);
+  // The ScrollView's own scrollToEnd (typed as an element in RN's .d.ts): FlatList's
+  // estimates the end from row metrics and stops short of the bottom padding.
+  const scrollToEnd = useCallback((animated: boolean) => (scrollRef.current?.getScrollResponder() as unknown as ScrollView | undefined)?.scrollToEnd({ animated }), []);
   const composerRef = useRef<SpaceComposerHandle>(null);
   const lastOffset = useRef<number | undefined>(undefined);
   // Land on the root (what you tapped). Scroll down only for a reply that
@@ -136,18 +136,19 @@ export default function SpaceThreadScreen() {
   const onThreadContentSize = useCallback(() => {
     if (!pinLatest.current) return;
     requestAnimationFrame(() => {
-      scrollRef.current?.scrollToEnd({ animated: false });
+      scrollToEnd(false);
       requestAnimationFrame(() => setRevealed(true));
     });
-  }, []);
+  }, [scrollToEnd]);
   const scrollToNewest = useCallback(() => {
     // After the new row is laid out — an earlier scroll aims at the old end.
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
-  }, []);
+    setTimeout(() => scrollToEnd(true), 120);
+  }, [scrollToEnd]);
 
-  if (lastOffset.current === undefined && initial?.messages) {
-    lastOffset.current = initial.messages.at(-1)?.offset ?? initial.root.offset;
-  }
+  // After render, not during it (2026-11-30, #1449).
+  useLayoutEffect(() => {
+    if (lastOffset.current === undefined && initial?.messages) lastOffset.current = initial.messages.at(-1)?.offset ?? initial.root.offset;
+  }, [initial]);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,6 +208,15 @@ export default function SpaceThreadScreen() {
     () => replies?.filter((m) => !m.deletedAt && !blockedIds.has(m.author.memberId)) ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
     [replies, blockedKey],
+  );
+  // A reply on a later day than the one before it (the root's, first) gets its day's header (2026-11-17).
+  const rows = useMemo(
+    () =>
+      visibleReplies?.map((message, i): ReplyRow => {
+        const before = i === 0 ? rootMessage : visibleReplies[i - 1];
+        return { message, newDay: dayKey(before?.postedAt ?? message.postedAt) !== dayKey(message.postedAt) };
+      }) ?? [],
+    [visibleReplies, rootMessage],
   );
 
   // Write-through: whatever is on screen is what the next open paints.
@@ -324,6 +334,22 @@ export default function SpaceThreadScreen() {
 
   const send = async (body: string): Promise<boolean> => {
     if (sending) return false;
+    // `/session [title]` makes this thread a session, or renames it, as on desktop.
+    const sessionTitle = sessionTitleOf(body);
+    if (sessionTitle !== null) {
+      if (!rootMessage) return false;
+      setSending(true);
+      try {
+        const title = sessionTitle || rootMessage.session?.title || sessionTitleFromBody(spaces.resolveMentions(rootMessage.body, memberNames));
+        setRootMessage(await client.setSession(space, root, { title }));
+        return true;
+      } catch (err) {
+        if (!isNetworkError(err)) setError(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setSending(false);
+      }
+    }
     setSending(true);
     // The × holds for one reply.
     const toPeople = peopleOnly && followUp !== undefined && !spaces.mentionsAnyone(body);
@@ -386,21 +412,27 @@ export default function SpaceThreadScreen() {
   );
   const canStop = useAgentsCanStop(client, org, runningAgents);
   const foldInvocation = useCallback((updated: Invocation) => setInvocations((prev) => foldInvocations(prev, [updated])), []);
-  const linesFor = (message: Message) => {
-    const list = linesByMessage.get(message.id);
-    if (!list?.some((i) => i.state !== 'done')) return undefined;
-    return <InvocationLines invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
-  };
+  const linesFor = useCallback(
+    (message: Message) => {
+      const list = linesByMessage.get(message.id);
+      if (!list?.some((i) => i.state !== 'done')) return undefined;
+      return <InvocationLines invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+    },
+    [linesByMessage, memberNames, me, isAdmin, canStop, client, foldInvocation],
+  );
   // An approval event carries the whole approval; keep whichever copy is newer.
   const patchApproval = useCallback((approval: Approval) => {
     const patch = (m: Message) => (m.approval?.id === approval.id && m.approval.updatedAt <= approval.updatedAt ? { ...m, approval } : m);
     setRootMessage((prev) => (prev ? patch(prev) : prev));
     setReplies((prev) => prev?.map(patch) ?? null);
   }, []);
-  const cardFor = (message: Message) =>
-    message.approval ? (
-      <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
-    ) : undefined;
+  const cardFor = useCallback(
+    (message: Message) =>
+      message.approval ? (
+        <ApprovalCard approval={message.approval} client={client} me={me} memberNames={memberNames} ownerOf={(id) => members.get(id)?.ownerId} onDecided={patchApproval} />
+      ) : undefined,
+    [client, me, memberNames, members, patchApproval],
+  );
   const quote = useCallback((message: Message) => composerRef.current?.quote(spaces.resolveMentions(message.body, memberNames)), [memberNames]);
   const beginEdit = useCallback((message: Message) => composerRef.current?.beginEdit(message.id, message.body), []);
   const saveEdit = useCallback(
@@ -510,6 +542,30 @@ export default function SpaceThreadScreen() {
   const cachedSpace = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space);
   const spaceName = params.title && params.title !== 'Thread' ? params.title : cachedSpace?.kind === 'direct' ? undefined : cachedSpace?.name;
 
+  // Row props are kept stable by hand (2026-11-30, #1449): the React Compiler
+  // skips this screen (it disables a hooks lint rule), so an inline closure
+  // here re-rendered every row on every keystroke, toast or live event.
+  const openActions = useCallback((m: Message) => {
+    setReactionsOnly(false);
+    setActionMessage(m);
+  }, []);
+  const openReactions = useCallback((m: Message) => {
+    setReactionsOnly(true);
+    setActionMessage(m);
+  }, []);
+
+  const renderRow: ListRenderItem<ReplyRow> = useCallback(
+    ({ item: { message: m, newDay } }) => (
+      <>
+        {newDay ? <DayHeader iso={m.postedAt} /> : null}
+        <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
+          onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
+          approvalCard={cardFor(m)} invocationLines={linesFor(m)} />
+      </>
+    ),
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, linesFor],
+  );
+
   const homeBack = useHomeBackButton();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" keyboardVerticalOffset={0}>
@@ -520,7 +576,7 @@ export default function SpaceThreadScreen() {
           // under it (2026-11-13): a title line above the root message repeated the
           // root's own text, since a session is usually named after it.
           headerTitle: () => {
-            const kind = topic ? 'Discussion' : rootMessage?.session ? 'Session' : 'Thread';
+            const kind = topic ? 'Discussion' : rootMessage?.session ? sessionKind(rootMessage.session) : 'Thread';
             const named = topic?.title ?? rootMessage?.session?.title;
             return (
               <View style={{ alignItems: 'center', maxWidth: 220 }}>
@@ -568,8 +624,13 @@ export default function SpaceThreadScreen() {
           <ActivityIndicator />
         </View>
       ) : (
-        <ScrollView
+        <FlatList
           ref={scrollRef}
+          data={rows}
+          renderItem={renderRow}
+          keyExtractor={replyKey}
+          windowSize={9}
+          maxToRenderPerBatch={8}
           onContentSizeChange={onThreadContentSize}
           onScrollBeginDrag={() => { pinLatest.current = false; }}
           contentInsetAdjustmentBehavior="automatic"
@@ -578,69 +639,63 @@ export default function SpaceThreadScreen() {
           alwaysBounceVertical
           style={{ flex: 1, opacity: revealed ? 1 : 0 }}
           contentContainerStyle={{ paddingVertical: 12 }}
-        >
-          <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
-          {rootMessage ? (
-            <ThreadHeading
-              topic={topic ?? null}
-              root={rootMessage}
-              fileName={topic?.documentAssetId ? fileNames.get(topic.documentAssetId) : undefined}
-              onOpenFile={(assetId) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } })}
-            />
-          ) : null}
-          {rootMessage?.deletedAt ? (
-            <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={() => {}} />
-          ) : rootMessage ? (
-            <RootMessage
-              message={rootMessage}
-              org={org}
-              member={profiles.get(rootMessage.author.memberId)}
-              memberNames={memberNames} fileNames={fileNames}
-              me={me}
-              onToggleReaction={toggleReaction}
-              onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }}
-              onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }}
-              onVote={vote}
-              onRemoveVote={removeVote}
-              onEndPoll={endPoll}
-              onOpenAsset={openAssetLink} onOpenBlob={openBlobLink}
-              approvalCard={cardFor(rootMessage)}
-              invocationLines={linesFor(rootMessage)}
-            />
-          ) : null}
-          {rootMessage && visibleReplies !== null ? (
-            <Pressable
-              onPress={visibleReplies.length === 0 ? () => composerRef.current?.focus() : undefined}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 4,
-                paddingHorizontal: 16, paddingVertical: 12,
-                borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
-              }}
-            >
-              {visibleReplies.length === 0 ? (
-                <>
-                  <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
-                  <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
-                </>
-              ) : (
-                <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-                  {visibleReplies.length} {visibleReplies.length === 1 ? 'reply' : 'replies'}
-                </Text>
-              )}
-            </Pressable>
-          ) : null}
-          {/* Root painted from the stream; replies still on their way. */}
-          {rootMessage && replies === null && !error ? <ActivityIndicator style={{ marginTop: 16 }} /> : null}
-          {/* A reply on a later day than the one before it (the root's, first) gets its day's header (2026-11-17). */}
-          {visibleReplies?.map((m, i) => (
-            <Fragment key={m.id}>
-              {dayKey((i === 0 ? rootMessage : visibleReplies[i - 1])?.postedAt ?? m.postedAt) !== dayKey(m.postedAt) ? <DayHeader iso={m.postedAt} /> : null}
-              <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={(m) => { setReactionsOnly(false); setActionMessage(m); }} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink}
-                onAddReaction={(m) => { setReactionsOnly(true); setActionMessage(m); }} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
-                approvalCard={cardFor(m)} invocationLines={linesFor(m)} />
-            </Fragment>
-          ))}
-        </ScrollView>
+          ListHeaderComponent={
+            <>
+              <StatusBanner error={error} offlineText={replies ? "You're offline. Showing saved replies." : "You're offline. Replies will load when you're back online."} />
+              {rootMessage ? (
+                <ThreadHeading
+                  topic={topic ?? null}
+                  root={rootMessage}
+                  fileName={topic?.documentAssetId ? fileNames.get(topic.documentAssetId) : undefined}
+                  onOpenFile={(assetId) => router.push({ pathname: '/spaces/file', params: { org, space, assetId, path: '', title: 'File', mime: '' } })}
+                />
+              ) : null}
+              {rootMessage?.deletedAt ? (
+                <MessageRow message={rootMessage} org={org} me={me} onToggleReaction={toggleReaction} onLongPress={() => {}} />
+              ) : rootMessage ? (
+                <RootMessage
+                  message={rootMessage}
+                  org={org}
+                  member={profiles.get(rootMessage.author.memberId)}
+                  memberNames={memberNames} fileNames={fileNames}
+                  me={me}
+                  onToggleReaction={toggleReaction}
+                  onLongPress={openActions}
+                  onAddReaction={openReactions}
+                  onVote={vote}
+                  onRemoveVote={removeVote}
+                  onEndPoll={endPoll}
+                  onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
+                  approvalCard={cardFor(rootMessage)}
+                  invocationLines={linesFor(rootMessage)}
+                />
+              ) : null}
+              {rootMessage && visibleReplies !== null ? (
+                <Pressable
+                  onPress={visibleReplies.length === 0 ? () => composerRef.current?.focus() : undefined}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 4,
+                    paddingHorizontal: 16, paddingVertical: 12,
+                    borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.separator,
+                  }}
+                >
+                  {visibleReplies.length === 0 ? (
+                    <>
+                      <Image source="sf:bubble.left" style={{ width: 17, height: 17 }} tintColor={colors.secondaryLabel} />
+                      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.secondaryLabel }}>Reply in Thread</Text>
+                    </>
+                  ) : (
+                    <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
+                      {visibleReplies.length} {visibleReplies.length === 1 ? 'reply' : 'replies'}
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+              {/* Root painted from the stream; replies still on their way. */}
+              {rootMessage && replies === null && !error ? <ActivityIndicator style={{ marginTop: 16 }} /> : null}
+            </>
+          }
+        />
       )}
 
       {note ? (
@@ -726,7 +781,7 @@ export default function SpaceThreadScreen() {
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, approvalCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -742,6 +797,7 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   onEndPoll: (message: Message) => void;
   onOpenAsset?: (link: { host: string; spaceId: string; assetId: string; label: string }) => void;
   onOpenBlob?: (link: { host: string; spaceId: string; hash: string; url: string }) => void;
+  onOpenMember: (memberId: string) => void;
   /** As on MessageRow (2026-11-13): an approval card in place of the body, and the agent lines under it. */
   approvalCard?: ReactNode;
   invocationLines?: ReactNode;
@@ -773,7 +829,9 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
       style={{ paddingHorizontal: 16, paddingTop: 4 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-        <View
+        <Pressable
+          accessibilityLabel={`${name}’s profile`}
+          onPress={() => onOpenMember(message.author.memberId)}
           style={{
             width: 40, height: 40, borderRadius: 10, borderCurve: 'continuous',
             alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryBackground, overflow: 'hidden',
@@ -781,9 +839,12 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         >
           <Text style={{ fontSize: 17, fontWeight: '600', color: colors.label }}>{(name[0] ?? '?').toUpperCase()}</Text>
           {member?.avatarUrl ? <AuthedImage url={member.avatarUrl} style={{ position: 'absolute', top: 0, left: 0, width: 40, height: 40 }} /> : null}
-        </View>
+        </Pressable>
         <View>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text onPress={() => onOpenMember(message.author.memberId)} suppressHighlighting style={{ fontSize: 16, fontWeight: '700', color: colors.label }}>{name}</Text>
+            <SessionPill message={message} />
+          </View>
           <Text style={{ fontSize: 13, color: colors.tertiaryLabel }}>{stamp}</Text>
         </View>
       </View>
@@ -799,6 +860,10 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
             fileNames={fileNames}
             rules={imageRule}
             onLinkPress={(url) => {
+              if (url.startsWith(MEMBER_HREF)) {
+                onOpenMember(url.slice(MEMBER_HREF.length));
+                return false;
+              }
               const blob = parseBlobLink(url);
               if (blob && onOpenBlob) {
                 onOpenBlob({ ...blob, url });

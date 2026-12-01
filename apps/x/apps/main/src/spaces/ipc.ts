@@ -14,6 +14,7 @@ import { resolveResponseSession, startSpaceResponseIndex } from '@x/core/dist/sp
 import { SpaceSubscriptions, harborChannelHandlers, type HarborChannel } from '@x/spaces-client';
 import * as localAgents from '@x/core/dist/spaces/local-agents.js';
 import { writeAgentInstructions } from '@x/core/dist/spaces/agent-instructions.js';
+import { extractHuddle, huddleTurn } from '@x/core/dist/spaces/huddle.js';
 import { fetchLinkPreview } from './link-preview.js';
 
 type IPCChannels = ipc.IPCChannels;
@@ -32,7 +33,7 @@ type SpacesHostChannel =
   | 'spaces:saveBlob' | 'spaces:saveAsset' | 'spaces:saveImageUrl' | 'spaces:linkPreview' | 'spaces:invokeRowboat'
   | 'spaces:topicSession' | 'spaces:responseSession' | 'spaces:stopRowboat' | 'spaces:schedule'
   | 'spaces:listScheduled' | 'spaces:cancelScheduled' | 'spaces:bounceLive'
-  | 'spaces:writeAgentInstructions' | 'spaces:localAgents' | 'spaces:addLocalAgent' | 'spaces:connectLocalAgent' | 'spaces:updateLocalAgent' | 'spaces:forgetLocalAgent';
+  | 'spaces:writeAgentInstructions' | 'spaces:extractHuddle' | 'spaces:huddleTurn' | 'huddle:cancelTurn' | 'spaces:localAgents' | 'spaces:addLocalAgent' | 'spaces:connectLocalAgent' | 'spaces:updateLocalAgent' | 'spaces:forgetLocalAgent';
 
 type SpacesHandlers = { [K in HarborChannel | SpacesHostChannel]: InvokeHandler<K> };
 
@@ -54,6 +55,8 @@ const orgSummaries = (records: orgs.OrgRecord[]) => Promise.all(records.map(orgS
 oauthConnectBus.subscribe((event) => {
   if (event.provider === 'rowboat') spacesOAuth.invalidateManagedOrgsSync();
 });
+
+const huddleTurns = new Map<string, AbortController>();
 
 const openBrowser = (url: string) => shell.openExternal(url);
 
@@ -262,6 +265,31 @@ export const spacesIpcHandlers: SpacesHandlers = {
   },
 
   'spaces:writeAgentInstructions': async (_event, args) => ({ instructions: await writeAgentInstructions(args) }),
+  'spaces:extractHuddle': async (_event, args) => extractHuddle(args),
+  // Sentences go to the window that asked, as they are written (2026-11-30).
+  'spaces:huddleTurn': async (event, args) => {
+    const { turnId } = args;
+    if (!turnId) return huddleTurn(args);
+    const controller = new AbortController();
+    huddleTurns.set(turnId, controller);
+    try {
+      return await huddleTurn(args, {
+        signal: controller.signal,
+        onSentence: (text) => {
+          if (!controller.signal.aborted && !event.sender.isDestroyed()) event.sender.send('huddle:sentence', { turnId, text });
+        },
+        onEvent: (toolEvent) => {
+          if (!event.sender.isDestroyed()) event.sender.send('huddle:tool', { turnId, event: toolEvent });
+        },
+      });
+    } finally {
+      huddleTurns.delete(turnId);
+    }
+  },
+  'huddle:cancelTurn': async (_event, args) => {
+    huddleTurns.get(args.turnId)?.abort();
+    return {};
+  },
   'spaces:localAgents': async () => ({ agents: localAgents.listLocalAgents(), defaultCwd: await localAgents.defaultLocalAgentFolder() }),
   'spaces:addLocalAgent': async (_event, args) => localAgents.addLocalAgent(args),
   'spaces:connectLocalAgent': async (_event, args) => {

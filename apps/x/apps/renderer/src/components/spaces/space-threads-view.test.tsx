@@ -53,6 +53,15 @@ describe('threads view', () => {
         fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:archiveThread', { orgId: 'org', spaceId: 'dm', rootMessageId: 'root-session', archived: true }))
     })
+    it('Huddles lists only the sessions a huddle started; Sessions still has them', () => {
+        const session = { ...root('root-session', 'me', 'fix thread nav', 0), session: { title: 'fix thread nav' } }
+        const huddle = { ...root('root-huddle', 'me', 'summary', 1, '2026-09-17T10:00:00Z'), session: { title: 'Huddle with Atlas · Nov 25' } }
+        mount(vi.fn(), [...roots, session, huddle])
+        fireEvent.click(screen.getByRole('button', { name: 'Huddles' }))
+        expect(screen.getAllByRole('button', { name: / repl(y|ies)/ }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^Huddle with Atlas/)])
+        fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
+        expect(screen.getAllByRole('button', { name: / repl(y|ies)/ })).toHaveLength(2)
+    })
     it('lists every thread with replies, named or not, newest activity first', () => {
         const onOpen = mount()
         const rows = screen.getAllByRole('button', { name: / replies/ }).map((row) => row.textContent)

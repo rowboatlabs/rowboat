@@ -180,6 +180,14 @@ describe('a mention', () => {
     expect(second).not.toContain('The retry is missing.');
   });
 
+  it('answers a huddle question read-only: reads on their own, everything else refused without asking (2026-11-24)', async () => {
+    const { message } = await gagan.postMessage(spaceId, { body: mention('does the pane throttle resizes?'), actingMode: 'direct', agentOptions: { [agentId]: { huddle: 'question' } } });
+    await settled(message.id, 'done');
+    const args = prompts[0]! as RunPromptArgs & { ask: (ask: unknown) => Promise<string> };
+    expect(args.policy).toBe('auto-approve-reads');
+    expect(await args.ask({ title: 'Edit file', kind: 'edit', isRead: false })).toBe('reject');
+  });
+
   it('reads a changed folder and policy on the next turn', async () => {
     const other = fs.mkdtempSync(path.join(workDir, 'repo-'));
     updateLocalAgent({ orgId: 'org-1', agentId, cwd: other, policy: 'ask' });

@@ -38,4 +38,10 @@ describe('SessionPill', () => {
         expect(screen.getByRole('img', { name: 'Session, ended' })).toHaveTextContent('Ended')
         expect(dot().className).toContain('bg-muted-foreground')
     })
+
+    it('says Huddle on a huddle\'s thread (2026-11-25)', () => {
+        listing = { status: 'working' }
+        render(<SessionPill orgId="org" message={root({ session: { title: 'Huddle with Atlas · Nov 25' } })} />)
+        expect(screen.getByRole('img', { name: 'Huddle, working' })).toHaveTextContent('Huddle')
+    })
 })

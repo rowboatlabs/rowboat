@@ -1722,12 +1722,38 @@ export const MIGRATIONS: Migration[] = [
     },
   },
   {
+    // The space calendar (2026-11-28, "channel calendar" in rowboat): one row
+    // per entry, the entry itself in `data`. The columns beside it are what a
+    // range read filters on before occurrences are computed: where the entry
+    // starts and ends as stored, whether it repeats and until when. They are
+    // dates or UTC instants as text, compared bytewise so a date sorts before
+    // every instant on it. An entry's card keeps the entry as posted on its
+    // message row, as an approval's card does.
+    id: '068-calendar-entries',
+    statements: [
+      `create table if not exists calendar_entries (
+        space_id text not null,
+        id text not null,
+        starts text collate "C" not null,
+        ends text collate "C" not null,
+        repeats boolean not null default false,
+        repeats_until text collate "C",
+        deleted boolean not null default false,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint calendar_entries_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists calendar_entries_range on calendar_entries (space_id, starts) where not deleted`,
+      `alter table messages add column if not exists calendar_entry jsonb`,
+    ],
+  },
+  {
     // Space connections (spec §8 Space connections, 2026-11-28): an app an
     // admin connected to a space, and the events it sent. `sealed_key` is the
     // connection's gateway key for the model that words its posts, sealed
     // like a platform credential. An event keeps its payload only until it is
     // decided, then what it was about. Both cascade from the space.
-    id: '068-space-connections',
+    id: '069-space-connections',
     statements: [
       `create table space_connections (
         id text primary key,
@@ -1778,7 +1804,7 @@ export const MIGRATIONS: Migration[] = [
     // 2026-12-01): whether the space's members may use the connected app, and
     // each use. A call keeps who and which action; a write also keeps its
     // result until the agent that asked has had time to read it.
-    id: '069-connection-tools',
+    id: '070-connection-tools',
     statements: [
       `alter table space_connections add column agent_access text not null default 'off' check (agent_access in ('off','read','write'))`,
       `create table space_connection_calls (

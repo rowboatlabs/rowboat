@@ -2,7 +2,9 @@ import { useSpaceAccess } from '@/lib/spaces-access'
 import { SessionPill } from '@/components/spaces/session-status'
 import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
-import { memo, useState } from 'react'
+import { HuddleMessageCard } from '@/components/spaces/huddle-message'
+import { useHuddleCard } from '@/hooks/use-huddle-card'
+import { memo, useState, type ReactNode } from 'react'
 import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, CornerDownRight, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -21,6 +23,7 @@ import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
 import { ApprovalCard } from '@/components/spaces/approval-card'
+import { CalendarCard } from '@/components/spaces/calendar-card'
 import { PollCard } from '@/components/spaces/poll-card'
 import { MessageSecretsCard } from '@/components/spaces/message-secrets'
 import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
@@ -144,7 +147,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, selfMemberId, orgId, visible,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -219,6 +222,8 @@ function MessageRowImpl({
     onEndPoll?: (message: spaces.Message) => void
     /** Marks thread rows; message geometry stays consistent across both panes. */
     dense?: boolean
+    /** Shown instead of the body and the agent's line under it (a huddle's tasks, 2026-12-01); the body is what agents and other clients read. */
+    card?: ReactNode
 }) {
     const { writable } = useSpaceAccess()
     if (!writable) {
@@ -263,6 +268,7 @@ function MessageRowImpl({
     // summary when the author wrote one, else its first lines.
     const [expanded, setExpanded] = useState(false)
     const long = isLongBody(message.body)
+    const huddleCard = useHuddleCard(message)
     const collapsed = long && !expanded
     const refs = useSpaceRefs()
     // A thumbnail address for an extracted embed: the org's blob links render
@@ -427,6 +433,10 @@ function MessageRowImpl({
                     // An agent's approval card (spec §8 part 4) replaces the body,
                     // which is its text rendering for card-blind clients.
                     <ApprovalCard approval={message.approval} orgId={orgId} selfMemberId={selfMemberId} memberNames={memberNames} />
+                ) : message.calendarEntry ? (
+                    // A calendar event's card (2026-11-28) replaces the body, which is
+                    // Harbor's text for it, read by agents and older clients.
+                    <CalendarCard entry={message.calendarEntry} />
                 ) : message.poll ? (
                     // The card replaces the body — the body is the poll's
                     // markdown fallback for poll-blind clients, not content.
@@ -439,6 +449,10 @@ function MessageRowImpl({
                         onRemoveVote={onRemovePollVote}
                         onEndPoll={onEndPoll}
                     />
+                ) : card ? (
+                    card
+                ) : huddleCard ? (
+                    <HuddleMessageCard card={huddleCard} memberNames={memberNames} className={cn(message.pending && 'opacity-60')} />
                 ) : (
                     <div className={cn(MESSAGE_PROSE, message.pending && 'opacity-60')}>
                         {long && message.summary ? (
@@ -483,7 +497,7 @@ function MessageRowImpl({
                         )}
                     </div>
                 )}
-                {!deleted && !unconfirmed && <InvocationLines messageId={message.id} />}
+                {!deleted && !unconfirmed && !card && <InvocationLines messageId={message.id} />}
                 {!deleted && !unconfirmed && (
                     <ReactionChips
                         message={message}
@@ -786,6 +800,7 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.orgId === next.orgId &&
     prev.visible === next.visible &&
     prev.dense === next.dense &&
+    prev.card === next.card &&
     prev.saved === next.saved &&
     prev.threadOpen === next.threadOpen &&
     prev.inline === next.inline &&

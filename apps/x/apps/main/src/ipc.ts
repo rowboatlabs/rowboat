@@ -105,6 +105,7 @@ import { notifyIfEnabled } from '@x/core/dist/application/notification/notifier.
 import { consumePendingToggleMeetingNotes, setTrayRecordingState } from './tray.js';
 import { setMenuRecordingState } from './menu.js';
 import { closeMeetingPopup, getMeetingPopupPayload, handleMeetingPopupAction } from './meeting-popup.js';
+import { getHuddlePayload, huddlePosted, openHuddleThread, openHuddleWindow, setHuddleExpanded, setHuddleLayout } from './huddle-window.js';
 
 // Ambient meeting detection must ignore Rowboat's own mic use: meeting
 // capture and assistant voice/video calls both hold the mic. Either being
@@ -1159,6 +1160,29 @@ export function setupIpcHandlers() {
       // Captured here because the popup window runs without PostHog.
       capture('meeting_popup_action', { action: args.action });
       handleMeetingPopupAction(args.action);
+      return {};
+    },
+    // The huddle window (2026-11-25, huddle-window.ts).
+    'huddle:open': async (_event, args) => {
+      openHuddleWindow(args);
+      return {};
+    },
+    'huddle:getPayload': async () => ({ payload: getHuddlePayload() }),
+    'huddle:setLayout': async (_event, args) => {
+      setHuddleLayout(args.layout);
+      return {};
+    },
+    'huddle:setExpanded': async (_event, args) => {
+      setHuddleExpanded(args.expanded);
+      return {};
+    },
+    'huddle:clip': async (_event, args) => voice.synthesizeCachedClip(args.text),
+    'huddle:posted': async (_event, args) => {
+      huddlePosted(args);
+      return {};
+    },
+    'huddle:openThread': async (_event, args) => {
+      openHuddleThread(args);
       return {};
     },
     'analytics:bootstrap': async () => {
@@ -2690,7 +2714,7 @@ export function setupIpcHandlers() {
       return voice.synthesizeSpeech(args.text);
     },
     'voice:synthesizeStreamStart': async (event, args) => {
-      const { requestId, text } = args;
+      const { requestId, text, live } = args;
       const sender = event.sender;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
@@ -2709,6 +2733,7 @@ export function setupIpcHandlers() {
             }
           },
           controller.signal,
+          { live },
         )
         .then(() => {
           if (!sender.isDestroyed()) {

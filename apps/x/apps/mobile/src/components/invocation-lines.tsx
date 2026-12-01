@@ -84,7 +84,7 @@ export function InvocationLines({ invocations, memberNames, me, isAdmin, canStop
         const mine = invocation.trigger.authorId === me;
         const running = RUNNING.includes(invocation.state);
         const canCancel = mine && (invocation.state === 'queued' || invocation.state === 'pending');
-        const stoppable = running && (mine || isAdmin) && canStop.has(invocation.agentId);
+        const stoppable = running && !invocation.steers && (mine || isAdmin) && canStop.has(invocation.agentId);
         const { icon, text, tone } = describe(invocation, name, colors);
         const past = invocation.state === 'cancelled' || invocation.state === 'failed';
         return (
@@ -192,6 +192,8 @@ function workingText(name: string, activity: string | undefined): string {
 
 function describe(invocation: Invocation, name: string, colors: Colors): { icon: string; text: string; tone: string } {
   const muted = colors.secondaryLabel;
+  if (invocation.steers && (invocation.state === 'pending' || (invocation.state === 'working' && !invocation.foldedAt))) return { icon: 'sf:clock', text: `Adding this to what ${name} is doing`, tone: muted };
+  if (invocation.steers && invocation.state === 'working') return { icon: 'sf:clock', text: `${name} folded this into its current turn`, tone: muted };
   switch (invocation.state) {
     case 'queued':
       return { icon: 'sf:clock', text: `${name} will get to this next`, tone: muted };
