@@ -427,6 +427,53 @@ export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 
 }
 
 /**
+ * Applying a change to the org chart (2026-12-01, "pods, org charts and
+ * tasks" in rowboat): a person, acting directly. Filling a position puts a
+ * member in a space, and an agent that could do that could put itself, or
+ * another agent, anywhere (spec §4 Agent members: never an admin). An agent,
+ * and a person's Rowboat assistant, propose instead.
+ */
+export function canApplyChart(ctx: { agent?: boolean }, actingMode: string): Decision {
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can change the org chart: propose the change instead' };
+  return null;
+}
+
+/**
+ * Managing a pod: an admin, or a person who leads it or a pod above it
+ * (`leads`, worked out by the caller from the chart as it stood before the
+ * change). It covers the pod's positions, what it is for, and the pods made
+ * under it.
+ */
+export function canManagePod(actor: Member, leads: boolean, podName: string): Decision {
+  if (actor.role === 'admin' || leads) return null;
+  return { code: 'forbidden', message: `only an admin, or the person who leads ${podName} or a pod above it, can change it` };
+}
+
+/** A top-level pod has no lead above it to answer for it, so making one, or making a pod top-level, is an admin's. */
+export function canPlaceAtTop(actor: Member): Decision {
+  if (actor.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an admin can make a top-level pod' };
+}
+
+/**
+ * Who may hold a position: a person or a team agent of the org. A personal
+ * agent answers only its owner (spec §4 Agent members, 2026-10-26), so it
+ * could not be given the position's work by anyone else.
+ */
+export function canHoldPosition(member: Member | undefined, memberId: string): Decision {
+  if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
+  if (member.kind === 'agent' && member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot hold a position` };
+  return null;
+}
+
+/** Dismissing a chart proposal: a person in its space, acting directly, or whoever proposed it. */
+export function canDismissChartProposal(ctx: { memberId: string; agent?: boolean }, actingMode: string, proposal: { by: { memberId: string } }): Decision {
+  if (proposal.by.memberId === ctx.memberId) return null;
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, or its proposer can dismiss a chart proposal' };
+  return null;
+}
+
+/**
  * How many agent hand-offs may lead to an invocation. A person's mention is
  * depth 0. Raised from 3 to 20 (2026-11-04, Arjun): agents working together in
  * one thread ran out of hand-offs mid-review. The cap still ends a loop of

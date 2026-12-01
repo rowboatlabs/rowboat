@@ -80,7 +80,16 @@ export const Invocation = z.object({
     secrets: z.array(SecretName).optional(),
   }),
   /** Where it happened. A DM's name is a placeholder: label it by the other member. */
-  where: z.object({ spaceKind: SpaceKind, spaceName: z.string() }),
+  where: z.object({
+    spaceKind: SpaceKind,
+    spaceName: z.string(),
+    /**
+     * The position the agent holds in this space, when the space is a pod
+     * and it holds one (2026-12-01): its title, and the path of its manual,
+     * a file in the space, which the agent reads before it works.
+     */
+    position: z.object({ title: z.string(), lead: z.boolean(), manual: z.string().optional() }).optional(),
+  }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),
   /** The values the invoker picked for the connector's declared options. */

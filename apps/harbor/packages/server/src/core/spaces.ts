@@ -16,6 +16,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
+import { vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
@@ -493,6 +494,8 @@ export class Spaces {
     await this.k.store.deleteMembership(spaceId, memberId);
     await this.k.store.deleteReadMarks(spaceId, memberId);
     await this.k.appendNext(spaceId, at, { type: 'membership', membership, action: 'removed', by });
+    // Out of a pod's space, out of its positions (2026-12-01, core/positions.ts).
+    await vacateOnLeave(this.k, spaceId, memberId, by, at);
     return true;
   }
 
@@ -505,6 +508,7 @@ export class Spaces {
       await this.k.store.deleteMembership(spaceId, ctx.memberId);
       await this.k.store.deleteReadMarks(spaceId, ctx.memberId);
       await this.k.appendNext(spaceId, at, { type: 'membership', membership, action: 'left' });
+      await vacateOnLeave(this.k, spaceId, ctx.memberId, { memberId: ctx.memberId, actingMode: 'direct' }, at);
     }, { archived: 'allow' }); // anyone may leave an archived space (2026-10-13)
     // Every connection the member holds ends its subscription to the space
     // (2026-09-22) — leave on the laptop, the phone stops receiving too.

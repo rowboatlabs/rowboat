@@ -1112,6 +1112,27 @@ export function buildHttpApp(deps: {
     return reply(c, routes.takeTask.response, await service.takeTask(actor(c), spaceId, taskId, input));
   });
 
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) --------
+
+  app.get(routes.getChart.path, async (c) => reply(c, routes.getChart.response, await service.getChart(actor(c))));
+
+  app.post(routes.applyChart.path, async (c) => {
+    const input = await body(c, routes.applyChart.request);
+    return reply(c, routes.applyChart.response, await service.applyChart(actor(c), input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals', async (c) => {
+    const { spaceId } = parseWith(routes.proposeChart.params, c.req.param());
+    const input = await body(c, routes.proposeChart.request);
+    return reply(c, routes.proposeChart.response, await service.proposeChart(actor(c), spaceId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss', async (c) => {
+    const { spaceId, proposalId } = parseWith(routes.dismissChartProposal.params, c.req.param());
+    const input = await body(c, routes.dismissChartProposal.request);
+    return reply(c, routes.dismissChartProposal.response, { proposal: await service.dismissChartProposal(actor(c), spaceId, proposalId, input) });
+  });
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------
 
   app.get('/v1/spaces/:spaceId/calendar', async (c) => {

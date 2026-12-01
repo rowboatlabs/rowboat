@@ -121,6 +121,7 @@ export class Tasks {
         ...(input.due ? { due: input.due } : {}),
         outputs: [],
         ...(root ? { threadRoot: root.id } : {}),
+        ...(await this.positionOf(spaceId, input.assignee)),
         createdBy: by,
         createdAt: at,
       };
@@ -190,7 +191,9 @@ export class Tasks {
       if (same && !input.note) return { task: current, invocations: [] }; // idempotent, no event
 
       const at = this.k.now();
-      const { description: _d, assignee: _a, reviewer: _r, parent: _p, due: _due, result: _res, blocked: _b, ...kept } = current;
+      const { description: _d, assignee: _a, reviewer: _r, parent: _p, due: _due, result: _res, blocked: _b, position: _pos, ...kept } = current;
+      // A task follows the position its assignee holds here (pods, 2026-12-01): a new assignee brings theirs, the same one keeps what it had.
+      const position = handed ? await this.positionOf(spaceId, assignee) : current.position ? { position: current.position } : {};
       let task: Task = {
         ...kept,
         title,
@@ -204,6 +207,7 @@ export class Tasks {
         outputs,
         ...(result ? { result } : {}),
         ...(blocked ? { blocked } : {}),
+        ...position,
         ...(same ? {} : { updatedBy: by, updatedAt: at }),
       };
 
@@ -244,7 +248,9 @@ export class Tasks {
 
       const at = this.k.now();
       const started = current.status === 'open';
-      let task: Task = { ...current, assignee: ctx.memberId, ...(started ? { status: 'in_progress' as const } : {}), updatedBy: by, updatedAt: at };
+      const { position: _unfilled, ...unheld } = current;
+      // A task a position's last holder left behind keeps that position only for whoever holds it now.
+      let task: Task = { ...unheld, assignee: ctx.memberId, ...(await this.positionOf(spaceId, ctx.memberId)), ...(started ? { status: 'in_progress' as const } : {}), updatedBy: by, updatedAt: at };
       // Taking concerns no one else; a task that already has a thread still says who took it.
       const posted = await this.tell(ctx, space, task, { assignee: ctx.memberId, taken: true }, [], acting, batch);
       if (posted && !task.threadRoot) task = { ...task, threadRoot: posted.threadRoot };
@@ -357,6 +363,12 @@ export class Tasks {
     if (!posted) return { task, invocations: [] };
     const message = posted.message.task ? { ...posted.message, task } : posted.message;
     return { task, message, invocations: posted.invocations };
+  }
+
+  /** The position a member holds in this space, as a task records it; nothing when the space is no pod or they hold none. */
+  private async positionOf(spaceId: string, memberId: string | undefined): Promise<{ position?: string }> {
+    const held = memberId ? await this.k.store.getPositionHeldBy(spaceId, memberId) : undefined;
+    return held ? { position: held.id } : {};
   }
 
   /** A member newly given a task, or asked to review one, must be in its space, as a mention must (spec §5). */

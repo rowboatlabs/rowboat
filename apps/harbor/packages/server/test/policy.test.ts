@@ -23,6 +23,11 @@ import {
   canReachPersonalAgent,
   canFinishTask,
   canSetTaskReviewer,
+  canApplyChart,
+  canManagePod,
+  canPlaceAtTop,
+  canHoldPosition,
+  canDismissChartProposal,
   canHandSecrets,
   canReadSecret,
   canCreateAgentKey,
@@ -353,5 +358,42 @@ describe('tasks (2026-12-01)', () => {
     expect(canSetTaskReviewer(doer, { createdBy })).toBeNull();
     for (const allowed of [reviewer, creator, admin]) expect(canSetTaskReviewer(allowed, { reviewer: 'priya', createdBy })).toBeNull();
     expect(canSetTaskReviewer(doer, { reviewer: 'priya', createdBy })).toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('the org chart (2026-12-01)', () => {
+  const admin: Member = { id: 'arjun', displayName: 'Arjun', role: 'admin', kind: 'human' };
+  const person: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
+  const agent: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
+
+  it('applying a change is a person’s act, made directly', () => {
+    expect(canApplyChart({}, 'direct')).toBeNull();
+    expect(canApplyChart({ agent: true }, 'direct')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('propose the change instead') });
+    expect(canApplyChart({}, 'agent')).toMatchObject({ code: 'forbidden' });
+    expect(canApplyChart({}, 'scheduled')).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('a pod is managed by an admin, or the person who leads it or a pod above; the top is an admin’s', () => {
+    expect(canManagePod(admin, false, 'sales')).toBeNull();
+    expect(canManagePod(person, true, 'sales')).toBeNull();
+    expect(canManagePod(person, false, 'sales')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('leads sales') });
+    expect(canPlaceAtTop(admin)).toBeNull();
+    expect(canPlaceAtTop(person)).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('a person or a team agent holds a position; a personal agent, or no one of this org, does not', () => {
+    expect(canHoldPosition(person, 'priya')).toBeNull();
+    expect(canHoldPosition(agent, 'ada')).toBeNull();
+    expect(canHoldPosition({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
+    expect(canHoldPosition(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
+    expect(canHoldPosition({ ...person, removedAt: '2026-12-01T00:00:00.000Z' }, 'priya')).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('a proposal is dismissed by a person acting directly, or by whoever proposed it', () => {
+    const proposal = { by: { memberId: 'ada' } };
+    expect(canDismissChartProposal({ memberId: 'priya' }, 'direct', proposal)).toBeNull();
+    expect(canDismissChartProposal({ memberId: 'ada', agent: true }, 'direct', proposal)).toBeNull();
+    expect(canDismissChartProposal({ memberId: 'bot', agent: true }, 'direct', proposal)).toMatchObject({ code: 'forbidden' });
+    expect(canDismissChartProposal({ memberId: 'priya' }, 'agent', proposal)).toMatchObject({ code: 'forbidden' });
   });
 });
