@@ -2,7 +2,7 @@ import { SpaceSettings } from '@/components/spaces/space-settings'
 import { SpacesSkeleton } from '@/components/spaces/spaces-skeleton'
 import { MemberDirectory } from '@/components/spaces/member-directory'
 import { invokeSpace } from '@/lib/spaces-invoke'
-import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { HUDDLES, LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { canActInSpace, SpaceAccessProvider, useSpaceAccess } from '@/lib/spaces-access'
 import { SpaceBrowser } from '@/components/spaces/space-browser'
 import '@/styles/spaces.css'
@@ -51,6 +51,7 @@ import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
 import { loadOlderStreamMessages, STREAM_READ_KEY, useSpacePresence, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { refreshMembers, useOrgRoster, useSpaceMembers, usePeopleOnline } from '@/hooks/use-space-members'
+import { useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
@@ -412,6 +413,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // roster winning on identity), so a chip for someone mentioned from
     // another space still reads as a person here.
     const members = useSpaceMembers(org.id, space.id)
+    // A connected app's posts carry its logo (harbor spec §8 Space connections, 2026-11-28): the space's
+    // connections are read once it has a connection member, for every member and not only an admin in settings.
+    useConnectionAppsOf(org.id, space.id, members)
     // Agent invocations (Harbor spec §8): the lines under messages that invoked an agent.
     const invocationsByMessage = useSpaceInvocations(org.id, space.id)
     const orgSpaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -499,7 +503,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     // The scheduled sends/reminders list (⋯ menu).
     const [scheduledOpen, setScheduledOpen] = useState(false)
-    // Huddles (2026-11-24, docs/huddles.md): desktop only, since the extractor runs in core.
+    // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browsers that can hold one (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
     const openHuddle = () => {
@@ -1234,15 +1238,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <Columns2 className="size-3.5 shrink-0" />
                     </button>
                 )}
-                {LOCAL_RUNTIME && writable && !isDirect && (
+                {HUDDLES && writable && !isDirect && (
                     <button
                         type="button"
                         aria-label="Huddle"
                         title="Huddle with one of your agents"
                         onClick={openHuddle}
-                        className="spaces-header-button"
+                        className={cn('spaces-header-button', !LOCAL_RUNTIME && 'font-medium text-foreground')}
                     >
                         <Headphones className="size-4" />
+                        {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. */}
+                        {!LOCAL_RUNTIME && <span className="max-[900px]:hidden">Huddle</span>}
                     </button>
                 )}
                 <button

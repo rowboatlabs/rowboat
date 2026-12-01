@@ -1,0 +1,98 @@
+import { RowboatApiConfig } from '@x/shared/dist/rowboat-account.js'
+import type { ipc } from '@x/shared'
+import { getAccessToken, hasSession } from './account'
+import { DEV_HARBOR } from './config'
+import { extractHuddle, huddleTurn } from './huddle-brain'
+import { cachedClip, synthesize, synthesizeStream } from './huddle-voice'
+import { huddlePayload, leaveHuddle, openInTab, setHuddleExpanded, setHuddleLayout } from './huddle-window'
+import { listOrgs, loadOrgs, orgKey } from './orgs'
+import { ROWBOAT_API, isPage } from './rowboat-api'
+import { routePath } from './routes'
+
+// What the huddle's screens ask of the desktop, answered in the huddle's own
+// window (2026-12-01). Only that window serves these: the tab has no voice.
+
+type IPCChannels = ipc.IPCChannels
+type Handlers = { [K in keyof IPCChannels]?: (args: IPCChannels[K]['req']) => Promise<IPCChannels[K]['res']> }
+
+/** Dev tokens are the dev Harbor's own; Rowboat's API takes a real sign-in. */
+const signedIn = () => hasSession() && !DEV_HARBOR
+
+async function placePath(place: { orgId: string; spaceId: string; rootMessageId?: string }): Promise<string> {
+    // Servers that can't be listed leave the front page, which says why.
+    const orgs = listOrgs().length > 0 ? listOrgs() : await loadOrgs().catch(() => [])
+    const org = orgs.find((o) => o.id === place.orgId)
+    if (!org) return '/'
+    return routePath(orgKey(org), { spaceId: place.spaceId, ...(place.rootMessageId ? { rail: { kind: 'thread' as const, rootMessageId: place.rootMessageId } } : {}) })
+}
+
+export function huddleWindowHandlers(emit: (channel: string, payload: unknown) => void): Handlers {
+    const turns = new Map<string, AbortController>()
+    const streams = new Map<string, AbortController>()
+    const payload = huddlePayload()
+    // Discarding closes the window, as on the desktop; here that goes back to the tab.
+    const closeWindow = window.close.bind(window)
+    window.close = () => leaveHuddle(async () => {
+        const from = await payload
+        return from ? placePath(from) : '/'
+    }, closeWindow)
+
+    return {
+        'huddle:getPayload': async () => ({ payload: await payload }),
+        'huddle:setLayout': async (args) => { setHuddleLayout(args.layout); return {} },
+        'huddle:setExpanded': async (args) => { setHuddleExpanded(args.expanded); return {} },
+        'huddle:openThread': async (args) => {
+            if (!(await openInTab(args))) window.open(await placePath(args), '_blank')
+            return {}
+        },
+        'huddle:posted': async (args) => {
+            if (await openInTab(args)) leaveHuddle(() => placePath(args), closeWindow)
+            // The tab is gone: this window becomes it.
+            else window.location.assign(await placePath(args))
+            return {}
+        },
+
+        'spaces:huddleTurn': async (args) => {
+            const { turnId } = args
+            if (!turnId) return huddleTurn(args)
+            const controller = new AbortController()
+            turns.set(turnId, controller)
+            try {
+                return await huddleTurn(args, {
+                    signal: controller.signal,
+                    onSentence: (text) => { if (!controller.signal.aborted) emit('huddle:sentence', { turnId, text }) },
+                    onEvent: (event) => emit('huddle:tool', { turnId, event }),
+                })
+            } finally {
+                turns.delete(turnId)
+            }
+        },
+        'huddle:cancelTurn': async (args) => { turns.get(args.turnId)?.abort(); return {} },
+        'spaces:extractHuddle': async (args) => extractHuddle(args),
+
+        'huddle:clip': async (args) => cachedClip(args.text),
+        'voice:synthesize': async (args) => synthesize(args.text),
+        'voice:synthesizeStreamStart': async ({ requestId, text }) => {
+            const controller = new AbortController()
+            streams.set(requestId, controller)
+            void synthesizeStream(text, (chunkBase64) => emit('voice:tts-chunk', { requestId, chunkBase64, done: false }), controller.signal)
+                .then(() => emit('voice:tts-chunk', { requestId, done: true }))
+                .catch((err: unknown) => {
+                    if (!controller.signal.aborted) emit('voice:tts-chunk', { requestId, done: true, error: err instanceof Error ? err.message : String(err) })
+                })
+                .finally(() => streams.delete(requestId))
+            return { ok: true }
+        },
+        'voice:synthesizeStreamCancel': async ({ requestId }) => { streams.get(requestId)?.abort(); return {} },
+        // The browser asks for the microphone itself, when the call takes it.
+        'voice:ensureMicAccess': async () => ({ granted: true }),
+        'voice:getConfig': async () => ({ deepgram: null, elevenlabs: null }),
+        'oauth:getState': async () => ({ config: { rowboat: { connected: signedIn() } } }),
+        'account:getRowboat': async () => (signedIn() ? { signedIn: true, accessToken: await getAccessToken() } : { signedIn: false, accessToken: null }),
+        'rowboat:getConfig': async () => {
+            const response = await fetch(`${ROWBOAT_API}/config`, { credentials: 'omit' })
+            if (!response.ok || isPage(response)) return null
+            return RowboatApiConfig.parse(await response.json())
+        },
+    }
+}

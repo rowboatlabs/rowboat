@@ -12,6 +12,9 @@ import {
   canAccessSpace,
   canArchiveSpace,
   canSetSpaceGraph,
+  canManageConnections,
+  canUseConnectionTool,
+  canRemoveConnectionMember,
   canDeleteSpace,
   canRemoveFromSpace,
   canRemoveFromOrg,
@@ -90,6 +93,37 @@ describe('policy', () => {
     expect(canSetSpaceGraph({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('space connections: an org admin changes them, a DM has none, and a connection\'s member is nobody\'s to move or ask (2026-11-28)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    expect(canManageConnections(adminRow, shared)).toBeNull();
+    expect(canManageConnections({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
+    expect(canManageConnections(undefined, shared)).toMatchObject({ code: 'forbidden' });
+    expect(canManageConnections(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+
+    const connection: Member = { id: 'c', displayName: 'Linear – Eng', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'connection', agentConnection: 'composio' };
+    const hermes: Member = { id: 'h', displayName: 'Hermes', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'hermes', agentConnection: 'plugin' };
+    // Added to no other space and messaged by no one; an ordinary agent is.
+    expect(canReachMember(connection)).toMatchObject({ code: 'invalid_request' });
+    expect(canReachMember(hermes)).toBeNull();
+    // It leaves by disconnecting, never by removal from its space or the org.
+    expect(canRemoveConnectionMember(connection)).toMatchObject({ code: 'invalid_request' });
+    expect(canRemoveConnectionMember(hermes)).toBeNull();
+    expect(canRemoveConnectionMember(undefined)).toBeNull();
+    expect(canRemoveFromOrg(adminRow, connection)).toMatchObject({ code: 'invalid_request' });
+    // Its tools: the admin's setting decides for every member alike; a tool not marked read-only is a write (2026-12-01).
+    const reads = { readOnly: true };
+    const writes = { readOnly: false };
+    expect(canUseConnectionTool('off', undefined, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('off', reads, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('read', undefined, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', reads, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', writes, 'Linear – Eng')).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/read only/) });
+    expect(canUseConnectionTool('write', writes, 'Linear – Eng')).toBeNull();
+    // A mention of it is refused whoever asks, its owner included.
+    expect(invocationRefusal(true, 0, { agent: connection, authorId: 'a' })).toEqual({ reason: 'not_permitted', message: 'Linear – Eng is a connection: it posts updates and takes no requests.' });
+    expect(invocationRefusal(true, 0, { agent: hermes, authorId: 'a' })).toBeNull();
   });
 
   it('open-space reads require org membership; acting still requires space membership', () => {
@@ -393,6 +427,7 @@ describe('the org chart (2026-12-01)', () => {
     expect(canHoldPosition(agent, 'ada')).toBeNull();
     expect(canHoldPosition({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
     expect(canHoldPosition(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
+    expect(canHoldPosition({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
     expect(canHoldPosition({ ...person, removedAt: '2026-12-01T00:00:00.000Z' }, 'priya')).toMatchObject({ code: 'invalid_request' });
   });
 

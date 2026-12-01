@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
+import { argumentText, toolRunStalled } from '@/lib/spaces-connections'
 
 // An agent's approval card (spec §8 part 4, 2026-10-01): what it asks to do,
 // why, and one button per choice it offers. Any person who can see the card
@@ -16,7 +17,13 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 // which carries the text rendering for card-blind clients. Live changes reach
 // it through the thread's refetch on every space event. A super agent's
 // request (2026-11-02) is Harbor's own: only the agent's owner decides it,
-// and once allowed the card says what Harbor did.
+// and once allowed the card says what Harbor did. An agent's change through a
+// space connection (spec §8 Space connections, tools, 2026-12-01) is Harbor's
+// own too, but the account it runs on is the space's, so any person here
+// decides it, and the card shows the action's arguments exactly as they will run.
+
+type ConnectionToolAction = Extract<spaces.ApprovalAction, { kind: 'connection_tool' }>
+type AgentAction = Exclude<spaces.ApprovalAction, ConnectionToolAction>
 
 const LABELS: Record<spaces.ApprovalChoice, string> = {
     allow_once: 'Allow once',
@@ -48,6 +55,9 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
 
     // A super agent's setup card (2026-11-02): completed by setting the agent up, not by allowing it.
     const setup = shown.action ? spaces.ownerSetsUp(shown.action) : false
+    // A connection's action is not the agent's owner's to decide (2026-12-01): the buttons are everyone's here.
+    const tool = shown.action?.kind === 'connection_tool' ? shown.action : undefined
+    const agentAction = shown.action && shown.action.kind !== 'connection_tool' ? shown.action : undefined
     const allows = shown.choices.filter((c) => c !== 'deny')
     const canDeny = shown.choices.includes('deny')
 
@@ -82,6 +92,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                     {shown.detail}
                 </pre>
             ))}
+            {tool && <ToolArguments args={tool.arguments} />}
             {shown.reason && <p className="mt-2 text-xs leading-snug text-muted-foreground">Why: {shown.reason}</p>}
 
             {shown.state === 'open' ? (
@@ -105,7 +116,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                         </Button>
                         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
                     </div>
-                ) : shown.action && orgId ? (
+                ) : agentAction && orgId ? (
                     <OwnerOnly orgId={orgId} agentId={shown.agentId} selfMemberId={selfMemberId} memberNames={memberNames} setup={setup}>
                         {setup ? (
                             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -122,7 +133,8 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
             ) : (
                 <>
                     <Outcome approval={shown} agentName={agentName} nameOf={nameOf} setup={setup} />
-                    {shown.action && shown.state === 'allowed' && <ActionOutcome approval={shown} memberNames={memberNames} />}
+                    {shown.state === 'allowed' && tool && <ToolOutcome approval={shown} action={tool} />}
+                    {shown.state === 'allowed' && agentAction && <ActionOutcome approval={shown} action={agentAction} memberNames={memberNames} />}
                 </>
             )}
         </div>
@@ -154,14 +166,59 @@ function SetUpButton({ orgId, approval, disabled }: { orgId: string; approval: s
 }
 
 /** What Harbor did once a super agent's request was allowed: the agent it made or removed, or why it could not. */
-function ActionOutcome({ approval, memberNames }: { approval: spaces.Approval; memberNames: Map<string, string> }) {
-    const action = approval.action!
+function ActionOutcome({ approval, action, memberNames }: { approval: spaces.Approval; action: AgentAction; memberNames: Map<string, string> }) {
     const name = action.kind === 'create_agent' ? action.displayName : memberNames.get(action.agentId) ?? 'the agent'
     const verb = action.kind === 'create_agent' ? (spaces.ownerSetsUp(action) ? 'add' : 'create') : 'delete'
     if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
     if (approval.outcome?.error) return <p className="mt-1.5 text-xs text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
     if (action.kind === 'delete_agent') return <p className="mt-1.5 text-xs text-muted-foreground">Deleted {name}.</p>
     return <p className="mt-1.5 text-xs text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
+}
+
+/** How many of an action's arguments, and how much of each value, a card shows before it is asked for the rest. */
+const ARGUMENTS_SHOWN = 8
+const VALUE_SHOWN = 160
+
+/**
+ * What a connection's action will run with (2026-12-01): every argument by
+ * name, so the person allowing it reads the change itself and not a summary
+ * of it. Long values and long lists are cut to keep the card a card, and one
+ * button brings back everything.
+ */
+function ToolArguments({ args }: { args: Record<string, unknown> }) {
+    const [all, setAll] = useState(false)
+    const entries = Object.entries(args).map(([key, value]) => [key, argumentText(value)] as const)
+    if (entries.length === 0) return <p className="mt-2 text-xs text-muted-foreground">It takes no arguments.</p>
+    const more = entries.length - ARGUMENTS_SHOWN
+    const cut = entries.slice(0, ARGUMENTS_SHOWN).some(([, text]) => text.length > VALUE_SHOWN)
+    return (
+        <div className="mt-2 rounded-md border border-border/60 bg-background px-2.5 py-2">
+            <dl aria-label="What it will run with" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-xs leading-relaxed">
+                {(all ? entries : entries.slice(0, ARGUMENTS_SHOWN)).map(([key, text]) => (
+                    <Fragment key={key}>
+                        <dt className="text-muted-foreground">{key}</dt>
+                        <dd className="whitespace-pre-wrap break-words text-foreground">{all || text.length <= VALUE_SHOWN ? text : `${text.slice(0, VALUE_SHOWN)}…`}</dd>
+                    </Fragment>
+                ))}
+            </dl>
+            {(more > 0 || cut) && (
+                <button type="button" aria-expanded={all} className="mt-1.5 text-xs text-[var(--rowboat-link)] hover:underline" onClick={() => setAll((v) => !v)}>
+                    {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
+                </button>
+            )}
+        </div>
+    )
+}
+
+/** What came of a connection's action once a person allowed it: Harbor runs it and records the app's answer (2026-12-01). */
+function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: ConnectionToolAction }) {
+    // No outcome yet: allowed, and Harbor is running it, unless that was so long ago that Harbor has given up on it.
+    if (!approval.outcome) {
+        if (toolRunStalled(approval)) return <p className="mt-1.5 text-xs text-destructive">It was allowed but did not run.</p>
+        return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Running…</p>
+    }
+    if (approval.outcome.error) return <p className="mt-1.5 text-xs text-destructive">{action.appName} refused it: {approval.outcome.error}</p>
+    return <p className="mt-1.5 text-xs text-muted-foreground">Ran on {action.connectionName}.</p>
 }
 
 function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spaces.Approval; agentName: string; nameOf: (id?: string) => string; setup?: boolean }) {

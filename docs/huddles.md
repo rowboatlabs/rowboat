@@ -8,7 +8,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 |---|---|---|
 | Who is in it | One person, one agent (the one you @) | Several people; several agents with one host voice |
 | Where | Inside a Space | — |
-| Apps | Desktop only | Web (the talker moves to a server), mobile |
+| Apps | Desktop; web, except in Firefox ([WEB.md](../apps/x/apps/renderer/WEB.md)) | Mobile |
 | How it starts | Huddle button in the Space header | Scheduled daily standup |
 | Voice | Live, both ways, open mic; one voice for every agent | A voice per agent |
 | Agent in the call | Mostly listens, speaks up when something is unclear, reports its own recent work | — |
@@ -28,7 +28,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 
 1. **Start.** Huddle button → the huddle window opens → pick one of your agents and start.
 2. **Talk.** Speech-to-text turns the person's speech into text. The talker answers in the agent's name, and text-to-speech speaks the reply. Captions show both sides. A question about code goes to the agent in the background while the conversation goes on.
-3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and any tasks the call's own list missed. Each task is a PR or an issue, with the quote it came from. Tasks are the person's: what the agent recalls from earlier sessions isn't one, what the person calls resolved is dropped, and a task quoting the agent's words rather than theirs is removed (`fromThePerson` in core's `huddle.ts`, 2026-11-30).
+3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and any tasks the call's own list missed. Each task is a PR or an issue, with the quote it came from. Tasks are the person's: what the agent recalls from earlier sessions isn't one, what the person calls resolved is dropped, and a task quoting the agent's words rather than theirs is removed (`fromThePerson` in spaces-client's `huddle-talker.ts`, 2026-11-30).
 4. **Review.** It opens at once on the list from the call; the summary and any suggestions join it when the extractor is done. If that fails, the list can be approved without a summary, or the read tried again. The person edits the list and approves it, or posts the summary alone.
 5. **Hand off.** The summary becomes the root of a Session thread in the Space. The approved tasks go into that thread as a message to the agent.
 6. **Work.** The agent picks the tasks up the way it picks up any mention, works through them one at a time, marks each done in its reply, and posts PR links in the thread. The Session status dot shows whether it is working, needs you, or is idle.
@@ -41,7 +41,7 @@ The talker is **the newest Gemini Flash on Rowboat's model gateway, whichever ag
 
 The model keeps nothing between turns: every turn the desktop app sends the instructions and briefing (the same for the whole call, so the provider's prompt cache makes them cheap and fast), then the whole transcript, then what you just said. A 30-minute call is under about 10,000 tokens, so nothing is trimmed. When you cut it off, the transcript keeps only the part it actually said. Memory across huddles is the previous huddle's summary in the Space, read at the next start; there is no separate memory store.
 
-**The talker's tools** (2026-11-30, core's `huddle-tools.ts`). They read, or change only the call's own list. None of them posts in the Space or starts work.
+**The talker's tools** (2026-11-30, spaces-client's `huddle-tools.ts`). They read, or change only the call's own list. None of them posts in the Space or starts work.
 
 | Tool | What it does |
 |---|---|
@@ -63,7 +63,7 @@ At hang-up the list goes to the review first, approved. The extractor is told th
 2. Deepgram reads live audio at [1.25× at most](https://developers.deepgram.com/docs/recovering-from-connection-errors-and-timeouts-when-live-streaming-audio), so audio saved up and sent in one go leaves every later caption late. The call shows Connecting until the socket is up and saves nothing before then; a reconnect keeps your words but not your silences, and while captions are behind, silences are skipped until they aren't (`lib/huddle-catchup.ts`, 2026-11-30). Deepgram Flux (`flux-general-en`, through Rowboat's `/deepgram/v2/listen`) turns speech into words as you speak, about every quarter second, and they appear as captions. It is given the names in the Space to spell (people, agents, linked repos). On a server without that route the call moves to Nova (`nova-3`, what dictation and meetings use), which is slower to show words and to end a turn (`lib/huddle-stt.ts`, 2026-11-30).
 3. Flux says when you have finished; on Nova it is about a second of quiet. If you go on talking before the reply starts, that turn is taken back and your next full one is answered.
 4. The talker reads the transcript so far and either replies or stays quiet. It listens while you are partway through a report, and replies when you ask or tell it something, when you answer its question, when something is unclear, or when an answer from the agent is waiting. A turn is never left without a reply: if it stayed quiet, or a stray sound took the turn back, and nobody speaks for about four seconds, it says one short line to keep the standup going, once (2026-11-30).
-5. Its reply is streamed and cut into sentences (`TalkerStream` in core's `huddle.ts`), and the first goes to the voice at once. `SILENT` is held back, never spoken, and what it says before a tool is spoken before the tool runs.
+5. Its reply is streamed and cut into sentences (`TalkerStream` in spaces-client's `huddle-talker.ts`), and the first goes to the voice at once. `SILENT` is held back, never spoken, and what it says before a tool is spoken before the tool runs.
 6. ElevenLabs (`eleven_flash_v2_5`, through Rowboat's streaming voice route, or the older one on a server without it) streams the audio to the speaker (the `voice:tts-chunk` stream in `useVoiceTTS.ts`).
 
 **Quick responses** (2026-11-30, `lib/huddle-quick.ts`): silence after a question feels like a dropped call, so the agent says a short line while the answer is on its way.
@@ -97,7 +97,7 @@ If you start talking while it speaks, the audio stops and its reply is cut where
 | Agent picking up and doing the tasks | Agent | Reused: mentions to agent members; local agents in `apps/x/packages/core/src/spaces/local-agents.ts` |
 | Task card | Desktop and web screens + agent replies | New: in the thread it stands in for the tasks message (which agents, the phone and older apps read as text; it is behind ⋯). Progress comes from the agent's `Done: <number>. <title>` lines and their links (shared's `huddle-tasks.ts`) and from its runs in the thread (`lib/huddle-progress.ts`); nothing is stored |
 
-Web cannot run the talker as it is: the web app has no local runtime and no voice ([WEB.md](../apps/x/apps/renderer/WEB.md)). Web support means moving the talker and the extractor to a server.
+**On the web** (2026-12-01) the talker and the extractor run in the page, over the same gateway and as the same person. What they are told and what the tools do is one copy, in `packages/spaces-client` (`huddle-talker.ts`, `huddle-tools.ts`), which core uses too; calling the model is each app's own. The huddle's window runs the same screens ([WEB.md](../apps/x/apps/renderer/WEB.md)).
 
 **The tasks in the thread** (2026-12-01, `components/spaces/huddle-task-card.tsx`). The card says what the agent is doing now, and lists the tasks with what came of each.
 
@@ -134,5 +134,5 @@ Full view is the expand button or maximizing the window: past 880 px wide the sa
 
 A thread opens in the main window and the call goes on (`huddle:openThread`). A change made by hand is on the list the talker gets with its next turn. It is also told what was taken off and what was stopped; a task taken off is refused in code until the person asks for it again in words said since. Nothing in the window starts work.
 
-Mobile: huddles are desktop-only in v1. Spaces PRs for it say `Mobile: not needed — huddles are desktop-only in v1`; the summary and thread already show on the phone as ordinary messages.
+Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
 

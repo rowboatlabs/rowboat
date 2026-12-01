@@ -244,6 +244,13 @@ describe('what the chart must stay', () => {
     expect(made.created.positions).toEqual({});
     expect(pod(made.chart, 'refs-under')).toMatchObject({ purpose: 'Named by its ref', parent: top });
     expect(positionsIn(made.chart, under).map((p) => [p.id, p.title, p.lead, p.holder])).toEqual([[engineer.id, 'Engineer', true, 'tushar']]);
+    // In words, what was made and removed in the same batch is not counted.
+    expect(describeChartOps([
+      { op: 'create_pod', ref: 'new:x', name: 'n', lead: { ref: 'new:l' } },
+      { op: 'update_position', position: engineer.id, pod: 'new:x', lead: true },
+      { op: 'remove_position', position: 'new:l' },
+    ])).toBe('1 pod and 1 change');
+    expect(describeChartOps([{ op: 'create_pod', ref: 'new:z', name: 'n' }, { op: 'create_position', pod: 'new:z', title: 'Ghost' }, { op: 'remove_pod', pod: 'new:z' }])).toBe('no changes');
     // A lead named by its ref is in the answer, and can be filled later in the batch.
     const named = await apply([{ op: 'create_pod', ref: 'new:y', name: 'refs-named', parent: top, lead: { ref: 'new:l', title: 'Head' } }, { op: 'update_position', position: 'new:l', holder: 'priya' }]);
     expect(leadOf(named.chart, named.created.pods['new:y']!)).toMatchObject({ id: named.created.positions['new:l'], title: 'Head', holder: 'priya' });

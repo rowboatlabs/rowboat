@@ -17,6 +17,7 @@ import { readRailSelection, type RailSelection } from '@/lib/spaces-selection'
 import { noteSpaceVisit } from '@/lib/spaces-visits'
 import { hasSession, onSessionChange } from './account'
 import { WebAccount } from './account-menu'
+import { serveHuddleWindow } from './huddle-window'
 import { takeJoinClick, takeOpenLink } from './links'
 import { startNotifications } from './notifications'
 import { NotificationsPrompt } from './notifications-prompt'
@@ -158,6 +159,9 @@ export function WebApp({ signInError }: { signInError: string | null }) {
         messageId: frame.messageId,
     }, false)), [land])
     useTabBadge()
+
+    // A huddle's window (huddle-window.ts): it asks this tab what to start from, and to open its threads.
+    useEffect(() => serveHuddleWindow((place) => land({ orgId: place.orgId, spaceId: place.spaceId, rail: { kind: 'thread', rootMessageId: place.rootMessageId } }, false)), [land])
 
     return (
         <TooltipProvider delayDuration={0}>

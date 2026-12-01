@@ -466,6 +466,26 @@ export class Invocations {
     return result;
   }
 
+  /**
+   * Ask an agent to carry on after something it was waiting for outside its
+   * turn (spec §8 Space connections, tools, 2026-12-01): a write it asked
+   * for through a connection was decided, and `message` says what came of
+   * it. The request is the deciding person's, as if they had mentioned the
+   * agent under that message, so every rule of a mention applies; where one
+   * would refuse (a personal agent, and the person is not its owner),
+   * nothing is asked and nothing is recorded.
+   */
+  async resume(space: Space, message: Message, agentId: string, byMemberId: string): Promise<void> {
+    const agent = await this.k.store.getMember(agentId);
+    if (agent?.kind !== 'agent' || agent.deactivatedAt) return;
+    const shares = space.kind === 'shared' || (await this.k.store.sharesSharedSpace(byMemberId, agentId));
+    if (invocationRefusal(shares, 0, { agent, authorId: byMemberId })) return;
+    const asked: Message = { ...message, mentions: [agentId], author: { memberId: byMemberId, actingMode: 'direct' } };
+    const out: InvocationOutbox = [];
+    await this.k.locked(space.id, () => this.onMessage({ memberId: byMemberId }, space, asked, undefined, 0, out));
+    this.flush(out);
+  }
+
   // --- approvals (spec §8 part 4, 2026-10-01) -----------------------------------------
 
   /**
@@ -531,8 +551,9 @@ export class Invocations {
     if (!found || found.conversation.spaceId !== spaceId) throw new HarborError('not_found', 'no such approval');
     if (input.note && input.decision !== 'deny') throw new HarborError('invalid_request', 'a note goes with a deny');
     await this.k.requireMember(ctx, spaceId);
-    // A super agent's request is its owner's to decide (2026-11-02).
-    if (found.action) {
+    // A super agent's request is its owner's to decide (2026-11-02). A write through a space connection
+    // is any person's in the space, like an ordinary approval: the account is the space's (2026-12-01).
+    if (found.action && found.action.kind !== 'connection_tool') {
       const actor = await this.k.store.getMember(ctx.memberId);
       enforce(actor ? canDecideSuperAgentRequest(actor, await this.k.store.getMember(found.agentId)) : { code: 'not_a_member', message: 'not a member of this org' });
     }

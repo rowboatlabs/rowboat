@@ -15,7 +15,10 @@ import { useColors } from '@/theme/colors';
 // body, which is the text fallback for card-blind clients. A super agent's
 // request is its owner's alone. A setup card is completed by filling in the
 // agent's details in the Agents form, which the phone doesn't have: here it
-// says where to do that, and can still be denied.
+// says where to do that, and can still be denied. An agent's change through a
+// space connection (spec §8 Space connections, tools, 2026-12-01) runs on the
+// space's account, so any person here decides it; the phone shows Harbor's
+// sentence for it and what came of it, not yet the argument list the desktop has.
 
 const DECIDED: Record<ApprovalChoice, string> = {
   allow_once: 'Allowed once',
@@ -56,7 +59,8 @@ export function ApprovalCard({ approval, client, me, memberNames, ownerOf, onDec
   };
 
   const setup = approval.action ? ownerSetsUp(approval.action) : false;
-  const owner = approval.action ? ownerOf(approval.agentId) : undefined;
+  // A connection's action is everyone's here to decide (2026-12-01), so it waits on no owner.
+  const owner = approval.action && approval.action.kind !== 'connection_tool' ? ownerOf(approval.agentId) : undefined;
   const waitingOnOwner = owner !== undefined && owner !== me;
   const allows = setup ? [] : approval.choices.filter((c) => c !== 'deny');
   const canDeny = approval.choices.includes('deny');
@@ -197,9 +201,19 @@ function Outcome({ approval, agentName, nameOf, setup, memberNames }: {
 function ActionOutcome({ approval, memberNames }: { approval: Approval; memberNames: ReadonlyMap<string, string> }) {
   const colors = useColors();
   const action = approval.action!;
+  const style = { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.secondaryLabel };
+  // A connection's action (2026-12-01): Harbor runs it once allowed and records the app's answer; no outcome yet means it is running.
+  if (action.kind === 'connection_tool') {
+    // Harbor gives up on an allowed action after five minutes (core/connections.ts APPLY_GRACE_MS), and tells the agent it did not run.
+    if (!approval.outcome && Date.now() - Date.parse(approval.decidedAt ?? approval.updatedAt) > 5 * 60_000) {
+      return <Text style={{ ...style, color: colors.destructive }}>It was allowed but did not run.</Text>;
+    }
+    if (!approval.outcome) return <Text style={style}>Running…</Text>;
+    if (approval.outcome.error) return <Text style={{ ...style, color: colors.destructive }}>{action.appName} refused it: {approval.outcome.error}</Text>;
+    return <Text style={style}>Ran on {action.connectionName}.</Text>;
+  }
   const name = action.kind === 'create_agent' ? action.displayName : memberNames.get(action.agentId) ?? 'the agent';
   const verb = action.kind === 'create_agent' ? (ownerSetsUp(action) ? 'add' : 'create') : 'delete';
-  const style = { marginTop: 6, fontSize: 13, lineHeight: 18, color: colors.secondaryLabel };
   if (!approval.appliedAt) return <Text style={style}>Working on it…</Text>;
   if (approval.outcome?.error) return <Text style={{ ...style, color: colors.destructive }}>Could not {verb} {name}: {approval.outcome.error}</Text>;
   if (action.kind === 'delete_agent') return <Text style={style}>Deleted {name}.</Text>;

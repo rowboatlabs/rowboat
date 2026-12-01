@@ -83,16 +83,34 @@ export function podsUnder(chart: Pick<Chart, 'pods'>, podId: string): Pod[] {
   return chart.pods.filter((p) => p.parent === podId);
 }
 
-/** What a batch of changes adds up to, for a line of text: how many pods and positions it makes, changes and removes. */
+/**
+ * What a batch of changes adds up to, for a line of text: how many pods and
+ * positions it makes, changes and removes. What a batch makes and then
+ * removes was never there (a new pod's own lead, swapped for a position that
+ * already exists), so neither the making nor the removing is counted.
+ */
 export function summarizeChartOps(ops: readonly ChartOp[]): { pods: number; positions: number; changes: number; removals: number } {
+  const undone = new Set<string>();
+  for (const op of ops) {
+    if (op.op === 'remove_position' && op.position.startsWith('new:')) undone.add(op.position);
+    if (op.op === 'remove_pod' && op.pod.startsWith('new:')) undone.add(op.pod);
+  }
+  const gone = (ref: string | undefined): boolean => ref !== undefined && undone.has(ref);
   const out = { pods: 0, positions: 0, changes: 0, removals: 0 };
   for (const op of ops) {
     if (op.op === 'create_pod' || op.op === 'adopt_space') {
+      if (op.op === 'create_pod' && gone(op.ref)) continue;
       out.pods += 1;
-      out.positions += 1; // its lead
-    } else if (op.op === 'create_position') out.positions += op.count ?? 1;
-    else if (op.op === 'update_pod' || op.op === 'update_position') out.changes += 1;
-    else out.removals += 1;
+      if (!gone(op.lead?.ref)) out.positions += 1; // its lead
+    } else if (op.op === 'create_position') {
+      if (!gone(op.ref) && !gone(op.pod)) out.positions += op.count ?? 1;
+    } else if (op.op === 'update_pod') {
+      if (!gone(op.pod)) out.changes += 1;
+    } else if (op.op === 'update_position') {
+      if (!gone(op.position)) out.changes += 1;
+    } else if (op.op === 'remove_position') {
+      if (!gone(op.position)) out.removals += 1;
+    } else if (!gone(op.pod)) out.removals += 1;
   }
   return out;
 }
