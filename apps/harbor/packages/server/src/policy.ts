@@ -449,6 +449,17 @@ export function canManagePod(actor: Member, leads: boolean, podName: string): De
   return { code: 'forbidden', message: `only an admin, or the person who leads ${podName} or a pod above it, can change it` };
 }
 
+/**
+ * Changing a pod is an act in its space (spec §5 Pods and the org chart), so
+ * whoever changes it is a member of it, an admin included: the same rule as
+ * `canAccessSpace`, said for the chart, where "join this space to post"
+ * would tell an admin nothing.
+ */
+export function canChangePodIn(space: Space, membership: Membership | undefined): Decision {
+  if (membership) return null;
+  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: changing a pod is an act in its space` };
+}
+
 /** A top-level pod has no lead above it to answer for it, so making one, or making a pod top-level, is an admin's. */
 export function canPlaceAtTop(actor: Member): Decision {
   if (actor.role === 'admin') return null;
