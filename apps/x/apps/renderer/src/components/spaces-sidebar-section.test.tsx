@@ -8,8 +8,8 @@ import { applyMemberPresence } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
-// pass): New space leads, Activity and Threads above, then Agents (highlighted),
-// Groups and People, each newest first with its own +; your link at the foot.
+// pass): New space leads, Activity and Threads above, then Spaces, Agents
+// (highlighted) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
 const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
     org: {
@@ -86,7 +86,7 @@ const names = (section: string) => within(screen.getByRole('region', { name: sec
 
 
 describe('the chat list', () => {
-    it('splits chats into Agents, Groups and People, each newest activity first, the self row last among people', () => {
+    it('splits chats into Spaces, Agents and People, each newest activity first, the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'
         activity.main = '2026-10-01'
@@ -94,6 +94,7 @@ describe('the chat list', () => {
         expect(names('Agents')).toEqual(['Claude', 'Add an agent'])
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
+        expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
     })
 
     it.each(['deactivated', 'removed'])('keeps a %s agent missing from contacts under Agents', (status) => {

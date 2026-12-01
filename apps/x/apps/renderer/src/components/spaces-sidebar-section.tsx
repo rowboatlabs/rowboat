@@ -32,7 +32,7 @@ import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 /**
  * The chat list (spec §10, 2026-11-09, sections since the evening's design
  * pass): New space leads as the one primary action, Activity and Threads sit
- * above, and the chats come in three sections — Agents first, then Spaces,
+ * above, and the chats come in three sections — Spaces first, then Agents,
  * then People — each newest activity first and ending in its own "new" row.
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
@@ -355,17 +355,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {onOpenThreads && <ThreadsRow orgId={org.id} active={threadsActive} onOpen={() => onOpenThreads(org.id)} />}
             </SidebarMenu>}
 
-            {/* Agents lead: your agents' chats, then Add an agent; the Agents page is a quiet "View all" on the header. */}
-            <section aria-label="Agents" className="spaces-sec mt-3.5">
-                {sectionHead('Agents', onOpenAgents ? { label: 'View all agents', text: agentsActive ? 'Viewing' : 'View all', onClick: () => onOpenAgents(org.id) } : undefined)}
-                <SidebarMenu className="mt-0.5 gap-0.5">
-                    {agentChats.map(directRow)}
-                    {onOpenAgents
-                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
-                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
-                </SidebarMenu>
-            </section>
-
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {sectionHead('Spaces')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
@@ -385,6 +374,17 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
                     <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map(spaceRow)}</SidebarMenu>
                 </RailCollapse>}
+            </section>
+
+            {/* Agents follow Spaces (2026-12-01, sidebar order Spaces → Agents → People): your agents' chats, then Add an agent; the Agents page is a quiet "View all" on the header. */}
+            <section aria-label="Agents" className="spaces-sec mt-3.5">
+                {sectionHead('Agents', onOpenAgents ? { label: 'View all agents', text: agentsActive ? 'Viewing' : 'View all', onClick: () => onOpenAgents(org.id) } : undefined)}
+                <SidebarMenu className="mt-0.5 gap-0.5">
+                    {agentChats.map(directRow)}
+                    {onOpenAgents
+                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
+                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
+                </SidebarMenu>
             </section>
 
             <section aria-label="People" className="spaces-sec mt-3.5">
