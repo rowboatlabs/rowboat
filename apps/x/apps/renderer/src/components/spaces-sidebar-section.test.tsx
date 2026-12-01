@@ -9,7 +9,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
-// (highlighted) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
+// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
 const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
     org: {
@@ -95,6 +95,22 @@ describe('the chat list', () => {
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
         expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
+    })
+
+    it('lists five agents, newest first, keeps the open one, and ends with View all', () => {
+        const bots = Array.from({ length: 7 }, (_, i) => ({ id: `bot${i}`, name: `Bot ${i}`, createdAt: `2026-09-1${i}`, participants: ['me', `b${i}`] }))
+        const many = { ...org, directs: bots, directKinds: Object.fromEntries(bots.map((b) => [b.id, 'agent'])) }
+        vi.mocked(useSpacesOrgs).mockImplementation(() => ({ orgs: [many] as unknown as OrgWithSpaces[], loading: false, refresh: vi.fn() }))
+        const openAgents = vi.fn()
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="main" onOpenSpace={vi.fn()} onOpenAgents={openAgents} showDiscussions={false} /></SidebarProvider>)
+        expect(names('Agents')).toEqual(['Bot 6', 'Bot 5', 'Bot 4', 'Bot 3', 'Bot 2', 'Add an agent'])
+        const rows = within(screen.getByRole('region', { name: 'Agents' })).getAllByRole('button')
+        expect(rows.at(-1)).toHaveAccessibleName('View all agents')
+        fireEvent.click(rows.at(-1)!)
+        expect(openAgents).toHaveBeenCalledWith(org.id)
+        cleanup()
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="bot0" onOpenSpace={vi.fn()} onOpenAgents={openAgents} showDiscussions={false} /></SidebarProvider>)
+        expect(names('Agents')).toContain('Bot 0')
     })
 
     it.each(['deactivated', 'removed'])('keeps a %s agent missing from contacts under Agents', (status) => {
