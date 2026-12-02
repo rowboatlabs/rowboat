@@ -4675,9 +4675,9 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTaskList>(),
   },
-  // The org chart (harbor spec §5 Pods and the org chart, 2026-12-01): the
-  // pods and positions this member may see, each pod with its channel's
-  // autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the
+  // positions and named teams this member may see, each team with its
+  // channel's autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
   // Autonomous spaces (spec §5 Autonomous spaces, 2026-12-02): a space its
   // DRI agent runs, made so, given another DRI or made regular again by any
   // member (`spaces:setAutonomy`).
@@ -4685,8 +4685,8 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTypes.Chart>(),
   },
-  // The org chart (harbor spec §5 Pods and the org chart, 2026-12-01; a pod
-  // points at its channel since 2026-12-02): a batch of changes applied all
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree
+  // of positions with named teams since 2026-12-02): a batch of changes applied all
   // or none, and a proposal of changes, which is a card in a space until a
   // person applies or dismisses it. Applying is a person's direct act, so
   // actingMode is main's, as everywhere here.
