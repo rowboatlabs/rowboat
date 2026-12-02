@@ -161,6 +161,8 @@ Either way the key never reaches a window: the window sends its WebRTC offer thr
 
 First checks against the API (2026-12-02, synthesized speech, quiet-room noise): handover 1.3–1.6 s after the request ended, its voice within 0.5 s of that, and an answer sent to it spoken 0.5 s later. Fed digital silence instead of a mic's noise, it waited 6.8 s and handed one request over twice.
 
+Through the gateway (2026-12-02, its `/openai/live` handler run locally on the real OpenAI API, driven by Chromium's WebRTC with a recorded request as the microphone): the offer was answered in 0.6–2.9 s, the request was heard and handed over, the result was spoken ("Got it, 'Fix the Safari login bug' is on the list."), an event outside the allowed five was refused (`event_not_allowed`), hanging up billed OpenAI's 18 s, and dropping the gateway's socket mid-call ended the call within half a second.
+
 
 Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
 
