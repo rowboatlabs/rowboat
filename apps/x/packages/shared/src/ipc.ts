@@ -46,6 +46,8 @@ import {
     type SpacesCalendarWrite,
     type SpacesTaskList,
     type SpacesTaskWrite,
+    type SpacesChartApplied,
+    type SpacesChartProposed,
     type SpacesPostResult,
   SpacesCreateInput,
   SpacesProposeInput,
@@ -4673,14 +4675,42 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTaskList>(),
   },
-  // Autonomous spaces and the chart (harbor spec §5 Autonomous spaces,
-  // 2026-12-02, "autonomous channels"): a space its DRI agent runs, made so,
-  // given another DRI or made regular again by any member; and the chart,
-  // every autonomous space this member can read. Read it again on
-  // `chart_changed`.
+  // The org chart (harbor spec §5 Pods and the org chart, 2026-12-01): the
+  // pods and positions this member may see, each pod with its channel's
+  // autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
+  // Autonomous spaces (spec §5 Autonomous spaces, 2026-12-02): a space its
+  // DRI agent runs, made so, given another DRI or made regular again by any
+  // member (`spaces:setAutonomy`).
   'spaces:getChart': {
     req: z.object({ orgId: z.string() }),
     res: z.custom<SpacesTypes.Chart>(),
+  },
+  // The org chart (harbor spec §5 Pods and the org chart, 2026-12-01; a pod
+  // points at its channel since 2026-12-02): a batch of changes applied all
+  // or none, and a proposal of changes, which is a card in a space until a
+  // person applies or dismisses it. Applying is a person's direct act, so
+  // actingMode is main's, as everywhere here.
+  // `proposal` names the proposal these changes came from, which Harbor then marks applied.
+  'spaces:applyChart': {
+    req: z.object({ orgId: z.string(), ops: z.array(z.custom<SpacesTypes.ChartOp>()), proposal: z.object({ spaceId: z.string(), id: z.string() }).optional() }),
+    res: z.custom<SpacesChartApplied>(),
+  },
+  // `ops`, or a `template` with `leads`, the person who holds its top-level lead positions.
+  'spaces:proposeChart': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      ops: z.array(z.custom<SpacesTypes.ChartOp>()).optional(),
+      template: z.custom<SpacesTypes.ChartTemplateId>().optional(),
+      leads: z.string().optional(),
+      note: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesChartProposed>(),
+  },
+  'spaces:dismissChartProposal': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), proposalId: z.string() }),
+    res: z.object({ proposal: z.custom<SpacesTypes.ChartProposal>() }),
   },
   'spaces:setAutonomy': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
