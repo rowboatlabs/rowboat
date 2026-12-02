@@ -229,11 +229,11 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
                 ) : null}
                 {/* Your tasks across every space (2026-12-01, the web's My tasks row): beside Your threads, the other list that is yours across the org. */}
                 {current ? <MyTasksRow org={current} /> : null}
-                {/* The chart of autonomous spaces (2026-12-02, in place of the org chart): with the other two views of the whole org, Your threads and My tasks. */}
+                {/* The org chart (2026-12-01; back on 2026-12-02, its pods' channels autonomous by default): with the other two views of the whole org, Your threads and My tasks. */}
                 {current ? (
                   <CardRow onPress={() => router.push({ pathname: '/spaces/chart', params: { org: current.address, me: current.memberId } })}>
                     <Glyph icon="sf:point.3.connected.trianglepath.dotted" />
-                    <Text style={{ flex: 1, ...type.body, color: colors.label }}>Autonomous spaces</Text>
+                    <Text style={{ flex: 1, ...type.body, color: colors.label }}>Org chart</Text>
                     <Chevron />
                   </CardRow>
                 ) : null}

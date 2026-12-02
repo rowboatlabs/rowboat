@@ -1,11 +1,12 @@
-import { isConnectionMember, isSpaceAgent, type ChartMember, type ChartSpace, type Member, type Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, isSpaceAgent, type Member, type Space } from '@rowboat/spaces-protocol';
 
 // Autonomous spaces on the phone (2026-12-02, "autonomous spaces"; harbor
 // spec §5 Autonomous spaces): a space run by its DRI, a team agent, with a
-// charter in CHARTER.md. It replaced the org chart of pods and positions. What
-// the chart screen, New space and a space's Members screen draw from a space
-// or the chart is worked out here; Harbor still decides, and its refusal is
-// shown as it comes back.
+// charter in CHARTER.md. It sits beside the org chart (2026-12-02, Arjun:
+// "the concept of autonomous channels can coexist"): a pod's channel is a
+// space, autonomous by default, and what the chart says of it is in chart.ts.
+// What New space and a space's Members screen draw from a space is worked out
+// here; Harbor still decides, and its refusal is shown as it comes back.
 //
 // No React Native import in this file: its tests run in Node.
 
@@ -31,22 +32,4 @@ export function driChoices<M extends Pick<Member, 'id' | 'displayName' | 'kind' 
 export function autonomyLine(space: Pick<Space, 'autonomous' | 'dri'>, nameOf: (memberId: string) => string): string {
   if (!space.autonomous) return 'Regular';
   return space.dri ? `Autonomous · DRI: ${nameOf(space.dri)}` : 'Autonomous · no DRI';
-}
-
-/** What a member has in hand in a space on the chart: the task they are on, or that they are idle. */
-export function inHand(member: Pick<ChartMember, 'liveTasks' | 'current'>): { text: string; status?: NonNullable<ChartMember['current']>['status'] } {
-  if (!member.current) return { text: 'Idle' };
-  const more = member.liveTasks - 1;
-  return { text: more > 0 ? `${member.current.title} · +${more} more` : member.current.title, status: member.current.status };
-}
-
-/** A space's line under its name on the chart: its live tasks and whether it has a charter. */
-export function chartSpaceLine(space: Pick<ChartSpace, 'liveTasks' | 'charter'>): string {
-  const tasks = space.liveTasks === 0 ? 'No live tasks' : space.liveTasks === 1 ? '1 live task' : `${space.liveTasks} live tasks`;
-  return `${tasks} · ${space.charter ? 'Charter' : 'No charter yet'}`;
-}
-
-/** Every member the chart names, so the roster can be read again for one it does not know yet. */
-export function chartMemberIds(spaces: readonly Pick<ChartSpace, 'dri' | 'members'>[]): string[] {
-  return spaces.flatMap((s) => [...(s.dri ? [s.dri.memberId] : []), ...s.members.map((m) => m.memberId)]);
 }

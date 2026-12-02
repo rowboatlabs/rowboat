@@ -20,6 +20,7 @@ import { SpaceHeaderMenu } from '@/components/space-header-menu';
 import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
+import { ChartProposalCard } from '@/components/chart-parts';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -32,6 +33,7 @@ import { foldLive, lastConfirmedOffset, pendingMessage, postMessageReliably, set
 import { toggleSaved, useSaved } from '@/lib/spaces/saved';
 import { sessionTitleOf } from '@/lib/spaces/session';
 import { noteTasks } from '@/lib/spaces/tasks';
+import { noteProposals } from '@/lib/spaces/chart';
 import { fetchLinkPreview, peekLinkPreview, previewUrls } from '@/lib/spaces/link-preview';
 
 /**
@@ -332,6 +334,8 @@ export default function SpaceChatScreen() {
         if (event.type === 'approval') patchApproval(event.approval);
         // A task's card shows the task as it stands (2026-12-01): the store folds each change onto it by id.
         else if (event.type === 'task') noteTasks(org, [event.task]);
+        // A chart proposal's card follows its proposal the same way: applied, or dismissed.
+        else if (event.type === 'chart_proposal') noteProposals(org, [event.proposal]);
         else if (event.type === 'message') foldMessage(event.message);
         else if (event.type === 'message_deleted') {
           // A deleted reply leaves its root's count (the server's count is live replies only).
@@ -647,6 +651,11 @@ export default function SpaceChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
     [client, org, profiles, openTask, takingTask, isMember],
   );
+  // A chart proposal's card (2026-12-01): its changes in words, applied or dismissed from its own sheet.
+  const chartCardFor = useCallback(
+    (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
+    [client, org, profiles],
+  );
   const renderRow: ListRenderItem<StreamRow> = useCallback(
     ({ item: { message: m, newDay } }) => (
       <>
@@ -671,11 +680,12 @@ export default function SpaceChatScreen() {
           onOpenMember={openProfile}
           approvalCard={cardFor(m)}
           taskCard={taskCardFor(m)}
+          chartCard={chartCardFor(m)}
           invocationLines={linesFor(m)}
         />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openThread, openActions, openReactions, vote, removeVote, endPoll, openAssetLink, openBlobLink, openProfile, cardFor, taskCardFor, chartCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
