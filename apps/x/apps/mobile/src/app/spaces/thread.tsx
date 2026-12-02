@@ -22,7 +22,6 @@ import { SpaceComposer, type SpaceComposerHandle } from '@/components/space-comp
 import { PollCard, applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
-import { ChartProposalCard } from '@/components/chart-parts';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -43,7 +42,6 @@ import { SpacesLive } from '@x/spaces-client';
 import { ThreadOptionsSheet, type ThreadChange } from '@/components/thread-options';
 import { withArchived, withSession } from '@/lib/spaces/threads';
 import { noteTasks } from '@/lib/spaces/tasks';
-import { noteProposals } from '@/lib/spaces/chart';
 import { useColors } from '@/theme/colors';
 
 type ReplyRow = { message: Message; newDay: boolean };
@@ -283,9 +281,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         } else if (event.type === 'task') {
           // A task's card, and the task above this thread, follow the task as it stands (2026-12-01).
           noteTasks(org, [event.task]);
-        } else if (event.type === 'chart_proposal') {
-          // A chart proposal's card follows its proposal the same way.
-          noteProposals(org, [event.proposal]);
         } else if (event.type === 'message' && event.message.threadRoot === root) {
           setReplies((prev) => {
             if (!prev || prev.some((m) => m.id === event.message.id)) return prev;
@@ -494,10 +489,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTask is recreated every render; takingTask stands for what it reads
     [client, org, profiles, openTask, takingTask, isMember],
   );
-  const chartCardFor = useCallback(
-    (message: Message) => (message.chartProposal ? <ChartProposalCard client={client} org={org} proposal={message.chartProposal} members={profiles} /> : undefined),
-    [client, org, profiles],
-  );
   const quote = useCallback((message: Message) => composerRef.current?.quote(spaces.resolveMentions(message.body, memberNames)), [memberNames]);
   const beginEdit = useCallback((message: Message) => composerRef.current?.beginEdit(message.id, message.body), []);
   const saveEdit = useCallback(
@@ -625,10 +616,10 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
         {newDay ? <DayHeader iso={m.postedAt} /> : null}
         <MessageRow message={m} org={org} member={profiles.get(m.author.memberId)} memberNames={memberNames} fileNames={fileNames} me={me} onToggleReaction={toggleReaction} onLongPress={openActions} onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
           onAddReaction={openReactions} onVote={vote} onRemoveVote={removeVote} onEndPoll={endPoll}
-          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} chartCard={chartCardFor(m)} invocationLines={linesFor(m)} />
+          approvalCard={cardFor(m)} taskCard={taskCardFor(m)} invocationLines={linesFor(m)} />
       </>
     ),
-    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, chartCardFor, linesFor],
+    [org, profiles, memberNames, fileNames, me, toggleReaction, openActions, openAssetLink, openBlobLink, openProfile, openReactions, vote, removeVote, endPoll, cardFor, taskCardFor, linesFor],
   );
 
   const homeBack = useHomeBackButton();
@@ -741,7 +732,6 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
                   onOpenAsset={openAssetLink} onOpenBlob={openBlobLink} onOpenMember={openProfile}
                   approvalCard={cardFor(rootMessage)}
                   taskCard={taskCardFor(rootMessage)}
-                  chartCard={chartCardFor(rootMessage)}
                   invocationLines={linesFor(rootMessage)}
                 />
               ) : null}
@@ -856,7 +846,7 @@ export function SpaceThread({ org, space, root, me, title: titleParam, focus, on
 
 // The root, Slack-style: 40pt avatar, bold name with the timestamp UNDER it,
 // full-size body, then reaction pills + the always-on emoji+ pill.
-function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, chartCard, invocationLines }: {
+function RootMessage({ message, org, member, memberNames, fileNames, me, onToggleReaction, onLongPress, onAddReaction, onVote, onRemoveVote, onEndPoll, onOpenAsset, onOpenBlob, onOpenMember, approvalCard, taskCard, invocationLines }: {
   message: Message;
   /** As on MessageRow: the address of the org the thread is read in, which serves its attachments. */
   org: string;
@@ -877,8 +867,6 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
   approvalCard?: ReactNode;
   /** As on MessageRow (2026-12-01): a task's thread opens on its card, as the stream shows it. */
   taskCard?: ReactNode;
-  /** And a chart proposal's (2026-12-01). */
-  chartCard?: ReactNode;
   invocationLines?: ReactNode;
 }) {
   const colors = useColors();
@@ -931,8 +919,6 @@ function RootMessage({ message, org, member, memberNames, fileNames, me, onToggl
         approvalCard
       ) : message.task && taskCard ? (
         taskCard
-      ) : message.chartProposal && chartCard ? (
-        chartCard
       ) : message.poll ? (
         <PollCard message={message} poll={message.poll} me={me} onVote={onVote} onRemoveVote={onRemoveVote} onEndPoll={onEndPoll} />
       ) : (

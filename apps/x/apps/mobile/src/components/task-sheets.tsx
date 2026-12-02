@@ -113,20 +113,16 @@ export function MemberLine({ member, trailing }: { member: Member; trailing?: Re
 }
 
 /** The members a task can name, one to pick. People and agents are one list: a task is asked of either. */
-function MemberList({ members, value, clearLabel, exclude, listed = false, empty = 'No one else is in this space.', onPick }: {
+function MemberList({ members, value, clearLabel, exclude, onPick }: {
   members: readonly Member[];
   value: string | undefined;
   /** The row that clears the choice; null leaves it out, for a pick that must name someone. */
   clearLabel: string | null;
   exclude?: string;
-  /** `members` is already the list to offer, in order (the org chart's holders): nobody is left out of it. */
-  listed?: boolean;
-  /** What the list says when there is no one to offer. */
-  empty?: string;
   onPick: (memberId: string | undefined) => void;
 }) {
   const colors = useColors();
-  const candidates = listed ? members : taskCandidates(members, exclude);
+  const candidates = taskCandidates(members, exclude);
   const check = <Image source="sf:checkmark" style={{ width: 15, height: 15 }} tintColor={colors.label} />;
   return (
     <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
@@ -144,21 +140,18 @@ function MemberList({ members, value, clearLabel, exclude, listed = false, empty
           <MemberLine member={m} trailing={m.id === value ? check : null} />
         </SheetRow>
       ))}
-      {candidates.length === 0 ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>{empty}</Text> : null}
+      {candidates.length === 0 ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>No one else is in this space.</Text> : null}
     </ScrollView>
   );
 }
 
 /** Pick the one member a field names (a task's assignee or reviewer), or no one. */
-export function MemberPickSheet({ visible, title, members, value, clearLabel, listed, empty, onPick, onClose }: {
+export function MemberPickSheet({ visible, title, members, value, clearLabel, onPick, onClose }: {
   visible: boolean;
   title: string;
   members: readonly Member[];
   value: string | undefined;
   clearLabel: string | null;
-  /** As on the list: `members` is the list to offer as it is, and what to say when it is empty. */
-  listed?: boolean;
-  empty?: string;
   onPick: (memberId: string | undefined) => void;
   onClose: () => void;
 }) {
@@ -172,8 +165,6 @@ export function MemberPickSheet({ visible, title, members, value, clearLabel, li
         members={members}
         value={value}
         clearLabel={clearLabel}
-        {...(listed ? { listed } : {})}
-        {...(empty ? { empty } : {})}
         onPick={(id) => {
           onClose();
           if (id !== value) onPick(id);

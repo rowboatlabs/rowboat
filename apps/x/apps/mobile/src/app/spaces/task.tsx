@@ -15,7 +15,6 @@ import { SpaceComposer } from '@/components/space-composer';
 import { TaskAssignee, TaskDue, TaskHolds, TaskStatusDot, TaskStatusPill, useTakeTask } from '@/components/task-parts';
 import { DueField, MemberPickSheet, TaskEditSheet, TaskMenuSheet, TaskOutputSheet, TaskPromptSheet, TaskStatusSheet, type TaskPrompt } from '@/components/task-sheets';
 import { useSpacesAccount } from '@/lib/spaces/account';
-import { refreshChart, useChart } from '@/lib/spaces/chart';
 import { loadRoster, peekRoster, peekValue, saveRoster } from '@/lib/spaces/cache';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { useOrgClient } from '@/lib/spaces/invites';
@@ -93,14 +92,6 @@ export default function SpaceTaskScreen() {
   // Reading follows reading the space; changing a task takes membership.
   const writable = roster === null || members.has(me);
   const { take, taking } = useTakeTask(client, org, profiles);
-
-  // The position this task follows (2026-12-01, pods): looked up on the org chart, read once if nothing has read it yet.
-  const { chart, loaded: chartLoaded } = useChart(org);
-  const follows = task?.position;
-  useEffect(() => {
-    if (follows && !chartLoaded) void refreshChart(client, org).catch(() => {});
-  }, [follows, chartLoaded, client, org]);
-  const heldAs = follows ? chart.positions.find((p) => p.id === follows)?.title : undefined;
 
   // The space's name for the header: the one whoever opened the task knew, or Home's list. A DM is left unnamed.
   const cachedSpace = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space);
@@ -260,7 +251,6 @@ export default function SpaceTaskScreen() {
       me={me}
       writable={writable}
       mayReview={maySetReviewer(task, me, isAdmin)}
-      heldAs={heldAs}
       saving={saving}
       taking={taking === task.id}
       refused={refused}
@@ -425,7 +415,7 @@ function RefLine({ info, onOpen }: { info: TaskRefInfo | undefined; onOpen: (ref
   );
 }
 
-function TaskDetails({ task, refs, parts, members, me, writable, mayReview, heldAs, saving, taking, refused, onDismissRefusal, onTake, onAsk, onReopen, onStatus, onPick, onDue, onEdit, onAddOutput, onRemoveOutput, onOpenRef }: {
+function TaskDetails({ task, refs, parts, members, me, writable, mayReview, saving, taking, refused, onDismissRefusal, onTake, onAsk, onReopen, onStatus, onPick, onDue, onEdit, onAddOutput, onRemoveOutput, onOpenRef }: {
   task: Task;
   refs: readonly TaskRefInfo[];
   /** The tasks that are part of this one. */
@@ -435,8 +425,6 @@ function TaskDetails({ task, refs, parts, members, me, writable, mayReview, held
   /** A member of the space: everyone else reads. */
   writable: boolean;
   mayReview: boolean;
-  /** The title of the position the task follows, when it follows one this reader can see. */
-  heldAs?: string;
   saving: boolean;
   taking: boolean;
   /** Harbor's words for a change it refused. */
@@ -512,16 +500,6 @@ function TaskDetails({ task, refs, parts, members, me, writable, mayReview, held
       <View style={{ borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.secondaryBackground }}>
         <Field label="Assignee" first {...(writable ? { onPress: () => onPick('assignee') } : {})}>
           <TaskAssignee memberId={task.assignee} members={members} size={22} />
-          {/* The position the task follows (2026-12-01, pods): it goes to whoever holds that position next. */}
-          {heldAs ? (
-            <View
-              accessibilityLabel={task.assignee ? `Follows the position ${heldAs}: when its holder changes, the task goes to the new holder.` : `Waits for whoever holds ${heldAs} next.`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}
-            >
-              <Image source="sf:briefcase" style={{ width: 12, height: 12 }} contentFit="contain" tintColor={colors.tertiaryLabel} />
-              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.tertiaryLabel }}>{task.assignee ? heldAs : `Waits for the next ${heldAs}`}</Text>
-            </View>
-          ) : null}
         </Field>
         <Field label="Reviewer" {...(writable && mayReview ? { onPress: () => onPick('reviewer') } : {})}>
           {task.reviewer ? <TaskAssignee memberId={task.reviewer} members={members} size={22} /> : <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>No reviewer</Text>}
