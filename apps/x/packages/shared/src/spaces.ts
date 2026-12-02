@@ -2,7 +2,7 @@ export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { JEV_KIND, addressesRowboat, mapMentionTokens, mentionsAsText, parseMentions } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
-export { LLM_PROVIDERS, ownerSetsUp } from '@rowboat/spaces-protocol';
+export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
 // The space graph (harbor spec §8 Space graph, 2026-11-12): the one computation of an edge's weight, so the app and the server agree.
 export { weighGraph, GRAPH_HALF_LIFE_DAYS } from '@rowboat/spaces-protocol';
 // The space calendar (harbor spec §7 The space calendar, 2026-11-28): the one computation of a repeat's occurrences, so the grid and the server agree.

@@ -290,6 +290,15 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
   return action.kind === 'create_agent' && (action.connection !== undefined || !(TRIAL_KINDS as readonly string[]).includes(action.agentKind));
 }
 
+/**
+ * A setup card its owner can finish in the chat (2026-12-02): one that needs
+ * only a key, which they hand the super agent as a message secret, rather
+ * than setting the agent up where it runs (plugin, contract).
+ */
+export function setupTakesKeyInChat(action: ApprovalAction): boolean {
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
+}
+
 export function isAgentPair(kind: string, connection: string): boolean {
   return AGENT_PAIRS.some((pair) => pair.kind === kind && pair.connection === connection);
 }
@@ -554,12 +563,26 @@ export type PlatformInstance = z.infer<typeof PlatformInstance>;
 
 /** What a super agent's create or delete did: done now, or waiting on its owner's card. */
 export const SuperAgentResult = z.object({
-  status: z.enum(['done', 'pending']),
+  /**
+   * `needs_instance` (complete_agent_setup, 2026-12-02): the key reaches
+   * the platform, but the agent is one of its instances and none was named;
+   * `instances` lists the ones the key reaches.
+   */
+  status: z.enum(['done', 'pending', 'needs_instance']),
   /** The agent created or deleted, when done. */
   agent: Member.optional(),
   hosting: AgentHosting.optional(),
   /** The card its owner decides on, when pending. */
   approval: Approval.optional(),
+  /** What the owner's key reaches, when `needs_instance`; `canCreate` when Rowboat can make a new one there. */
+  instances: z.array(PlatformInstance).optional(),
+  canCreate: z.boolean().optional(),
+  /**
+   * The message in which Harbor handed the new agent's Rowboat key to its
+   * owner as a secret (2026-12-02), when the agent's platform needs the key
+   * placed there by hand for the Spaces tools (Replicas, Agent37).
+   */
+  keyMessageId: MessageId.optional(),
 });
 
 export type SuperAgentResult = z.infer<typeof SuperAgentResult>;

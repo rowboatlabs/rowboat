@@ -402,6 +402,19 @@ export function canSuperAgentCreate(agent: Member): Decision {
   return { code: 'forbidden', message: 'only a super agent can create agents; an admin makes one on the agent’s page' };
 }
 
+/**
+ * A super agent finishing its own setup card from a key its owner handed it
+ * in the thread (2026-12-02): the card is the caller's, and the secret came
+ * from the owner, the one whose key it is and who would fill in the card.
+ */
+export function canCompleteSetupInChat(agent: Member, cardAgentId: string, secretAuthorId: string | undefined): Decision {
+  const refused = canSuperAgentCreate(agent);
+  if (refused) return refused;
+  if (cardAgentId !== agent.id) return { code: 'forbidden', message: 'a super agent completes only the setup cards it raised' };
+  if (secretAuthorId !== agent.ownerId) return { code: 'forbidden', message: 'the key must come from your owner, in a message that hands it to you' };
+  return null;
+}
+
 /** A super agent deleting: only an agent it created. */
 export function canSuperAgentDelete(agent: Member, requestedBy: string | undefined): Decision {
   if (!(agent.kind === 'agent' && agent.superAgent && agent.ownerId !== undefined)) {
