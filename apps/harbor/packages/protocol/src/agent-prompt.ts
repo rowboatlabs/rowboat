@@ -88,7 +88,7 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
 /** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
-// The reply-length line was tightened 2026-12-02 (spec §8 amendment): "concisely" alone still produced report-length answers to chat questions.
+// The teammate line replaced "Reply concisely" 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent while working.
 export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
@@ -100,7 +100,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
     (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     'Questions asking for explanation do not authorize code changes. ' +
-    'Reply like a teammate in team chat: answer in a few sentences, lead with the answer, skip narration and detail nobody asked for, and ask at most one question; long plans or reports go in a file or PR with a short message linking it. Include verification and PR links when relevant. ' +
+    'Talk in this thread like a teammate in team chat: as you work, use post_message to share what you are doing, what you find and when plans change; keep replies the size of the question. ' +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
@@ -108,7 +108,6 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     'If unavailable, use the existing copy. ' +
     'For app integrations, look for Composio MCP tools; if tools are deferred, search for "composio". ' +
     "Accounts must be connected specifically to this agent; desktop accounts and other agents' accounts are separate. Check Composio connections before requesting consent; Hermes's native app connector catalog does not determine their status. Follow the Composio workflow in that skill. " +
-    'If the work will take more than a couple of minutes, first post a one-line heads-up in this thread with post_message; nothing else you say along the way reaches anyone. ' +
     'Your final message is posted to this thread for you when you finish: write your reply as your answer, never post it with post_message, or it arrives twice. ' +
     `Include the following attribution in every PR description you create or update for this request: Requested by ${invoker}, ${thread}. ` +
     'Do not post to Slack.'
