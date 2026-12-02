@@ -108,6 +108,7 @@ describe('agent face (MCP)', () => {
       'set_invite_policy',
       'set_member_role',
       'set_session',
+      'set_space_agent',
       'set_space_graph',
       'set_space_visibility',
       'stop_invocation',

@@ -187,6 +187,17 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     by: Attribution,
   }),
   /**
+   * An admin turned the space's own agent on or off (api.ts setSpaceAgent,
+   * 2026-12-02): the full row plus who did it. `space.agentId` names the
+   * agent while it is on; its joining and leaving are membership events of
+   * their own.
+   */
+  z.object({
+    type: z.literal('space_agent_changed'),
+    space: Space,
+    by: Attribution,
+  }),
+  /**
    * An admin changed the space's visibility (api.ts setSpaceVisibility,
    * 2026-10-19) — the full row plus who did it, the shape of a rename.
    */

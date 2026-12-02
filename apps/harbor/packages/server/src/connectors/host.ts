@@ -1,4 +1,4 @@
-import { isManagedHermesPlugin, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
+import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
@@ -7,7 +7,9 @@ import { assertSealingConfigured, credentialHint, seal, unseal } from '../sealin
 import type { HarborService } from '../service.js';
 import type { Store } from '../store.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
-import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type RunningConnector } from './platforms.js';
+import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type ConnectorPlatform, type RunningConnector } from './platforms.js';
+import type { SpaceAgentModels } from './space-agent/models.js';
+import { spaceAgentPlatform } from './space-agent/index.js';
 
 // Runs one org's connectors (spec §8 Connectors, 2026-09-30): one per agent
 // whose connection is a platform Harbor calls. Started at boot for every such
@@ -22,8 +24,21 @@ export class HostedConnectors {
   private readonly minting = new Map<string, Promise<string>>();
 
   constructor(
-    private readonly deps: { store: Store; hub: SpaceHub; service: HarborService; orgId: string },
-  ) {}
+    private readonly deps: {
+      store: Store;
+      hub: SpaceHub;
+      service: HarborService;
+      orgId: string;
+      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` for tests. */
+      spaceAgent?: { models: SpaceAgentModels; pollMs?: number };
+    },
+  ) {
+    const sa = deps.spaceAgent;
+    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}) : undefined;
+  }
+
+  /** A space's own agent runs on the built-in connection, as Harbor itself, and needs the org's store for its turns. */
+  private readonly spaceAgent: ConnectorPlatform | undefined;
 
   /** Check a platform credential before anything is saved: that this Harbor can seal it, then with the platform. */
   async verify(connection: string, secret: string, target: CredentialTarget): Promise<void> {
@@ -57,8 +72,8 @@ export class HostedConnectors {
   /** Start the agent's connector if Harbor runs one for its connection and it isn't running yet. */
   ensure(agent: Member): void {
     if (agent.deactivatedAt || agent.removedAt || this.running.has(agent.id) || !agent.agentConnection) return;
-    const platform = isManagedHermesPlugin(agent)
-      ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
+    const platform = isSpaceAgent(agent) ? this.spaceAgent
+      : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
     if (!platform) return;
     this.running.set(agent.id, platform.start(this.env(agent)));
   }

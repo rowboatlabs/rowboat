@@ -26,7 +26,7 @@ interface Deps {
   auth: OrgAuth;
 }
 
-interface McpActor {
+export interface McpActor {
   memberId: string;
   actingMode: ActingMode;
   agentName?: string;
@@ -91,31 +91,46 @@ function buildMcpServer(service: HarborService, actor: McpActor, origin: string)
     })),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const def = mcpTools.find((t) => t.name === request.params.name);
-    if (!def) return errorResult(`unknown tool: ${request.params.name}`);
-    const parsed = def.input.safeParse(request.params.arguments ?? {});
-    if (!parsed.success) {
-      return errorResult(
-        `invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
-      );
-    }
-    try {
-      const result = await dispatch(service, actor, request.params.name, parsed.data);
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, request.params.name, parsed.data, result)],
-        structuredContent: result as Record<string, unknown>,
-      };
-    } catch (err) {
-      if (err instanceof HarborError) {
-        return errorResult(JSON.stringify({ code: err.code, message: err.message, retryable: err.retryable }));
-      }
-      console.error('[harbor] mcp tool error:', err);
-      return errorResult(JSON.stringify({ code: 'internal', message: 'unexpected error', retryable: true }));
-    }
-  });
+  server.setRequestHandler(CallToolRequestSchema, (request) => runMcpTool(service, actor, origin, request.params.name, request.params.arguments));
 
   return server;
+}
+
+/**
+ * One tool call as the agent face answers it: validated against the tool's
+ * schema, dispatched as the actor, errors as results. Exported for the space
+ * agent (connectors/space-agent/, 2026-12-02), which Harbor runs in-process
+ * and which calls its tools through this exact path, so it can do nothing a
+ * member on /mcp cannot (no privileged path).
+ */
+export async function runMcpTool(
+  service: HarborService,
+  actor: McpActor,
+  origin: string,
+  name: string,
+  rawArgs: unknown,
+): Promise<{ content: Array<{ type: 'text'; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }> {
+  const def = mcpTools.find((t) => t.name === name);
+  if (!def) return errorResult(`unknown tool: ${name}`);
+  const parsed = def.input.safeParse(rawArgs ?? {});
+  if (!parsed.success) {
+    return errorResult(
+      `invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+    );
+  }
+  try {
+    const result = await dispatch(service, actor, name, parsed.data);
+    return {
+      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, name, parsed.data, result)],
+      structuredContent: result as Record<string, unknown>,
+    };
+  } catch (err) {
+    if (err instanceof HarborError) {
+      return errorResult(JSON.stringify({ code: err.code, message: err.message, retryable: err.retryable }));
+    }
+    console.error('[harbor] mcp tool error:', err);
+    return errorResult(JSON.stringify({ code: 'internal', message: 'unexpected error', retryable: true }));
+  }
 }
 
 function errorResult(text: string) {
@@ -198,6 +213,10 @@ async function dispatch(
     case 'rename_space': {
       const a = args as { spaceId: string; name: string };
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
+    }
+    case 'set_space_agent': {
+      const a = args as { spaceId: string; enabled: boolean; name?: string };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
