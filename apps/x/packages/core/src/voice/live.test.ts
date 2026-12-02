@@ -61,6 +61,17 @@ describe('startLiveSession', () => {
         });
     });
 
+    it('starts a dropped call again with the conversation so far, the agent’s lines as its own output', async () => {
+        await writeConfig({ apiKey: 'sk-test' });
+        reply = () => new Response(JSON.stringify({ session: { id: 'live_2' }, transport: { type: 'webrtc', sdp: 'answer' } }), { status: 201 });
+        await live.startLiveSession({ sdp: 'offer', instructions: '', history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hey' }, { role: 'developer', text: 'Same call.' }] });
+        expect(JSON.parse(calls[0]!.init.body as string).session.input).toEqual([
+            { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Hi' }] },
+            { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hey' }] },
+            { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'Same call.' }] },
+        ]);
+    });
+
     it("says what OpenAI said when it refuses, and never calls out without a key", async () => {
         await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/needs an OpenAI key/);
         expect(calls).toHaveLength(0);

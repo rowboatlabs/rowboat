@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HUDDLE_VOICE_HOLDER } from '@/hooks/use-huddle-listener'
 import { acquireVoice, releaseVoice } from '@/lib/voice-ownership'
+import type { LiveHistoryItem } from '@x/spaces-client/dist/huddle-live.js'
 
 // A huddle's voice on GPT-Live (2026-12-02, exp/huddles-gpt-live,
 // docs/huddles.md): one WebRTC connection to OpenAI, set up as in OpenAI's
@@ -31,8 +32,8 @@ const rmsOf = (analyser: AnalyserNode | null, buffer: { current: Float32Array<Ar
 export function useHuddleLive(handlers: {
     /** Every event GPT-Live sends. */
     onEvent: (event: LiveServerEvent) => void
-    /** The call was lost: the connection failed, or something else took the mic. */
-    onLost: (why: string) => void
+    /** The call was lost. `retry`: the connection failed, so starting again may work; not when something else took the mic. */
+    onLost: (why: string, retry: boolean) => void
 }) {
     const handlersRef = useRef(handlers)
     useEffect(() => { handlersRef.current = handlers })
@@ -83,11 +84,11 @@ export function useHuddleLive(handlers: {
         setConnected(false)
     }, [])
 
-    const lost = useCallback((why: string) => {
+    const lost = useCallback((why: string, retry = true) => {
         if (stoppingRef.current) return
         stoppingRef.current = true
         cleanup()
-        handlersRef.current.onLost(why)
+        handlersRef.current.onLost(why, retry)
     }, [cleanup])
 
     /** Sends a client event; false when the call isn't up. */
@@ -100,7 +101,8 @@ export function useHuddleLive(handlers: {
 
     // 'stopped': hung up, or started again, while it waited. Every wait is checked,
     // as the classic listener does (React mounts twice in dev).
-    const start = useCallback(async (instructions: string): Promise<LiveStart> => {
+    // `history`: the conversation so far, for a dropped call started again.
+    const start = useCallback(async (instructions: string, history?: LiveHistoryItem[]): Promise<LiveStart> => {
         const run = ++runRef.current
         stoppingRef.current = false
         const access = await window.ipc.invoke('voice:ensureMicAccess', null).catch(() => ({ granted: true }))
@@ -114,7 +116,7 @@ export function useHuddleLive(handlers: {
             return { result: 'stopped' }
         }
         if (!mic) return { result: 'mic-denied' }
-        acquireVoice(HUDDLE_VOICE_HOLDER, () => lost('something else took the microphone'))
+        acquireVoice(HUDDLE_VOICE_HOLDER, () => lost('something else took the microphone', false))
         micRef.current = mic
         let pc: RTCPeerConnection | null = null
         let ctx: AudioContext | null = null
@@ -184,7 +186,7 @@ export function useHuddleLive(handlers: {
             if (run !== runRef.current) return abandon()
             const sdp = pc.localDescription?.sdp
             if (!sdp) throw new Error('No connection offer was made')
-            const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions })
+            const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions, ...(history && history.length > 0 ? { history } : {}) })
             // Started on OpenAI's side but no longer wanted: closing the connection ends it there too.
             if (run !== runRef.current) return abandon()
             console.info(`[huddle] GPT-Live call ${answer.sessionId} on ${answer.model}, voice ${answer.voice}`)

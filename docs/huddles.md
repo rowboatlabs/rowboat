@@ -146,13 +146,15 @@ Since 2026-12-02, on the `exp/huddles-gpt-live` branch, a huddle can use OpenAI'
 
 **Tools.** GPT-Live hands work over with no words attached ([client delegation](https://developers.openai.com/api/docs/guides/live-delegation)). The call then runs the talker as a backend (`backend: true` on the turn): it reads the transcript, does what was asked with the same tools and checks, and returns a sentence that GPT-Live says. Handovers run one at a time, because GPT-Live can hand the same request over twice. Answers from the agent are told at a pause, as above. The list and the questions out are given to it as context (said by nobody) when they change, so it can answer about them without a handover.
 
-**Transcript.** GPT-Live sends each side's words in pieces and never says a turn is over; `lib/huddle-live-lines.ts` puts them into the same lines, new when a speaker pauses 1.5 s or the other side takes a turn. There are no names for it to spell.
+**Transcript.** GPT-Live sends each side's words in pieces and never says a turn is over; `lib/huddle-live-lines.ts` puts them into the same lines, new when a speaker pauses 1.5 s or the other side takes a turn. GPT-Live takes no list of words to spell, so the names the classic call gives Deepgram are told to the voice and the backend instead (`namesNote` in spaces-client's `huddle-live.ts`).
+
+**A dropped connection** is a new GPT-Live call, started with the conversation so far (the newest that fits in the 128 messages and about 8,000 tokens it takes) and a note that it is the same call, so it doesn't greet them again. The window says Reconnecting…; the words, the list and the questions out stay. What is told to it while it is down waits until it is back, and a handover's result from before the drop is told as such, since the new call doesn't know that handover. After three tries in a row, waiting 1, 2 and 3 s, the call ends and the review gets what was said. Something else taking the microphone ends it at once.
 
 **Measuring.** Both calls log, at hang-up, the wait from the moment the person goes quiet to the agent's first sound, read off the two sound levels so both are measured alike (`lib/huddle-latency.ts`). The GPT-Live call adds how long handovers took, how long answers waited to be told, and the seconds billed (GPT-Live is $0.05 a minute, plus the talker's tokens).
 
 First checks against the API (2026-12-02, synthesized speech, quiet-room noise): handover 1.3–1.6 s after the request ended, its voice within 0.5 s of that, and an answer sent to it spoken 0.5 s later. Fed digital silence instead of a mic's noise, it waited 6.8 s and handed one request over twice.
 
-Not yet: reconnecting a dropped call (it ends, and the review gets what was said), the web, and a voice per agent.
+Not yet: the web, which needs Rowboat's gateway to start calls since a browser can't hold the key.
 
 Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
 

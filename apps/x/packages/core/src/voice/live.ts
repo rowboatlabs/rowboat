@@ -38,8 +38,17 @@ export async function liveAvailability(): Promise<{ available: boolean; model?: 
     return config ? { available: true, model: config.model, voice: config.voice } : { available: false };
 }
 
-/** Starts a GPT-Live call for the window's offer; the answer goes back to it. */
-export async function startLiveSession(input: { sdp: string; instructions: string }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
+type HistoryItem = { role: 'user' | 'assistant' | 'developer'; text: string };
+
+/** The conversation so far as GPT-Live takes it at the start of a call: one text part per message. */
+const asInput = (history: readonly HistoryItem[]) => history.map((item) => ({
+    type: 'message',
+    role: item.role,
+    content: [{ type: item.role === 'assistant' ? 'output_text' : 'input_text', text: item.text }],
+}));
+
+/** Starts a GPT-Live call for the window's offer; the answer goes back to it. `history`: a dropped call's conversation, started again. */
+export async function startLiveSession(input: { sdp: string; instructions: string; history?: readonly HistoryItem[] }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
     const config = await readLiveConfig();
     if (!config) throw new Error(`GPT-Live needs an OpenAI key in ${path.join(WorkDir, 'config', CONFIG_FILE)}`);
     if (!input.sdp.trim() || input.sdp.length > MAX_SDP) throw new Error('The call’s connection offer was not usable');
@@ -51,6 +60,7 @@ export async function startLiveSession(input: { sdp: string; instructions: strin
                 model: config.model,
                 instructions: input.instructions,
                 audio: { output: { voice: config.voice } },
+                ...(input.history && input.history.length > 0 ? { input: asInput(input.history) } : {}),
                 // Our app does the work it hands over (huddle-tools.ts), on our own models.
                 delegation: { type: 'client' },
             },

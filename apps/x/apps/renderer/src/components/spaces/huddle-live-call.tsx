@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
-import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
+import { liveHistory, liveInstructions, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
@@ -38,6 +38,11 @@ const STATE_SETTLE_MS = 1500
 const DOING_EVERY_MS = 8000
 // GPT-Live-1.1's active rate, for the log's cost line.
 const DOLLARS_PER_MINUTE = 0.05
+// A dropped call is started again this many times in a row, waiting a little longer each time.
+const MAX_TRIES = 3
+const RETRY_MS = 1000
+// A dropped call's new timeline starts after the old one, so lines keep their order.
+const NEW_CALL_GAP_MS = 2000
 
 const clip = (text: string) => (text.length > MAX_SEND_CHARS ? `${text.slice(0, MAX_SEND_CHARS - 1)}…` : text)
 const median = (xs: readonly number[]) => {
@@ -45,13 +50,15 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
     agentId: string
     agentName: string
     briefing: string
+    /** Names in the Space, for the voice and the backend to say and spell right. */
+    keyterms?: readonly string[]
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
     onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
@@ -84,9 +91,22 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
     const toldMsRef = useRef<number[]>([])
     const handoversRef = useRef(0)
     const billedRef = useRef(0)
+    // Each GPT-Live call counts its own seconds; a dropped one's are added here.
+    const billedBeforeRef = useRef(0)
     // Handovers run one at a time: GPT-Live can hand the same request over twice (seen 2026-12-02),
     // and the second then sees the first's task on the list instead of adding it again.
     const queueRef = useRef<Promise<void>>(Promise.resolve())
+    // A dropped connection is a new GPT-Live call with the conversation so far (2026-12-02):
+    // which call this is, where its timeline starts on ours, and what waits to be told once it is up.
+    const [reconnecting, setReconnecting] = useState(false)
+    const genRef = useRef(0)
+    const baseMsRef = useRef(0)
+    const triesRef = useRef(0)
+    const reconnectsRef = useRef(0)
+    const heldRef = useRef<Array<{ kind: 'thinking' | 'commentary'; content: string }>>([])
+    // Told once, at the start: GPT-Live's instructions can't change during a call.
+    const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms), [agentName, briefing, keyterms])
+    const backendBriefing = useMemo(() => withNames(briefing, keyterms), [briefing, keyterms])
 
     const syncLines = useCallback(() => {
         const next = transcriptRef.current.lines
@@ -95,9 +115,18 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
     }, [])
 
     const liveRef = useRef<ReturnType<typeof useHuddleLive> | null>(null)
-    /** Something for GPT-Live to know (thinking) or to say (commentary); `delegationId` ties it to a handover. */
-    const tell = useCallback((kind: 'thinking' | 'commentary', content: string, delegationId: string | null = null) => {
-        liveRef.current?.send({ type: `session.${kind}.append`, delegation_id: delegationId, content: clip(content) })
+    /**
+     * Something for GPT-Live to know (thinking) or to say (commentary). `handover`: the handover it
+     * answers, and the call it came in on; one from before a dropped connection is told as such,
+     * since the new call doesn't know it. Told while the call is down, it waits until it is back.
+     */
+    const tell = useCallback((kind: 'thinking' | 'commentary', content: string, handover?: { id: string; gen: number }) => {
+        if (endedRef.current) return
+        const current = handover !== undefined && handover.gen === genRef.current
+        const earlier = clip(`Before the connection dropped they asked for something; here is what came of it: ${content}`)
+        const sent = liveRef.current?.send({ type: `session.${kind}.append`, delegation_id: current ? handover.id : null, content: handover && !current ? earlier : clip(content) })
+        // Held for the next call, where no handover of this one is known.
+        if (!sent) heldRef.current.push({ kind, content: handover ? earlier : clip(content) })
     }, [])
 
     const onDoing = useCallback((check: HuddleCheck) => {
@@ -113,6 +142,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
     const handOver = useCallback(async (id: string, offsetMs: number) => {
         if (endedRef.current) return
         const at = Date.now()
+        const handover = { id, gen: genRef.current }
         handoversRef.current++
         setWorking((n) => n + 1)
         const turnId = `live-${id}`
@@ -125,19 +155,19 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
             await Promise.all([before, waitUntil(() => heardToMsRef.current >= offsetMs - 200 || endedRef.current, WORDS_WAIT_MS)])
             if (endedRef.current) return
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
-                agentName, briefing, turnId, backend: true,
+                agentName, briefing: backendBriefing, turnId, backend: true,
                 lines: transcriptRef.current.final(),
                 ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
                 ...turnState(Date.now()),
             })
             for (const event of events ?? []) onToolEvent(event)
             if (endedRef.current) return
-            tell('commentary', reply.trim() || 'Done.', id)
+            tell('commentary', reply.trim() || 'Done.', handover)
             resultMsRef.current.push(Date.now() - at)
         } catch (err) {
             if (endedRef.current) return
             const why = err instanceof Error ? humanizeModelError(err.message) : 'it failed'
-            tell('commentary', `That didn't work: ${why}. Say so in a few words; don't guess.`, id)
+            tell('commentary', `That didn't work: ${why}. Say so in a few words; don't guess.`, handover)
             if (!failedRef.current) toast(why, 'error')
             failedRef.current = true
         } finally {
@@ -145,21 +175,27 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
             turnsRef.current.delete(turnId)
             setWorking((n) => n - 1)
         }
-    }, [agentName, briefing, spaceId, orgId, agentId, turnState, onToolEvent, tell])
+    }, [agentName, backendBriefing, spaceId, orgId, agentId, turnState, onToolEvent, tell])
     const handOverRef = useRef(handOver)
     useEffect(() => { handOverRef.current = handOver }, [handOver])
 
     const hangUpRef = useRef<() => void>(() => {})
+    const reconnectRef = useRef<(why: string) => void>(() => {})
     const onEvent = useCallback((event: LiveServerEvent) => {
         // Usage counts even after hanging up: the final figure comes with the close.
         const usage = event.usage as { seconds?: number } | undefined
         if (typeof usage?.seconds === 'number') billedRef.current = usage.seconds
         if (endedRef.current) return
-        const at = (key: string) => (typeof event[key] === 'number' ? event[key] : 0)
+        // On our own timeline, which goes on across a dropped connection.
+        const at = (key: string) => (typeof event[key] === 'number' ? event[key] : 0) + baseMsRef.current
         switch (event.type) {
-            case 'session.started':
+            case 'session.started': {
                 setStarted(true)
+                setReconnecting(false)
+                triesRef.current = 0
+                for (const held of heldRef.current.splice(0)) liveRef.current?.send({ type: `session.${held.kind}.append`, delegation_id: null, content: held.content })
                 return
+            }
             case 'session.input_transcript.delta':
             case 'session.output_transcript.delta': {
                 const who = event.type === 'session.input_transcript.delta' ? 'you' : 'agent'
@@ -180,6 +216,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
             case 'session.closed': {
                 // Not asked for by us (we were not hanging up): GPT-Live ended it.
                 const reason = String(event.reason ?? '')
+                if (reason === 'connection_lost') return reconnectRef.current('the connection to GPT-Live was lost')
                 toast(reason === 'expired' ? 'GPT-Live ended the call: it reached its time limit' : reason === 'content' ? 'GPT-Live ended the call: a safety filter stopped it' : 'GPT-Live ended the call', 'info')
                 hangUpRef.current()
                 return
@@ -194,14 +231,46 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
 
     const live = useHuddleLive({
         onEvent,
-        onLost: (why) => {
+        onLost: (why, retry) => {
             if (endedRef.current) return
+            if (retry) return reconnectRef.current(why)
             toast(`The huddle ended: ${why}`, 'error')
             hangUpRef.current()
         },
     })
     useEffect(() => { liveRef.current = live })
     const stopLive = live.stop
+    const startLive = live.start
+
+    /** Starts the call again with the conversation so far; after a few tries in a row, it ends. */
+    const reconnect = useCallback((why: string) => {
+        if (endedRef.current) return
+        if (triesRef.current >= MAX_TRIES) {
+            toast(`The huddle ended: ${why}`, 'error')
+            hangUpRef.current()
+            return
+        }
+        const tries = ++triesRef.current
+        reconnectsRef.current++
+        billedBeforeRef.current += billedRef.current
+        billedRef.current = 0
+        genRef.current++
+        baseMsRef.current = timelineMsRef.current + NEW_CALL_GAP_MS
+        heardToMsRef.current = baseMsRef.current
+        setReconnecting(true)
+        console.info(`[huddle] GPT-Live reconnecting (try ${tries}): ${why}`)
+        setTimeout(() => {
+            if (endedRef.current) return
+            const history = liveHistory(transcriptRef.current.final(), callState(turnState(Date.now())))
+            void startLive(instructions, history).then((r) => {
+                if (endedRef.current || r.result === 'ok' || r.result === 'stopped') return
+                if (r.result === 'failed') return reconnectRef.current(r.error)
+                toast('The huddle ended: the microphone was turned off', 'error')
+                hangUpRef.current()
+            })
+        }, RETRY_MS * tries)
+    }, [instructions, startLive, turnState])
+    useEffect(() => { reconnectRef.current = reconnect }, [reconnect])
 
     const hangUp = useCallback(() => {
         if (endedRef.current) return
@@ -214,7 +283,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
             handovers: handoversRef.current,
             result: median(resultMsRef.current),
             told: median(toldMsRef.current),
-            billed: billedRef.current,
+            billed: billedBeforeRef.current + billedRef.current,
+            reconnects: reconnectsRef.current,
         }))
         // Answers that came back but weren't told yet still belong in the transcript.
         onHangUp([...transcriptRef.current.final(), ...answersRef.current.map(answerLine)], named(tasksRef.current), droppedRef.current.map((d) => d.title))
@@ -226,7 +296,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
 
     useEffect(() => {
         let cancelled = false
-        void live.start(liveInstructions(agentName, briefing)).then((r) => {
+        void live.start(instructions).then((r) => {
             if (cancelled || r.result === 'stopped' || r.result === 'ok') return
             toast(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle', 'error')
             endedRef.current = true
@@ -260,7 +330,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
     useEffect(() => {
         if (!started) return
         const timer = setInterval(() => {
-            if (endedRef.current) return
+            // While the call is down, answers wait for it.
+            if (endedRef.current || !liveRef.current?.connected) return
             const now = Date.now()
             const quiet = now - Math.max(lastHeardRef.current, lastSaidRef.current)
             if (answersRef.current.length > 0) {
@@ -329,7 +400,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, o
             agentId={agentId}
             agentName={agentName}
             status={status}
-            reconnecting={false}
+            reconnecting={reconnecting}
             started={started}
             muted={muted}
             clock={clock}
@@ -361,7 +432,7 @@ function waitUntil(ok: () => boolean, ms: number): Promise<void> {
 }
 
 /** The call's delays and cost, for measuring against the classic voice: numbers only, never what was said. */
-function logLive(m: { waits: string; handovers: number; result: string; told: string; billed: number }) {
+function logLive(m: { waits: string; handovers: number; result: string; told: string; billed: number; reconnects: number }) {
     const cost = ((m.billed / 60) * DOLLARS_PER_MINUTE).toFixed(2)
-    console.info(`[huddle] GPT-Live · ${m.waits} · ${m.handovers} handovers, result back in ${m.result} · answers told ${m.told} after arriving · ${m.billed}s billed (about $${cost} of voice)`)
+    console.info(`[huddle] GPT-Live · ${m.waits} · ${m.handovers} handovers, result back in ${m.result} · answers told ${m.told} after arriving · ${m.reconnects} reconnects · ${m.billed}s billed (about $${cost} of voice)`)
 }

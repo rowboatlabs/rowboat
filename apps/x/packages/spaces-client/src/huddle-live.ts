@@ -1,3 +1,5 @@
+import type { HuddleLine } from '@x/shared/dist/huddle.js';
+
 // A huddle on GPT-Live (2026-12-02, exp/huddles-gpt-live, docs/huddles.md):
 // what the live voice is told. It talks and listens at once and decides when
 // to speak; it hands work to our backend (huddle-talker.ts's backend turn and
@@ -9,11 +11,28 @@
 export const LIVE_MODEL = 'gpt-live-1.1';
 /** Instructions are capped at 16,384 tokens; a briefing past this many characters is cut. */
 const MAX_BRIEFING_CHARS = 40_000;
+const MAX_NAMES = 60;
+
+/**
+ * The names in the Space (people, agents, repos), for the voice and the backend
+ * to say and spell right (2026-12-02). The classic call gives them to Deepgram
+ * as keyterms; GPT-Live takes no such list, so they are told instead.
+ */
+export function namesNote(names: readonly string[] = []): string {
+    const list = [...new Set(names.map((n) => n.trim()).filter(Boolean))].slice(0, MAX_NAMES);
+    return list.length > 0 ? `Names that come up in this Space (say and spell them like this; a word that sounds like one of them probably is it): ${list.join(', ')}.` : '';
+}
+
+/** The briefing with the Space's names after it, as the backend is given it. */
+export function withNames(briefing: string, names: readonly string[] = []): string {
+    const note = namesNote(names);
+    return note ? `${briefing.trim()}\n\n${note}`.trim() : briefing;
+}
 
 /** What the voice is told when the call starts. Immutable after that, so the briefing goes in now. */
-export function liveInstructions(agentName: string, briefing: string): string {
+export function liveInstructions(agentName: string, briefing: string, names: readonly string[] = []): string {
     const name = agentName.trim() || 'the agent';
-    const brief = briefing.trim().slice(0, MAX_BRIEFING_CHARS);
+    const brief = withNames(briefing.trim().slice(0, MAX_BRIEFING_CHARS), names);
     return `You are ${name}, a coding agent, in a live voice standup with the person you work for. They talk about what got done, what is broken, and what they want next. After the call they review a list of tasks, and then you do them.
 
 Speak like a teammate on a call: warm, plain and brief, one or two short sentences at a time. Never read out lists, code, links or ids. Speak the language they speak.
@@ -56,4 +75,30 @@ Rules:
 
 Briefing:
 ${brief || '(nothing yet)'}`;
+}
+
+/** One message of the conversation so far, as a new call is started with it. */
+export type LiveHistoryItem = { role: 'user' | 'assistant' | 'developer'; text: string };
+
+// GPT-Live takes at most 128 messages and about 8,192 tokens of them; this many characters stays under that.
+const MAX_HISTORY_ITEMS = 120;
+const MAX_HISTORY_CHARS = 20_000;
+
+/**
+ * The conversation so far, for a call started again after the connection
+ * dropped (2026-12-02): the newest of it that fits, and a note that it is the
+ * same call going on, so it neither greets them again nor repeats itself.
+ */
+export function liveHistory(lines: readonly HuddleLine[], state = ''): LiveHistoryItem[] {
+    const items: LiveHistoryItem[] = [];
+    let chars = 0;
+    for (let i = lines.length - 1; i >= 0 && items.length < MAX_HISTORY_ITEMS; i--) {
+        const line = lines[i]!;
+        const text = line.who === 'answer' ? `Answer from the coding agent, already told: ${line.text}` : line.text;
+        if (chars + text.length > MAX_HISTORY_CHARS) break;
+        chars += text.length;
+        items.unshift({ role: line.who === 'you' ? 'user' : line.who === 'agent' ? 'assistant' : 'developer', text });
+    }
+    const note = `The connection dropped for a moment and is back; this is the same call going on. Don't greet them again or repeat what you said; carry on where you were, or listen.${state ? ` Call state now: ${state}` : ''}`;
+    return [...items, { role: 'developer', text: note }];
 }

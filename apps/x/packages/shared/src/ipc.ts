@@ -4334,7 +4334,12 @@ export const ipcSchemas = {
     res: z.object({ available: z.boolean(), model: z.string().optional(), voice: z.string().optional() }),
   },
   'huddle:liveSession': {
-    req: z.object({ sdp: z.string().min(1).max(65536), instructions: z.string().max(200_000) }),
+    req: z.object({
+      sdp: z.string().min(1).max(65536),
+      instructions: z.string().max(200_000),
+      // The conversation so far, when a dropped call is started again (spaces-client's liveHistory).
+      history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
+    }),
     res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string() }),
   },
   // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
