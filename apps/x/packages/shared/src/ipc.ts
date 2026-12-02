@@ -4327,6 +4327,16 @@ export const ipcSchemas = {
     req: z.object({ text: z.string().min(1).max(200) }),
     res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
   },
+  // Huddles on GPT-Live (2026-12-02, exp/huddles-gpt-live): whether this desktop has an OpenAI key
+  // for it, and starting a call. The key stays in main: only the WebRTC offer and answer cross.
+  'huddle:liveAvailable': {
+    req: z.null(),
+    res: z.object({ available: z.boolean(), model: z.string().optional(), voice: z.string().optional() }),
+  },
+  'huddle:liveSession': {
+    req: z.object({ sdp: z.string().min(1).max(65536), instructions: z.string().max(200_000) }),
+    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string() }),
+  },
   // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
   // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the
   // posted thread in the main window and close.

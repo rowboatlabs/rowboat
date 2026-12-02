@@ -78,6 +78,12 @@ export const HuddleTurnRequest = z.object({
     dropped: z.array(z.object({ title: z.string(), said: z.number() })).optional(),
     /** Questions the person stopped. */
     stopped: z.array(z.string()).optional(),
+    /**
+     * The turn is the backend of a GPT-Live call (2026-12-02, exp/huddles-gpt-live):
+     * the live voice talks and handed this over; the reply is a short result for it
+     * to say, never SILENT.
+     */
+    backend: z.boolean().optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 

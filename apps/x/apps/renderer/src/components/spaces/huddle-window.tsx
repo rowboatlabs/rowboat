@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
+import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
@@ -31,6 +32,13 @@ import { cn } from '@/lib/utils'
 const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [] }
 
 type Step = 'start' | 'call' | 'extracting' | 'review' | 'posting'
+
+// The GPT-Live experiment (2026-12-02, exp/huddles-gpt-live): which voice a
+// huddle uses, offered only where config/openai-live.json has a key, and
+// remembered so the two can be tried in turn.
+type Voice = 'classic' | 'live'
+const VOICE_KEY = 'huddle:voice'
+const savedVoice = (): Voice => { try { return localStorage.getItem(VOICE_KEY) === 'live' ? 'live' : 'classic' } catch { return 'classic' } }
 
 export function HuddleWindow() {
     const [payload, setPayload] = useState<HuddleWindowPayload | null | undefined>(undefined)
@@ -67,6 +75,15 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const droppedRef = useRef<string[]>([])
     const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
+    const [liveReady, setLiveReady] = useState(false)
+    const [chosen, setChosen] = useState<Voice>(savedVoice)
+    useEffect(() => { void window.ipc.invoke('huddle:liveAvailable', null).then((r) => setLiveReady(r.available)).catch(() => {}) }, [])
+    const engine: Voice = liveReady ? chosen : 'classic'
+    const choose = (next: Voice) => {
+        setChosen(next)
+        try { localStorage.setItem(VOICE_KEY, next) } catch { /* private mode: not remembered */ }
+    }
+    const canStart = engine === 'live' || voice
     const wide = useHuddleWide()
     const callAtRef = useRef(0)
     const [minutes, setMinutes] = useState(0)
@@ -183,17 +200,35 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         )}
                     </div>
                     <div className={cn('flex shrink-0 flex-col items-center gap-1 px-7', wide ? 'pb-[12vh]' : 'pb-9')}>
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!voice}>
+                        {liveReady && (
+                            <div className="mb-3 flex items-center gap-1 rounded-full bg-[var(--huddle-pill)] p-1 text-xs" role="radiogroup" aria-label="Voice">
+                                {(['classic', 'live'] as const).map((v) => (
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={engine === v}
+                                        onClick={() => choose(v)}
+                                        className={cn('h-7 rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+                                    >
+                                        {v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
-                        {!voice && <p className="pt-2 text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
+                        {!canStart && <p className="pt-2 text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
                     </div>
                 </HuddleStep>
             )}
 
             {step === 'call' && (
                 <HuddleStep id="call">
-                    <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
+                    {engine === 'live'
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 

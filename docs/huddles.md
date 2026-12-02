@@ -134,5 +134,25 @@ Full view is the expand button or maximizing the window: past 880 px wide the sa
 
 A thread opens in the main window and the call goes on (`huddle:openThread`). A change made by hand is on the list the talker gets with its next turn. It is also told what was taken off and what was stopped; a task taken off is refused in code until the person asks for it again in words said since. Nothing in the window starts work.
 
+## Experiment: GPT-Live as the voice
+
+Since 2026-12-02, on the `exp/huddles-gpt-live` branch, a huddle can use OpenAI's [GPT-Live](https://developers.openai.com/api/docs/guides/live) (`gpt-live-1.1`) in place of the speech loop above, to see whether it beats it. If it does, it becomes the default; if not, the branch is dropped.
+
+**Turning it on.** Desktop only. Put an OpenAI key in `~/.rowboat/config/openai-live.json` (`{ "apiKey": "sk-…" }`, optionally `"voice"`, default `marin`). The huddle window then offers *Classic voice* or *GPT-Live (experiment)* on its start screen and remembers the choice. The key is read only in the main process (core's `voice/live.ts`); the window sends its WebRTC offer through `huddle:liveSession` and never sees the key. Audio then goes straight between the window and OpenAI.
+
+**What changes.** GPT-Live listens while it speaks and does the turn-taking, interruptions and echo itself, so a GPT-Live call (`components/spaces/huddle-live-call.tsx`, `hooks/use-huddle-live.ts`) has no Deepgram, no ElevenLabs, no `SILENT`, no echo rules and no quick lines. It is told who it is, when to speak and when to hand work over (spaces-client's `huddle-live.ts`, in the layout OpenAI's [prompting guide](https://developers.openai.com/api/docs/guides/live-prompting) asks for), with the briefing.
+
+**What stays.** Everything after the voice: the tools, the task list and the questions to the agent (`hooks/use-huddle-work.ts`, shared by both calls), the review, the extractor and posting.
+
+**Tools.** GPT-Live hands work over with no words attached ([client delegation](https://developers.openai.com/api/docs/guides/live-delegation)). The call then runs the talker as a backend (`backend: true` on the turn): it reads the transcript, does what was asked with the same tools and checks, and returns a sentence that GPT-Live says. Handovers run one at a time, because GPT-Live can hand the same request over twice. Answers from the agent are told at a pause, as above. The list and the questions out are given to it as context (said by nobody) when they change, so it can answer about them without a handover.
+
+**Transcript.** GPT-Live sends each side's words in pieces and never says a turn is over; `lib/huddle-live-lines.ts` puts them into the same lines, new when a speaker pauses 1.5 s or the other side takes a turn. There are no names for it to spell.
+
+**Measuring.** Both calls log, at hang-up, the wait from the moment the person goes quiet to the agent's first sound, read off the two sound levels so both are measured alike (`lib/huddle-latency.ts`). The GPT-Live call adds how long handovers took, how long answers waited to be told, and the seconds billed (GPT-Live is $0.05 a minute, plus the talker's tokens).
+
+First checks against the API (2026-12-02, synthesized speech, quiet-room noise): handover 1.3–1.6 s after the request ended, its voice within 0.5 s of that, and an answer sent to it spoken 0.5 s later. Fed digital silence instead of a mic's noise, it waited 6.8 s and handed one request over twice.
+
+Not yet: reconnecting a dropped call (it ends, and the review gets what was said), the web, and a voice per agent.
+
 Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
 
