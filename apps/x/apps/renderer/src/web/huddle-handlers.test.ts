@@ -33,7 +33,8 @@ class FakeSocket {
         this.sent.push(data)
         setTimeout(() => this.emit('message', JSON.stringify({ type: 'answer', sessionId: 'live_web', sdp: 'answer' })), 0)
     }
-    close() { this.emit('close') }
+    closed = false
+    close() { this.closed = true; this.emit('close') }
     emit(type: string, data?: unknown) { for (const fn of this.listeners.get(type) ?? []) fn({ data }) }
 }
 
@@ -72,5 +73,14 @@ describe('GPT-Live on the web', () => {
         expect(sockets[0]!.protocols).toEqual(['bearer', 'jwt'])
         sockets[0]!.emit('message', JSON.stringify({ type: 'closing', reason: 'credits' }))
         expect(emitted).toEqual([['huddle:liveClosed', { sessionId: 'live_web', reason: 'credits', final: false }]])
+    })
+
+    it('hangs up by closing the gateway’s socket, and only the call asked for', async () => {
+        const handlers = huddleWindowHandlers(() => {})
+        await handlers['huddle:liveSession']!({ sdp: 'offer', instructions: 'Be brief.', agent: { id: 'A1', name: 'Atlas' } })
+        await handlers['huddle:liveEnd']!({ sessionId: 'someone_else' })
+        expect(sockets[0]!.closed).toBe(false)
+        await handlers['huddle:liveEnd']!({ sessionId: 'live_web' })
+        expect(sockets[0]!.closed).toBe(true)
     })
 })

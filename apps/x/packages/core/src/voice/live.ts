@@ -14,8 +14,8 @@ import { getRemoteConfig } from '../config/remote-config.js';
 //
 // - Rowboat's gateway, when signed in and it serves GPT-Live (`liveVoice` in
 //   GET /v1/config): its /openai/live starts the call on Rowboat's key and
-//   bills the person's credits. Its socket stays open for the call; it ends
-//   the call when the socket goes, and says when it ends one itself.
+//   bills the person's credits. Its socket stays open for the call: closing
+//   it hangs up (endLiveSession), and the gateway says when it ends one itself.
 // - The person's own OpenAI key, in config/openai-live.json: for developers,
 //   and where the gateway doesn't serve it. Also the fallback when the
 //   gateway can't start a call.
@@ -125,6 +125,18 @@ const gatewayListeners = new Set<GatewayEndListener>();
 export function onLiveGatewayEnd(listener: GatewayEndListener): () => void {
     gatewayListeners.add(listener);
     return () => { gatewayListeners.delete(listener); };
+}
+
+/** Hangs up a call the gateway runs: its socket closes, and the gateway ends the call at OpenAI and bills it. */
+export function endLiveSession(sessionId: string): void {
+    const call = gatewayCalls.get(sessionId);
+    gatewayCalls.delete(sessionId);
+    call?.close();
+}
+
+/** Hangs up every call the gateway runs: the huddle window closed, so none of them has anyone on it. */
+export function endAllLiveSessions(): void {
+    for (const sessionId of [...gatewayCalls.keys()]) endLiveSession(sessionId);
 }
 
 async function viaGateway(websocketApiUrl: string, input: StartInput): Promise<Started> {

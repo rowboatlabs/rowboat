@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 type Sent = { type: string; delegation_id?: string | null; content?: string }
 const h = vi.hoisted(() => ({
-    handlers: null as null | { onEvent: (e: Record<string, unknown> & { type: string }) => void; onLost: (why: string, retry: boolean) => void; onGatewayEnd?: (reason: 'ended' | 'credits' | 'time_limit' | 'connection_lost', final: boolean) => void },
+    handlers: null as null | { onEvent: (e: Record<string, unknown> & { type: string }) => void; onLost: (why: string, retry: boolean) => void; onGatewayEnd?: (reason: 'credits' | 'time_limit' | 'restart' | 'connection_lost', final: boolean) => void },
     drops: 0,
     sent: [] as Sent[],
     starts: [] as Array<{ instructions: string; history?: Array<{ role: string; text: string }> }>,
@@ -240,7 +240,7 @@ describe('HuddleLiveCall', () => {
     })
 
     // Rowboat's gateway (2026-12-02).
-    it('ends the huddle when the gateway says credits ran out, and starts a call it lost again', async () => {
+    it('ends the huddle when the gateway says credits ran out, and starts a call it lost, or that a restart ends, again', async () => {
         const onHangUp = await open()
         say('you', 'Morning.', 0, 600)
         act(() => h.handlers!.onGatewayEnd!('connection_lost', true))
@@ -249,6 +249,13 @@ describe('HuddleLiveCall', () => {
         expect(h.starts[1]!.history?.[0]).toEqual({ role: 'user', text: 'Morning.' })
         expect(onHangUp).not.toHaveBeenCalled()
         emit({ type: 'session.started', session: { id: 'live_2' } })
+
+        // A deploy: the gateway says it is restarting, and the call starts again on the new instance.
+        act(() => h.handlers!.onGatewayEnd!('restart', false))
+        expect(h.drops).toBe(2)
+        await waitFor(() => expect(h.starts).toHaveLength(3), { timeout: 3000 })
+        expect(onHangUp).not.toHaveBeenCalled()
+        emit({ type: 'session.started', session: { id: 'live_3' } })
 
         act(() => h.handlers!.onGatewayEnd!('credits', false))
         expect(onHangUp).toHaveBeenCalledTimes(1)

@@ -13,7 +13,7 @@ vi.mock('../auth/tokens.js', () => ({ getAccessToken: async () => 'jwt' }));
 vi.mock('../config/remote-config.js', () => ({ getRemoteConfig: async () => ({ websocketApiUrl: 'https://ws.rowboat.test', liveVoice: h.liveVoice }) }));
 
 // The gateway's socket, faked: it answers a start with a call, or refuses.
-const g = vi.hoisted(() => ({ sockets: [] as Array<{ url: string; protocols: unknown; sent: string[]; say: (m: unknown) => void; close: () => void }>, refuse: false }));
+const g = vi.hoisted(() => ({ sockets: [] as Array<{ url: string; protocols: unknown; sent: string[]; closed: boolean; say: (m: unknown) => void; close: () => void }>, refuse: false }));
 class FakeGatewaySocket {
     readyState = 1;
     sent: string[] = [];
@@ -27,7 +27,8 @@ class FakeGatewaySocket {
         this.sent.push(data);
         if (JSON.parse(data).type === 'start') setTimeout(() => this.say({ type: 'answer', sessionId: 'live_gw', sdp: 'gateway answer' }), 0);
     }
-    close() { this.emit('close'); }
+    closed = false;
+    close() { this.closed = true; this.emit('close'); }
     say(message: unknown) { this.emit('message', JSON.stringify(message)); }
     emit(type: string, data?: unknown) { for (const fn of this.listeners.get(type) ?? []) fn({ data }); }
 }
@@ -201,5 +202,24 @@ describe('through the gateway', () => {
         g.sockets[0]!.say({ type: 'closed', reason: 'credits' });
         off();
         expect(ends).toEqual([{ sessionId: 'live_gw', reason: 'credits', final: false }, { sessionId: 'live_gw', reason: 'credits', final: true }]);
+    });
+
+    // The gateway holds no connection to a call, so it must hear every hang-up (2026-12-02).
+    it('hangs up by closing the gateway’s socket, one call or every call when the window closes', async () => {
+        h.signedIn = true;
+        h.liveVoice = true;
+        const ends: unknown[] = [];
+        const off = live.onLiveGatewayEnd((e) => ends.push(e));
+        await live.startLiveSession({ sdp: 'offer', instructions: '' });
+        live.endLiveSession('someone_else');
+        expect(g.sockets[0]!.closed).toBe(false);
+        live.endLiveSession('live_gw');
+        expect(g.sockets[0]!.closed).toBe(true);
+        await live.startLiveSession({ sdp: 'offer', instructions: '' });
+        live.endAllLiveSessions();
+        expect(g.sockets[1]!.closed).toBe(true);
+        off();
+        // Hanging up is not the gateway ending a call: nothing to tell.
+        expect(ends).toEqual([]);
     });
 });

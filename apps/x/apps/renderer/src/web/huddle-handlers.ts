@@ -45,6 +45,8 @@ async function liveGateway(): Promise<string | null> {
 
 export function huddleWindowHandlers(emit: (channel: string, payload: unknown) => void): Handlers {
     const turns = new Map<string, AbortController>()
+    // GPT-Live calls the gateway runs, to hang up; their sockets also close with the page.
+    const liveCalls = new Map<string, () => void>()
     const streams = new Map<string, AbortController>()
     const payload = huddlePayload()
     // Discarding closes the window, as on the desktop; here that goes back to the tab.
@@ -101,10 +103,19 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
                 websocketApiUrl,
                 token: await getAccessToken(),
                 start: { sdp: args.sdp, instructions: args.instructions, voice, ...(args.history && args.history.length > 0 ? { history: args.history } : {}) },
-                onEnd: (end) => emit('huddle:liveClosed', { ...end, sessionId }),
+                onEnd: (end) => {
+                    if (end.final) liveCalls.delete(sessionId)
+                    emit('huddle:liveClosed', { ...end, sessionId })
+                },
             })
             sessionId = call.sessionId
+            liveCalls.set(sessionId, call.close)
             return { sessionId, sdp: call.sdp, model: LIVE_MODEL, voice, via: 'rowboat' as const }
+        },
+        'huddle:liveEnd': async ({ sessionId }) => {
+            liveCalls.get(sessionId)?.()
+            liveCalls.delete(sessionId)
+            return {}
         },
         'voice:synthesize': async (args) => synthesize(args.text),
         'voice:synthesizeStreamStart': async ({ requestId, text }) => {

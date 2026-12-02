@@ -119,7 +119,7 @@ import * as composioHandler from '@x/core/dist/composio/flows.js';
 import { oauthConnectBus, composioConnectBus, chatgptStatusBus } from '@x/core/dist/auth/connector-events.js';
 import { subscribeTtsChunks } from '@x/core/dist/voice/tts-bus.js';
 import { formatDictation } from '@x/core/dist/voice/format_dictation.js';
-import { liveAvailability, liveVoices, onLiveGatewayEnd, startLiveSession } from '@x/core/dist/voice/live.js';
+import { endLiveSession, liveAvailability, liveVoices, onLiveGatewayEnd, startLiveSession } from '@x/core/dist/voice/live.js';
 import * as typesafeClient from '@x/core/dist/typesafe/client.js';
 import { routeSpaceMessage } from '@x/core/dist/typesafe/route_message.js';
 import { findSpaceMessage } from '@x/core/dist/typesafe/find_message.js';
@@ -1184,6 +1184,10 @@ export function setupIpcHandlers() {
     'huddle:liveAvailable': async () => liveAvailability(),
     'huddle:liveVoices': async (_event, args) => liveVoices(args.agents),
     'huddle:liveSession': async (_event, args) => startLiveSession(args),
+    'huddle:liveEnd': async (_event, args) => {
+      endLiveSession(args.sessionId);
+      return {};
+    },
     'huddle:posted': async (_event, args) => {
       huddlePosted(args);
       return {};

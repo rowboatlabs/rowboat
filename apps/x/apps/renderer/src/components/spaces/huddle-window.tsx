@@ -34,12 +34,14 @@ const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [
 
 type Step = 'start' | 'call' | 'extracting' | 'review' | 'posting'
 
-// The GPT-Live experiment (2026-12-02, exp/huddles-gpt-live): which voice a
-// huddle uses, offered only where config/openai-live.json has a key, and
-// remembered so the two can be tried in turn.
+// Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live, offered
+// where Rowboat's gateway serves it or config/openai-live.json has a key, is the
+// default (the user, 2026-12-02: "gpt live is the default"); Classic stays one
+// click away and a pick is remembered. A new key, so picks made while GPT-Live
+// was an experiment don't hold the old default in place.
 type Voice = 'classic' | 'live'
-const VOICE_KEY = 'huddle:voice'
-const savedVoice = (): Voice => { try { return localStorage.getItem(VOICE_KEY) === 'live' ? 'live' : 'classic' } catch { return 'classic' } }
+const VOICE_KEY = 'huddle:voiceEngine'
+const savedVoice = (): Voice => { try { return localStorage.getItem(VOICE_KEY) === 'classic' ? 'classic' : 'live' } catch { return 'live' } }
 
 // GPT-Live's voice, picked before the call and kept per agent (2026-12-02, the user: "the voice picker
 // should be available before starting the call … it should have a default voice … once a voice is
@@ -240,14 +242,14 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             // the switch, and only the voice's name on the picker; its accent is in the list.
                             <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
                                 <div className="flex h-8 items-center rounded-full bg-[var(--huddle-pill)] p-0.5" role="radiogroup" aria-label="Voice engine">
-                                    {(['classic', 'live'] as const).map((v) => (
+                                    {(['live', 'classic'] as const).map((v) => (
                                         <button
                                             key={v}
                                             type="button"
                                             role="radio"
                                             aria-checked={engine === v}
-                                            aria-label={v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
-                                            title={v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
+                                            aria-label={v === 'classic' ? 'Classic voice' : 'GPT-Live'}
+                                            title={v === 'classic' ? 'Classic voice' : 'GPT-Live'}
                                             onClick={() => choose(v)}
                                             className={cn('h-7 whitespace-nowrap rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
                                         >

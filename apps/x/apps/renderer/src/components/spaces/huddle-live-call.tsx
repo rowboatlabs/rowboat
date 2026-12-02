@@ -263,16 +263,17 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             toast(`The huddle ended: ${why}`, 'error')
             hangUpRef.current()
         },
-        // Rowboat's gateway ends a call when credits run out or at its time limit, and says why first;
-        // a call it has lost is no longer metered, so it is let go and started again (2026-12-02).
+        // Rowboat's gateway ends a call when credits run out or at its time limit, and says why first.
+        // When it shuts down for a deploy (`restart`), or its socket goes, the call is let go and started
+        // again, on the instance that replaces it (2026-12-02).
         onGatewayEnd: (reason, final) => {
             if (endedRef.current) return
             if (reason === 'credits' || reason === 'time_limit') {
                 toast(reason === 'credits' ? 'You’re out of Rowboat credits, so the huddle ended. Add credits to keep going.' : 'Huddles end at 30 minutes', reason === 'credits' ? 'error' : 'info')
                 hangUpRef.current()
-            } else if (reason === 'connection_lost' && final) {
+            } else if (reason === 'restart' || (reason === 'connection_lost' && final)) {
                 liveRef.current?.drop()
-                reconnectRef.current('Rowboat’s voice service lost the call')
+                reconnectRef.current(reason === 'restart' ? 'Rowboat’s voice service is restarting' : 'Rowboat’s voice service lost the call')
             }
         },
     })

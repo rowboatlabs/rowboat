@@ -36,7 +36,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     /** The call was lost. `retry`: the connection failed, so starting again may work; not when something else took the mic. */
     onLost: (why: string, retry: boolean) => void
     /** Rowboat's gateway is ending this call, or has (2026-12-02): `final` when it is over. */
-    onGatewayEnd?: (reason: 'ended' | 'credits' | 'time_limit' | 'connection_lost', final: boolean) => void
+    onGatewayEnd?: (reason: 'credits' | 'time_limit' | 'restart' | 'connection_lost', final: boolean) => void
 }) {
     const handlersRef = useRef(handlers)
     const agentRef = useRef(agent)
@@ -65,7 +65,15 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
         if (sessionId === sessionIdRef.current) handlersRef.current.onGatewayEnd?.(reason, final)
     }), [])
 
+    // Through Rowboat's gateway, a call is hung up by closing its socket: the gateway then ends it at
+    // OpenAI and bills it. It holds no connection to the call meanwhile, so a call whose window lets go
+    // without saying so would run on at OpenAI (2026-12-02). Every way a call ends comes through here.
+    const endAtGateway = useCallback((sessionId: string | null) => {
+        if (sessionId) void window.ipc.invoke('huddle:liveEnd', { sessionId }).catch(() => {})
+    }, [])
+
     const cleanup = useCallback(() => {
+        endAtGateway(sessionIdRef.current)
         const dc = dcRef.current
         dcRef.current = null
         if (dc) {
@@ -94,7 +102,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
         startedRef.current = false
         releaseVoice(HUDDLE_VOICE_HOLDER)
         setConnected(false)
-    }, [])
+    }, [endAtGateway])
 
     const lost = useCallback((why: string, retry = true) => {
         if (stoppingRef.current) return
@@ -200,8 +208,11 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             if (!sdp) throw new Error('No connection offer was made')
             const { voice, ...who } = agentRef.current
             const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions, agent: who, ...(voice ? { voice } : {}), ...(history && history.length > 0 ? { history } : {}) })
-            // Started on OpenAI's side but no longer wanted: closing the connection ends it there too.
-            if (run !== runRef.current) return abandon()
+            // Started on OpenAI's side but no longer wanted: it is hung up there too.
+            if (run !== runRef.current) {
+                endAtGateway(answer.sessionId)
+                return abandon()
+            }
             sessionIdRef.current = answer.sessionId
             console.info(`[huddle] GPT-Live call ${answer.sessionId} on ${answer.model}, voice ${answer.voice}, via ${answer.via ?? 'local'}`)
             await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
@@ -212,13 +223,14 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             cleanup()
             return { result: 'failed', error: err instanceof Error ? err.message : String(err) }
         }
-    }, [cleanup, lost])
+    }, [cleanup, lost, endAtGateway])
 
     /** Hangs up: asks GPT-Live to end the call and waits a moment for it to confirm, then lets go of everything. */
     const stop = useCallback(async () => {
         runRef.current++
         if (stoppingRef.current) return
         stoppingRef.current = true
+        endAtGateway(sessionIdRef.current)
         if (send({ type: 'session.close' })) {
             await new Promise<void>((resolve) => {
                 const timer = setTimeout(resolve, CLOSE_MS)
@@ -230,7 +242,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             onClosedRef.current = null
         }
         cleanup()
-    }, [send, cleanup])
+    }, [send, cleanup, endAtGateway])
 
     // Unmounted without hanging up (the window closed): end the call there and then.
     useEffect(() => () => {
@@ -246,8 +258,8 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
         runRef.current++
         stoppingRef.current = true
         if (dcRef.current?.readyState === 'open') dcRef.current.send(JSON.stringify({ type: 'session.close' }))
-        sessionIdRef.current = null
         cleanup()
+        sessionIdRef.current = null
     }, [cleanup])
 
     const setMuted = useCallback((muted: boolean) => {

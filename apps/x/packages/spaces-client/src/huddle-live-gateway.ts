@@ -2,9 +2,10 @@
 // docs/huddles.md): the websocket service's /openai/live starts a call on
 // Rowboat's OpenAI key and bills it to the person. This is its client, shared
 // by the desktop's main process and the web app, both of which have a
-// WebSocket. The socket stays open for the call: closing it ends the call,
-// and the gateway says on it when it ends the call itself, and why. The
-// contract is rowboatx-backend's packages/websocket/README.md.
+// WebSocket. The socket stays open for the call: closing it is how the call
+// is hung up (the gateway then ends it at OpenAI and bills it, so a call must
+// never outlive its socket), and the gateway says on it when it ends the call
+// itself, and why. The contract is rowboatx-backend's packages/websocket/README.md.
 
 /** OpenAI's built-in voices: the only ones the gateway takes, and the ones each agent's default comes from. */
 export const LIVE_VOICES = ['marin', 'meridian', 'gleam', 'halo', 'vesper', 'willow', 'stone', 'pearl', 'ripple'] as const;
@@ -42,8 +43,14 @@ export type GatewayStart = {
     history?: Array<{ role: 'user' | 'assistant' | 'developer'; text: string }>;
 };
 
-/** Why the gateway ended, or is ending, a call. `final`: the call is over; otherwise it is about to be. */
-export type GatewayEnd = { reason: 'ended' | 'credits' | 'time_limit' | 'connection_lost'; final: boolean };
+/**
+ * Why the gateway ended, or is ending, a call. `final`: the call is over; otherwise it is about to be.
+ * `restart`: the gateway is shutting down (a deploy), so start the call again; `connection_lost`: its
+ * socket went without a word, so the call is no longer metered or ended from there: start it again too.
+ */
+export type GatewayEnd = { reason: 'credits' | 'time_limit' | 'restart' | 'connection_lost'; final: boolean };
+
+const isReason = (r: unknown): r is Exclude<GatewayEnd['reason'], 'connection_lost'> => r === 'credits' || r === 'time_limit' || r === 'restart';
 
 export type GatewayCall = { sessionId: string; sdp: string; close: () => void };
 
@@ -114,11 +121,10 @@ export function startGatewayCall(input: {
                 resolve({ sessionId: message.sessionId, sdp: message.sdp, close: () => { ended = true; ws.close(1000); } });
             } else if (message.type === 'error') {
                 fail(new Error(gatewayErrorText(message.code, message.message)));
-            } else if (message.type === 'closing' && (message.reason === 'credits' || message.reason === 'time_limit')) {
+            } else if (message.type === 'closing' && isReason(message.reason)) {
                 end({ reason: message.reason, final: false });
             } else if (message.type === 'closed') {
-                const reason = message.reason === 'credits' || message.reason === 'time_limit' || message.reason === 'connection_lost' ? message.reason : 'ended';
-                end({ reason, final: true });
+                end({ reason: isReason(message.reason) ? message.reason : 'connection_lost', final: true });
             }
         });
         ws.addEventListener('close', () => {

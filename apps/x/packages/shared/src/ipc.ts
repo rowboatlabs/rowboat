@@ -4340,10 +4340,17 @@ export const ipcSchemas = {
     res: z.object({ available: z.boolean(), via: z.enum(['rowboat', 'local']).optional(), model: z.string().optional(), voice: z.string().optional() }),
   },
   // Rowboat's gateway is ending a GPT-Live call it runs, or has (2026-12-02): out of credits, the time
-  // limit, or it lost the call (which is then no longer metered, so the window starts it again).
+  // limit, shutting down for a deploy (`restart`), or its socket went (`connection_lost`). On the last
+  // two the window starts the call again.
   'huddle:liveClosed': {
-    req: z.object({ sessionId: z.string(), reason: z.enum(['ended', 'credits', 'time_limit', 'connection_lost']), final: z.boolean() }),
+    req: z.object({ sessionId: z.string(), reason: z.enum(['credits', 'time_limit', 'restart', 'connection_lost']), final: z.boolean() }),
     res: z.null(),
+  },
+  // Hanging up a GPT-Live call (2026-12-02): through the gateway, its socket is closed, and the gateway
+  // ends the call at OpenAI and bills it. Nothing to do for a call on the local key.
+  'huddle:liveEnd': {
+    req: z.object({ sessionId: z.string() }),
+    res: z.object({}),
   },
   // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
   'huddle:liveVoices': {

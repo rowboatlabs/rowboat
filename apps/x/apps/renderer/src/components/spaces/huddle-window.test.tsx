@@ -102,7 +102,6 @@ describe('HuddleWindow', () => {
     it('offers GPT-Live’s voices before the call, each agent’s default first chosen, and starts the call in the one picked', async () => {
         h.live = true
         render(<HuddleWindow />)
-        fireEvent.click(await screen.findByRole('radio', { name: 'GPT-Live (experiment)' }))
         const picker = await screen.findByRole('combobox', { name: 'Atlas’s voice' })
         expect(picker).toHaveValue('marin')
         expect(screen.getByRole('option', { name: 'Marin · North American · default' })).toBeInTheDocument()
@@ -120,12 +119,28 @@ describe('HuddleWindow', () => {
 
     it('remembers a picked voice for next time, and offers no picker for the classic voice', async () => {
         h.live = true
-        localStorage.setItem('huddle:voice', 'live')
         localStorage.setItem('huddle:liveVoicePicks', JSON.stringify({ AGENT1: 'stone' }))
         render(<HuddleWindow />)
         expect(await screen.findByRole('combobox', { name: 'Atlas’s voice' })).toHaveValue('stone')
         fireEvent.click(screen.getByRole('radio', { name: 'Classic voice' }))
         expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    // GPT-Live is the default where it is offered (2026-12-02); Classic is kept once picked, and is all there is without it.
+    it('starts on GPT-Live where it is offered, remembers Classic once picked, and is Classic where GPT-Live isn’t offered', async () => {
+        h.live = true
+        const { unmount } = render(<HuddleWindow />)
+        expect(await screen.findByRole('radio', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'true')
+        fireEvent.click(screen.getByRole('radio', { name: 'Classic voice' }))
+        unmount()
+        render(<HuddleWindow />)
+        expect(await screen.findByRole('radio', { name: 'Classic voice' })).toHaveAttribute('aria-checked', 'true')
+        cleanup()
+        localStorage.clear()
+        h.live = false
+        render(<HuddleWindow />)
+        expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeInTheDocument()
+        expect(screen.queryByRole('radio', { name: 'GPT-Live' })).toBeNull()
     })
 
     it('can’t start when voice isn’t set up', async () => {

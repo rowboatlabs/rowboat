@@ -71,6 +71,28 @@ describe('startGatewayCall', () => {
         FakeSocket.last.emit('close');
         expect(lost).toEqual([{ reason: 'connection_lost', final: true }]);
     });
+
+    it('says when the gateway is restarting, so the call is started again', async () => {
+        const ends: GatewayEnd[] = [];
+        const call = start(ends);
+        const ws = FakeSocket.last;
+        ws.emit('open');
+        ws.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
+        await call;
+        ws.say({ type: 'closing', reason: 'restart' });
+        ws.say({ type: 'closed', reason: 'restart' });
+        ws.emit('close');
+        expect(ends).toEqual([{ reason: 'restart', final: false }, { reason: 'restart', final: true }]);
+    });
+
+    it('hears nothing more once hung up', async () => {
+        const ends: GatewayEnd[] = [];
+        const call = start(ends);
+        FakeSocket.last.emit('open');
+        FakeSocket.last.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
+        (await call).close();
+        expect(ends).toEqual([]);
+    });
 });
 
 describe('voices', () => {
