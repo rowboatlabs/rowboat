@@ -160,7 +160,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                     ))}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
                     <div className="px-2 py-4 text-xs text-muted-foreground">
-                        Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
+                        Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole channel.
                     </div>
                 )}
                 {tab === 'saved' &&

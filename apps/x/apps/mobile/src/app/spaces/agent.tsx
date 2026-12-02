@@ -110,7 +110,7 @@ export default function AgentScreen() {
       <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 24, gap: 12 }}>
         <Stack.Screen options={{ title: params.title ?? '' }} />
         <StatusBanner error={error} />
-        {!error ? <Text style={{ ...type.body, textAlign: 'center', color: colors.secondaryLabel }}>This agent is gone, or in no space you share.</Text> : null}
+        {!error ? <Text style={{ ...type.body, textAlign: 'center', color: colors.secondaryLabel }}>This agent is gone, or in no channel you share.</Text> : null}
       </ScrollView>
     );
   }
@@ -209,7 +209,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
     if (removeButton.length === 0) return;
     Alert.alert(
       `#${space.name}`,
-      local ? 'It runs on your computer, so only you can ask it here.' : 'Remove the agent from this space?',
+      local ? 'It runs on your computer, so only you can ask it here.' : 'Remove the agent from this channel?',
       [...removeButton, { text: 'Cancel', style: 'cancel' }],
     );
   };
@@ -317,13 +317,13 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
           <ActivityIndicator />
         ) : shownPlaces.length > 0 ? (
           <Group
-            label={mine ? 'Where it works' : 'Spaces you share'}
+            label={mine ? 'Where it works' : 'Channels you share'}
             footer={
               !mine
-                ? `Who can ask it in each space. Only ${owner} can change that.`
+                ? `Who can ask it in each channel. Only ${owner} can change that.`
                 : local
-                  ? 'Tap a space to add it. It runs on your computer, so only you can ask it, wherever it is.'
-                  : 'Tap a space to add it, or remove it. Org admins can take it out.'
+                  ? 'Tap a channel to add it. It runs on your computer, so only you can ask it, wherever it is.'
+                  : 'Tap a channel to add it, or remove it. Org admins can take it out.'
             }
           >
             {shownPlaces.map((place, i) => (
@@ -341,7 +341,7 @@ function AgentPage({ org, me, client, listing, ownerName, places, error, onChang
             ))}
           </Group>
         ) : (
-          <Text style={{ ...type.caption, color: colors.secondaryLabel, paddingHorizontal: 16 }}>{mine ? 'You’re in no spaces yet. Create one and add it there.' : 'You share no spaces with it now.'}</Text>
+          <Text style={{ ...type.caption, color: colors.secondaryLabel, paddingHorizontal: 16 }}>{mine ? 'You’re in no channels yet. Create one and add it there.' : 'You share no channels with it now.'}</Text>
         )
       ) : null}
 
@@ -384,10 +384,10 @@ function DeleteAgent({ client, agentId, name, hosted, local, org }: {
   };
 
   const note = hosted
-    ? 'Deletes its machine, revokes every key, removes it from all spaces and makes its DMs read-only. Its messages stay.'
+    ? 'Deletes its machine, revokes every key, removes it from all channels and makes its DMs read-only. Its messages stay.'
     : local
-      ? 'Revokes every key, removes it from all spaces and makes its DMs read-only. Its messages stay. Your computer stops running it.'
-      : 'Revokes every key, removes it from all spaces and makes its DMs read-only. Its messages stay.';
+      ? 'Revokes every key, removes it from all channels and makes its DMs read-only. Its messages stay. Your computer stops running it.'
+      : 'Revokes every key, removes it from all channels and makes its DMs read-only. Its messages stay.';
 
   return (
     <Group label="Delete" footer={note}>

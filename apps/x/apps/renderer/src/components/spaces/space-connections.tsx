@@ -132,7 +132,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
                     <h2 id="space-connections-heading" className="text-base font-medium">Connections</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this channel can use it too, if you allow that.</p>
                 </div>
                 {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
             </div>
@@ -144,8 +144,8 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                     <Button variant="outline" size="sm" onClick={() => void reload()}>Try again</Button>
                 </div>
             )}
-            {listed && !listed.available && <p role="status" className="mt-6 rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground">This server connects no apps to spaces.</p>}
-            {listed?.available && listed.connections.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No apps are connected to this space.</p>}
+            {listed && !listed.available && <p role="status" className="mt-6 rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground">This server connects no apps to channels.</p>}
+            {listed?.available && listed.connections.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No apps are connected to this channel.</p>}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -454,14 +454,14 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
             <div>
                 <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
                 <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                <p className="mt-1 text-xs text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{eventless ? 'What this channel calls it.' : 'What this channel calls it. Its posts carry this name.'}</p>
                 {attempted && !name.trim() && <p role="alert" className="mt-1 text-xs text-destructive">A connection needs a name</p>}
             </div>
 
             {filterAvailable && !eventless && (
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                     <div className="max-w-xl">
-                        <h3 id={`${id}-filter`} className="text-sm font-medium">Only post what matters to this space</h3>
+                        <h3 id={`${id}-filter`} className="text-sm font-medium">Only post what matters to this channel</h3>
                         <p className="mt-1 text-xs text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
                     </div>
                     <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
@@ -469,7 +469,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
             )}
 
             <div className="border-t border-border pt-5">
-                <h3 id={`${id}-agents`} className="text-sm font-medium">Agents in this space</h3>
+                <h3 id={`${id}-agents`} className="text-sm font-medium">Agents in this channel</h3>
                 <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-xs text-muted-foreground">
                     Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
                 </p>
@@ -501,7 +501,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 {!active && <p className="mt-1 text-xs text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
                 {active && !types && !typesError && <p role="status" className="mt-2 text-xs text-muted-foreground">Loading what {app} can post…</p>}
                 {active && typesError && <p role="alert" className="mt-2 text-xs text-destructive">{typesError}</p>}
-                {active && types && types.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{app} has no events a space can receive.</p>}
+                {active && types && types.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{app} has no events a channel can receive.</p>}
                 {active && types && types.length > 0 && (
                     <ul className="mt-3 space-y-4">
                         {types.map((type) => {
@@ -796,7 +796,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                         <div className="max-h-80 overflow-y-auto border-t border-border p-1.5">
                             {error && <p role="alert" className="px-3 py-6 text-center text-xs text-destructive">{error}</p>}
                             {!apps && !error && <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">Loading apps…</p>}
-                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">This server connects no apps to spaces.</p>}
+                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">This server connects no apps to channels.</p>}
                             {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{search ? 'No apps match.' : 'No apps can be connected yet.'}</p>}
                             {apps?.map((app) => (
                                 <button key={app.slug} type="button" className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent" onClick={() => pick(app)}>
@@ -819,7 +819,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                         <div>
                             <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
                             <Input id={`${id}-name`} value={name} maxLength={CONNECTION_NAME_MAX} placeholder={picked.name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                            <p className="mt-1 text-xs text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">What this channel calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
                         </div>
                         <p className="text-xs text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
                         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

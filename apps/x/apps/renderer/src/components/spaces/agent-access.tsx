@@ -31,7 +31,7 @@ export function AccessBadge({ agent, ownerName, className }: {
     const personal = agent.personal === true
     const explain = personal
         ? `Only ${ownerName ?? 'you'} can use it. Everyone sees it and its replies.`
-        : 'Anyone who shares a space with it can mention it or DM it.'
+        : 'Anyone who shares a channel with it can mention it or DM it.'
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -56,7 +56,7 @@ export function AccessBadge({ agent, ownerName, className }: {
 }
 
 const OPTIONS = [
-    { value: false, label: 'Channel', description: 'Anyone in its spaces can mention it.' },
+    { value: false, label: 'Channel', description: 'Anyone in its channels can mention it.' },
     { value: true, label: 'Personal', description: 'Only you can use it. Others see it and its replies.' },
 ] as const
 

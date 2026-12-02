@@ -190,7 +190,7 @@ describe('Space file attachments', () => {
         const dialog = screen.getByRole('dialog')
         expect(within(dialog).getByRole('img', { name: 'Photo' })).toBeVisible()
         expect(within(dialog).getByRole('button', { name: 'Download' })).toBeEnabled()
-        expect(within(dialog).getByRole('button', { name: 'Save to space files' })).toBeEnabled()
+        expect(within(dialog).getByRole('button', { name: 'Save to channel files' })).toBeEnabled()
         expect(screen.queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument()
         expect(openAttachment).not.toHaveBeenCalled()
     })
@@ -207,7 +207,7 @@ describe('Space file attachments', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Close attachment preview' }))
         expect(onDismiss).toHaveBeenCalledOnce()
-        fireEvent.click(screen.getByRole('button', { name: 'Save to space files' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Save to channel files' }))
         fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
         // A new file is born by path; the file view then opens the id the org assigned.
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ assetId: 'A-notes', path: 'notes.txt' }))
@@ -222,7 +222,7 @@ describe('Space file attachments', () => {
     it('keeps the save dialog open when the filename conflicts', async () => {
         invoke.mockImplementation(async (channel) => channel === 'spaces:listAssets' ? { entries: [{ id: 'A-notes', path: 'notes.txt', version: 1 }] } : { outcome: 'conflict', currentVersion: 1 })
         render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`[notes.txt](${blobWireUrl(refs, firstHash, 'notes.txt')})`} /></SpaceRefsProvider>)
-        fireEvent.click(await screen.findByRole('button', { name: 'Save to space files' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Save to channel files' }))
         fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
         expect(await screen.findByRole('button', { name: 'Keep both' })).toBeEnabled()
         expect(screen.getByRole('textbox', { name: 'File name' })).toHaveValue('notes.txt')
@@ -246,16 +246,16 @@ describe.each(['carousel', 'standalone'] as const)('%s image preview actions', (
             : { asset: { id: 'A-photo', path: args.input.path, version: 1, updatedAt: '' }, changeSet: {} })
         const lightbox = await openPreview()
         expect(lightbox).toHaveClass('titlebar-no-drag')
-        const action = within(lightbox).getByRole('button', { name: 'Save to space files' })
+        const action = within(lightbox).getByRole('button', { name: 'Save to channel files' })
         expect(action.parentElement?.parentElement).toHaveClass('titlebar-no-drag', 'top-14')
         fireEvent.click(action)
-        const form = screen.getByRole('dialog', { name: 'Save to space files' })
+        const form = screen.getByRole('dialog', { name: 'Save to channel files' })
         const input = within(form).getByRole('textbox', { name: 'File name' })
         expect(input).toHaveValue('second.png')
         fireEvent.keyDown(input, { key: 'ArrowLeft' })
         fireEvent.change(input, { target: { value: 'saved-photo.png' } })
         fireEvent.click(within(form).getByRole('button', { name: /^Save$/ }))
-        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save to space files' })).not.toBeInTheDocument())
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save to channel files' })).not.toBeInTheDocument())
         expect(invoke).toHaveBeenCalledWith('spaces:createAsset', {
             orgId: refs.orgId, spaceId: refs.spaceId,
             input: { path: 'saved-photo.png', blob: secondHash, reason: 'saved from chat' },

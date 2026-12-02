@@ -38,7 +38,7 @@ interface MentionPopoverProps {
 const GROUP_HEADINGS: Record<MentionGroup, string | null> = {
   agent: null,
   files: 'Files',
-  spaces: 'Spaces',
+  spaces: 'Channels',
   boards: 'Boards',
   people: 'People',
 }

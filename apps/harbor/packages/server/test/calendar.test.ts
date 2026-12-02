@@ -457,7 +457,7 @@ describe('reading the calendar', () => {
   it('refuses a tag for someone outside the space, and times that mean nothing', async () => {
     const stranger = await arjun().post(calendar(), { ...DEC1, attendees: ['outsider'], actingMode: 'direct' });
     expect(stranger.status).toBe(400);
-    expect(stranger.body.message).toContain('not a member of this space');
+    expect(stranger.body.message).toContain('not a member of this channel');
     expect((await arjun().post(calendar(), { ...DEC1, end: DEC1.start, actingMode: 'direct' })).status).toBe(400);
     expect((await arjun().post(calendar(), { ...DEC1, timeZone: 'Mars/Olympus', actingMode: 'direct' })).status).toBe(400);
     expect((await arjun().post(calendar(), { ...DEC1, allDay: true, actingMode: 'direct' })).status).toBe(400);

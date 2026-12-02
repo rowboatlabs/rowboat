@@ -88,7 +88,7 @@ describe('a connection member where someone is picked', () => {
 
     it('is not among the agents in Space settings, which lists it under Connections instead', async () => {
         render(<SpaceSettings org={listing as unknown as OrgWithSpaces} space={space} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
-        const tabs = within(screen.getByRole('navigation', { name: 'Space settings sections' }))
+        const tabs = within(screen.getByRole('navigation', { name: 'Channel settings sections' }))
         // The connection's member is not counted among the agents.
         fireEvent.click(tabs.getByRole('button', { name: /^Agents\s*1$/ }))
         expect(screen.getByText('Linear Scout')).toBeInTheDocument()

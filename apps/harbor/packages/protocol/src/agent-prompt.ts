@@ -87,16 +87,21 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
  */
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
-/** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
+/**
+ * The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01).
+ * Since 2026-12-02 (Arjun, "rename spaces to channels" in Main) people see "channel" where the code and the
+ * tools still say "space", so the paragraph names the place a channel and says once that the two are one.
+ */
 export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
   const where =
-    invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the space "${invocation.where.spaceName}"`;
+    invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the channel "${invocation.where.spaceName}"`;
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   return (
     `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
+    'People call spaces "channels": a channel is a space, and the tools and API still name it a space (spaceId, list_spaces). ' +
     (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     'Questions asking for explanation do not authorize code changes. ' +
     'Reply concisely for the shared thread, including verification and PR links when relevant. ' +

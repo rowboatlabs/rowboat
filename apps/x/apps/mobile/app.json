@@ -60,7 +60,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Rowboat uses your photos to share them in a space."
+          "photosPermission": "Rowboat uses your photos to share them in a channel."
         }
       ],
       "expo-sharing",

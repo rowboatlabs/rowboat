@@ -51,19 +51,19 @@ export function InviteDialog({ org, open, onOpenChange }: {
                     <DialogDescription>
                         {defaults.size > 0
                             ? `Everyone you invite joins ${listNames([...defaults.values()].map((name) => `#${name}`))}.`
-                            : 'Everyone you invite joins the server and can browse its open spaces.'}
-                        {listable.length > 0 && ' Add spaces to bring them straight there.'}
+                            : 'Everyone you invite joins the server and can browse its open channels.'}
+                        {listable.length > 0 && ' Add channels to bring them straight there.'}
                     </DialogDescription>
                 </DialogHeader>
                 {listable.length > 0 && (
                     <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-auto">
-                        <legend className="sr-only">Spaces to add</legend>
+                        <legend className="sr-only">Channels to add</legend>
                         {listable.map((space) => (
                             <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50">
                                 <input type="checkbox" checked={chosen.includes(space.id)} onChange={() => toggle(space.id)} />
                                 {space.visibility === 'open'
                                     ? <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                                    : <Lock aria-label="Private space" className="size-3.5 shrink-0 text-muted-foreground" />}
+                                    : <Lock aria-label="Private channel" className="size-3.5 shrink-0 text-muted-foreground" />}
                                 <span className="min-w-0 flex-1 truncate">{space.name}</span>
                             </label>
                         ))}

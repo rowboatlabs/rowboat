@@ -160,7 +160,7 @@ export default function JoinScreen() {
               <ActivityIndicator color={colors.background} />
             ) : (
               <Text style={{ fontSize: 15, fontWeight: '600', color: colors.background }}>
-                {account.status === 'signedIn' ? 'Join space' : 'Sign in and join'}
+                {account.status === 'signedIn' ? 'Join channel' : 'Sign in and join'}
               </Text>
             )}
           </Pressable>

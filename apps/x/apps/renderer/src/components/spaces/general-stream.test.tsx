@@ -262,7 +262,7 @@ it('renders preview content and an explicit Join action without marking it read'
     </SpaceAccessContext.Provider>)
     expect(screen.getByText('body 1')).toBeInTheDocument()
     expect(vi.mocked(markStreamRead)).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Join space' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Join channel' }))
     expect(join).toHaveBeenCalledTimes(1)
 })
 

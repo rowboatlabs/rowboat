@@ -21,7 +21,7 @@ export default function PersonLink() {
       .openDirect(memberId)
       .then(({ space }) => router.replace({ pathname: '/spaces/chat', params: { org: org.address, space: space.id, me: org.memberId, kind: 'direct' } }))
       .catch((err) => {
-        Alert.alert("Couldn't open the conversation", friendlyError(err, "You can only message people you share a space with."));
+        Alert.alert("Couldn't open the conversation", friendlyError(err, "You can only message people you share a channel with."));
         router.replace('/spaces');
       });
   }, [client, memberId, org]);

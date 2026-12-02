@@ -85,11 +85,11 @@ describe('useMentionAutocomplete', () => {
         const byId = new Map(result.current.candidates.map((c) => [c.id, c]))
         expect(byId.get('me')?.hint).toBe('you')
         expect(byId.get('01HHARSH')?.hint).toBeUndefined()
-        expect(byId.get('01HADA')?.hint).toBe('not in this space')
+        expect(byId.get('01HADA')?.hint).toBe('not in this channel')
         // Agent members (2026-09-29) are marked, and stay ordinary members, never the @rowboat address.
         expect(byId.get('01HREPL')).toMatchObject({ hint: 'Claude Code · via Replicas', label: 'Replicas' })
         expect(byId.get('01HREPL')?.isAgent).toBeUndefined()
-        expect(byId.get('01HBOT')?.hint).toBe('Hermes · not in this space')
+        expect(byId.get('01HBOT')?.hint).toBe('Hermes · not in this channel')
         expect(byId.get(`space:${DESIGN}`)?.space).toEqual({ id: DESIGN, name: 'Design' })
         expect(result.current.candidates.some((c) => c.file)).toBe(false)
     })

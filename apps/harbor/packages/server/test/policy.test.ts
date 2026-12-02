@@ -125,7 +125,7 @@ describe('policy', () => {
     expect(canReadSpace(shared, undefined, true)).toMatchObject({ code: 'forbidden' });
     expect(canReadSpace({ ...direct, visibility: 'open' }, undefined, true)).toMatchObject({ code: 'forbidden' });
     expect(canReadSpace(shared, membership, true)).toBeNull();
-    expect(canAccessSpace(open, undefined)).toEqual({ code: 'forbidden', message: 'join this space to post' });
+    expect(canAccessSpace(open, undefined)).toEqual({ code: 'forbidden', message: 'join this channel to post' });
     expect(canAccessSpace(open, membership)).toBeNull();
     expect(canJoinSpace(open)).toBeNull();
     expect(canJoinSpace(shared)).toMatchObject({ code: 'forbidden' });

@@ -77,7 +77,7 @@ export class Kernel {
 
   async requireSpace(spaceId: string): Promise<Space> {
     const space = await this.store.getSpace(spaceId);
-    if (!space) throw new HarborError('not_found', `no such space`);
+    if (!space) throw new HarborError('not_found', `no such channel`);
     return space;
   }
 

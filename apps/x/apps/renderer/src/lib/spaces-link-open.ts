@@ -57,7 +57,7 @@ export async function resolveSpacesLink(target: SpacesLinkTarget): Promise<Space
         if (!target.spaceId) return { kind: 'place', place: { orgId: org.id, view: 'activity' } }
         if (!findSpace(org, target.spaceId)) await loadSpaceDirectory(org.id)
         if (!findSpace(org, target.spaceId) && !getDirectorySpace(org.id, target.spaceId)) {
-            return { kind: 'refused', message: 'This space is unavailable or you do not have access', place: { orgId: org.id, view: 'activity' } }
+            return { kind: 'refused', message: 'This channel is unavailable or you do not have access', place: { orgId: org.id, view: 'activity' } }
         }
         if (target.assetId) {
             return { kind: 'place', place: { orgId: org.id, spaceId: target.spaceId, rail: { kind: 'file', assetId: target.assetId } } }

@@ -104,7 +104,7 @@ export default function SavedScreen() {
       ) : rows.length === 0 ? (
         <Text style={{ ...type.caption, lineHeight: 18, color: colors.secondaryLabel, paddingHorizontal: 4 }}>
           {tab === 'pinned'
-            ? 'Nothing pinned. Long-press a message and choose Pin message. Pins are shared with everyone in the space.'
+            ? 'Nothing pinned. Long-press a message and choose Pin message. Pins are shared with everyone in the channel.'
             : 'Nothing saved. Long-press a message and choose Save for later. Saved messages are just for you, on this phone.'}
         </Text>
       ) : (

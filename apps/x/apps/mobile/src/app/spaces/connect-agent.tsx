@@ -271,8 +271,8 @@ export default function ConnectAgentScreen() {
         label="Add it to"
         footer={
           setup.wantsHomeChannel
-            ? 'Anyone in these spaces can mention it. Your direct messages with it are opened for its setup. You can add it to more later.'
-            : 'Anyone in these spaces can mention it; you can narrow that per space from its page. You can add it to more later.'
+            ? 'Anyone in these channels can mention it. Your direct messages with it are opened for its setup. You can add it to more later.'
+            : 'Anyone in these channels can mention it; you can narrow that per channel from its page. You can add it to more later.'
         }
       >
         {setup.wantsHomeChannel ? null : (
@@ -518,7 +518,7 @@ function ConnectSteps({ org, me, orgUrl, created }: { org: string; me: string; o
       ))}
       <StepCard
         n={route.steps.length + 1}
-        step={{ title: 'Mention it in a space', note: `${created.agentName} is in the spaces you picked. Add it to more from a space’s Add people, then mention it there.` }}
+        step={{ title: 'Mention it in a channel', note: `${created.agentName} is in the channels you picked. Add it to more from a channel’s Add people, then mention it there.` }}
       />
 
       <Text style={{ ...type.caption, color: colors.secondaryLabel, paddingHorizontal: 16 }}>Long values are shortened on screen; Copy copies them in full.</Text>

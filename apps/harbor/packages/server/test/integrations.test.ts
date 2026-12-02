@@ -250,7 +250,7 @@ describe('alert hooks', () => {
   it('are set by the owner, in a space with the agent, and shown once', async () => {
     expect((await as('dev-harsh').put(`/v1/agents/${agent.id}/hook`, { spaceId })).status).toBe(403);
     const other = (await as('dev-ramnique').post('/v1/spaces', { name: 'Elsewhere' })).body.space.id;
-    expect(await as('dev-ramnique').put(`/v1/agents/${agent.id}/hook`, { spaceId: other })).toMatchObject({ status: 400, body: { message: 'add Cal to the space first' } });
+    expect(await as('dev-ramnique').put(`/v1/agents/${agent.id}/hook`, { spaceId: other })).toMatchObject({ status: 400, body: { message: 'add Cal to the channel first' } });
     const set = await as('dev-ramnique').put(`/v1/agents/${agent.id}/hook`, { spaceId });
     expect(set.status).toBe(200);
     url = set.body.url;

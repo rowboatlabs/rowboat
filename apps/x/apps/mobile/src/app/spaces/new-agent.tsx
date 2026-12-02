@@ -264,7 +264,7 @@ function CreateAgent() {
 
       <Group
         label="Add it to"
-        footer="Anyone in these spaces can mention it; you can narrow that per space from its page. You can add it to more later."
+        footer="Anyone in these channels can mention it; you can narrow that per channel from its page. You can add it to more later."
       >
         <Row first onPress={() => setWithDirect((v) => !v)}>
           <Glyph icon="sf:bubble.left" />

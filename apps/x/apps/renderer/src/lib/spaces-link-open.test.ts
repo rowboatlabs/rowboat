@@ -66,7 +66,7 @@ describe('resolving a spaces link', () => {
     it('refuses a space it cannot see, landing on Activity instead', async () => {
         expect(await resolveSpacesLink({ orgAddress: 'acme.spaces.test', spaceId: '01ARZ3NDEKTSV4RRFFQ69G5FAZ' })).toEqual({
             kind: 'refused',
-            message: 'This space is unavailable or you do not have access',
+            message: 'This channel is unavailable or you do not have access',
             place: { orgId: 'org-1', view: 'activity' },
         })
     })

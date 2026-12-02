@@ -53,7 +53,7 @@ export class ReadState {
     await this.k.requireMember(ctx, spaceId);
     const head = await this.k.store.head(spaceId);
     if (input.offset > head) {
-      throw new HarborError('invalid_request', `offset ${input.offset} is past the space's head (${head})`);
+      throw new HarborError('invalid_request', `offset ${input.offset} is past the channel's head (${head})`);
     }
     const at = this.k.now();
     let threadRootId: string | undefined;

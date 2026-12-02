@@ -27,7 +27,7 @@ export function createSpaceAttachmentSource(src: string, name: string): FileView
       } else data = new TextDecoder().decode(bytes)
       return { path, encoding, data, stat: await stat(), etag: attachment.hash }
     },
-    write: async () => { throw new Error('Save this attachment to Space files to edit it.') },
+    write: async () => { throw new Error('Save this attachment to Channel files to edit it.') },
     open: async () => {
       const result = await download()
       return result.saved && result.path ? window.ipc.invoke('shell:openPath', { path: result.path }) : {}

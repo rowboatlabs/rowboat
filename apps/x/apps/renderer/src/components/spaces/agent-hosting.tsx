@@ -719,7 +719,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
     }
     return (
         <>
-            <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the space. Times are UTC." />
+            <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the channel. Times are UTC." />
             <FormCard title="New automation" onSubmit={() => void add()}>
                 <div className="flex flex-wrap items-center gap-1.5">
                     <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" className="h-8 w-36 font-mono text-xs" />

@@ -37,7 +37,7 @@ export const PALETTE_SECTIONS: readonly PaletteSection[] = [
     { key: 'projects', label: 'Projects', keywords: ['workspaces', 'code', 'coding', 'sessions', 'worktrees'], digit: 6 },
     { key: 'bg-tasks', label: 'Background agents', keywords: ['agents', 'tasks', 'automations'], digit: 7 },
     { key: 'apps', label: 'Apps', keywords: ['mini apps'], digit: 8 },
-    { key: 'spaces', label: 'Spaces', keywords: ['servers', 'channels', 'messages'], digit: 9 },
+    { key: 'spaces', label: 'Channels', keywords: ['servers', 'channels', 'messages'], digit: 9 },
     { key: 'chat-history', label: 'Chat history', keywords: ['chats', 'conversations', 'history'] },
     { key: 'live-notes', label: 'Live notes', keywords: ['live'] },
     { key: 'graph', label: 'Graph', keywords: ['knowledge graph'] },
@@ -62,7 +62,7 @@ export type PaletteScope = 'all' | 'spaces' | 'chats' | 'brain' | 'code'
 
 export const PALETTE_SCOPES: readonly { key: PaletteScope; label: string }[] = [
     { key: 'all', label: 'All' },
-    { key: 'spaces', label: 'Spaces' },
+    { key: 'spaces', label: 'Channels' },
     { key: 'chats', label: 'Chats' },
     { key: 'brain', label: 'Brain' },
     { key: 'code', label: 'Projects' },

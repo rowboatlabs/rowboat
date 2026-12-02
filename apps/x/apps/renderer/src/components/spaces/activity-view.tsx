@@ -172,7 +172,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                 <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => void load()} title="Refresh" aria-label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} title="Mark everything read — every space, thread and reaction">
+                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} title="Mark everything read — every channel, thread and reaction">
                     <CheckCheck className="size-4" /> Mark all read
                 </Button>
             </>}

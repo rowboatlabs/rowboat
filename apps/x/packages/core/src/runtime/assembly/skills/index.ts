@@ -140,7 +140,7 @@ const definitions: SkillDefinition[] = [
   {
     id: "spaces",
     availability: isSpacesAvailable,
-    title: "Spaces (team chat, DMs, shared files)",
+    title: "Spaces (team chat: channels, DMs, shared files)",
     summary: "Your person's team workspace — like Slack: spaces (channels), DMs, threads, discussions, shared files, members. Use for ANY ask about a space, a DM, a teammate's message, 'message/DM <person>', 'what did the team say about', 'post/reply in <space>', 'push/add/update ... to <space>' (e.g. 'push my standup to Roadboard'), 'team roadmap', 'shared doc'. Attaches the full spaces toolset. Writes are visible to the whole team, attributed to your person.",
     content: spacesSkill,
     tools: [...SPACES_TOOL_NAMES],

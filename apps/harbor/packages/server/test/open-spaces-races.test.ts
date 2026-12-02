@@ -80,7 +80,7 @@ describe('open-space transactional boundaries', () => {
     const unsub = hub.subscribe(spaceId, (f) => frames.push(f));
     store.removeBeforeLock = ctx.memberId;
     try {
-      await expect(calls[operation]!()).rejects.toMatchObject({ code: 'forbidden', message: 'join this space to post' });
+      await expect(calls[operation]!()).rejects.toMatchObject({ code: 'forbidden', message: 'join this channel to post' });
       expect(await store.head(spaceId)).toBe(head);
       expect(await store.getMembership(spaceId, ctx.memberId)).toBeUndefined();
       expect(await store.getThreadReadMark(spaceId, root, ctx.memberId)).toBeUndefined();

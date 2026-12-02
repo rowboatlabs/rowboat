@@ -30,10 +30,10 @@ export default function NewSpaceScreen() {
       const space = await client.createSpace(trimmed, visibility);
       analytics.spacesSpaceCreated();
       markSpacesChanged(params.org);
-      if (space.visibility !== visibility) Alert.alert('Created as private', 'This server only makes private spaces until it is updated.');
+      if (space.visibility !== visibility) Alert.alert('Created as private', 'This server only makes private channels until it is updated.');
       router.replace({ pathname: '/spaces/chat', params: { org: params.org, space: space.id, title: space.name, me: params.me } });
     } catch (err) {
-      Alert.alert("Couldn't create the space", friendlyError(err));
+      Alert.alert("Couldn't create the channel", friendlyError(err));
       setBusy(false);
     }
   };
@@ -45,7 +45,7 @@ export default function NewSpaceScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 24 }}
     >
-      <Stack.Screen options={{ title: 'New space' }} />
+      <Stack.Screen options={{ title: 'New channel' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}>
         <Text style={{ ...type.body, color: colors.tertiaryLabel }}>#</Text>
         <TextInput
@@ -65,7 +65,7 @@ export default function NewSpaceScreen() {
       <Group
         label="Who can find it"
         footer={visibility === 'open'
-          ? `Anyone in ${org?.name ?? 'the org'} can find and join it from Browse spaces.`
+          ? `Anyone in ${org?.name ?? 'the org'} can find and join it from Browse channels.`
           : 'Only people you add can see it.'}
       >
         <Row first onPress={() => setVisibility('private')}>
@@ -79,7 +79,7 @@ export default function NewSpaceScreen() {
           <Tick on={visibility === 'open'} />
         </Row>
       </Group>
-      <PrimaryButton label={busy ? 'Creating' : 'Create space'} busy={busy} disabled={!name.trim()} onPress={() => void create()} />
+      <PrimaryButton label={busy ? 'Creating' : 'Create channel'} busy={busy} disabled={!name.trim()} onPress={() => void create()} />
     </ScrollView>
   );
 }

@@ -146,7 +146,7 @@ const GO_ITEMS: ReadonlyArray<{ label: string; type: string; accelerator?: strin
   { label: "Projects", type: "workspace", accelerator: "CmdOrCtrl+6" },
   { label: "Background Agents", type: "bg-tasks", accelerator: "CmdOrCtrl+7" },
   { label: "Apps", type: "apps", accelerator: "CmdOrCtrl+8" },
-  { label: "Spaces", type: "spaces", accelerator: "CmdOrCtrl+9" },
+  { label: "Channels", type: "spaces", accelerator: "CmdOrCtrl+9" },
   { label: "Chat History", type: "chat-history" },
   { label: "Live Notes", type: "live-notes" },
   { label: "Graph", type: "graph" },

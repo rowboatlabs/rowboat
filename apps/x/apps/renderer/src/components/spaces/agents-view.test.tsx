@@ -98,7 +98,7 @@ describe('AgentsView', () => {
         await screen.findByText('Scout')
         const card = (name: string) => screen.getByTitle(name).closest('li')!
         // Icons only: the word is on hover (and in the accessible name).
-        expect(within(card('Herald')).getByRole('img', { name: /^Channel: Anyone who shares a space with it/ })).toHaveTextContent('')
+        expect(within(card('Herald')).getByRole('img', { name: /^Channel: Anyone who shares a channel with it/ })).toHaveTextContent('')
         expect(within(card('Scout')).getByRole('img', { name: /^Personal: Only Harsh can use it/ })).toHaveTextContent('')
         expect(screen.queryByTitle('Ro')).toBeNull()
     })
@@ -119,8 +119,8 @@ describe('AgentsView', () => {
 
     it('shows how many of your spaces each agent is in', async () => {
         show()
-        await screen.findByText('2 spaces')
-        expect(screen.getByText('1 space')).toBeInTheDocument()
+        await screen.findByText('2 channels')
+        expect(screen.getByText('1 channel')).toBeInTheDocument()
     })
 
     it('Mine shows only your agents', async () => {

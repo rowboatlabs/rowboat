@@ -107,7 +107,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
 
       {/* Where you can go. */}
       <View style={{ gap: 2, paddingTop: 14 }}>
-        <NavRow icon="sf:bubble.left.and.bubble.right" label="Spaces" active={inSpaces} onPress={() => go('/spaces')} />
+        <NavRow icon="sf:bubble.left.and.bubble.right" label="Channels" active={inSpaces} onPress={() => go('/spaces')} />
         <NavRow icon="sf:bell" label="Activity" active={inActivity} onPress={() => go('/spaces/activity')} />
         <NavRow icon="sf:gearshape" label="Settings" active={inSettings} onPress={() => go('/spaces/settings')} />
       </View>

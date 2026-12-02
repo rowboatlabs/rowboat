@@ -279,7 +279,7 @@ export class Agents {
     enforce(canSetAgentHook(await this.actor(ctx), agent));
     if (!HARBOR_RUN_CONNECTIONS.includes(agent.agentConnection ?? '')) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform takes alerts');
     await this.k.requireMember(ctx, spaceId);
-    if (!(await this.k.store.getMembership(spaceId, agentId))) throw new HarborError('invalid_request', `add ${agent.displayName} to the space first`);
+    if (!(await this.k.store.getMembership(spaceId, agentId))) throw new HarborError('invalid_request', `add ${agent.displayName} to the channel first`);
     this.k.guardWrite();
     const token = HOOK_TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const hook: AgentHook = { spaceId, setBy: ctx.memberId, setAt: this.k.now() };

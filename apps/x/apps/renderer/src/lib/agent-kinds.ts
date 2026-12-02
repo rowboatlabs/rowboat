@@ -402,8 +402,8 @@ function integrationSetup(name: string, example: string): () => SetupRoute[] {
                     note: `Mention it with help for its commands, such as @${name} ${example}. It calls the service's API with your key and replies in the thread.`,
                 },
                 {
-                    title: 'Send its alerts to a space (optional)',
-                    note: "On this bot's page, under Alerts, pick a space it is in and copy the address it gives you into the service's webhook settings.",
+                    title: 'Send its alerts to a channel (optional)',
+                    note: "On this bot's page, under Alerts, pick a channel it is in and copy the address it gives you into the service's webhook settings.",
                 },
             ],
         },
@@ -692,7 +692,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
         credential: {
             label: 'Attio workspace API key',
             placeholder: 'Paste your Attio workspace API key',
-            note: 'Create a workspace API key in Attio with object_configuration:read and record_permission:read permissions. Harbor checks it with Attio and keeps it sealed. Anyone who can mention this bot can read CRM data available to its key; replies are visible to everyone in that space.',
+            note: 'Create a workspace API key in Attio with object_configuration:read and record_permission:read permissions. Harbor checks it with Attio and keeps it sealed. Anyone who can mention this bot can read CRM data available to its key; replies are visible to everyone in that channel.',
         },
         docsUrl: 'https://docs.attio.com/rest-api/guides/authentication',
         setup: () => [{
@@ -709,7 +709,7 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
                 },
                 {
                     title: 'Choose who can read your CRM',
-                    note: 'Anyone who can mention this bot can read CRM data available to its key. Replies are visible to everyone in that space. The owner can replace the workspace API key on the bot’s page.',
+                    note: 'Anyone who can mention this bot can read CRM data available to its key. Replies are visible to everyone in that channel. The owner can replace the workspace API key on the bot’s page.',
                 },
             ],
         }],

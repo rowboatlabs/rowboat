@@ -1488,7 +1488,7 @@ export function ThreadPane({
                             const name = args.trim()
                             const file = entries.find((e) => e.state !== 'deleted' && (e.path === name || e.path.endsWith(`/${name}`)))
                             if (!file) {
-                                toast(`No file named ${name} in this space`, 'error')
+                                toast(`No file named ${name} in this channel`, 'error')
                                 return
                             }
                             void fold({ assetId: file.id, path: file.path })
@@ -1556,7 +1556,7 @@ export function ThreadPane({
                     }] : []),
                     {
                         name: 'invite',
-                        hint: 'Copy an invite link to this space',
+                        hint: 'Copy an invite link to this channel',
                         run: async () => {
                             try {
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })

@@ -18,9 +18,9 @@ export interface ThreadContext {
 export function threadProcedure(ctx?: ThreadContext): string {
     const root = ctx ? ctx.threadRootId : "<rootId>";
     const where = ctx
-        ? `You are in a session bound to one thread in the space "${ctx.spaceName}" (spaceId ${ctx.spaceId}, thread root ${ctx.threadRootId})${ctx.org ? `, org "${ctx.org}" — pass org: "${ctx.org}" on every spaces tool call` : ""}. ` +
+        ? `You are in a session bound to one thread in the channel "${ctx.spaceName}" (spaceId ${ctx.spaceId}, thread root ${ctx.threadRootId})${ctx.org ? `, org "${ctx.org}" — pass org: "${ctx.org}" on every spaces tool call` : ""}. ` +
           "Messages here arrive because your person typed `@rowboat …` in that thread; the whole room saw the ask."
-        : "Your person typed `@rowboat …` in a space. The message tells you the space and the thread root. The whole room saw the ask.";
+        : "Your person typed `@rowboat …` in a channel (a space, to the tools). The message tells you the space and the thread root. The whole room saw the ask.";
     return [
         "## When invoked from a thread",
         "",

@@ -44,7 +44,7 @@ export function HuddleWindow() {
             {payload === null && (
                 <div className="flex flex-1 flex-col">
                     <HuddleTitleBar />
-                    <p className="m-auto text-[13px] text-muted-foreground">This huddle has ended. Start a new one from a space.</p>
+                    <p className="m-auto text-[13px] text-muted-foreground">This huddle has ended. Start a new one from a channel.</p>
                 </div>
             )}
             {payload && <Huddle payload={payload} />}

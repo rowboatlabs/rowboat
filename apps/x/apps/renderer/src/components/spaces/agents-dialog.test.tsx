@@ -394,13 +394,13 @@ describe('AgentsDialog', () => {
             'Connect yourself to Rowboat: read https://raw.githubusercontent.com/rowboatlabs/hermes-rowboat/main/SETUP.md and follow it.',
         )
         expect(screen.getByText('Restart it')).toBeInTheDocument()
-        expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
+        expect(screen.getByText('Add it to channels')).toBeInTheDocument()
         // By hand, from a terminal.
         fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }))
         expect(screen.getByText('Save the settings')).toBeInTheDocument()
         expect(screen.getByText('Install the Rowboat plugin and skill')).toBeInTheDocument()
         expect(screen.getByText('Restart Hermes')).toBeInTheDocument()
-        expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
+        expect(screen.getByText('Add it to channels')).toBeInTheDocument()
         expect(screen.getByText('hermes plugins install rowboatlabs/hermes-rowboat --enable')).toBeInTheDocument()
         expect(screen.getByText('hermes skills install rowboatlabs/rowboat/skills/rowboat-spaces --yes')).toBeInTheDocument()
         // The key reads as its ends; Copy takes the whole commands.
@@ -596,7 +596,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByText('Give it the Spaces tools (optional)')).toBeInTheDocument()
         expect(screen.getByText('https://rowboat.example/mcp')).toBeInTheDocument()
         expect(screen.getByText('ROWBOAT_AGENT_KEY')).toBeInTheDocument()
-        expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
+        expect(screen.getByText('Add it to channels')).toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }) // your DM with it, ticked by default
     })
 
@@ -636,7 +636,7 @@ describe('AgentsDialog', () => {
         expect(invoke).not.toHaveBeenCalledWith('spaces:addMembers', expect.objectContaining({ spaceId: 'S-design' }))
         expect(invoke).not.toHaveBeenCalledWith('spaces:openDirect', expect.anything())
         // The setup's last step shows where it is, and adds it to the rest.
-        const spacesList = screen.getByRole('list', { name: 'Spaces' })
+        const spacesList = screen.getByRole('list', { name: 'Channels' })
         expect(await within(spacesList).findByText('Added')).toBeInTheDocument()
         const add = within(spacesList).getByRole('button', { name: 'Add Claude to #design' })
         await waitFor(() => expect(add).toBeEnabled())
@@ -757,7 +757,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByLabelText('Bot name')).toHaveValue('Attio')
         expect(screen.getByLabelText('Attio workspace API key')).toHaveAttribute('type', 'password')
         expect(screen.getByRole('button', { name: 'Add bot' })).toBeDisabled()
-        expect(screen.getByText(/object_configuration:read and record_permission:read/)).toHaveTextContent('replies are visible to everyone in that space')
+        expect(screen.getByText(/object_configuration:read and record_permission:read/)).toHaveTextContent('replies are visible to everyone in that channel')
         fireEvent.change(screen.getByLabelText('Attio workspace API key'), { target: { value: 'attio_refused' } })
         fireEvent.click(screen.getByRole('button', { name: 'Add bot' }))
         expect(await screen.findByRole('alert')).toHaveTextContent('Attio did not accept this key')
@@ -809,9 +809,9 @@ describe('AgentsDialog', () => {
         expect(within(screen.getByRole('region', { name: 'Bots' })).getByText('Cal.com bot · Channel · Yours · 1 key')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /Cal/ }))
         fireEvent.click(await screen.findByRole('tab', { name: 'Alerts' }))
-        expect(await screen.findByLabelText('Space for alerts')).toBeInTheDocument()
+        expect(await screen.findByLabelText('Channel for alerts')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Turn alerts off' })).toBeNull() // nothing to turn off yet
-        fireEvent.change(await screen.findByLabelText('Space for alerts'), { target: { value: 'S1' } })
+        fireEvent.change(await screen.findByLabelText('Channel for alerts'), { target: { value: 'S1' } })
         listing = [listing[0]!, { ...listing[1]!, hook: { spaceId: 'S1', setBy: 'me', setAt: '2026-10-03T10:00:00Z' } }]
         fireEvent.click(screen.getByRole('button', { name: 'Get address' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setAgentHook', { orgId: 'org-1', agentId: 'cal', spaceId: 'S1' }))

@@ -14,7 +14,7 @@ import { SpacesClient } from '@/lib/spaces/client';
 
 export type PushLevel = 'off' | 'mentions' | 'dms' | 'all';
 export const PUSH_LEVELS: { key: PushLevel; label: string; detail: string }[] = [
-  { key: 'all', label: 'Everything', detail: 'Every message in your spaces and DMs' },
+  { key: 'all', label: 'Everything', detail: 'Every message in your channels and DMs' },
   { key: 'dms', label: 'DMs and mentions', detail: 'Direct messages, @you and @here' },
   { key: 'mentions', label: 'Mentions only', detail: '@you and @here' },
   { key: 'off', label: 'Off', detail: 'No push notifications' },

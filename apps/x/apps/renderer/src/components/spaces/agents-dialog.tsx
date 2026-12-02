@@ -237,7 +237,7 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
                     onClick={() => onChange(allIn ? new Set(list.map((space) => space.id)) : new Set())}
                     className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
-                    {allIn ? 'None' : 'All spaces'}
+                    {allIn ? 'None' : 'All channels'}
                 </button>}
             </div>
             <ul aria-label="Add it to" className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
@@ -257,8 +257,8 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
             </ul>
             <span className="text-[11px] text-muted-foreground">
                 {personal
-                    ? 'Everyone in these spaces sees it and its replies; only you can mention it or DM it.'
-                    : 'Anyone in these spaces can mention it, or DM it.'}
+                    ? 'Everyone in these channels sees it and its replies; only you can mention it or DM it.'
+                    : 'Anyone in these channels can mention it, or DM it.'}
                 {' '}You can add it to more later from its page.
             </span>
         </div>
@@ -622,7 +622,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     <>
                         <Header
                             title={`Agents and bots in ${org.name}`}
-                            description="Agents work things out for themselves; bots run a service's commands. Each is a member with its own key: add one, connect it, then add it to spaces."
+                            description="Agents work things out for themselves; bots run a service's commands. Each is a member with its own key: add one, connect it, then add it to channels."
                         />
                         <Body>
                             {activeAgents === null ? (

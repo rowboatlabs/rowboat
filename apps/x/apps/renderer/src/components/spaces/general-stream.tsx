@@ -1403,7 +1403,7 @@ export function GeneralStream({
                     }),
                     {
                         name: 'invite',
-                        hint: 'Copy an invite link to this space',
+                        hint: 'Copy an invite link to this channel',
                         run: async () => {
                             try {
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
@@ -1473,7 +1473,7 @@ export function GeneralStream({
                     }] : []),
                     {
                         name: 'read',
-                        hint: 'Mark everything in this space read',
+                        hint: 'Mark everything in this channel read',
                         run: () => {
                             const state = getSpaceReadState(org.id, space.id)
                             markStreamRead(org.id, space.id, Math.max(state?.head ?? 0, newestSettledOffset()))

@@ -156,7 +156,7 @@ export function FileActionSheet({ file, client, org, space, spaceName, onClose, 
   // Delete is Trash, as on the desktop: nothing is destroyed, and Trash
   // (the Files screen's header) brings it back.
   const trash = () =>
-    Alert.alert(`Move “${file.name}” to Trash?`, 'This removes the file from the space’s files for everyone. You can restore it from Trash.', [
+    Alert.alert(`Move “${file.name}” to Trash?`, 'This removes the file from the channel’s files for everyone. You can restore it from Trash.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Move to Trash',
@@ -217,7 +217,7 @@ export function FolderActionSheet({ folder, entries, client, org, space, onClose
 
   const move = () => afterSheet(onClose, () => router.push({ pathname: '/spaces/file-move', params: { org, space, folder } }));
   const trash = () =>
-    Alert.alert(`Move “${name}” to Trash?`, `Its ${files} leave the space’s files for everyone. You can restore each from Trash.`, [
+    Alert.alert(`Move “${name}” to Trash?`, `Its ${files} leave the channel’s files for everyone. You can restore each from Trash.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Move to Trash',

@@ -92,7 +92,7 @@ export default function RootLayout() {
                 headerLeft: () => <GlassHamburger onPress={() => navigation.openDrawer()} />,
               })}
             />
-            <Drawer.Screen name="spaces" options={{ title: 'Spaces', headerShown: false }} />
+            <Drawer.Screen name="spaces" options={{ title: 'Channels', headerShown: false }} />
             <Drawer.Screen
               name="pairing"
               options={({ navigation }) => ({

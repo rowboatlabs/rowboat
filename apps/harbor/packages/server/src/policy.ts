@@ -22,19 +22,19 @@ export function canAccessSpace(space: Space, membership: Membership | undefined)
   return {
     code: 'forbidden',
     message: space.kind === 'shared' && space.visibility === 'open'
-      ? 'join this space to post' : 'you are not a member of this space',
+      ? 'join this channel to post' : 'you are not a member of this channel',
   };
 }
 
 /** Browsing never grants acting rights, and never opens a DM (spec §5, 2026-09-22). */
 export function canReadSpace(space: Space, membership: Membership | undefined, orgMember: boolean): Decision {
   if (membership || (orgMember && space.kind === 'shared' && space.visibility === 'open')) return null;
-  return { code: 'forbidden', message: 'you are not a member of this space' };
+  return { code: 'forbidden', message: 'you are not a member of this channel' };
 }
 
 export function canJoinSpace(space: Space): Decision {
   if (space.kind === 'shared' && space.visibility === 'open') return null;
-  return { code: 'forbidden', message: 'only shared open spaces can be self-joined' };
+  return { code: 'forbidden', message: 'only shared open channels can be self-joined' };
 }
 
 /**
@@ -76,7 +76,7 @@ export function canArchiveSpace(actor: Member, space: Space, act: 'archive' | 'u
   if (space.isDefault && act === 'archive') return { code: 'invalid_request', message: 'general cannot be archived' };
   if (space.kind === 'direct') return { code: 'invalid_request', message: `a direct message cannot be ${act}d` };
   if (actor.role === 'admin') return null;
-  return { code: 'forbidden', message: `only an admin can ${act} a space` };
+  return { code: 'forbidden', message: `only an admin can ${act} a channel` };
 }
 
 /**
@@ -101,7 +101,7 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
 export function canManageConnections(actor: Member | undefined, space: Space): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no connections' };
   if (actor?.role === 'admin') return null;
-  return { code: 'forbidden', message: 'only an org admin can change a space’s connections' };
+  return { code: 'forbidden', message: 'only an org admin can change a channel’s connections' };
 }
 
 /**
@@ -126,7 +126,7 @@ export function canUseConnectionTool(access: 'off' | 'read' | 'write', tool: { r
  */
 export function canRemoveConnectionMember(target: Member | undefined): Decision {
   if (!isConnectionMember(target)) return null;
-  return { code: 'invalid_request', message: `${target!.displayName} is a connection: disconnect it in the space’s settings` };
+  return { code: 'invalid_request', message: `${target!.displayName} is a connection: disconnect it in the channel’s settings` };
 }
 
 /** Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14). */
@@ -134,7 +134,7 @@ export function canDeleteSpace(actor: Member, space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be deleted' };
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message cannot be deleted' };
   if (actor.role === 'admin') return null;
-  return { code: 'forbidden', message: 'only an admin can delete a space' };
+  return { code: 'forbidden', message: 'only an admin can delete a channel' };
 }
 
 /**
@@ -143,8 +143,8 @@ export function canDeleteSpace(actor: Member, space: Space): Decision {
  */
 export function canRemoveFromSpace(actor: Member, space: Space, targetId: string): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has a fixed membership — nobody can be removed' };
-  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from a space' };
-  if (targetId === actor.id) return { code: 'invalid_request', message: 'to take yourself out of a space, leave it' };
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from a channel' };
+  if (targetId === actor.id) return { code: 'invalid_request', message: 'to take yourself out of a channel, leave it' };
   return null;
 }
 
@@ -152,7 +152,7 @@ export function canRemoveFromSpace(actor: Member, space: Space, targetId: string
 export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message is always private' };
   if (actor.role === 'admin') return null;
-  return { code: 'forbidden', message: 'only an admin can change who can see a space' };
+  return { code: 'forbidden', message: 'only an admin can change who can see a channel' };
 }
 
 /**
@@ -175,10 +175,10 @@ export function canRemoveFromOrg(actor: Member, target: Member): Decision {
  * only the admin bit. The schema holds the same rule (migration 041).
  */
 export function canSetDefaultSpace(actor: Member, space: Space, isDefault: boolean): Decision {
-  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message cannot be a default space' };
-  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can choose the default spaces' };
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message cannot be a default channel' };
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can choose the default channels' };
   if (space.isDefault !== isDefault) return { code: 'invalid_request', message: 'general is the permanent default' };
-  if (isDefault && space.visibility !== 'open') return { code: 'invalid_request', message: 'only an open space can be a default space' };
+  if (isDefault && space.visibility !== 'open') return { code: 'invalid_request', message: 'only an open channel can be a default channel' };
   return null;
 }
 
@@ -229,7 +229,7 @@ export function canWriteSpace(space: Space, members: readonly Member[] = []): De
     return { code: 'forbidden', message: 'this agent was deleted — its conversation is read-only' };
   }
   if (!space.archived) return null;
-  return { code: 'forbidden', message: 'this space is archived — an admin can unarchive it' };
+  return { code: 'forbidden', message: 'this channel is archived — an admin can unarchive it' };
 }
 
 /**
@@ -279,7 +279,7 @@ export function canReachMember(member: Member): Decision {
   if (member.deactivatedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} has deleted their account` };
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
   // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
-  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own channel` };
   return null;
 }
 
@@ -473,7 +473,7 @@ export function invocationRefusal(
     return { reason: 'not_permitted', message: `${invoked.agent.displayName} is a personal agent: only its owner can ask it for something.` };
   }
   if (!sharesSharedSpace) {
-    return { reason: 'not_permitted', message: 'You need to share a space with this agent to ask it for something.' };
+    return { reason: 'not_permitted', message: 'You need to share a channel with this agent to ask it for something.' };
   }
   if (depth > AGENT_HOP_LIMIT) {
     return { reason: 'hop_limit', message: `Too many agent hand-offs: at most ${AGENT_HOP_LIMIT} agents can pass work along in a row.` };

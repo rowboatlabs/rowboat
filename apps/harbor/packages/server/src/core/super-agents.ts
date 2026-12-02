@@ -57,7 +57,7 @@ export class SuperAgents {
     }
     const space = await this.k.requireMember(ctx, input.spaceId);
     // The new agent joins this space so the super agent can hand it work: a DM takes no third member.
-    if (space.kind !== 'shared') throw new HarborError('invalid_request', 'a new agent joins a shared space; ask in one');
+    if (space.kind !== 'shared') throw new HarborError('invalid_request', 'a new agent joins a shared channel; ask in one');
     const displayName = input.displayName.trim();
     const action: ApprovalAction = { kind: 'create_agent', displayName, agentKind: input.kind, ...(input.connection ? { connection: input.connection } : {}) };
     const setup = ownerSetsUp(action);

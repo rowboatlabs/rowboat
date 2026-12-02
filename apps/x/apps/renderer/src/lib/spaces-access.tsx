@@ -42,12 +42,12 @@ export function JoinSpacePrompt() {
     const { member, archived, join, joining, deletedAgent } = useSpaceAccess()
     if (deletedAgent) return <ArchivedNotice />
     if (member && archived) {
-        return <div className="border-t border-border p-4 text-sm text-muted-foreground">This space is archived. You can read it, but nobody can post.</div>
+        return <div className="border-t border-border p-4 text-sm text-muted-foreground">This channel is archived. You can read it, but nobody can post.</div>
     }
     return <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm text-muted-foreground">
-        <span>Join this space to post</span>
+        <span>Join this channel to post</span>
         <button type="button" onClick={join} disabled={joining} className="rounded-md bg-foreground px-3 py-2 text-background disabled:opacity-50">
-            {joining ? 'Joining…' : 'Join space'}
+            {joining ? 'Joining…' : 'Join channel'}
         </button>
     </div>
 }

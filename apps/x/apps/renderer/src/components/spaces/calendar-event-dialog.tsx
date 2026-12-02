@@ -80,9 +80,9 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
                     <div className="p-2">
-                        <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
+                        <Input autoFocus value={query} placeholder="Search this channel" aria-label="Search this channel" className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
                     </div>
-                    <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this space" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
+                    <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this channel" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                         {candidates.length === 0 && <div className="px-2 py-5 text-center text-xs text-muted-foreground">No one matches.</div>}
                         {candidates.map((m) => {
                             const on = value.includes(m.id)

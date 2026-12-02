@@ -30,6 +30,6 @@ it('defaults to actual people and separates both AI agents and service bots with
 it('shows an empty integrations tab instead of mixing in people', () => {
     render(<MemberDirectory members={members.slice(0, 2)} here={new Set()} selfId="harsh" />)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Agents 0' }), { button: 0, ctrlKey: false })
-    expect(screen.getByText('No agents in this space.')).toBeInTheDocument()
+    expect(screen.getByText('No agents in this channel.')).toBeInTheDocument()
     expect(within(screen.getByRole('tabpanel')).queryByRole('button')).not.toBeInTheDocument()
 })

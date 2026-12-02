@@ -281,7 +281,7 @@ export class Calendar {
     const attendees = [...new Set(ids)];
     for (const id of attendees) {
       if (already.includes(id)) continue;
-      if (!(await this.k.store.getMembership(spaceId, id))) throw new HarborError('invalid_request', `${id} is not a member of this space`);
+      if (!(await this.k.store.getMembership(spaceId, id))) throw new HarborError('invalid_request', `${id} is not a member of this channel`);
     }
     return attendees;
   }

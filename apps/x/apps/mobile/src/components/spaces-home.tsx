@@ -80,7 +80,7 @@ function SignIn() {
           <FeatureRow
             icon="sf:bubble.left.and.bubble.right.fill"
             title="Talk with your team"
-            detail="Every space has one stream — messages, threads, reactions."
+            detail="Every channel has one stream — messages, threads, reactions."
           />
           <FeatureRow
             icon="sf:folder.fill"
@@ -110,7 +110,7 @@ function SignIn() {
         </Pressable>
         <Pressable onPress={() => router.push('/spaces/join')} style={{ alignItems: 'center', padding: 4 }}>
           <Text style={{ fontSize: 14, color: colors.secondaryLabel }}>
-            Have an invite link? <Text style={{ fontWeight: '600', color: colors.label }}>Join a space</Text>
+            Have an invite link? <Text style={{ fontWeight: '600', color: colors.label }}>Join a channel</Text>
           </Text>
         </Pressable>
         <Pressable onPress={() => router.push('/pairing')} style={{ alignItems: 'center', padding: 4 }}>
@@ -164,7 +164,7 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
   // More, and the search tab — spaces and people by name, then messages,
   // discussions and files across every space (2026-11-12).
   const [query, setQuery] = useState('');
-  const TITLES: Record<SpacesTabKey, string> = { home: 'Spaces', dms: 'Direct messages', more: 'More', search: 'Search' };
+  const TITLES: Record<SpacesTabKey, string> = { home: 'Channels', dms: 'Direct messages', more: 'More', search: 'Search' };
   useParentHeader(TITLES[tab]);
 
   return (
@@ -187,7 +187,7 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
                 autoFocus
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search messages, files, spaces, people"
+                placeholder="Search messages, files, channels, people"
                 placeholderTextColor={colors.tertiaryLabel}
                 autoCorrect={false}
                 clearButtonMode="while-editing"
@@ -270,7 +270,7 @@ function OrgList({ tab }: { tab: SpacesTabKey }) {
               </View>
               <Text style={{ ...type.title, color: colors.label }}>No orgs yet</Text>
               <Text style={{ ...type.body, lineHeight: 22, textAlign: 'center', color: colors.secondaryLabel, paddingHorizontal: 24 }}>
-                Ask a teammate for an invite link to join their space.
+                Ask a teammate for an invite link to join their channel.
               </Text>
               <Pressable
                 onPress={() => router.push('/spaces/join')}
@@ -620,7 +620,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
               {[
                 org.role === 'admin' ? 'Admin' : 'Member',
                 people > 0 ? `${people} ${people === 1 ? 'person' : 'people'}` : null,
-                spaces ? `${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}` : null,
+                spaces ? `${spaces.length} ${spaces.length === 1 ? 'channel' : 'channels'}` : null,
               ].filter(Boolean).join(' · ')}
             </Text>
           </View>
@@ -636,7 +636,7 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
       {/* Spaces */}
       {shownSpaces !== null && (mode !== 'search' || shownSpaces.length > 0) ? (
         <View style={{ gap: 8 }}>
-          <SectionLabel text="Spaces" collapsed={spacesClosed} onToggle={canCollapse ? () => toggle('spaces') : undefined} waiting={spacesWaiting} />
+          <SectionLabel text="Channels" collapsed={spacesClosed} onToggle={canCollapse ? () => toggle('spaces') : undefined} waiting={spacesWaiting} />
           {spacesClosed ? null : (
           <Card>
             {shownSpaces.map((space, i) => {
@@ -654,18 +654,18 @@ function OrgCard({ org, onSwitch, mode = 'home', query = '' }: { org: SpacesOrg;
               );
             })}
             {shownSpaces.length === 0 && mode !== 'home' ? (
-              <Text style={{ ...type.body, color: colors.tertiaryLabel, padding: 14 }}>No spaces in this org yet.</Text>
+              <Text style={{ ...type.body, color: colors.tertiaryLabel, padding: 14 }}>No channels in this org yet.</Text>
             ) : null}
             {/* New space and Browse (2026-11-02): last rows of the list, as Slack does. */}
             {mode === 'home' ? (
               <>
                 <CardRow first={shownSpaces.length === 0} onPress={() => router.push({ pathname: '/spaces/new-space', params: { org: org.address, me: org.memberId } })}>
                   <Glyph icon="sf:plus" />
-                  <Text style={{ flex: 1, ...type.body, color: colors.secondaryLabel }}>New space</Text>
+                  <Text style={{ flex: 1, ...type.body, color: colors.secondaryLabel }}>New channel</Text>
                 </CardRow>
                 <CardRow onPress={() => router.push({ pathname: '/spaces/browse', params: { org: org.address, me: org.memberId } })}>
                   <Glyph icon="sf:safari" />
-                  <Text style={{ flex: 1, ...type.body, color: colors.secondaryLabel }}>Browse spaces</Text>
+                  <Text style={{ flex: 1, ...type.body, color: colors.secondaryLabel }}>Browse channels</Text>
                 </CardRow>
               </>
             ) : null}

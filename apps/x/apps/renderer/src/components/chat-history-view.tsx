@@ -171,7 +171,7 @@ function HistoryTabs({
   return (
     <div role="tablist" aria-label="History view" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
       {tab('chats', 'Assistant chats')}
-      {tab('mentions', 'Space chats', mentionCount)}
+      {tab('mentions', 'Channel chats', mentionCount)}
     </div>
   )
 }
@@ -316,16 +316,16 @@ export function ChatHistoryView({
       return `${plural(activeFacet.count, 'thread', 'threads')} where Rowboat was mentioned in ${where}${org}, newest first.`
     }
     if (showMentions) {
-      return `${plural(threadRuns.length, 'thread', 'threads')} where Rowboat was mentioned across your spaces, newest first.`
+      return `${plural(threadRuns.length, 'thread', 'threads')} where Rowboat was mentioned across your channels, newest first.`
     }
     if (chatRuns.length === 0) return 'Every conversation you have with the assistant shows up here.'
     return `${plural(chatRuns.length, 'conversation', 'conversations')} with the assistant, newest first.`
   })()
 
   const emptyMessage = activeFacet
-    ? 'No threads in this space yet.'
+    ? 'No threads in this channel yet.'
     : hasThreads && !showMentions
-      ? 'No assistant chats yet. The Space chats tab lists the conversations Rowboat had inside your spaces.'
+      ? 'No assistant chats yet. The Channel chats tab lists the conversations Rowboat had inside your channels.'
       : 'No chats yet.'
 
   return (
@@ -357,7 +357,7 @@ export function ChatHistoryView({
         <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">{subtitle}</p>
 
         {showMentions && facets.length > 1 && (
-          <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
+          <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by channel">
             <button
               type="button"
               onClick={() => setSpaceFilter(null)}
@@ -369,7 +369,7 @@ export function ChatHistoryView({
                   : 'border-border/70 bg-background text-foreground hover:bg-accent',
               )}
             >
-              All spaces
+              All channels
             </button>
             <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
             {facets.map((facet) => (
@@ -472,7 +472,7 @@ export function ChatHistoryView({
                                 {openThread && (
                                   <DropdownMenuItem onClick={openThread}>
                                     <MessagesSquare className="mr-2 size-4" />
-                                    Open thread in space
+                                    Open thread in channel
                                   </DropdownMenuItem>
                                 )}
                                 {onOpenInNewTab && (
@@ -507,7 +507,7 @@ export function ChatHistoryView({
                       {openThread && (
                         <ContextMenuItem onClick={openThread}>
                           <MessagesSquare className="mr-2 size-4" />
-                          Open thread in space
+                          Open thread in channel
                         </ContextMenuItem>
                       )}
                       {onOpenInNewTab && (

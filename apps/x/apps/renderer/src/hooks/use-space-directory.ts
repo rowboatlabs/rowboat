@@ -36,7 +36,7 @@ export async function loadSpaceDirectory(orgId: string): Promise<void> {
             publish(orgId, { entries: result.spaces, loading: false, loaded: true, supported: result.supported, error: null })
         } catch (error) {
             if ((generations.get(orgId) ?? 0) !== generation) return
-            publish(orgId, { ...(states.get(orgId) ?? empty), loading: false, loaded: true, error: error instanceof Error ? error.message : 'Could not load spaces' })
+            publish(orgId, { ...(states.get(orgId) ?? empty), loading: false, loaded: true, error: error instanceof Error ? error.message : 'Could not load channels' })
         }
     })().finally(() => {
         pending.delete(orgId)

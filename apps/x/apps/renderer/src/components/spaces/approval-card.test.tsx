@@ -214,7 +214,7 @@ describe('ApprovalCard', () => {
             const done = decided({ ...setupCard, state: 'allowed', decision: 'allow_once', decidedBy: 'harsh', appliedAt: '2026-10-01T10:01:00.000Z', outcome: { agentId: 'scout' } })
             render(<ApprovalCard approval={done} orgId="org-1" selfMemberId="me" memberNames={names} />)
             expect(screen.getByText(/Set up by Harsh/)).toBeInTheDocument()
-            expect(screen.getByText('Added Scout to this space.')).toBeInTheDocument()
+            expect(screen.getByText('Added Scout to this channel.')).toBeInTheDocument()
         })
 
         it('says what was created, or why it could not be', () => {

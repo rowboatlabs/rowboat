@@ -573,9 +573,9 @@ describe('HuddleCall', () => {
         it('shows a lookup where it happened', async () => {
             await begin()
             reply = 'Arjun reported it.'
-            events = [{ id: 'l1', type: 'lookup', label: 'Searched the space for “icons”' }]
+            events = [{ id: 'l1', type: 'lookup', label: 'Searched the channel for “icons”' }]
             await say('Who reported the icons?', 1)
-            expect(screen.getByText('Searched the space for “icons”')).toBeInTheDocument()
+            expect(screen.getByText('Searched the channel for “icons”')).toBeInTheDocument()
         })
 
         it('asks with what was just said, tells the talker what is out, and stops one it no longer wants', async () => {

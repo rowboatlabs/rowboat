@@ -103,7 +103,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         setSubmitting(true)
         try {
             const { space } = await window.ipc.invoke('spaces:createSpace', { orgId: org.id, name, visibility })
-            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.', 'info')
+            if (space.visibility !== visibility) toast('The server created this channel as private. Update the server to create open channels.', 'info')
             invalidateSpaceDirectory(org.id)
             setVisibility('private')
             analytics.spacesSpaceCreated()
@@ -112,7 +112,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             onChanged()
             onOpenSpace(org.id, space.id)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not create the channel', 'error')
         } finally {
             setSubmitting(false)
         }
@@ -126,7 +126,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
             onChanged()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not rename the channel', 'error')
         }
     }
 
@@ -237,7 +237,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         <ContextMenuContent>
                             {selfIsAdmin && onOpenSettings && <AdminSettingsItem orgId={org.id} spaceId={space.id} onOpen={onOpenSettings} context />}
                             <ContextMenuItem disabled={space.archived || space.isDefault} onClick={() => startRename(space)}>
-                                <Pencil className="mr-2 size-3.5" /> Rename space
+                                <Pencil className="mr-2 size-3.5" /> Rename channel
                             </ContextMenuItem>
                         </ContextMenuContent>
                     </ContextMenu>
@@ -245,7 +245,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         ⋯ on hover opens the same menu so it can be found. */}
                     {!space.archived && <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`Options for ${space.name}`} title="Space options"
+                            <button type="button" aria-label={`Options for ${space.name}`} title="Channel options"
                                 className="spaces-row-more mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
                                 <MoreHorizontal className="size-3.5" />
                             </button>
@@ -254,7 +254,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
                             {selfIsAdmin && onOpenSettings && <AdminSettingsItem orgId={org.id} spaceId={space.id} onOpen={onOpenSettings} />}
                             <DropdownMenuItem disabled={space.isDefault} onSelect={() => startRename(space)}>
-                                <Pencil className="size-3.5" /> Rename space
+                                <Pencil className="size-3.5" /> Rename channel
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>}
@@ -316,11 +316,11 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             {/* The one primary action (2026-11-09): a space is where people and agents meet. */}
             <div className="mb-1.5 flex items-center gap-1 px-0.5">
                 <Button size="sm" className="h-8 flex-1 justify-center gap-1.5 font-semibold" onClick={() => setCreating(true)}>
-                    <Plus className="size-3.5" /> New space
+                    <Plus className="size-3.5" /> New channel
                 </Button>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label="Spaces options" title="Options"
+                        <button type="button" aria-label="Channels options" title="Options"
                             className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
                             <MoreHorizontal className="size-4" />
                         </button>
@@ -361,11 +361,11 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {onOpenThreads && <ThreadsRow orgId={org.id} active={threadsActive} onOpen={() => onOpenThreads(org.id)} />}
             </SidebarMenu>}
 
-            <section aria-label="Spaces" className="spaces-sec mt-3.5">
-                {sectionHead('Spaces')}
+            <section aria-label="Channels" className="spaces-sec mt-3.5">
+                {sectionHead('Channels')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {groups.map(spaceRow)}
-                    {actionRow('New space', 'A space for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
+                    {actionRow('New channel', 'A channel for a project or a team: name it, add people and agents, share its link', () => setCreating(true))}
                     {archivedSpaces.length > 0 && (
                         <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setArchivedOpen((open) => !open)} aria-expanded={archivedShown}
@@ -388,7 +388,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {shownAgents.map(directRow)}
                     {onOpenAgents
-                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
+                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into channels', () => onOpenAgents(org.id))
                         : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (
                         <SidebarMenuItem>
@@ -425,7 +425,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     )}
-                    {actionRow('New message', 'Someone you share a space with, or one of your agents', () => setNewDirectOpen(true))}
+                    {actionRow('New message', 'Someone you share a channel with, or one of your agents', () => setNewDirectOpen(true))}
                 </SidebarMenu>
             </section>
             {/* Your personal link (spec §4 Invites, 2026-11-09): how someone outside your groups reaches you. A full row pinned to the rail's foot. */}
@@ -443,16 +443,16 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             )}
             <Dialog open={creating} onOpenChange={(open) => { if (!submitting) { setCreating(open); if (!open) { setNewName(''); setVisibility('private') } } }}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Create a space</DialogTitle><DialogDescription>Choose who can discover and read this space.</DialogDescription></DialogHeader>
+                    <DialogHeader><DialogTitle>Create a channel</DialogTitle><DialogDescription>Choose who can discover and read this channel.</DialogDescription></DialogHeader>
                     <form className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); void createSpace() }}>
-                        <label className="text-sm">Name<Input autoFocus maxLength={128} value={newName} onChange={event => setNewName(event.target.value)} placeholder="Space name" /></label>
+                        <label className="text-sm">Name<Input autoFocus maxLength={128} value={newName} onChange={event => setNewName(event.target.value)} placeholder="Channel name" /></label>
                         <fieldset className="space-y-3" disabled={submitting}><legend className="mb-2 text-sm font-medium">Visibility</legend>
-                            <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only space members can read and participate.</span></span></label>
+                            <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only channel members can read and participate.</span></span></label>
                             <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
                         </fieldset>
-                        {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
-                        {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open spaces.</p>}
-                        <Button type="submit" disabled={!newName.trim() || submitting}>{submitting ? 'Creating…' : 'Create space'}</Button>
+                        {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-channel support. You can still create a private channel.</p>}
+                        {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open channels.</p>}
+                        <Button type="submit" disabled={!newName.trim() || submitting}>{submitting ? 'Creating…' : 'Create channel'}</Button>
                     </form>
                 </DialogContent>
             </Dialog>
@@ -590,5 +590,5 @@ function AdminSettingsItem({ orgId, spaceId, onOpen, context = false }: {
     orgId: string; spaceId: string; onOpen: (orgId: string, spaceId: string) => void; context?: boolean
 }) {
     const Item = context ? ContextMenuItem : DropdownMenuItem
-    return <Item onSelect={() => onOpen(orgId, spaceId)}><Settings className="size-3.5" />Space settings</Item>
+    return <Item onSelect={() => onOpen(orgId, spaceId)}><Settings className="size-3.5" />Channel settings</Item>
 }

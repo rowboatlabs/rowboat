@@ -661,7 +661,7 @@ export default function SpaceChatScreen() {
       <Stack.Screen
         options={{
           headerLeft: homeBack,
-          title: title ?? 'Space',
+          title: title ?? 'Channel',
         }}
       />
       {/* Search, then ⋯ with the rest, in every chat so the title stays centred (2026-11-13). */}
@@ -678,7 +678,7 @@ export default function SpaceChatScreen() {
       <View pointerEvents="box-none" style={{ position: 'absolute', top: headerHeight, left: 0, right: 0, zIndex: 2 }}>
       <StatusBanner
         error={error}
-        offlineText={messages ? "You're offline. Showing saved messages." : "You're offline. This space will load when you're back online."}
+        offlineText={messages ? "You're offline. Showing saved messages." : "You're offline. This channel will load when you're back online."}
         onRetry={() => {
           setError(null);
           setReloadKey((k) => k + 1);
@@ -702,7 +702,7 @@ export default function SpaceChatScreen() {
                 <Text style={{ fontSize: 20, fontWeight: '700', color: colors.label, textAlign: 'center' }}>Welcome to #{title}</Text>
                 <Text style={{ fontSize: 14, lineHeight: 20, color: colors.secondaryLabel, textAlign: 'center', marginBottom: 8 }}>
                   {members.size > 1
-                    ? "No messages yet. Say what this space is for, or bring in more people."
+                    ? "No messages yet. Say what this channel is for, or bring in more people."
                     : "It's just you here so far. Bring in the people who should work on this, then say what it's for."}
                 </Text>
                 <View style={{ alignSelf: 'stretch', gap: 10 }}>

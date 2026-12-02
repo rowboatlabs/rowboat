@@ -150,7 +150,7 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
                 </button>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to space files" aria-label="Save to space files" className="shrink-0 p-2 hover:bg-accent"><FilePlus2 className="size-3.5" /></button>
+                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to channel files" aria-label="Save to channel files" className="shrink-0 p-2 hover:bg-accent"><FilePlus2 className="size-3.5" /></button>
                 <button type="button" disabled={saving} onClick={() => void save()} title="Download" aria-label="Download" className="shrink-0 p-2 hover:bg-accent">
                     {saving ? <Loader2 className="size-3.5 animate-spin" /> : <FileDown className="size-3.5" />}
                 </button>
@@ -267,7 +267,7 @@ function SpaceImageActions({ src }: { src: string }) {
                 {saving ? 'Saving…' : 'Download'}
             </button>
             {parsed ? (
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="text-white/80 hover:text-white hover:underline">Save to space files</button>
+                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="text-white/80 hover:text-white hover:underline">Save to channel files</button>
             ) : (
                 <a href={src} target="_blank" rel="noreferrer" className="text-white/80 hover:text-white hover:underline">Open original</a>
             )}
@@ -335,11 +335,11 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         try {
             const saved = await fileSave.save({ path: cleaned, getBlob: async () => parsed.hash, reason: 'saved from chat' })
             if (!saved) { onClose(); return }
-            toast('Saved to space files', 'success')
+            toast('Saved to channel files', 'success')
             onSaved?.(saved)
             onClose()
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not save to space files')
+            setError(err instanceof Error ? err.message : 'Could not save to channel files')
         } finally {
             setSaving(false)
         }
@@ -347,9 +347,9 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
     return (
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
             <DialogContent className="sm:max-w-md">
-                <DialogTitle>Save to space files</DialogTitle>
+                <DialogTitle>Save to channel files</DialogTitle>
                 <div className="text-sm text-muted-foreground">
-                    Save this attachment in Files for everyone in the space. It will still be available in this message.
+                    Save this attachment in Files for everyone in the channel. It will still be available in this message.
                 </div>
                 <input
                     autoFocus
@@ -451,7 +451,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                     {parsed && (
                         <>
                             <ContextMenuItem disabled={!writable} onSelect={() => setSaveOpen(true)}>
-                                <FilePlus2 className="size-3.5 mr-2" /> Save to space files…
+                                <FilePlus2 className="size-3.5 mr-2" /> Save to channel files…
                             </ContextMenuItem>
                             <ContextMenuItem onSelect={() => void save()}>
                                 <FileDown className="size-3.5 mr-2" /> Download…
@@ -460,7 +460,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-            {writable && parsed && <button type="button" title="Save to space files" aria-label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3 rounded-md border border-border bg-background p-1.5 text-foreground shadow-sm hover:bg-accent"><FilePlus2 className="size-3.5" /></button>}
+            {writable && parsed && <button type="button" title="Save to channel files" aria-label={`Save ${alt || 'image'} to channel files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3 rounded-md border border-border bg-background p-1.5 text-foreground shadow-sm hover:bg-accent"><FilePlus2 className="size-3.5" /></button>}
             </span>
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <SpaceImageActions src={src} />
@@ -694,7 +694,7 @@ function SpaceChip({ spaceId, orgAddress, fallback }: { spaceId: string; orgAddr
     const label = `#${org.directLabels[space.id] ?? space.name}`
     if (!nav?.onOpenSpace) return <strong className={CHIP_CLASS}>{label}</strong>
     return (
-        <button type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        <button type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open channel" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {label}
         </button>
     )
@@ -881,7 +881,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     const bare = plainLabel(children) === url
     const asCard = bare || title === FILE_CARD_TITLE
     const filePath = target?.kind === 'open' ? assets.byId.get(target.assetId)?.path : undefined
-    const fileName = filePath?.split('/').pop() ?? (target?.kind === 'elsewhere' ? 'File in another space' : 'File')
+    const fileName = filePath?.split('/').pop() ?? (target?.kind === 'elsewhere' ? 'File in another channel' : 'File')
     const fileLabel = (): ReactNode => (bare ? fileName : children)
     if (target?.kind === 'muted' || (target && target.kind === 'elsewhere' && !nav?.onOpenSpaceFile) || (target?.kind === 'open' && !nav)) {
         const title = target.kind === 'muted' ? target.title : 'Not available here'
@@ -897,13 +897,13 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
         const open = target.kind === 'open'
             ? () => nav.onOpenFile(target.assetId)
             : () => nav.onOpenSpaceFile?.(target.orgId, target.spaceId, target.assetId)
-        const title = target.kind === 'open' ? target.title : 'Open in its space'
+        const title = target.kind === 'open' ? target.title : 'Open in its channel'
         if (asCard) return <FileCard name={bare ? fileName : plainLabel(children) ?? fileName} path={filePath} title={title} onOpen={open} />
         return (
             <button
                 type="button"
                 onClick={open}
-                title={target.kind === 'open' ? target.title : 'Open in its space'}
+                title={target.kind === 'open' ? target.title : 'Open in its channel'}
                 className={cn(FILE_CHIP_CLASS, 'text-foreground hover:bg-accent')}
             >
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -964,7 +964,7 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to space files</button>
+                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to channel files</button>
                 <button type="button" disabled={downloading} onClick={() => void download()} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FileDown className="size-3" /> Download</button>
                 <button type="button" aria-label="Close attachment preview" onClick={onDismiss} className="rounded p-1 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
             </div>

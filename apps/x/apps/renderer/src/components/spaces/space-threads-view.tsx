@@ -176,7 +176,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         working: (presence.working.get(rootMessageId)?.length ?? 0) > 0,
     }))
     return <SpacesPage scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
-        subtitle="Every conversation in this space. Named threads have a title so the team can find them again."
+        subtitle="Every conversation in this channel. Named threads have a title so the team can find them again."
         toolbar={<>
             <FilterTabs label="Show threads" value={filter} onChange={setFilter}
                 options={[{ value: 'all', label: 'All' }, { value: 'named', label: 'Named' }, { value: 'sessions', label: 'Sessions' }, { value: 'huddles', label: 'Huddles' }, { value: 'mine', label: 'By me' }]} />
@@ -200,7 +200,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             : archived
                 ? <SpacesEmpty icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</SpacesEmpty>
                 : filter === 'huddles'
-                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of the space. Its summary and tasks show up here.</SpacesEmpty>
+                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of the channel. Its summary and tasks show up here.</SpacesEmpty>
                 : filter === 'sessions'
                     ? <SpacesEmpty icon={<Timer />} title="No sessions">Type /session and a title in the message box to start one. End it from its ⋯ menu when the work is done.</SpacesEmpty>
                 : filter === 'named'

@@ -847,8 +847,8 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
   )
   return (
     <div data-app-mode-tabs className="fixed left-1/2 top-0 z-50 flex h-10 -translate-x-1/2 items-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-      <div role="tablist" aria-label="Spaces or local" className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
-        {tab('spaces', 'Spaces')}
+      <div role="tablist" aria-label="Channels or local" className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
+        {tab('spaces', 'Channels')}
         {tab('local', 'Local')}
       </div>
     </div>
@@ -4877,9 +4877,9 @@ function App() {
       case 'apps': return 'Apps'
       case 'spaces': {
         const org = spacesOrgs.find((o) => o.id === currentViewState.orgId)
-        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse spaces' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : 'Activity'
+        if (org && currentViewState.view) return currentViewState.view === 'browse' ? 'Browse channels' : currentViewState.view === 'agents' ? 'Agents' : currentViewState.view === 'threads' ? 'Threads' : 'Activity'
         const space = org ? findSpace(org, currentViewState.spaceId) : undefined
-        return org && space ? spaceDisplayName(org, space) : 'Spaces'
+        return org && space ? spaceDisplayName(org, space) : 'Channels'
       }
       case 'workspace': return 'Projects'
       case 'knowledge-view': return 'Brain'

@@ -290,7 +290,7 @@ function FilesPage({ client, space, current, busy, onCancel, onPick }: {
       {error ? <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>{error}</Text> : null}
       {files === null && !error ? <ActivityIndicator style={{ marginVertical: 24 }} /> : null}
       {files?.length === 0 ? (
-        <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>This space has no files yet.</Text>
+        <Text style={{ ...type.caption, color: colors.secondaryLabel, padding: 12 }}>This channel has no files yet.</Text>
       ) : null}
       {files ? (
         <ScrollView style={{ maxHeight: 360 }}>

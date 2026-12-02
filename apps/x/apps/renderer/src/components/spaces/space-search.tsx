@@ -418,7 +418,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
           : !hasResults
             ? parsed.filtered
                 ? 'No messages match — try fewer words or filters'
-                : 'No matches in this space — try fewer or shorter words'
+                : 'No matches in this channel — try fewer or shorter words'
             : null
 
     let at = 0
@@ -429,7 +429,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted/60 px-2.5 text-[13px] text-muted-foreground',
                     'transition-colors focus-within:border-foreground/25 focus-within:bg-background hover:bg-muted',
                 )}
-                title={`Search this space (${chord('K', { shift: true })})`}
+                title={`Search this channel (${chord('K', { shift: true })})`}
             >
                 <Search className="size-3.5 shrink-0" />
                 <input

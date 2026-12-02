@@ -5,6 +5,8 @@ import { PRIVACY_RULES, threadProcedure } from "./procedures.js";
 // the whole agent face of every org, projected as builtins), so this text
 // only has to map INTENT to tool and state the few rules that are not
 // derivable from a tool description. No philosophy, no wire-format detail.
+// 2026-12-02 (Arjun, "rename spaces to channels" in Main): the app says
+// "channel" where the tools still say "space"; the intro maps one to the other.
 
 const skill = `
 # Spaces
@@ -12,7 +14,9 @@ const skill = `
 Spaces is your person's team chat, like Slack. Each org they belong to is a
 workspace. Inside it:
 
-- A **space** is a channel: one message stream plus a shared folder of files.
+- A **channel** (the tools call it a **space**: \`spaceId\`, \`list_spaces\`,
+  \`create_space\`) is one message stream plus a shared folder of files. The
+  app and your person say "channel"; when they do, use the space tools.
 - A **DM** is a space with two members (or one: your person's notes to self).
 - A **thread** is the replies under one message. Flat, never nested.
 - A **discussion** is a thread someone gave a title. Nothing more.

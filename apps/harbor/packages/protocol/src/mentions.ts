@@ -140,6 +140,6 @@ export const MENTION_GRAMMAR =
   'To mention someone, write a mention token — a markdown link whose href carries their member id: ' +
   '`[@Their Name](#member:<memberId>)` (ids come from list_members; the label is only a hint). ' +
   '`[@here](#here)` addresses everyone in the space and `[@rowboat](#rowboat)` addresses the ' +
-  "reader's own agent. To point at a space, write `[#Space Name](#space:<spaceId>)` (ids from " +
+  "reader's own agent. To point at a space (a channel, to people), write `[#Space Name](#space:<spaceId>)` (ids from " +
   'list_spaces) — a reference that opens the space for readers who are in it and notifies nobody. ' +
   'A bare name, a bare @word, or a bare #word is prose, not a mention — it reaches nobody.';

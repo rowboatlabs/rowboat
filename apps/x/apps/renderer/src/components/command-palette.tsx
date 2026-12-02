@@ -183,7 +183,7 @@ const NAV_KINDS: Record<PaletteScope, ReadonlySet<RowKind>> = {
 
 const NAV_HEADING: Record<PaletteScope, string> = {
   all: 'Go to',
-  spaces: 'Spaces',
+  spaces: 'Channels',
   chats: 'Chats',
   brain: 'Notes',
   code: 'Project chats',
@@ -191,7 +191,7 @@ const NAV_HEADING: Record<PaletteScope, string> = {
 
 const PLACEHOLDER: Record<PaletteScope, string> = {
   all: 'Search or jump to anything…',
-  spaces: 'Search spaces, people, and messages…',
+  spaces: 'Search channels, people, and messages…',
   chats: 'Search chats…',
   brain: 'Search notes and files…',
   code: 'Search project chats…',
@@ -211,7 +211,7 @@ const SCOPE_LABEL: Record<PaletteScope, string> = {
  * sigil only narrows the pool (regardless of scope) and is not searched for.
  */
 const SIGILS: Record<string, { kinds: readonly RowKind[]; heading: string }> = {
-  '#': { kinds: ['space'], heading: 'Spaces' },
+  '#': { kinds: ['space'], heading: 'Channels' },
   '@': { kinds: ['dm'], heading: 'People' },
 }
 
@@ -361,7 +361,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
             kind: 'space',
             icon: Hash,
             title: s.name,
-            subtitle: manyOrgs ? org.name : 'Space',
+            subtitle: manyOrgs ? org.name : 'Channel',
             dest: { kind: 'space', orgId: org.id, spaceId: s.id },
           },
         })
@@ -520,14 +520,14 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
           return [
             { heading: 'Go to', rows: rows(['section']) },
             {
-              heading: 'Recent spaces',
+              heading: 'Recent channels',
               rows: pool.filter((i) => (i.row.kind === 'space' || i.row.kind === 'dm') && i.recency).sort(byRecency).slice(0, 3).map((i) => i.row),
             },
             { heading: 'Recent chats', rows: rows(['chat'], 5) },
           ]
         case 'spaces':
           return [
-            { heading: 'Spaces', rows: pool.filter((i) => i.row.kind === 'space' || i.row.kind === 'activity').sort(byRecency).map((i) => i.row) },
+            { heading: 'Channels', rows: pool.filter((i) => i.row.kind === 'space' || i.row.kind === 'activity').sort(byRecency).map((i) => i.row) },
             { heading: 'People', rows: pool.filter((i) => i.row.kind === 'dm').sort(byRecency).map((i) => i.row) },
           ]
         case 'chats':
@@ -684,7 +684,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
     return [
       { heading: 'Messages', rows: messages },
       { heading: 'Discussions', rows: topics },
-      { heading: 'Files in spaces', rows: files },
+      { heading: 'Files in channels', rows: files },
       { heading: 'In notes', rows: noteHits },
       { heading: 'In chats', rows: transcripts },
       { heading: 'In project chats', rows: codeTranscripts },
@@ -704,7 +704,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
   }, [onOpenChange, onNavigate])
 
   const emptyLabel = sigil
-    ? `No ${sigil === '#' ? 'space' : 'person'} matches ${needle ? `"${needle}"` : 'yet'}.`
+    ? `No ${sigil === '#' ? 'channel' : 'person'} matches ${needle ? `"${needle}"` : 'yet'}.`
     : `No matches${scope === 'all' ? '' : ` in ${SCOPE_LABEL[scope]}`}.`
 
   return (
@@ -716,7 +716,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         <DialogHeader className="sr-only">
           <DialogTitle>Search and go to</DialogTitle>
           <DialogDescription>
-            Jump to a section, space, person, discussion, chat, project chat, or note, or search across spaces, chats, and Brain.
+            Jump to a section, channel, person, discussion, chat, project chat, or note, or search across channels, chats, and Brain.
           </DialogDescription>
         </DialogHeader>
         <Command
@@ -783,7 +783,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
             ))}
             {spaceHits.truncated && (
               <div className="px-3 pb-1.5 pt-0.5 text-[10.5px] text-muted-foreground/80">
-                Showing the top matches across spaces. Refine the query, or search inside one space with {chord('K', { shift: true })}.
+                Showing the top matches across channels. Refine the query, or search inside one channel with {chord('K', { shift: true })}.
               </div>
             )}
           </CommandList>

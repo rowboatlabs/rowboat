@@ -1069,13 +1069,13 @@ export function DockSidebar({
       })),
       ...(SPACES_ENABLED && (!switcherOnly || totalSpaces > 0) ? [{
         item: {
-          key: 'spaces', label: 'Spaces', icon: ChatsCircle, tourId: 'nav-spaces',
+          key: 'spaces', label: 'Channels', icon: ChatsCircle, tourId: 'nav-spaces',
           notification: spacesNotification.unread > 0
             ? (spacesNotification.forYou > 0 ? 'alert' as const : 'muted' as const)
             : undefined,
           status: spacesNotification.unread > 0
             ? `${spacesNotification.unread} unread${spacesNotification.forYou > 0 ? ` · ${spacesNotification.forYou} for you` : ''}`
-            : totalSpaces > 0 ? `${totalSpaces} space${totalSpaces === 1 ? '' : 's'}` : undefined,
+            : totalSpaces > 0 ? `${totalSpaces} channel${totalSpaces === 1 ? '' : 's'}` : undefined,
           running: activeNav === 'spaces' || spacesOpen,
           onClick: () => {
             if (!openLastSpace() && !switcherOnly) {
@@ -1396,7 +1396,7 @@ export function DockSidebar({
               {item.notification && (
                 <span
                   className={cn('rowboat-dock-notification', item.notification === 'alert' ? 'rowboat-dock-notification-alert' : 'rowboat-dock-notification-muted')}
-                  aria-label={item.notification === 'alert' ? 'Unread Spaces activity for you' : 'Unread Spaces activity'}
+                  aria-label={item.notification === 'alert' ? 'Unread Channels activity for you' : 'Unread Channels activity'}
                 />
               )}
             </button>
@@ -1832,7 +1832,7 @@ function SpacesFlyout({
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
       <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
-        <span className="text-[13px] font-bold text-foreground/70">Spaces</span>
+        <span className="text-[13px] font-bold text-foreground/70">Channels</span>
         <button
           type="button"
           onClick={onAddOrg}
@@ -1912,7 +1912,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       onChanged()
       onOpenSpace(org.id, space.id)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
+      toast(err instanceof Error ? err.message : 'Could not create the channel', 'error')
     }
   }
 
@@ -1924,7 +1924,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
       await window.ipc.invoke('spaces:renameSpace', { orgId: org.id, spaceId, name })
       onChanged()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not rename the space', 'error')
+      toast(err instanceof Error ? err.message : 'Could not rename the channel', 'error')
     }
   }
 
@@ -1997,7 +1997,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem onClick={() => setCreating(true)}>
-              <Plus className="mr-2 size-3.5" /> New space
+              <Plus className="mr-2 size-3.5" /> New channel
             </DropdownMenuItem>
             {directsOn && <DropdownMenuItem onClick={() => setNewDirectOpen(true)}>
               <MessagesSquare className="mr-2 size-3.5" /> New message
@@ -2077,7 +2077,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
                   setRenamingId(space.id)
                 }}
               >
-                <Pencil className="mr-2 size-3.5" /> Rename space
+                <Pencil className="mr-2 size-3.5" /> Rename channel
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
@@ -2090,7 +2090,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           className="flex w-full items-center gap-2 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-xs text-muted-foreground hover:bg-accent"
         >
           <Plus className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate">Create the first space</span>
+          <span className="flex-1 truncate">Create the first channel</span>
         </button>
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
@@ -2156,7 +2156,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           <Input
             autoFocus
             value={newName}
-            placeholder="Space name"
+            placeholder="Channel name"
             className="h-7 text-xs"
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {

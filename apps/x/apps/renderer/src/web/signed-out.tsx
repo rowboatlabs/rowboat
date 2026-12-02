@@ -23,7 +23,7 @@ export function SignedOut() {
             <div className="w-full max-w-xs text-center">
                 <img src="/logo-only.png" alt="" className="mx-auto size-10 rounded-lg" />
                 <h1 className="mt-5 text-xl font-semibold tracking-tight">Rowboat Spaces</h1>
-                <p className="mt-2 text-sm text-muted-foreground">Sign in with your Rowboat account to see your spaces.</p>
+                <p className="mt-2 text-sm text-muted-foreground">Sign in with your Rowboat account to see your channels.</p>
                 <Button className="mt-6 w-full" onClick={signIn} disabled={busy}>
                     Sign in with Rowboat
                 </Button>

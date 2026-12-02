@@ -104,7 +104,7 @@ async function clientIdFor(issuer: string): Promise<string> {
 /** Leave for the authorization server; the callback lands back on `returnTo`. Never resolves. */
 export async function beginSignIn(returnTo: string): Promise<never> {
     const issuer = await discoverIssuer(APEX_URL)
-    if (!issuer) throw new Error('This Spaces server names no sign-in provider.')
+    if (!issuer) throw new Error('This Channels server names no sign-in provider.')
     const meta = await authServerMetadata(issuer)
     const clientId = await clientIdFor(meta.issuer)
     const pending: PendingSignIn = { issuer: meta.issuer, clientId, verifier: randomToken(32), state: randomToken(16), returnTo }
