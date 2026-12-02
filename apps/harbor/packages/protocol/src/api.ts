@@ -526,6 +526,24 @@ export const routes = {
     response: z.object({ space: Space }),
   },
   /**
+   * Turn the space's own agent on or off (spec §8 The space agent,
+   * 2026-12-02): an org admin's act, refused on a DM, and `invalid_request`
+   * to turn on where the server has no model for it or the admin has no
+   * Rowboat account to bill. On: Harbor makes the agent, a member the admin
+   * owns, joins it to the space and answers its mentions itself. Off: the
+   * agent is deleted like any managed agent; its messages keep their author.
+   * An unchanged value is a no-op with no event; a change is
+   * `space_agent_changed`. `name` names the agent when turning it on
+   * (default: the space's name plus "agent"); ignored otherwise.
+   */
+  setSpaceAgent: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/agent',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ space: Space }),
+  },
+  /**
    * Read the space graph: any member. Without `about`, the threads that
    * weigh most (all of them up to `limit`), with their edges and the
    * entities those name. With `about`, an entity's id or a topic, member or

@@ -29,12 +29,17 @@
 #     HARBOR_BILLING_UPGRADE_URL (else the backend's own app address)
 #     With them spaces can also connect apps (space connections, 2026-11-28),
 #     which needs HARBOR_INTEGRATION_KEY to seal each connection's gateway key.
+#     The same two give each space's own agent its model (2026-12-02).
+#   HARBOR_SPACE_AGENT_MODEL_URL and HARBOR_SPACE_AGENT_MODEL_KEY (optional,
+#     without billing: an OpenAI-format endpoint the deployment pays for, for
+#     space agents; HARBOR_SPACE_AGENT_MODEL names its model, else "Auto")
 
 FROM node:22-slim AS build
 RUN corepack enable
 WORKDIR /harbor
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/agent-runtime/package.json packages/agent-runtime/
 COPY packages/server/package.json packages/server/
 RUN pnpm install --frozen-lockfile
 COPY packages ./packages

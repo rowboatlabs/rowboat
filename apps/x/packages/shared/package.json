@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@rowboat/agent-runtime": "link:../../../harbor/packages/agent-runtime",
     "@rowboat/spaces-protocol": "link:../../../harbor/packages/protocol",
     "fast-xml-parser": "^5.10.1",
     "jszip": "^3.10.1",

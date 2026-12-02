@@ -1830,13 +1830,34 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    // The space agent (spec §8 The space agent, 2026-12-02): which member a
+    // space's own agent is, and the turns Harbor runs for it. A turn is the
+    // agent loop's append-only event list (@rowboat/agent-runtime), one row
+    // per event in order; a thread's next turn reads the one before it, which
+    // is how the agent remembers a conversation. The agent's own working
+    // record, never part of the space's log, and gone with the space.
+    id: '071-space-agent',
+    statements: [
+      `alter table spaces add column agent_id text`,
+      `create table space_agent_turns (
+        org_id text not null,
+        space_id text not null,
+        turn_id text not null,
+        seq integer not null,
+        event jsonb not null,
+        primary key (org_id, turn_id, seq),
+        constraint space_agent_turns_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
+  {
     // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
     // task, the task itself in `data`. The columns beside it are what the
     // reads filter on: a space's tasks by status and assignee, a member's own
     // across spaces, and the tasks that name one as their parent, which may
     // sit in another space. A task's card keeps the task as posted on its
     // message row, as a calendar entry's card does.
-    id: '071-tasks',
+    id: '072-tasks',
     statements: [
       `create table if not exists tasks (
         space_id text not null,
@@ -1863,7 +1884,7 @@ export const MIGRATIONS: Migration[] = [
     // DRI left). The charter is a file in the space, CHARTER.md, so nothing
     // is stored for it. This replaced an org chart of pods and positions
     // built the day before and never released.
-    id: '072-autonomous-spaces',
+    id: '073-autonomous-spaces',
     statements: [
       `alter table spaces add column if not exists autonomous boolean not null default false`,
       `alter table spaces add column if not exists dri text`,

@@ -12,6 +12,8 @@ import {
   canAccessSpace,
   canArchiveSpace,
   canSetSpaceGraph,
+  canSetSpaceAgent,
+  canRemoveSpaceAgent,
   canManageConnections,
   canUseConnectionTool,
   canRemoveConnectionMember,
@@ -89,6 +91,21 @@ describe('policy', () => {
     expect(canSetSpaceGraph({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('the space agent: a person who is an org admin turns it on or off; a DM has none; it leaves only by the switch (2026-12-02)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    expect(canSetSpaceAgent(adminRow, shared, true)).toBeNull();
+    expect(canSetSpaceAgent(adminRow, { ...shared, archived: true }, false)).toBeNull();
+    expect(canSetSpaceAgent(adminRow, { ...shared, archived: true }, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetSpaceAgent({ ...adminRow, role: 'member' }, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent({ ...adminRow, kind: 'agent' }, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent(undefined, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent(adminRow, direct, true)).toMatchObject({ code: 'invalid_request' });
+    const spaceAgent: Member = { id: 's', displayName: 'Eng agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
+    expect(canRemoveSpaceAgent(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' })).toBeNull();
+    expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
   });
 
   it('space connections: an org admin changes them, a DM has none, and a connection\'s member is nobody\'s to move or ask (2026-11-28)', () => {

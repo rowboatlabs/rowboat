@@ -6,7 +6,7 @@ import {
     type TurnContext,
     TurnCorruptionError,
     type TurnEvent,
-} from "@x/shared/dist/turns.js";
+} from "../turns.js";
 import { TurnRepoContextResolver } from "./context-resolver.js";
 import { InMemoryTurnRepo } from "./in-memory-turn-repo.js";
 

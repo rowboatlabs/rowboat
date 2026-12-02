@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TurnBusEvent } from "@x/shared/dist/turns.js";
+import type { TurnBusEvent } from "../turns.js";
 import { TurnEventHub } from "./event-hub.js";
 
 function busEvent(turnId: string, offset: number): TurnBusEvent {

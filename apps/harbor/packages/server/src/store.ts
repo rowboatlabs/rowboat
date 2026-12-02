@@ -681,6 +681,15 @@ export interface Store {
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
+  /**
+   * The space agent's turns (spec §8 The space agent, 2026-12-02): the agent
+   * loop's append-only event list per turn. `create` is false when the turn
+   * exists; `append` is false when it doesn't. Events come back in order.
+   */
+  createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean>;
+  readAgentTurn(turnId: string): Promise<unknown[]>;
+  appendAgentTurn(turnId: string, events: unknown[]): Promise<boolean>;
+  deleteAgentTurn(turnId: string): Promise<void>;
   /** The agent key a connector hands its agent's workspaces: which key, and its sealed secret. */
   getConnectorKey(agentId: string): Promise<{ keyId: string; sealed: string; sealedScope: string } | undefined>;
   putConnectorKey(agentId: string, keyId: string, sealed: string, at: string): Promise<void>;

@@ -299,6 +299,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.renameSpace.response, { space: await service.renameSpace(actor(c), spaceId, input) });
   });
 
+  app.post(routes.setSpaceAgent.path, async (c) => {
+    const { spaceId } = parseWith(routes.setSpaceAgent.params, c.req.param());
+    const input = await body(c, routes.setSpaceAgent.request);
+    return reply(c, routes.setSpaceAgent.response, { space: await service.setSpaceAgent(actor(c), spaceId, input) });
+  });
   app.post(routes.setSpaceGraph.path, async (c) => {
     const { spaceId } = parseWith(routes.setSpaceGraph.params, c.req.param());
     const input = await body(c, routes.setSpaceGraph.request);

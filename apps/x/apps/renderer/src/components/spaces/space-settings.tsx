@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { type OrgWithSpaces, refreshSpacesOrgs } from '@/hooks/use-spaces'
-import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { defaultSpaceAgentName, isConnectionMember } from '@x/shared/dist/spaces.js'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceConnections } from '@/hooks/use-space-connections'
 import { memberLabel } from '@/lib/spaces-direct'
@@ -29,6 +29,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
 }) {
     const [tab, setTab] = useState<Tab>('general')
     const [name, setName] = useState(space.name)
+    // The space agent's name before it is turned on; empty = the default the server gives it (2026-12-02).
+    const [agentName, setAgentName] = useState('')
     const [query, setQuery] = useState('')
     const [busy, setBusy] = useState(false)
     const [adding, setAdding] = useState(false)
@@ -89,6 +91,10 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                     {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
                 </div>
             </section>}<section className="border-t border-border pt-7"><h2 className="text-base font-medium">Space link</h2><p className="mt-1 mb-4 text-sm text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
+            {/* The space's own agent (2026-12-02, harbor spec §8 The space agent): an org admin's switch; it bills to whoever turns it on, so it says so. */}
+            <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><h2 className="text-base font-medium" id="space-agent-setting">Space agent</h2><p className="mt-1 text-sm text-muted-foreground">An agent for this space that anyone here can mention. It reads the space’s threads, files and connected apps, keeps notes and task lists in its files, works with the other agents here and can set up new ones. Rowboat runs it, on your account: you own it and its use bills to you. Turning it off deletes it.</p>{space.agentId ? <p className="mt-2 text-sm">{members.find(m => m.id === space.agentId)?.displayName ?? 'The space agent'} is on. Rename it from Agent settings.</p>
+                    : <><label htmlFor="space-agent-name" className="mt-4 mb-2 block text-sm">Name</label><Input id="space-agent-name" className="max-w-sm" value={agentName} onChange={e => setAgentName(e.target.value)} placeholder={defaultSpaceAgentName(space.name)} maxLength={128} disabled={busy || !writable} /><p className="mt-1 text-xs text-muted-foreground">Left blank, it is named after the space and follows its renames.</p></>}</div>
+                <Switch aria-labelledby="space-agent-setting" checked={space.agentId !== undefined} disabled={busy || (!space.agentId && !writable)} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceAgent',{orgId:org.id,spaceId:space.id,enabled,...(enabled && agentName.trim() ? { name: agentName.trim() } : {})}), enabled ? 'Space agent turned on' : 'Space agent turned off')} /></section>
             {/* The space graph (2026-11-12, harbor spec §8 Space graph): the space's call, so an admin's switch, and it says what turning it on sends. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><h2 className="text-base font-medium" id="space-graph-setting">Knowledge graph</h2><p className="mt-1 text-sm text-muted-foreground">A map of what this space’s threads are about, for people to look through and for agents to ask. While it is on, this space’s messages are sent to Jev, a decision model from TypeSafe, to be classified. Turning it off deletes the map.</p></div>
                 <Switch aria-labelledby="space-graph-setting" checked={space.graph === true} disabled={busy} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceGraph',{orgId:org.id,spaceId:space.id,enabled}), enabled ? 'Knowledge graph turned on' : 'Knowledge graph turned off')} /></section></div>}

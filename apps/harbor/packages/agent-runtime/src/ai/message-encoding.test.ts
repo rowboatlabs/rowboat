@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UserMessageContext } from "@x/shared/dist/message.js";
+import { UserMessageContext } from "../message.js";
 import { convertFromMessages } from "./message-encoding.js";
 import type { z } from "zod";
 
