@@ -124,7 +124,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
             return { row: { id: m.id, label: m.displayName, ...(hint ? { hint } : {}) }, rank: rank(m) }
         })))
         people.push(...byRank(orgRoster.filter((m) => !inSpace.has(m.id) && pickable(m)).map((m) => {
-            const hint = m.kind === 'agent' ? `${agentHint(m)} · not in this space` : 'not in this space'
+            const hint = m.kind === 'agent' ? `${agentHint(m)} · not in this channel` : 'not in this channel'
             return { row: { id: m.id, label: m.displayName, hint }, rank: rank(m) }
         })))
         // Shared spaces, as #Name references (a DM is nobody's to point at).

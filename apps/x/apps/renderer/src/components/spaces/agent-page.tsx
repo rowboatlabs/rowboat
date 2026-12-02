@@ -125,7 +125,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
         return (
             <Section
                 title="Built in"
-                note={`${agent.displayName} comes with Rowboat and runs on Rowboat's own key. Add it to a space and it reads every message there, tagging the people and agents a message needs.`}
+                note={`${agent.displayName} comes with Rowboat and runs on Rowboat's own key. Add it to a channel and it reads every message there, tagging the people and agents a message needs.`}
             >
                 {null}
             </Section>
@@ -277,7 +277,7 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
                 personal={personal}
                 onChange={(next) => void choose(next)}
                 disabled={busy}
-                note={personal ? 'It stays in its spaces; others see it and its replies but can’t ask it anything.' : 'Anyone who shares a space with it can mention it or DM it.'}
+                note={personal ? 'It stays in its channels; others see it and its replies but can’t ask it anything.' : 'Anyone who shares a channel with it can mention it or DM it.'}
             />
         )
     }
@@ -285,7 +285,7 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
         <div className="flex flex-col gap-0.5">
             <h3 className="text-sm font-semibold text-foreground">Who can use it</h3>
             <p className="text-xs leading-snug text-muted-foreground">
-                {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
+                {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a channel with it can mention it or DM it.'}
             </p>
         </div>
     )
@@ -327,7 +327,7 @@ function hostingLine(hosting: spaces.AgentHosting): string {
         case 'failed':
             return `Could not be set up: ${hosting.error ?? 'Maritime gave no reason'}. Delete it from its ⋯ menu on the Agents page and create it again.`
         case 'deleting':
-            return 'Removing from Maritime… its keys are revoked, it has left every space, and its DMs are read-only.'
+            return 'Removing from Maritime… its keys are revoked, it has left every channel, and its DMs are read-only.'
         case 'deleted':
             return `Removed from Maritime on ${when(hosting.updatedAt)}. Its messages and DM history are preserved.`
     }
@@ -696,7 +696,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         }
     }
     const [busy, setBusy] = useState(false)
-    const spaceName = (id: string) => org.spaces.find((s) => s.id === id)?.name ?? 'a space'
+    const spaceName = (id: string) => org.spaces.find((s) => s.id === id)?.name ?? 'a channel'
 
     const set = async () => {
         if (!spaceId || busy) return
@@ -724,13 +724,13 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             {canSet && (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <select
-                        aria-label="Space for alerts"
+                        aria-label="Channel for alerts"
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
                         className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-xs disabled:opacity-60"
                     >
-                        <option value="">Pick a space {agent.displayName} is in</option>
+                        <option value="">Pick a channel {agent.displayName} is in</option>
                         {org.spaces.map((s) => (
                             <option key={s.id} value={s.id}>#{s.name}</option>
                         ))}

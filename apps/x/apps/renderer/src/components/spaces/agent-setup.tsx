@@ -135,7 +135,7 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the space list's ids, not its identity
     }, [org.id, agentId, spaceIds])
 
-    if (org.spaces.length === 0) return <div className="text-xs text-muted-foreground">No spaces yet. Create one, then add {agentName} from its Add people.</div>
+    if (org.spaces.length === 0) return <div className="text-xs text-muted-foreground">No channels yet. Create one, then add {agentName} from its Add people.</div>
     const known = inSpaces?.agentId === agentId ? inSpaces.ids : null
 
     const add = async (spaceId: string, spaceName: string) => {
@@ -153,7 +153,7 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
     }
 
     return (
-        <ul aria-label="Spaces" className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
+        <ul aria-label="Channels" className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
             {org.spaces.map((space) => {
                 const added = known?.has(space.id) ?? false
                 return (
@@ -267,7 +267,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                     </Step>
                 ))}
                 {canAddToSpaces && (
-                    <Step n={route.steps.length + 1} title="Add it to spaces" note={`Add ${agentName} to the spaces it should work in, then mention it there.`}>
+                    <Step n={route.steps.length + 1} title="Add it to channels" note={`Add ${agentName} to the channels it should work in, then mention it there.`}>
                         <AddToSpaces org={org} agentId={agentId} agentName={agentName} />
                     </Step>
                 )}

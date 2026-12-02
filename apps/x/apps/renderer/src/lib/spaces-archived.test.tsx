@@ -16,8 +16,8 @@ afterEach(() => { cleanup(); setSpaceArchived('org', 'old', false) })
 
 describe('archived space', () => {
     it('refuses writes before IPC but lets reads and read marks through', async () => {
-        await expect(invokeSpace('spaces:postMessage', { orgId: 'org', spaceId: 'old', body: 'hi' })).rejects.toThrow('This space is archived')
-        await expect(invokeSpace('spaces:addMembers', { orgId: 'org', spaceId: 'old', memberIds: ['x'] })).rejects.toThrow('This space is archived')
+        await expect(invokeSpace('spaces:postMessage', { orgId: 'org', spaceId: 'old', body: 'hi' })).rejects.toThrow('This channel is archived')
+        await expect(invokeSpace('spaces:addMembers', { orgId: 'org', spaceId: 'old', memberIds: ['x'] })).rejects.toThrow('This channel is archived')
         expect(invoke).not.toHaveBeenCalled()
         await invokeSpace('spaces:listStream', { orgId: 'org', spaceId: 'old' })
         await invokeSpace('spaces:markRead', { orgId: 'org', spaceId: 'old', offset: 3 })
@@ -30,7 +30,7 @@ describe('archived space', () => {
     })
     it('replaces the composer with an archived notice, not a join button', () => {
         render(<SpaceAccessContext.Provider value={{ member: true, writable: false, archived: true, join: () => {}, joining: false }}><JoinSpacePrompt /></SpaceAccessContext.Provider>)
-        expect(screen.getByText(/This space is archived/)).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Join space' })).not.toBeInTheDocument()
+        expect(screen.getByText(/This channel is archived/)).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Join channel' })).not.toBeInTheDocument()
     })
 })

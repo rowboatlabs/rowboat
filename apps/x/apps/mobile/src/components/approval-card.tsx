@@ -217,5 +217,5 @@ function ActionOutcome({ approval, memberNames }: { approval: Approval; memberNa
   if (!approval.appliedAt) return <Text style={style}>Working on it…</Text>;
   if (approval.outcome?.error) return <Text style={{ ...style, color: colors.destructive }}>Could not {verb} {name}: {approval.outcome.error}</Text>;
   if (action.kind === 'delete_agent') return <Text style={style}>Deleted {name}.</Text>;
-  return <Text style={style}>{ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</Text>;
+  return <Text style={style}>{ownerSetsUp(action) ? `Added ${name} to this channel.` : `Created ${name}. It’s getting ready and joins this channel.`}</Text>;
 }

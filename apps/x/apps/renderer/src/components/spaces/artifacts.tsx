@@ -48,7 +48,7 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
                 <DropdownMenuLabel className="text-[13px] text-muted-foreground">Fold this topic into</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                {entries.length === 0 && <DropdownMenuItem disabled>No files in this channel yet</DropdownMenuItem>}
                 {entries.map((e) => (
                     <DropdownMenuItem key={e.id} onClick={() => onPick({ assetId: e.id, path: e.path })}>
                         <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-xs">{e.path}</code>

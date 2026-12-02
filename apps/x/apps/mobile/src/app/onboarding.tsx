@@ -22,8 +22,8 @@ const SLIDES = [
   },
   {
     icon: 'sf:bubble.left.and.bubble.right.fill',
-    title: 'Talk in Spaces',
-    detail: 'Every space has one stream. A message that gets replies becomes its own thread — react, reply, catch up live.',
+    title: 'Talk in channels',
+    detail: 'Every channel has one stream. A message that gets replies becomes its own thread — react, reply, catch up live.',
   },
   {
     icon: 'sf:folder.fill',

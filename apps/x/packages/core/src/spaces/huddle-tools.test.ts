@@ -95,7 +95,7 @@ describe('lookups', () => {
     const { run, events } = setup({ client: { search } });
     expect(await run('search_space', { query: 'icons' })).toBe('- thread R1, 30 min ago, Arjun: the icons are wrong');
     expect(search).toHaveBeenCalledWith('S', { q: 'icons', kinds: ['messages'], limit: 8 });
-    expect(events).toEqual([{ type: 'lookup', label: 'Searched the space for “icons”' }]);
+    expect(events).toEqual([{ type: 'lookup', label: 'Searched the channel for “icons”' }]);
   });
 
   it('reads a thread, keeping the newest when it is long', async () => {

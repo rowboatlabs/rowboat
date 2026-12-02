@@ -172,7 +172,7 @@ function ActionOutcome({ approval, action, memberNames }: { approval: spaces.App
     if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
     if (approval.outcome?.error) return <p className="mt-1.5 text-xs text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
     if (action.kind === 'delete_agent') return <p className="mt-1.5 text-xs text-muted-foreground">Deleted {name}.</p>
-    return <p className="mt-1.5 text-xs text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
+    return <p className="mt-1.5 text-xs text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this channel.` : `Created ${name}. It’s getting ready and joins this channel.`}</p>
 }
 
 /** How many of an action's arguments, and how much of each value, a card shows before it is asked for the rest. */

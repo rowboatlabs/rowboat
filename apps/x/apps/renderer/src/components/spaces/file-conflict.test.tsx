@@ -66,7 +66,7 @@ async function start(kind: 'upload' | 'attachment', files = [new File(['data'], 
         fireEvent.click(screen.getByRole('button', { name: /^Upload(?: \d+ files)?$/ }))
     } else {
         render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`[report.pdf](${blobWireUrl(refs, hash, 'report.pdf')})`} /></SpaceRefsProvider>)
-        fireEvent.click(await screen.findByRole('button', { name: 'Save to space files' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Save to channel files' }))
         fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
     }
 }

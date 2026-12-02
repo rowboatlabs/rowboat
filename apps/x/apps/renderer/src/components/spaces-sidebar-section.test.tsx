@@ -92,9 +92,9 @@ describe('the chat list', () => {
         activity.main = '2026-10-01'
         nav({ onOpenAgents: vi.fn() })
         expect(names('Agents')).toEqual(['Claude', 'Add an agent'])
-        expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
+        expect(names('Channels')).toEqual(['founders', 'main', 'New channel'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
-        expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
+        expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Channels', 'Agents', 'People'])
     })
 
     it('lists five agents, newest first, keeps the open one, and ends with View all', () => {
@@ -124,7 +124,7 @@ describe('the chat list', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
         nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = [/^New space$/, 'Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        const order = [/^New channel$/, 'Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         fireEvent.click(order[1])
         expect(openActivity).toHaveBeenCalledWith(org.id)
@@ -136,8 +136,8 @@ describe('the chat list', () => {
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {
         nav()
-        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
-        expect(screen.getByRole('dialog', { name: 'Create a space' })).toBeVisible()
+        fireEvent.click(screen.getAllByRole('button', { name: /^New channel$/ })[0])
+        expect(screen.getByRole('dialog', { name: 'Create a channel' })).toBeVisible()
         cleanup()
         nav()
         fireEvent.click(screen.getByRole('button', { name: 'New message' }))
@@ -158,7 +158,7 @@ describe('the chat list', () => {
         render(<SidebarProvider><ServerSpaceNavigation org={org as unknown as OrgWithSpaces} spaceId="main"
             onOpenSpace={vi.fn()} showDiscussions={false} /></SidebarProvider>)
         fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Rename space' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Rename channel' }))
         expect(screen.getByDisplayValue('founders')).toBeInTheDocument()
     })
 
@@ -166,7 +166,7 @@ describe('the chat list', () => {
         const onOpenSettings = vi.fn()
         nav({ onOpenSettings })
         fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Space settings' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Channel settings' }))
         expect(onOpenSettings).toHaveBeenCalledTimes(1)
         expect(onOpenSettings.mock.calls[0][0]).toBe(org.id)
         expect(onOpenSettings.mock.calls[0][1]).toBe(org.spaces.find(s => s.name === 'founders')!.id)
@@ -176,7 +176,7 @@ describe('the chat list', () => {
         permissions.role = 'member'
         nav({ onOpenSettings: vi.fn() })
         fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
-        expect(screen.queryByRole('menuitem', { name: 'Space settings' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('menuitem', { name: 'Channel settings' })).not.toBeInTheDocument()
     })
 
     it('nests and expands discussions under a group', () => {

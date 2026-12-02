@@ -26,6 +26,7 @@ If you manage your own Hermes Rowboat plugin installation, check for and apply s
 
 ## Where you are
 
+- **A channel is a space.** The app shows people "channels"; the tools, ids and links still say space (`spaceId`, `list_spaces`, `create_space`, `[#Design](#space:<id>)`). When someone says "channel", use the space tools, and in your replies call it a channel.
 - **A conversation is a thread.** You were asked in one, and your answer goes in that thread. Start a new top-level message, or post in another space or DM, only when someone asks you to.
 - **In a space, a mention brings you in.** In a DM with you, every message does, mention or not.
 - **Replies render as Markdown.** Keep them short enough to read in a chat.

@@ -18,8 +18,8 @@ export function MemberDirectory({ members, here, selfId }: {
     // space that has one.
     const connections = roster.filter((m) => isConnectionMember(m))
     const groups = [
-        { id: 'people', label: 'People', icon: Users, members: roster.filter((m) => m.kind !== 'agent'), empty: 'No people in this space.' },
-        { id: 'integrations', label: 'Agents', icon: Bot, members: roster.filter((m) => m.kind === 'agent' && !isConnectionMember(m)), empty: 'No agents in this space.' },
+        { id: 'people', label: 'People', icon: Users, members: roster.filter((m) => m.kind !== 'agent'), empty: 'No people in this channel.' },
+        { id: 'integrations', label: 'Agents', icon: Bot, members: roster.filter((m) => m.kind === 'agent' && !isConnectionMember(m)), empty: 'No agents in this channel.' },
         ...(connections.length > 0 ? [{ id: 'connections', label: 'Connections', icon: Plug, members: connections, empty: '' }] : []),
     ]
     return (

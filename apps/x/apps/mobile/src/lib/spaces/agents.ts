@@ -89,7 +89,7 @@ export function hostingLine(hosting: AgentHosting): string {
     case 'failed':
       return `Could not be set up: ${hosting.error ?? 'no reason given'}. Delete it and create it again.`;
     case 'deleting':
-      return 'Being removed… its keys are revoked, it has left every space, and its DMs are read-only.';
+      return 'Being removed… its keys are revoked, it has left every channel, and its DMs are read-only.';
     case 'deleted':
       return `Removed on ${day(hosting.updatedAt)}. Its messages and DM history are kept.`;
   }

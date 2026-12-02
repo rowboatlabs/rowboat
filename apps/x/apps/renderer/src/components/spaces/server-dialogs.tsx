@@ -191,7 +191,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
     return (
         <Shell
             title="Create an organization"
-            description="Invite your team to general and create spaces for projects."
+            description="Invite your team to general and create channels for projects."
             onClose={onClose}
             footerLeft={<FooterLink onClick={onJoinInstead}>Have an invite? Join a server</FooterLink>}
             footerRight={

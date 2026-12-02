@@ -63,7 +63,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         return () => { cancelAnimationFrame(frame); observer.disconnect() }
     }, [current, graph])
 
-    return <nav ref={listRef} aria-label="Space content" className="spaces-segmented">
+    return <nav ref={listRef} aria-label="Channel content" className="spaces-segmented">
         {indicator && <span aria-hidden="true" className={cn('spaces-segmented-indicator', animate && 'is-animated')}
             style={{ transform: `translateX(${indicator.x}px)`, width: indicator.width }} />}
         {tabs.map((tab) => <button key={tab.id} type="button" data-selected={current === tab.id}

@@ -146,7 +146,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             description: 'Search the messages in this Space. Fast. Use it for what people said, decided or reported.',
             inputSchema: z.object({ query: z.string().min(1).describe('A few words; every word must match') }),
             execute: ({ query }) => {
-                emit({ type: 'lookup', label: `Searched the space for “${clip(query, 60)}”` });
+                emit({ type: 'lookup', label: `Searched the channel for “${clip(query, 60)}”` });
                 return lookup(async () => {
                     const found = await client.search(where.spaceId, { q: query, kinds: ['messages'], limit: 8 });
                     if (found.messages.length === 0) return 'Nothing found. Try fewer or other words once, or say you found nothing.';

@@ -95,7 +95,7 @@ describe('your threads', () => {
         fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Everyone/ }))
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
-        fireEvent.pointerDown(await screen.findByRole('button', { name: 'Filter by space' }), { button: 0, ctrlKey: false })
+        fireEvent.pointerDown(await screen.findByRole('button', { name: 'Filter by channel' }), { button: 0, ctrlKey: false })
         fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Design/ }))
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
         expect(await screen.findByRole('button', { name: /^Pricing page/ })).toBeInTheDocument()
@@ -107,10 +107,10 @@ describe('your threads', () => {
         live = [dm('h1', 'dm-harsh'), dm('g1', 'dm-gagan')]
         mount()
         expect(screen.getByRole('button', { name: /^h1 body Harsh · Arjun/ })).toBeInTheDocument()
-        fireEvent.pointerDown(screen.getByRole('button', { name: 'Filter by space' }), { button: 0, ctrlKey: false })
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'Filter by channel' }), { button: 0, ctrlKey: false })
         fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Gagan/ }))
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-        expect(await screen.findByRole('button', { name: 'Spaces: Gagan' })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: 'Channels: Gagan' })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: /^h1 body/ })).toBeNull()
         expect(screen.queryByText('Direct message')).toBeNull()
     })

@@ -700,7 +700,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
         return (
             <section className="flex-1 min-w-0 flex flex-col">
                 <div className="p-8 text-sm text-muted-foreground">
-                    <p className="mb-3">{path ? <><code className="font-mono text-xs">{path}</code> is not in this space&apos;s files any more.</> : 'This file is not in this space’s files any more.'}</p>
+                    <p className="mb-3">{path ? <><code className="font-mono text-xs">{path}</code> is not in this channel&apos;s files any more.</> : 'This file is not in this channel’s files any more.'}</p>
                     <p className="text-xs">If it was deleted, it can be restored from Trash.</p>
                 </div>
             </section>
@@ -1207,7 +1207,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                 </DialogHeader>
                 <div className="space-y-3">
                     <p className="text-xs text-muted-foreground">
-                        This saves v{version}&rsquo;s content as v{head + 1} for everyone in the space. Nothing is lost -
+                        This saves v{version}&rsquo;s content as v{head + 1} for everyone in the channel. Nothing is lost -
                         v{head} stays in history, so you can come back to it the same way.
                     </p>
                     <div className="flex justify-end gap-2">
@@ -1263,7 +1263,7 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                 </DialogHeader>
                 <div className="space-y-3">
                     <p className="text-xs text-muted-foreground">
-                        This removes the file from Space files for everyone. You can restore it from Trash.
+                        This removes the file from Channel files for everyone. You can restore it from Trash.
                     </p>
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={onClose}>Cancel</Button>
@@ -1430,13 +1430,13 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                 </DialogHeader>
                 <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <span>Upload to: {cleanFolder || 'Space files'}</span>
+                        <span>Upload to: {cleanFolder || 'Channel files'}</span>
                         <button type="button" disabled={running || rows.some((row) => row.status === 'done')} onClick={() => setChoosingFolder((value) => !value)} className="shrink-0 underline">Change folder</button>
                     </div>
                     {choosingFolder && (
                         <label className="block text-xs text-muted-foreground">
                             Folder (optional)
-                            <Input value={folder} placeholder="Leave blank for Space files" className="mt-1 h-7 text-xs" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
+                            <Input value={folder} placeholder="Leave blank for Channel files" className="mt-1 h-7 text-xs" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
                             <datalist id="space-upload-folders">
                                 {[...new Set(entries.flatMap((entry) => {
                                     const parts = entry.path.split('/')

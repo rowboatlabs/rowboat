@@ -521,7 +521,7 @@ export class Feed {
       // deliberate ceremony.
       if (input.anchorChangeSetId) {
         const anchor = await this.k.store.getChangeSet(spaceId, input.anchorChangeSetId);
-        if (!anchor) throw new HarborError('invalid_request', 'anchorChangeSetId does not exist in this space');
+        if (!anchor) throw new HarborError('invalid_request', 'anchorChangeSetId does not exist in this channel');
       }
       const offset = await this.k.nextOffset(spaceId);
       const message: Message = {

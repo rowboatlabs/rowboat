@@ -354,13 +354,13 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
 }
 
 function SpacesBadge({ names }: { names: string[] }) {
-    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared spaces</span>
+    if (names.length === 0) return <span className="shrink-0 text-muted-foreground/70">No shared channels</span>
     return (
         <Tooltip>
             <TooltipTrigger asChild>
                 <span className="relative z-10 flex shrink-0 cursor-default items-center gap-1 tabular-nums">
                     <Hash className="size-3" />
-                    {names.length} {names.length === 1 ? 'space' : 'spaces'}
+                    {names.length} {names.length === 1 ? 'channel' : 'channels'}
                 </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-60">

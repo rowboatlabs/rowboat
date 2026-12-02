@@ -141,7 +141,7 @@ function RemoveFromSpaceDialog({ orgId, space, member, onClose }: {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Remove {member.displayName} from {space.name}?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        They stop seeing this space{space.visibility === 'open' ? ', though they can join it again while it’s open' : ''}. What they wrote here stays.
+                        They stop seeing this channel{space.visibility === 'open' ? ', though they can join it again while it’s open' : ''}. What they wrote here stays.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -183,8 +183,8 @@ export function RemoveFromOrgDialog({ orgId, orgName, member, onClose }: {
                     <AlertDialogTitle>Remove {member.displayName} from {orgName}?</AlertDialogTitle>
                     <AlertDialogDescription>
                         {agent
-                            ? 'The agent leaves every space and its keys stop working. Its messages stay.'
-                            : 'They leave every space and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
+                            ? 'The agent leaves every channel and its keys stop working. Its messages stay.'
+                            : 'They leave every channel and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

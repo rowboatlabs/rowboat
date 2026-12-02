@@ -99,10 +99,10 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
     if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
     if (graph.status === 'unavailable') return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div>
     if (graph.status === 'off') return <div className="space-graph flex flex-1 items-start p-5">
-        <div><SpacesEmpty icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</SpacesEmpty>
-            {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
+        <div><SpacesEmpty icon={<Network />} title="The graph is off for this channel">{admin ? 'Turning it on sends this channel’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this channel can turn it on in Channel settings.'}</SpacesEmpty>
+            {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Channel settings</Button>}</div>
     </div>
-    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Loader2 className="animate-spin" />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
+    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Loader2 className="animate-spin" />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this channel’s threads.'}</SpacesEmpty></div>
 
     const set = (patch: Partial<GraphSettings>) => setSettings((s) => ({ ...s, ...patch }))
     const toggle = <T,>(current: ReadonlySet<T>, value: T): Set<T> => { const next = new Set(current); if (!next.delete(value)) next.add(value); return next }
@@ -403,7 +403,7 @@ function Closest({ model, id, threads, onFocus }: { model: GraphModel; id: strin
 function Overview({ model, settings, onFocus }: { model: GraphModel; settings: GraphSettings; onFocus: (id: string) => void }) {
     const totals = useMemo(() => [...model.byNode.entries()].map(([id, edges]) => ({ id, type: model.typeOf(id), weight: edges.reduce((sum, e) => sum + e.weight, 0) })).sort((a, b) => b.weight - a.weight), [model])
     return <>
-        <h2 className="text-base font-medium">What this space is about</h2>
+        <h2 className="text-base font-medium">What this channel is about</h2>
         <p className="mt-1 text-sm text-muted-foreground">Squares are threads; circles are what they touch. Click anything to focus on it, and hover a node or a line to see what it is.</p>
         {([['topic', 10], ['agent', 6], ['person', 6], ['reference', 6], ['thread', 10]] as const).map(([type, count]) => {
             const list = totals.filter((t) => t.type === type).slice(0, count)

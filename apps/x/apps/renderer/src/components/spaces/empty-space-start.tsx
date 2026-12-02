@@ -29,7 +29,7 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
         </div>
     )
     return (
-        <section aria-label="Get this space going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
+        <section aria-label="Get this channel going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
             <div className="flex flex-col gap-2">
                 <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-2xl font-bold text-muted-foreground">#</span>
                 <h2 className="mt-1 text-2xl font-bold tracking-tight">Welcome to #{space.name}</h2>
@@ -37,13 +37,13 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
                 {card(<UserPlus className="size-4" />, 'bg-primary/10 text-primary', 'Add people',
-                    'Pick from the people you already know, or share this space’s link.',
+                    'Pick from the people you already know, or share this channel’s link.',
                     <Button size="sm" onClick={onAddPeople} disabled={!onAddPeople}>Add people</Button>)}
                 {card(<Sparkles className="size-4" />, 'bg-violet-500/15 text-violet-400', 'Add an agent',
-                    'Your agents can join and take work from this space; you choose who may ask them here.',
+                    'Your agents can join and take work from this channel; you choose who may ask them here.',
                     <Button size="sm" variant="outline" onClick={onAddPeople} disabled={!onAddPeople}>Choose an agent</Button>)}
                 {card(<FilePlus2 className="size-4" />, 'bg-emerald-500/15 text-emerald-400', 'Add a file',
-                    'Drop a doc, a board or a plan here. Agents read what the space holds.',
+                    'Drop a doc, a board or a plan here. Agents read what the channel holds.',
                     <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>Open files</Button>)}
             </div>
             {/* The space's link, minted on the spot: anyone with it is in. */}

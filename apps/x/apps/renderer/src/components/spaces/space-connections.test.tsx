@@ -122,14 +122,14 @@ describe('the Connections panel', () => {
     it('says plainly when this server connects no apps, and offers nothing to press', async () => {
         server.available = false
         show()
-        expect(await screen.findByText('This server connects no apps to spaces.')).toBeInTheDocument()
+        expect(await screen.findByText('This server connects no apps to channels.')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Connect an app' })).not.toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:listSpaceConnections', { orgId, spaceId: 'S1' })
     })
 
     it('empty: says so and offers Connect an app, which an archived space cannot use', async () => {
         show()
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this channel.')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Connect an app' })).toBeEnabled()
         cleanup()
 
@@ -145,7 +145,7 @@ describe('the Connections panel', () => {
 
         refusals = {}
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this channel.')).toBeInTheDocument()
     })
 
     it('connects an app: search, pick, name it, then authorise in the browser, and choose what it posts once that lands', async () => {
@@ -263,7 +263,7 @@ describe('the Connections panel', () => {
         expect(sent('spaces:deleteSpaceConnection')).toEqual([])
 
         fireEvent.click(within(confirm).getByRole('button', { name: 'Disconnect' }))
-        expect(await screen.findByText('No apps are connected to this space.')).toBeInTheDocument()
+        expect(await screen.findByText('No apps are connected to this channel.')).toBeInTheDocument()
         expect(sent('spaces:deleteSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }])
     })
 })
@@ -373,13 +373,13 @@ describe('choosing what a connection posts', () => {
     it('“Only post what matters” is a switch that acts at once and says what turning it on sends', async () => {
         server.connections = [connection()]
         const editor = await edit()
-        const filter = within(editor).getByRole('switch', { name: 'Only post what matters to this space' })
+        const filter = within(editor).getByRole('switch', { name: 'Only post what matters to this channel' })
         expect(filter).toBeChecked()
         expect(within(editor).getByText(/each event from Linear is sent to Jev.*The events it skips are listed under Skipped events below/)).toBeInTheDocument()
 
         fireEvent.click(filter)
         await waitFor(() => expect(sent('spaces:updateSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1', filter: false }]))
-        await waitFor(() => expect(within(editor).getByRole('switch', { name: 'Only post what matters to this space' })).not.toBeChecked())
+        await waitFor(() => expect(within(editor).getByRole('switch', { name: 'Only post what matters to this channel' })).not.toBeChecked())
     })
 
     it('has no filter switch on a server without Jev', async () => {
@@ -444,16 +444,16 @@ describe('what agents may do with a connection', () => {
         fireEvent.click(within(await row(name)).getByRole('button', { name: 'Edit' }))
         return screen.findByRole('form', { name: `Edit ${name}` })
     }
-    const choice = (editor: HTMLElement, name: string) => within(within(editor).getByRole('radiogroup', { name: 'Agents in this space' })).getByRole('radio', { name })
+    const choice = (editor: HTMLElement, name: string) => within(within(editor).getByRole('radiogroup', { name: 'Agents in this channel' })).getByRole('radio', { name })
 
     it('offers three answers, each with what it means, and says who pays', async () => {
         server.connections = [connection()]
         const editor = await edit()
-        const group = within(editor).getByRole('radiogroup', { name: 'Agents in this space' })
+        const group = within(editor).getByRole('radiogroup', { name: 'Agents in this channel' })
         expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual(['Can’t use it', 'Can read it', 'Can read it, and change it with approval'])
         expect(choice(editor, 'Can’t use it')).toBeChecked()
         expect(within(group).getByText('The connection only posts updates.')).toBeInTheDocument()
-        expect(within(group).getByText('Agents here can look things up in Linear as this connection’s account. Anyone who can ask an agent in this space can see what that account can see.')).toBeInTheDocument()
+        expect(within(group).getByText('Agents here can look things up in Linear as this connection’s account. Anyone who can ask an agent in this channel can see what that account can see.')).toBeInTheDocument()
         expect(within(group).getByText('Every change an agent wants to make is put on a card in the thread, and someone here must allow it first.')).toBeInTheDocument()
         expect(within(editor).getByText(/Each use is billed to Arjun, who connected it\./)).toBeInTheDocument()
     })

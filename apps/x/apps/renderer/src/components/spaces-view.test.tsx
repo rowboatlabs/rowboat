@@ -87,7 +87,7 @@ describe('an empty account', () => {
         fixture.orgs = [{ ...fixture.org, spaces: [], directs: [] } as typeof fixture.org]
         render(<SpacesView selection={null} railSelection={{ kind: 'general' }} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />)
         expect(screen.getByTestId('rail')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Browse spaces' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Browse channels' })).toBeInTheDocument()
         expect(screen.queryByText(/No chat to open/)).toBeNull()
     })
 })

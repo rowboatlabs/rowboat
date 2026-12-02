@@ -20,11 +20,11 @@ const archivedAllowed = new Set<InvokeChannels>(['spaces:markRead', 'spaces:foll
 export function invokeSpace<K extends InvokeChannels>(channel: K, args: IPCChannels[K]['req']): Promise<IPCChannels[K]['res']> {
     if (memberActions.has(channel) && args && typeof args === 'object' && 'orgId' in args && 'spaceId' in args
         && typeof args.orgId === 'string' && typeof args.spaceId === 'string' && !canActInSpace(args.orgId, args.spaceId)) {
-        return Promise.reject(new Error('Join this space to post'))
+        return Promise.reject(new Error('Join this channel to post'))
     }
     if (memberActions.has(channel) && !archivedAllowed.has(channel) && args && typeof args === 'object' && 'orgId' in args && 'spaceId' in args
         && typeof args.orgId === 'string' && typeof args.spaceId === 'string' && isSpaceArchived(args.orgId, args.spaceId)) {
-        return Promise.reject(new Error('This space is archived'))
+        return Promise.reject(new Error('This channel is archived'))
     }
     return window.ipc.invoke(channel, args)
 }

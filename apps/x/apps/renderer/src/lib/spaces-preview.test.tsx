@@ -23,9 +23,9 @@ describe('open-space preview boundary', () => {
     it('reads content but refuses retained mutation callbacks before IPC', async () => {
         await invokeSpace('spaces:listStream', { orgId: 'preview', spaceId: 'open' })
         expect(invoke).toHaveBeenCalledTimes(1)
-        await expect(invokeSpace('spaces:postMessage', { orgId: 'preview', spaceId: 'open', body: 'hello' })).rejects.toThrow('Join this space')
-        await expect(invokeSpace('spaces:whiteboard', { orgId: 'preview', spaceId: 'open', boardId: 'board', payload: { t: 'scene_request', clientId: 'client' } })).rejects.toThrow('Join this space')
-        await expect(invokeSpace('spaces:addMembers', { orgId: 'preview', spaceId: 'open', memberIds: ['other'] })).rejects.toThrow('Join this space')
+        await expect(invokeSpace('spaces:postMessage', { orgId: 'preview', spaceId: 'open', body: 'hello' })).rejects.toThrow('Join this channel')
+        await expect(invokeSpace('spaces:whiteboard', { orgId: 'preview', spaceId: 'open', boardId: 'board', payload: { t: 'scene_request', clientId: 'client' } })).rejects.toThrow('Join this channel')
+        await expect(invokeSpace('spaces:addMembers', { orgId: 'preview', spaceId: 'open', memberIds: ['other'] })).rejects.toThrow('Join this channel')
         expect(invoke).toHaveBeenCalledTimes(1)
     })
     it('does not manufacture personal state from content responses or marks', () => {
@@ -65,7 +65,7 @@ describe('open-space preview boundary', () => {
     it('offers an explicit join action and disables it while pending', () => {
         const join = vi.fn()
         const { rerender } = render(<SpaceAccessContext.Provider value={{ member: false, writable: false, archived: false, join, joining: false }}><JoinSpacePrompt /></SpaceAccessContext.Provider>)
-        fireEvent.click(screen.getByRole('button', { name: 'Join space' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Join channel' }))
         expect(join).toHaveBeenCalledTimes(1)
         rerender(<SpaceAccessContext.Provider value={{ member: false, writable: false, archived: false, join, joining: true }}><JoinSpacePrompt /></SpaceAccessContext.Provider>)
         expect(screen.getByRole('button', { name: 'Joining…' })).toBeDisabled()
@@ -75,7 +75,7 @@ describe('open-space preview boundary', () => {
         const onOpenSpace = vi.fn()
         await act(async () => { render(<SpaceBrowser orgId="browser" onOpenSpace={onOpenSpace} active />) })
         expect(screen.getByText('Joined')).toBeInTheDocument()
-        fireEvent.change(screen.getByRole('textbox', { name: 'Search spaces' }), { target: { value: 'DESIGN' } })
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search channels' }), { target: { value: 'DESIGN' } })
         expect(screen.queryByText('Engineering')).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Design Preview' }))
         expect(onOpenSpace).toHaveBeenCalledWith('browser', 'open')

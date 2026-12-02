@@ -132,7 +132,7 @@ export default function MembersScreen() {
     const next = draft?.trim();
     setDraft(null);
     if (!next || !space || space.isDefault || next === space.name) return;
-    void run(async () => applySpace(await client.renameSpace(params.space, next)), "Couldn't rename the space");
+    void run(async () => applySpace(await client.renameSpace(params.space, next)), "Couldn't rename the channel");
   };
 
   // --- an admin's acts on one member (desktop member-admin.tsx) -------------
@@ -148,8 +148,8 @@ export default function MembersScreen() {
     Alert.alert(
       `Remove ${m.displayName} from #${name}?`,
       m.kind === 'agent'
-        ? 'It stops seeing this space and answering here. What it wrote stays.'
-        : 'They leave this space. What they wrote stays; someone in the space can invite them back.',
+        ? 'It stops seeing this channel and answering here. What it wrote stays.'
+        : 'They leave this channel. What they wrote stays; someone in the channel can invite them back.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -214,7 +214,7 @@ export default function MembersScreen() {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
       `Leave #${name}?`,
-      "You leave this space. What you wrote stays; someone in the space can invite you back.",
+      "You leave this channel. What you wrote stays; someone in the channel can invite you back.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -224,7 +224,7 @@ export default function MembersScreen() {
             void run(async () => {
               await client.leaveSpace(params.space);
               goneFromSpace();
-            }, "Couldn't leave the space"),
+            }, "Couldn't leave the channel"),
         },
       ],
     );
@@ -233,34 +233,34 @@ export default function MembersScreen() {
   const confirmArchive = () =>
     Alert.alert(`Archive #${name}?`, 'Members can still read it, but nobody can post, upload or change anything until an admin unarchives it.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Archive', onPress: () => void run(async () => applySpace(await client.archiveSpace(params.space)), "Couldn't archive the space") },
+      { text: 'Archive', onPress: () => void run(async () => applySpace(await client.archiveSpace(params.space)), "Couldn't archive the channel") },
     ]);
 
-  const unarchive = () => void run(async () => applySpace(await client.unarchiveSpace(params.space)), "Couldn't unarchive the space");
+  const unarchive = () => void run(async () => applySpace(await client.unarchiveSpace(params.space)), "Couldn't unarchive the channel");
 
   const runDelete = () =>
     void run(async () => {
       await client.deleteSpace(params.space);
       goneFromSpace();
-    }, "Couldn't delete the space");
+    }, "Couldn't delete the channel");
 
   // Delete can't be undone and the server doesn't confirm on its own, so the
   // desktop asks for the space's name; Alert.prompt is iOS-only, so Android
   // ends on the plain warning (as account deletion does, 2026-10-16).
   const confirmDelete = () => {
     if (process.env.EXPO_OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const warning = 'Every message, file and membership in this space is deleted for everyone. This cannot be undone.';
+    const warning = 'Every message, file and membership in this channel is deleted for everyone. This cannot be undone.';
     if (process.env.EXPO_OS !== 'ios') {
       Alert.alert(`Delete #${name}?`, warning, [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete space', style: 'destructive', onPress: runDelete },
+        { text: 'Delete channel', style: 'destructive', onPress: runDelete },
       ]);
       return;
     }
-    Alert.prompt(`Delete #${name}?`, `${warning} Type the space name to confirm.`, [
+    Alert.prompt(`Delete #${name}?`, `${warning} Type the channel name to confirm.`, [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete space',
+        text: 'Delete channel',
         style: 'destructive',
         onPress: (value?: string) => {
           if (value?.trim() === name) runDelete();
@@ -300,7 +300,7 @@ export default function MembersScreen() {
       ) : null}
 
       {shared ? (
-        <Group label="Name" footer={space.archived ? 'An archived space keeps its name until an admin unarchives it.' : undefined}>
+        <Group label="Name" footer={space.archived ? 'An archived channel keeps its name until an admin unarchives it.' : undefined}>
           <Row first>
             <Glyph icon="sf:number" />
             <TextInput
@@ -311,7 +311,7 @@ export default function MembersScreen() {
               maxLength={100}
               returnKeyType="done"
               autoCorrect={false}
-              placeholder="Space name"
+              placeholder="Channel name"
               placeholderTextColor={colors.tertiaryLabel}
               style={{ flex: 1, paddingVertical: 12, ...type.body, color: open ? colors.label : colors.secondaryLabel }}
             />
@@ -351,7 +351,7 @@ export default function MembersScreen() {
           {isAdmin && !space.isDefault ? (
             <Row first disabled={busy} onPress={space.archived ? unarchive : confirmArchive}>
               <Glyph icon={space.archived ? 'sf:tray.and.arrow.up' : 'sf:archivebox'} />
-              <Text style={{ flex: 1, ...type.body, color: colors.label }}>{space.archived ? 'Unarchive space' : 'Archive space'}</Text>
+              <Text style={{ flex: 1, ...type.body, color: colors.label }}>{space.archived ? 'Unarchive channel' : 'Archive channel'}</Text>
             </Row>
           ) : null}
           <Row first={!isAdmin} disabled={busy} onPress={confirmLeave}>
@@ -361,7 +361,7 @@ export default function MembersScreen() {
           {isAdmin && !space.isDefault ? (
             <Row disabled={busy} onPress={confirmDelete}>
               <Glyph icon="sf:trash" tint={colors.destructive} />
-              <Text style={{ flex: 1, ...type.body, color: colors.destructive }}>Delete space</Text>
+              <Text style={{ flex: 1, ...type.body, color: colors.destructive }}>Delete channel</Text>
             </Row>
           ) : null}
         </Group>

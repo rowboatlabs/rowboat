@@ -119,7 +119,7 @@ export class Graph {
     const space = await this.k.requireMember(ctx, spaceId);
     const actor = await this.k.store.getMember(ctx.memberId);
     enforce(canSetSpaceGraph(actor, space));
-    if (input.enabled && !this.jev) throw new HarborError('invalid_request', 'the space graph is not available on this server');
+    if (input.enabled && !this.jev) throw new HarborError('invalid_request', 'the channel graph is not available on this server');
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
     const updated = await this.k.lockedAs(ctx, spaceId, async () => {

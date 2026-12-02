@@ -128,7 +128,7 @@ export class Assets {
     if (input.blob !== undefined) {
       const stored = await this.k.store.getSpaceBlob(spaceId, input.blob);
       if (!stored) {
-        throw new HarborError('invalid_request', 'blob is not uploaded to this space — call uploadBlob first');
+        throw new HarborError('invalid_request', 'blob is not uploaded to this channel — call uploadBlob first');
       }
       return { content: null, blob: { hash: stored.hash, size: stored.size, mime: stored.mime, ...blobDims(stored) } };
     }
@@ -145,7 +145,7 @@ export class Assets {
     await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     if (input.threadRootId && !(await this.k.store.getMessage(spaceId, input.threadRootId))) {
-      throw new HarborError('invalid_request', 'threadRootId does not exist in this space');
+      throw new HarborError('invalid_request', 'threadRootId does not exist in this channel');
     }
     const data = await this.proposalData(spaceId, input);
     const attribution = this.k.attributionOf(ctx, input);
@@ -170,7 +170,7 @@ export class Assets {
     await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     if (input.threadRootId && !(await this.k.store.getMessage(spaceId, input.threadRootId))) {
-      throw new HarborError('invalid_request', 'threadRootId does not exist in this space');
+      throw new HarborError('invalid_request', 'threadRootId does not exist in this channel');
     }
     const attribution = this.k.attributionOf(ctx, input);
     return this.k.lockedAs(ctx, spaceId, async () => {
@@ -209,7 +209,7 @@ export class Assets {
     await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     if (input.threadRootId && !(await this.k.store.getMessage(spaceId, input.threadRootId))) {
-      throw new HarborError('invalid_request', 'threadRootId does not exist in this space');
+      throw new HarborError('invalid_request', 'threadRootId does not exist in this channel');
     }
     const attribution = this.k.attributionOf(ctx, input);
     return this.k.lockedAs(ctx, spaceId, async () => {
@@ -379,7 +379,7 @@ export class Assets {
     await this.k.requireReadableSpace(ctx, spaceId);
     const blobs = this.requireBlobStore();
     const stored = await this.k.store.getSpaceBlob(spaceId, hash);
-    if (!stored) throw new HarborError('not_found', 'no such blob in this space');
+    if (!stored) throw new HarborError('not_found', 'no such blob in this channel');
     const blob: BlobInfo = { hash: stored.hash, size: stored.size, mime: stored.mime, ...blobDims(stored) };
     const disposition = dispositionFor(stored.mime, name, { attachment: opts.attachment === true });
     if (opts.inline && blobs.stream) {
@@ -404,7 +404,7 @@ export class Assets {
     await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
     if (input.threadRootId && !(await this.k.store.getMessage(spaceId, input.threadRootId))) {
-      throw new HarborError('invalid_request', 'threadRootId does not exist in this space');
+      throw new HarborError('invalid_request', 'threadRootId does not exist in this channel');
     }
     const proposal = await this.proposalData(spaceId, input);
     const attribution = this.k.attributionOf(ctx, input);

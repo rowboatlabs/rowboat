@@ -171,7 +171,7 @@ export function agentAccessLabel(access: spaces.ConnectionAgentAccess): string {
  */
 export function agentAccessConsequence(access: spaces.ConnectionAgentAccess, app: string, posts = true): string {
     if (access === 'off') return posts ? 'The connection only posts updates.' : `${app} stays connected, and nothing here uses it.`
-    if (access === 'read') return `Agents here can look things up in ${app} as this connection’s account. Anyone who can ask an agent in this space can see what that account can see.`
+    if (access === 'read') return `Agents here can look things up in ${app} as this connection’s account. Anyone who can ask an agent in this channel can see what that account can see.`
     return 'Every change an agent wants to make is put on a card in the thread, and someone here must allow it first.'
 }
 

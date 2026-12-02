@@ -1597,8 +1597,8 @@ const ALL_NOTIFICATION_CATEGORIES: { key: NotificationCategoryKey; label: string
   },
   {
     key: "space_mention",
-    label: "Space mentions & DMs",
-    description: "When someone mentions you, uses @here, messages you directly, or replies in a thread you follow. Also reminders you set in a space. Click to open the conversation. Only shown while the app is in the background.",
+    label: "Channel mentions & DMs",
+    description: "When someone mentions you, uses @here, messages you directly, or replies in a thread you follow. Also reminders you set in a channel. Click to open the conversation. Only shown while the app is in the background.",
   },
 ]
 

@@ -26,7 +26,7 @@ export default function SpacesLayout() {
       <Stack.Screen
         name="(tabs)"
         options={({ navigation }) => ({
-          title: 'Spaces',
+          title: 'Channels',
           headerLeft: () => (
             <Pressable
               onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
@@ -57,12 +57,12 @@ export default function SpacesLayout() {
       <Stack.Screen name="availability" options={{ title: 'Status & availability', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="account" options={{ title: 'Account', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked users', headerBackButtonDisplayMode: 'minimal' }} />
-      <Stack.Screen name="join" options={{ title: 'Join a space', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="join" options={{ title: 'Join a channel', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="invite" options={{ title: 'Invite people', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="member" options={{ title: 'Profile', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="members" options={{ title: 'Members', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="add-people" options={{ title: 'Add people', headerBackButtonDisplayMode: 'minimal' }} />
-      <Stack.Screen name="new-space" options={{ title: 'New space', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="new-space" options={{ title: 'New channel', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="new-poll" options={{ title: 'New poll', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="forward" options={{ title: 'Forward', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="saved" options={{ title: 'Pinned and saved', headerBackButtonDisplayMode: 'minimal' }} />
@@ -72,7 +72,7 @@ export default function SpacesLayout() {
       <Stack.Screen name="agent" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="threads" options={{ title: 'Threads', headerBackButtonDisplayMode: 'minimal' }} />
       <Stack.Screen name="my-threads" options={{ title: 'Your threads', headerBackButtonDisplayMode: 'minimal' }} />
-      <Stack.Screen name="browse" options={{ title: 'Browse spaces', headerBackButtonDisplayMode: 'minimal' }} />
+      <Stack.Screen name="browse" options={{ title: 'Browse channels', headerBackButtonDisplayMode: 'minimal' }} />
     </Stack>
   );
 }

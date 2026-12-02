@@ -168,7 +168,7 @@ export class Spaces {
     this.k.guardWrite();
     const now = this.k.now();
     const isDefault = opts.isDefault === true;
-    if (isDefault && visibility !== 'open') throw new HarborError('invalid_request', 'only an open space can be a default space');
+    if (isDefault && visibility !== 'open') throw new HarborError('invalid_request', 'only an open channel can be a default channel');
     const space: Space = { id: this.k.ulid(), name, createdAt: now, kind: 'shared', visibility, archived: false, graph: false, isDefault };
     await this.k.store.putSpace(space);
     const created = await this.k.locked(space.id, async () => {
@@ -255,7 +255,7 @@ export class Spaces {
       // Only an open space can be a default (spec §5 answer 3, migration 041):
       // an admin takes it off the defaults first, deliberately.
       if (input.visibility === 'private' && current.isDefault) {
-        throw new HarborError('invalid_request', 'this is a default space — remove it from the default spaces before making it private');
+        throw new HarborError('invalid_request', 'this is a default channel — remove it from the default channels before making it private');
       }
       const updated: Space = { ...current, visibility: input.visibility };
       await this.k.store.putSpace(updated);
@@ -590,7 +590,7 @@ export class Spaces {
     enforce(canInvite(await this.me(ctx), (await this.k.store.getOrgSettings()).invitePolicy));
     const spaceIds = [...new Set([...(input.spaceId ? [input.spaceId] : []), ...(input.spaceIds ?? [])])];
     if (spaceIds.length > MAX_INVITE_SPACES) {
-      throw new HarborError('invalid_request', `an invite lists at most ${MAX_INVITE_SPACES} spaces`);
+      throw new HarborError('invalid_request', `an invite lists at most ${MAX_INVITE_SPACES} channels`);
     }
     for (const spaceId of spaceIds) {
       const space = await this.k.requireSpace(spaceId);

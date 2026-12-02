@@ -194,9 +194,9 @@ export function SpaceFilter({ chosen, options, nameOf, isDirect = () => false, o
 }) {
     const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(chosen.map(nameOf))
     return <PickFilter chosen={chosen} options={options} onChange={onChange}
-        label={chosen.length ? `Spaces: ${names}` : 'Filter by space'}
-        summary={chosen.length === 0 ? 'All spaces' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} spaces`}
-        everyone="All spaces" everyoneIcon={<Hash className="size-3.5" />}
+        label={chosen.length ? `Channels: ${names}` : 'Filter by channel'}
+        summary={chosen.length === 0 ? 'All channels' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} channels`}
+        everyone="All channels" everyoneIcon={<Hash className="size-3.5" />}
         face={(id) => isDirect(id) ? <MessageSquare className="size-3.5 text-muted-foreground" /> : <Hash className="size-3.5 text-muted-foreground" />}
         chosenFaces={<Hash className="size-3.5" />}
         nameOf={nameOf} />

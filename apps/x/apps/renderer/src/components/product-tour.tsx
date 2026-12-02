@@ -63,8 +63,8 @@ const TOUR_STEPS: TourStep[] = [
     navigate: 'spaces',
     hat: 'sailor',
     vignette: 'spaces',
-    title: 'Spaces',
-    text: "Spaces is where your team talks. A server holds your spaces and direct messages, plus the files and boards you decide on together. Your agent and your teammates' agents work in there with you.",
+    title: 'Channels',
+    text: "Channels is where your team talks. A server holds your channels and direct messages, plus the files and boards you decide on together. Your agent and your teammates' agents work in there with you.",
   },
   {
     id: 'email',

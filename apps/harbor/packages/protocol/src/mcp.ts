@@ -110,11 +110,15 @@ export const listMembers = tool({
 });
 
 // --- spaces & membership --------------------------------------------------------
+// People see a space as a "channel" (2026-12-02, Arjun, "rename spaces to
+// channels" in Main); the tools keep the wire's name, and the descriptions an
+// agent picks tools by say the two are one, so "post in #design channel" lands here.
 
 export const listSpaces = tool({
   name: 'list_spaces',
   description:
     'List the spaces you are a member of on this org, each with its file listing. ' +
+    'People call spaces "channels"; a channel they name is a space here. ' +
     'Call this first: it resolves a space name (e.g. "Roadboard") to the spaceId every other ' +
     'tool needs, and lists every file with its assetId (what read_asset and every file tool take) ' +
     'and its path (the display name). Discovery is mechanical — never guess a spaceId or an assetId. ' +
@@ -170,7 +174,7 @@ export const listAssets = tool({
 
 export const browseSpaces = tool({
   name: 'browse_spaces',
-  description: 'Browse this org’s shared open spaces, including those already joined. Read any result without joining; call join_space before posting or other actions. Private spaces and DMs are never listed.',
+  description: 'Browse this org’s shared open spaces (channels, to people), including those already joined. Read any result without joining; call join_space before posting or other actions. Private spaces and DMs are never listed.',
   input: z.object({}),
   output: z.object({ spaces: z.array(z.object({ space: Space, joined: z.boolean() })) }),
 });
@@ -185,7 +189,7 @@ export const joinSpace = tool({
 export const createSpace = tool({
   name: 'create_space',
   description:
-    'Create a new shared space (a channel: one message stream plus a file folder). Your person ' +
+    'Create a new shared space (what people call a channel: one message stream plus a file folder). Your person ' +
     'becomes its first member. Visibility defaults to private (invite required); open spaces allow org members to browse and self-join. Check list_spaces and browse_spaces ' +
     'first so you do not create a duplicate of a space that already exists.',
   input: z.object({ name: z.string().min(1).max(128), visibility: SpaceVisibility.default('private') }),

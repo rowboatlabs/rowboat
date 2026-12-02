@@ -24,7 +24,7 @@ export async function setDefaultSpace(orgId: string, space: spaces.Space, isDefa
         toast(isDefault ? `New members will join ${space.name}` : `New members won’t join ${space.name}`, 'success')
         return true
     } catch (err) {
-        toast(err instanceof Error ? err.message : 'Could not change the default spaces', 'error')
+        toast(err instanceof Error ? err.message : 'Could not change the default channels', 'error')
         return false
     }
 }

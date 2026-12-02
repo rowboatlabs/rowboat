@@ -45,8 +45,8 @@ export function DeleteAgentDialog({ orgId, agent, hosted, open, onOpenChange, on
         }
     }
     const what = local
-        ? 'It stops on this computer, leaves every space and loses its keys. Its messages and your folder stay.'
-        : `It leaves every space and loses its keys${hosted ? ', and its Maritime VM is deleted' : hosted === undefined ? ' (a Maritime VM goes too)' : ''}. Its messages stay.`
+        ? 'It stops on this computer, leaves every channel and loses its keys. Its messages and your folder stay.'
+        : `It leaves every channel and loses its keys${hosted ? ', and its Maritime VM is deleted' : hosted === undefined ? ' (a Maritime VM goes too)' : ''}. Its messages stay.`
     return (
         <AlertDialog open={open} onOpenChange={(next) => { if (!next) setTyped(''); onOpenChange(next) }}>
             <AlertDialogContent>

@@ -119,9 +119,9 @@ describe('CommandPalette', () => {
         expect(labels.slice(0, 6)).toEqual(['Email', 'Meetings', 'Todo', 'Brain', 'Projects', 'Background agents'])
         expect(labels).toContain('Settings')
         // Visited spaces and DMs, most recent first; never-opened ones stay out.
-        expect(groupTitles('Recent spaces')).toEqual(['Main', 'Pat Lee'])
+        expect(groupTitles('Recent channels')).toEqual(['Main', 'Pat Lee'])
         expect(groupTitles('Recent chats')).toEqual(['Roadmap chat', 'Grocery list'])
-        expect(screen.getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['Spaces', 'Chats', 'Brain', 'Projects'])
+        expect(screen.getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['Channels', 'Chats', 'Brain', 'Projects'])
         // Nothing is searched until something is typed.
         expect(invoke).not.toHaveBeenCalledWith('search:query', expect.anything())
     })
@@ -187,14 +187,14 @@ describe('CommandPalette', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Chats' }))
         fireEvent.change(input, { target: { value: '#Main' } })
         await waitFor(() => expect(optionTitles()).toEqual(['Main']))
-        expect(screen.getByText('Spaces', { selector: '[cmdk-group-heading]' })).toBeInTheDocument()
+        expect(screen.getByText('Channels', { selector: '[cmdk-group-heading]' })).toBeInTheDocument()
         fireEvent.keyDown(input, { key: 'Enter' })
         expect(onNavigate).toHaveBeenCalledWith({ kind: 'space', orgId: 'org', spaceId: 'main' })
         // A bare # lists every space, the ones you keep opening first.
         fireEvent.change(input, { target: { value: '#' } })
         await waitFor(() => expect(optionTitles()).toEqual(['Main', 'design']))
         fireEvent.change(input, { target: { value: '#zzz' } })
-        expect(await screen.findByText('No space matches "zzz".')).toBeInTheDocument()
+        expect(await screen.findByText('No channel matches "zzz".')).toBeInTheDocument()
     })
 
     it('reaches anyone on the roster with @, starting the DM for those without one', async () => {
@@ -253,7 +253,7 @@ describe('CommandPalette', () => {
         // no roster is fetched for it.
         const author = await screen.findByText('Pat Lee')
         expect(invoke).not.toHaveBeenCalledWith('spaces:listMembers', expect.anything())
-        expect(screen.getByText('Files in spaces')).toBeInTheDocument()
+        expect(screen.getByText('Files in channels')).toBeInTheDocument()
         fireEvent.click(author)
         expect(onNavigate).toHaveBeenCalledWith({
             kind: 'space', orgId: 'org', spaceId: 'design',
@@ -264,7 +264,7 @@ describe('CommandPalette', () => {
     it('lands a file hit on the space with a file rail named by asset id', async () => {
         const { input, onNavigate } = open()
         fireEvent.change(input, { target: { value: 'roadmap' } })
-        expect(await screen.findByText('Files in spaces')).toBeInTheDocument()
+        expect(await screen.findByText('Files in channels')).toBeInTheDocument()
         // The path is the row's label (highlighted, so matched on the whole span); the id is what opens.
         fireEvent.click(screen.getByText((_, el) => el?.tagName === 'SPAN' && el.classList.contains('font-mono') && el.textContent === 'docs/roadmap.md'))
         expect(onNavigate).toHaveBeenCalledWith({
@@ -277,9 +277,9 @@ describe('CommandPalette', () => {
         const { input } = open()
         expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
         fireEvent.keyDown(input, { key: 'Tab' })
-        expect(screen.getByRole('button', { name: 'Spaces' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: 'Channels' })).toHaveAttribute('aria-pressed', 'true')
         // The browse lists put what you keep opening first.
-        expect(groupTitles('Spaces')).toEqual(['Main', 'design', 'Activity'])
+        expect(groupTitles('Channels')).toEqual(['Main', 'design', 'Activity'])
         expect(groupTitles('People')).toEqual(['Pat Lee', 'Sam Rivera'])
         fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
         expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')

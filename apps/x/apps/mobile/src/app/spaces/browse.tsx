@@ -63,16 +63,16 @@ export default function BrowseScreen() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 24 }}
     >
-      <Stack.Screen options={{ title: 'Browse spaces' }} />
+      <Stack.Screen options={{ title: 'Browse channels' }} />
       <StatusBanner error={error} />
       {entries === null && !error ? <ActivityIndicator /> : null}
       {entries !== null && (!supported || entries.length === 0) ? (
         <Text style={{ ...type.body, lineHeight: 22, textAlign: 'center', color: colors.tertiaryLabel, paddingTop: 24, paddingHorizontal: 16 }}>
-          {supported ? `${org?.name ?? 'This org'} has no open spaces yet.` : `${org?.name ?? 'This org'} needs a server update to list open spaces.`}
+          {supported ? `${org?.name ?? 'This org'} has no open channels yet.` : `${org?.name ?? 'This org'} needs a server update to list open channels.`}
         </Text>
       ) : null}
       {entries && entries.length > 0 ? (
-        <Group footer="Open spaces anyone in the org can join.">
+        <Group footer="Open channels anyone in the org can join.">
           {entries.map((e, i) => (
             <Row key={e.space.id} first={i === 0} disabled={joining !== null && joining !== e.space.id} onPress={() => void pick(e)}>
               <Glyph icon="sf:number" />

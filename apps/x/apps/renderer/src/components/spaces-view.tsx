@@ -221,7 +221,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             await refreshSpacesOrgs()
             void loadSpaceDirectory(selectedOrg.id)
         } catch (error) {
-            toast(error instanceof Error ? error.message : 'Could not join this space', 'error')
+            toast(error instanceof Error ? error.message : 'Could not join this channel', 'error')
         } finally {
             joinPending.current = false
             setJoining(false)
@@ -294,9 +294,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 </SpaceAccessProvider>
             ) : selection?.spaceId ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
-                    <p>{!directory.loaded ? 'Loading space…' : directory.error ?? 'This space is unavailable or you do not have access.'}</p>
+                    <p>{!directory.loaded ? 'Loading channel…' : directory.error ?? 'This channel is unavailable or you do not have access.'}</p>
                     {directory.error && <Button variant="outline" onClick={() => void loadSpaceDirectory(selectedOrg.id)}>Retry</Button>}
-                    <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>
+                    <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse channels</Button>
                 </div>
             ) : selection?.view === 'browse' ? (
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
@@ -309,7 +309,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ActivityView org={selectedOrg} active={active} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-                    {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}
+                    {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse channels</Button>}
                 </div>
             )}
             </div>
@@ -323,9 +323,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     <FolderOpen className="size-5 text-muted-foreground" />
                 </div>
                 {/* No server record at all: signed out, or the server never answered. */}
-                <h2 className="text-sm font-semibold">Spaces</h2>
+                <h2 className="text-sm font-semibold">Channels</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Where you and your agents work with other people: direct messages, and spaces for whatever you are working on.
+                    Where you and your agents work with other people: direct messages, and channels for whatever you are working on.
                 </p>
                 <div className="mt-4 flex flex-col items-center gap-2">
                     {account && !account.hasSession ? (
@@ -489,7 +489,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const openHuddle = () => {
         const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted })
         if (agents.length === 0) {
-            toast('Add one of your agents to this space to huddle with it', 'info')
+            toast('Add one of your agents to this channel to huddle with it', 'info')
             return
         }
         void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, keyterms: cleanKeyterms(huddleKeyterms({ agents, members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
@@ -696,7 +696,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
      * store follows, and the caller opens it by id.
      */
     const createFile = async (input: spaces.SpacesCreateInput): Promise<spaces.SpacesAssetEntry> => {
-        if (!canActInSpace(org.id, space.id)) throw new Error('Join this space to create files')
+        if (!canActInSpace(org.id, space.id)) throw new Error('Join this channel to create files')
         const { asset } = await invokeSpace('spaces:createAsset', { orgId: org.id, spaceId: space.id, input })
         setEntries((prev) => {
             const next = [...prev.filter((e) => e.id !== asset.id), asset]
@@ -1002,7 +1002,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             await window.ipc.invoke('spaces:unarchiveSpace', { orgId: org.id, spaceId: space.id })
             await refreshSpacesOrgs()
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not unarchive the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not unarchive the channel', 'error')
         } finally {
             setUnarchiving(false)
         }
@@ -1026,9 +1026,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             select({ kind: 'attachment', src: url.href, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
         }}>
         <div className="spaces-surface relative flex-1 min-h-0 flex flex-col">
-            {!member && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm"><span>You’re previewing this open space</span><Button size="sm" onClick={join} disabled={joining}>{joining ? 'Joining…' : 'Join space'}</Button></div>}
+            {!member && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm"><span>You’re previewing this open channel</span><Button size="sm" onClick={join} disabled={joining}>{joining ? 'Joining…' : 'Join channel'}</Button></div>}
             {member && archived && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
-                <span className="flex items-center gap-2"><Archive className="size-3.5 shrink-0 text-muted-foreground" />This space is archived. You can read it, but nobody can post.</span>
+                <span className="flex items-center gap-2"><Archive className="size-3.5 shrink-0 text-muted-foreground" />This channel is archived. You can read it, but nobody can post.</span>
                 {canAdminSpace && <Button size="sm" variant="outline" onClick={() => void unarchive()} disabled={unarchiving}>{unarchiving ? 'Unarchiving…' : 'Unarchive'}</Button>}
             </div>}
             {/* One per pane — covers the stream and thread panes alike. */}
@@ -1064,13 +1064,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <button
                             ref={titleRef}
                             type="button"
-                            aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
+                            aria-label={isDirect ? 'Conversation menu' : 'Channel menu'}
                             className="spaces-title-button shrink"
                         >
                             <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
                                     ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
+                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private channel" className="size-4 shrink-0 text-muted-foreground" />}
                                 <h1 className="truncate text-[15px] font-semibold">{spaceTitle}</h1>
                             </span>
                             <ChevronDown className="spaces-title-chevron size-3.5 shrink-0 text-muted-foreground" />
@@ -1091,20 +1091,20 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 <div className={cn('flex items-center text-[14px] font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                     {isDirect
                                         ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                            : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
+                                            : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private channel" className="size-3.5 text-muted-foreground" />}
                                     <span className="truncate">{spaceTitle}</span>
                                 </div>
                                 <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
                                     {isSelf
                                         ? `Your notes in ${org.name} — just you and your agent`
-                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} space in ${org.name}`}
+                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} channel in ${org.name}`}
                                 </div>
                                 <div className="mt-2 text-xs text-muted-foreground">
                                     {members.length} {members.length === 1 ? 'member' : 'members'}
                                     {here.length > 0 && ` · ${here.length} online`}
                                 </div>
                             </div>
-                            {canAdminSpace && <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</button>}
+                            {canAdminSpace && <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Channel settings</button>}
                             <div className="spaces-menu-sep" />
                             <button type="button" className="spaces-menu-row" onClick={() => setTitleMenuView('bookmarks')}>
                                 <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
@@ -1122,7 +1122,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
                             </button>
                             <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.spaceUrl(org.address, space.id)) }}>
-                                <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
+                                <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy channel link'}
                             </button>
                             {isDirect && (
                                 <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.memberUrl(org.address, directOtherId)) }}>
@@ -1408,7 +1408,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
                                         if (orgId) openSpaceFile(orgId, spaceId, assetId)
-                                        else toast('That file is in a space you are not in', 'error')
+                                        else toast('That file is in a channel you are not in', 'error')
                                     }}
                                     onDeleted={() => { setDocKey(null); select({ kind: 'general' }) }}
                                     crumb={selection.kind === 'file' && crumbRootId && crumbLabel ? {

@@ -104,8 +104,8 @@ export default function InviteScreen() {
       <Text style={{ ...type.body, lineHeight: 22, color: colors.secondaryLabel, paddingHorizontal: 4 }}>
         {allDefaults.size > 0
           ? `Everyone you invite joins ${listNames([...allDefaults.values()].map((n) => `#${n}`))}.`
-          : `Everyone you invite joins ${orgName} and can browse its open spaces.`}
-        {listable.length > 0 ? ' Add spaces to bring them straight there.' : ''}
+          : `Everyone you invite joins ${orgName} and can browse its open channels.`}
+        {listable.length > 0 ? ' Add channels to bring them straight there.' : ''}
       </Text>
 
       {mine === null && !error ? <ActivityIndicator /> : null}

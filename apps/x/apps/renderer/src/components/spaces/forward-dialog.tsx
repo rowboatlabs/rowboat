@@ -117,7 +117,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                         autoFocus
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search topics and spaces…"
+                        placeholder="Search topics and channels…"
                         className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                     />
                 </label>

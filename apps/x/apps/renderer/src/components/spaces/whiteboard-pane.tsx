@@ -295,7 +295,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
      * One number for every writer (shared/spaces.ts).
      */
     const proposeSnapshot = async (json: string, baseVersion: number): Promise<spaces.ProposeChangeResult> => {
-        if (!canActInSpace(org.id, space.id)) throw new Error('Join this space to edit')
+        if (!canActInSpace(org.id, space.id)) throw new Error('Join this channel to edit')
         const encoded = new TextEncoder().encode(json)
         let input: spaces.SpacesProposeInput
         if (encoded.length <= spaces.WHITEBOARD_TEXT_SNAPSHOT_MAX_BYTES) {
@@ -673,7 +673,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                             <PenTool className="size-9 text-muted-foreground" />
                         </WelcomeScreen.Center.Logo>
                         <WelcomeScreen.Center.Heading>
-                            Draw together — everyone in this space sees it live.
+                            Draw together — everyone in this channel sees it live.
                         </WelcomeScreen.Center.Heading>
                     </WelcomeScreen.Center>
                 </WelcomeScreen>

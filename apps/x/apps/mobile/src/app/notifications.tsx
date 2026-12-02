@@ -53,7 +53,7 @@ export default function NotificationsScreen() {
       contentContainerStyle={{ paddingVertical: 12 }}
     >
       <Text style={{ fontSize: 13, lineHeight: 18, color: colors.secondaryLabel, paddingHorizontal: 16, paddingBottom: 12 }}>
-        Push notifications for messages, DMs, and mentions across your spaces.
+        Push notifications for messages, DMs, and mentions across your channels.
       </Text>
       {PUSH_LEVELS.map((option) => (
         <Pressable

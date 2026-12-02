@@ -36,7 +36,7 @@ export function filterSummary(filters: ThreadsFilters, nameOf: (id: string) => s
   const parts = [
     filters.kind === 'all' ? null : THREAD_KINDS.find((k) => k.key === filters.kind)?.label ?? null,
     count(filters.people, nameOf, 'people'),
-    count(filters.spaces, spaceName, 'spaces'),
+    count(filters.spaces, spaceName, 'channels'),
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
@@ -64,7 +64,7 @@ export function ThreadFilters({ filters, onChange, archivedCount, people, nameOf
 }) {
   const colors = useColors();
   const [sheet, setSheet] = useState<'filters' | 'people' | 'spaces' | null>(null);
-  const spaceName = (id: string) => spaces?.find((s) => s.id === id)?.name ?? 'Space';
+  const spaceName = (id: string) => spaces?.find((s) => s.id === id)?.name ?? 'Channel';
   const filtered = isFiltered(filters);
   const summary = filterSummary(filters, nameOf, spaceName);
   const peopleSummary = filterSummary({ ...clearedFilters(filters), people: filters.people }, nameOf, spaceName);
@@ -201,7 +201,7 @@ function FilterSheet({ visible, onClose, kind, onKind, peopleSummary, spacesSumm
       </Group>
       <Group>
         {picker('people', 'sf:person.2', 'People', peopleSummary, true)}
-        {spacesSummary !== undefined ? picker('spaces', 'sf:number', 'Spaces', spacesSummary ?? 'All', false) : null}
+        {spacesSummary !== undefined ? picker('spaces', 'sf:number', 'Channels', spacesSummary ?? 'All', false) : null}
       </Group>
     </BottomSheet>
   );

@@ -296,7 +296,7 @@ describe('the catalogue', () => {
     expect(rest.triggers.map((t) => t.slug)).toEqual(TYPES.map((t) => t.slug));
     expect(rest.triggers[0]!.config).toMatchObject({ required: ['team_id'] });
     expect(await call(agent, 'list_connection_triggers', { app: 'linear' })).toEqual(rest);
-    expect((await gagan().get('/v1/connections/apps/empty/triggers')).body).toMatchObject({ code: 'not_found', message: 'empty is not an app a space could connect: it sends no events and offers no actions' });
+    expect((await gagan().get('/v1/connections/apps/empty/triggers')).body).toMatchObject({ code: 'not_found', message: 'empty is not an app a channel could connect: it sends no events and offers no actions' });
     expect((await gagan().get('/v1/connections/apps/nosuchapp/triggers')).status).toBe(404);
     expect((await gagan().get('/v1/connections/apps/shopify/triggers')).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/cannot be authorised from a link/) });
   });
@@ -365,7 +365,7 @@ describe('connecting an app', () => {
     // Its first words say what will arrive and who set it up.
     const said = (await messages()).slice(before);
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatchObject({ author: { memberId: connection.memberId }, body: 'Connected to Linear by Ramnique. Updates will be posted here for: Issue created. Only what matters to this space is posted.' });
+    expect(said[0]).toMatchObject({ author: { memberId: connection.memberId }, body: 'Connected to Linear by Ramnique. Updates will be posted here for: Issue created. Only what matters to this channel is posted.' });
 
     // The same set again makes nothing new; a changed set removes what was dropped and makes what was added.
     await admin().post(`${base()}/${connection.id}`, { triggers: [{ slug: TYPES[0]!.slug, config: { team_id: 'ENG' } }], actingMode: 'direct' });
@@ -539,9 +539,9 @@ describe('a connection\'s member', () => {
     expect(agents.map((a) => a.agent.id)).not.toContain(id);
     expect((await admin().post(`/v1/agents/${id}/keys`, {})).status).toBe(404);
     expect((await admin().delete(`/v1/agents/${id}`)).status).toBe(404);
-    expect((await admin().post(`/v1/spaces/${otherSpaceId}/members`, { memberIds: [id], actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/only posts updates in its own space/) });
+    expect((await admin().post(`/v1/spaces/${otherSpaceId}/members`, { memberIds: [id], actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/only posts updates in its own channel/) });
     expect((await admin().post('/v1/direct', { memberId: id })).body).toMatchObject({ code: 'invalid_request' });
-    expect((await admin().post(`/v1/spaces/${spaceId}/members/${id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/disconnect it in the space’s settings/) });
+    expect((await admin().post(`/v1/spaces/${spaceId}/members/${id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/disconnect it in the channel’s settings/) });
     expect((await harbor.store.listSpaceMembers(spaceId)).map((m) => m.id)).toContain(id);
     await admin().delete(`${base()}/${c.connection.id}`);
   });
@@ -557,7 +557,7 @@ describe('an authorisation that ends', () => {
     expect(failed.problem).toBe('Linear is not authorised (expired). Authorise it again to resume its updates.');
     await new Promise((r) => setTimeout(r, 200)); // several account checks pass: it says so once
     const said = (await messages()).slice(before);
-    expect(said.map((m) => m.body)).toEqual(['Linear stopped sending updates here: its authorisation ended. An admin can authorise it again in this space\'s settings, under Connections.']);
+    expect(said.map((m) => m.body)).toEqual(['Linear stopped sending updates here: its authorisation ended. An admin can authorise it again in this channel\'s settings, under Connections.']);
 
     const again = (await admin().post(`${base()}/${c.connection.id}/authorize`, { actingMode: 'direct' })).body as { connection: SpaceConnection; authorizeUrl: string };
     expect(again.connection).toMatchObject({ status: 'pending' });
@@ -667,7 +667,7 @@ describe('agents using a connection', () => {
   it('lets every member read once it is on, as the connected account, and says so in the space', async () => {
     const before = (await messages()).length;
     expect((await setAccess('read')).body.connection).toMatchObject({ agentAccess: 'read' });
-    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this space look things up in Linear through this connection. They read it as the connected account, whoever asks.']);
+    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this channel look things up in Linear through this connection. They read it as the connected account, whoever asks.']);
     await setAccess('read'); // unchanged: said once
     expect((await messages()).length).toBe(before + 1);
 
@@ -704,7 +704,7 @@ describe('agents using a connection', () => {
   it('puts a change on a card in the agent\'s thread, runs it once a person allows it, and asks the agent to carry on', async () => {
     const before = (await messages()).length;
     await setAccess('write');
-    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this space use Linear through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.']);
+    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this channel use Linear through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.']);
     const { rootId, invocation } = await turn();
     const args = { team_id: 'ENG', title: 'Safari drops the session cookie' };
     // It has to say where it is working and why; and a person's assistant has no turn to put a card on.
@@ -797,7 +797,7 @@ describe('a server without a control plane', () => {
       const lobby = ((await client.get('/v1/spaces')).body as { spaces: Space[] }).spaces[0]!.id;
       expect((await client.get('/v1/connections/apps')).body).toEqual({ apps: [], available: false });
       expect((await client.get(`/v1/spaces/${lobby}/connections`)).body).toEqual({ connections: [], available: false, filterAvailable: false });
-      expect((await client.post(`/v1/spaces/${lobby}/connections`, { app: 'linear', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: 'this server connects no apps to spaces' });
+      expect((await client.post(`/v1/spaces/${lobby}/connections`, { app: 'linear', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request', message: 'this server connects no apps to channels' });
       const res = await fetch(`${bare.url}${routes.receiveConnectionEvent.path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       expect(res.status).toBe(401);
     } finally {

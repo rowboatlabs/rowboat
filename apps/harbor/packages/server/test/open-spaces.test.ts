@@ -15,7 +15,7 @@ let messageId: string;
 let topicId: string;
 let assetId: string;
 const by = { actingMode: 'direct' };
-const refusal = { code: 'forbidden', message: 'join this space to post' };
+const refusal = { code: 'forbidden', message: 'join this channel to post' };
 const base = () => `/v1/spaces/${spaceId}`;
 const put = (id: string, token: string, content: Buffer<ArrayBuffer>) => fetch(`${harbor.url}/v1/spaces/${id}/blobs`, {
   method: 'PUT', headers: { authorization: `Bearer ${token}`, 'x-blob-sha256': blobHash(content) }, body: content,

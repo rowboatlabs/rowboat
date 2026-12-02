@@ -67,7 +67,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                     })}
                     {shown.length === 0 && (
                         <div className="px-2 py-3 text-xs text-muted-foreground">
-                            {entries.some((e) => e.state !== 'deleted') ? 'No file matches.' : 'This space has no files yet.'}
+                            {entries.some((e) => e.state !== 'deleted') ? 'No file matches.' : 'This channel has no files yet.'}
                         </div>
                     )}
                 </div>

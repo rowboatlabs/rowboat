@@ -79,7 +79,7 @@ export default function ForwardScreen() {
     }
     for (const s of all) {
       if (s.id === space || s.archived) continue;
-      out.push(s.kind === 'direct' ? { space: s.id, label: dmName(s), sub: 'Direct message', kind: 'direct' } : { space: s.id, label: `#${s.name}`, sub: 'Space', kind: 'space' });
+      out.push(s.kind === 'direct' ? { space: s.id, label: dmName(s), sub: 'Direct message', kind: 'direct' } : { space: s.id, label: `#${s.name}`, sub: 'Channel', kind: 'space' });
     }
     return out;
   }, [space, here, topics, all, rosters, me, memberNames]);
@@ -149,7 +149,7 @@ export default function ForwardScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search discussions and spaces"
+              placeholder="Search discussions and channels"
               placeholderTextColor={colors.tertiaryLabel}
               autoCorrect={false}
               style={{ flex: 1, paddingVertical: 12, ...type.body, color: colors.label }}

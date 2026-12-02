@@ -223,7 +223,7 @@ export class Connections {
   /** The app, if a space can connect it: one that has triggers or actions and can be authorised from a link. */
   private async connectableApp(slug: string): Promise<BackendApp> {
     const app = (await this.allApps()).get(slug.toLowerCase());
-    if (!app) throw new HarborError('not_found', `${slug} is not an app a space could connect: it sends no events and offers no actions`);
+    if (!app) throw new HarborError('not_found', `${slug} is not an app a channel could connect: it sends no events and offers no actions`);
     if (!app.managedAuth) throw new HarborError('invalid_request', `${app.name} cannot be authorised from a link yet`);
     return app;
   }
@@ -422,7 +422,7 @@ export class Connections {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canManageConnections(await this.k.store.getMember(ctx.memberId), space));
     const connection = await this.k.store.getConnection(connectionId);
-    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this channel');
     const rows = await this.k.store.listConnectionEvents(connectionId, { ...(opts.outcome ? { outcome: opts.outcome } : {}), limit: opts.limit ?? 50 });
     return rows.map((e) => ({
       id: e.eventId,
@@ -441,12 +441,12 @@ export class Connections {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canManageConnections(await this.k.store.getMember(ctx.memberId), space));
     const connection = await this.k.store.getConnection(connectionId);
-    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this channel');
     return { space, connection, deps: this.requireDeps() };
   }
 
   private requireDeps(): ConnectionsDeps {
-    if (!this.deps) throw new HarborError('invalid_request', 'this server connects no apps to spaces');
+    if (!this.deps) throw new HarborError('invalid_request', 'this server connects no apps to channels');
     return this.deps;
   }
 
@@ -548,7 +548,7 @@ export class Connections {
   private async announce(connection: StoredConnection, byMemberId: string): Promise<void> {
     const by = (await this.k.store.getMember(byMemberId))?.displayName;
     const names = [...new Set(connection.triggers.map((t) => t.name))];
-    const filter = connection.filter && this.jev ? ' Only what matters to this space is posted.' : '';
+    const filter = connection.filter && this.jev ? ' Only what matters to this channel is posted.' : '';
     const body = clean(`Connected to ${connection.app.name}${by ? ` by ${by}` : ''}. Updates will be posted here for: ${names.join(', ')}.${filter}`);
     await this.post(connection, body).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
   }
@@ -560,8 +560,8 @@ export class Connections {
       connection.agentAccess === 'off'
         ? `${by} turned off agents' use of ${app} through this connection.`
         : connection.agentAccess === 'read'
-          ? `${by} let agents in this space look things up in ${app} through this connection. They read it as the connected account, whoever asks.`
-          : `${by} let agents in this space use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`;
+          ? `${by} let agents in this channel look things up in ${app} through this connection. They read it as the connected account, whoever asks.`
+          : `${by} let agents in this channel use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`;
     await this.post(connection, clean(said)).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
   }
 
@@ -728,7 +728,7 @@ export class Connections {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canManageConnections(await this.k.store.getMember(ctx.memberId), space));
     const connection = await this.k.store.getConnection(connectionId);
-    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this channel');
     return (await this.k.store.listConnectionCalls(connectionId, opts.limit ?? 50)).map((c) => ({
       id: c.id,
       tool: c.tool,
@@ -747,7 +747,7 @@ export class Connections {
   private async usable(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ connection: StoredConnection; deps: ConnectionsDeps }> {
     await this.k.requireMember(ctx, spaceId);
     const connection = await this.k.store.getConnection(connectionId);
-    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this space');
+    if (!connection || connection.spaceId !== spaceId) throw new HarborError('not_found', 'no such connection in this channel');
     return { connection, deps: this.requireDeps() };
   }
 
@@ -934,7 +934,7 @@ export class Connections {
       try {
         const next = await this.refresh(connection);
         if (next.status === 'failed') {
-          await this.post(next, clean(`${next.app.name} stopped sending updates here: its authorisation ended. An admin can authorise it again in this space's settings, under Connections.`));
+          await this.post(next, clean(`${next.app.name} stopped sending updates here: its authorisation ended. An admin can authorise it again in this channel's settings, under Connections.`));
         }
       } catch (err) {
         console.log('[harbor] connections: could not check an authorisation', { id: connection.id, error: (err as Error).message });

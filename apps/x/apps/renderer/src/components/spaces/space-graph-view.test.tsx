@@ -27,16 +27,16 @@ describe('the space graph view', () => {
     it('off: tells a member who can turn it on, and gives an admin the way there', async () => {
         invoke.mockResolvedValue(answer('off'))
         view(false)
-        expect(await screen.findByText('The graph is off for this space')).toBeInTheDocument()
-        expect(screen.getByText('An admin of this space can turn it on in Space settings.')).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Open Space settings' })).not.toBeInTheDocument()
+        expect(await screen.findByText('The graph is off for this channel')).toBeInTheDocument()
+        expect(screen.getByText('An admin of this channel can turn it on in Channel settings.')).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Open Channel settings' })).not.toBeInTheDocument()
         cleanup()
 
         const onOpenSettings = vi.fn()
         view(true, onOpenSettings)
         // An admin is told what turning it on sends before they are sent to the switch.
-        expect(await screen.findByText(/sends this space’s messages to Jev/)).toBeInTheDocument()
-        screen.getByRole('button', { name: 'Open Space settings' }).click()
+        expect(await screen.findByText(/sends this channel’s messages to Jev/)).toBeInTheDocument()
+        screen.getByRole('button', { name: 'Open Channel settings' }).click()
         expect(onOpenSettings).toHaveBeenCalled()
     })
 

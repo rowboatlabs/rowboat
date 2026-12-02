@@ -17,7 +17,7 @@ export function AddServerDialog({ onClose, onChoose }: {
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Plus className="size-5" /></span>
                     <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold">Create an organization</span>
-                        <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Create spaces for projects and invite your team.</span>
+                        <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Create channels for projects and invite your team.</span>
                     </span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
                 </button>

@@ -158,7 +158,7 @@ export default function AvailabilityScreen() {
 
       <Group
         label="Pause notifications"
-        footer={paused ? 'No pushes or desktop alerts reach you while paused.' : 'Stops push and desktop notifications from every space for a while.'}
+        footer={paused ? 'No pushes or desktop alerts reach you while paused.' : 'Stops push and desktop notifications from every channel for a while.'}
       >
         {paused ? (
           <Row first>

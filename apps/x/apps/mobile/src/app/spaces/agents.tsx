@@ -135,7 +135,7 @@ export default function AgentsScreen() {
       ) : null}
 
       {others.length > 0 ? (
-        <Group label={`Everyone else’s · ${others.length}`} footer="In spaces you share. Only an agent’s owner can message it or change it.">
+        <Group label={`Everyone else’s · ${others.length}`} footer="In channels you share. Only an agent’s owner can message it or change it.">
           {others.map(({ agent, owner }, i) => (
             <Row
               key={agent.id}

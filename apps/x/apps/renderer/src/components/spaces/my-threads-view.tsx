@@ -124,13 +124,13 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
 
     return (
         <SpacesPage label="Your threads" title="Threads" count={rows.length}
-            subtitle="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
+            subtitle="Threads you started or follow, in every channel. Start a session with /session and a title in any message box."
             toolbar={<>
                 <FilterTabs label="Show threads" value={kind} options={KINDS} onChange={setKind} />
                 <FilterTabs label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
                 <ParticipantFilter chosen={people} options={participantOptions} nameOf={nameOf} onChange={(ids) => setSavedPeople(ids.length ? ids.join(',') : null)} />
-                <SpaceFilter chosen={chosenSpaces} options={spaceOptions} nameOf={(id) => spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown space'}
+                <SpaceFilter chosen={chosenSpaces} options={spaceOptions} nameOf={(id) => spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown channel'}
                     isDirect={(id) => directIds.has(id)}
                     onChange={(ids) => setSavedSpaces(ids.length ? ids.join(',') : null)} />
             </>}>
@@ -151,17 +151,17 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 ? <SpacesEmpty icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</SpacesEmpty>
                 : people.length || chosenSpaces.length
                     ? <SpacesEmpty icon={<Users />} title="No threads match">
-                        Try fewer people or spaces. <button type="button" className="underline" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</button>
+                        Try fewer people or channels. <button type="button" className="underline" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</button>
                     </SpacesEmpty>
                 : kind === 'huddles'
-                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</SpacesEmpty>
+                    ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a channel. Its summary and tasks show up here.</SpacesEmpty>
                 : kind === 'sessions'
                     ? <SpacesEmpty icon={<Timer />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</SpacesEmpty>
                     : kind === 'named'
                         ? <SpacesEmpty icon={<MessagesSquare />} title="No named threads">Discussions you started or follow show up here.</SpacesEmpty>
                         : kind === 'mine'
                             ? <SpacesEmpty icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</SpacesEmpty>
-                            : <SpacesEmpty icon={<MessageSquare />} title="No threads yet">Threads you start or reply to, in any space, show up here.</SpacesEmpty>)}
+                            : <SpacesEmpty icon={<MessageSquare />} title="No threads yet">Threads you start or reply to, in any channel, show up here.</SpacesEmpty>)}
         </SpacesPage>
     )
 }

@@ -159,7 +159,7 @@ export default function MemberScreen() {
       ) : null}
 
       {member && !gone && shared && shared.length > 0 ? (
-        <Group label={self ? 'Your spaces' : 'Spaces you share'}>
+        <Group label={self ? 'Your channels' : 'Channels you share'}>
           {shared.map((s, i) => (
             <Row key={s.id} first={i === 0} onPress={() => router.push({ pathname: '/spaces/chat', params: { org, space: s.id, title: s.name, me } })}>
               <Glyph icon="sf:number" />

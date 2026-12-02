@@ -27,7 +27,7 @@ export function ArchiveSpaceDialog({ orgId, space, open, onOpenChange }: {
             toast(`Archived ${space.name}`, 'success')
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not archive the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not archive the channel', 'error')
         } finally {
             setBusy(false)
         }
@@ -71,7 +71,7 @@ export function DeleteSpaceDialog({ orgId, space, open, onOpenChange }: {
             toast(`Deleted ${space.name}`, 'success')
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not delete the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not delete the channel', 'error')
         } finally {
             setBusy(false)
         }
@@ -82,16 +82,16 @@ export function DeleteSpaceDialog({ orgId, space, open, onOpenChange }: {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete {space.name}?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        Every message, file and membership in this space is deleted for everyone. This cannot be undone. Type the space name to confirm.
+                        Every message, file and membership in this channel is deleted for everyone. This cannot be undone. Type the channel name to confirm.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <Input autoFocus value={typed} placeholder={space.name} aria-label="Space name"
+                <Input autoFocus value={typed} placeholder={space.name} aria-label="Channel name"
                     onChange={(event) => setTyped(event.target.value)}
                     onKeyDown={(event) => { if (event.key === 'Enter') void remove() }} />
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
                     <AlertDialogAction variant="destructive" disabled={!confirmed || busy} onClick={(event) => { event.preventDefault(); void remove() }}>
-                        {busy ? 'Deleting…' : 'Delete space'}
+                        {busy ? 'Deleting…' : 'Delete channel'}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
@@ -121,7 +121,7 @@ export function SpaceVisibilityDialog({ orgId, orgName, space, open, onOpenChang
             toast(next === 'open' ? `${space.name} is now open` : `${space.name} is now private`, 'success')
             onOpenChange(false)
         } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not change who can see the space', 'error')
+            toast(err instanceof Error ? err.message : 'Could not change who can see the channel', 'error')
         } finally {
             setBusy(false)
         }

@@ -185,7 +185,7 @@ describe('the Replicas connector', () => {
     const prompt = String(fake.sends().at(-1)!.body!.message);
     expect(prompt.startsWith('/plan pair with [@Ramnique](#member:ramnique) on it')).toBe(true); // its mention goes only before a command, so Replicas runs it
     expect(prompt).toContain('Earlier in this thread:\n[@Ramnique](#member:ramnique): [@Harsh](#member:harsh) can you check the totals?');
-    expect(prompt).toContain(`You are [@Claude](#member:${claude.id}) in Rowboat, and this request comes from [@Harsh](#member:harsh) in the space "Payments"`);
+    expect(prompt).toContain(`You are [@Claude](#member:${claude.id}) in Rowboat, and this request comes from [@Harsh](#member:harsh) in the channel "Payments"`);
     expect(prompt).toContain('Agents see only messages that mention them');
   });
 

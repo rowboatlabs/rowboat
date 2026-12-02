@@ -70,7 +70,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 }}
             >
             <SpacesPage label="All files" title="Files" count={liveFiles}
-                subtitle="Docs, boards and uploads everyone in this space can open. Drop files anywhere here to upload."
+                subtitle="Docs, boards and uploads everyone in this channel can open. Drop files anywhere here to upload."
                 actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>

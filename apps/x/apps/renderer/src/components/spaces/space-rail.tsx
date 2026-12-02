@@ -44,7 +44,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
             </div>
             {/* A column, so the navigation can pin its Invite row to the foot. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
-                {onOpenBrowse && <button className="spaces-rail-row text-left text-sm" onClick={() => onOpenBrowse(org.id)}>Browse spaces</button>}
+                {onOpenBrowse && <button className="spaces-rail-row text-left text-sm" onClick={() => onOpenBrowse(org.id)}>Browse channels</button>}
                 <ServerSpaceNavigation onOpenActivity={onOpenActivity} activityActive={activityActive}
                     onOpenAgents={onOpenAgents} agentsActive={agentsActive} org={org} spaceId={spaceId} onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenThreads={onOpenThreads} threadsActive={threadsActive} showDiscussions={false} />
             </div>

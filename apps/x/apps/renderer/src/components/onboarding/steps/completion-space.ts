@@ -40,7 +40,7 @@ export function useCompletionSpace(enabled: boolean) {
       setNeeded(account.signedIn && orgs.length === 0)
       setName(suggestedSpaceName(account.accessToken))
     }).catch(() => {
-      if (!cancelled) setError('Could not check your spaces. Please try again.')
+      if (!cancelled) setError('Could not check your channels. Please try again.')
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
@@ -65,7 +65,7 @@ export function useCompletionSpace(enabled: boolean) {
       }
       onComplete()
     } catch {
-      setError('Could not create your space. Please try again.')
+      setError('Could not create your channel. Please try again.')
     } finally {
       inFlight.current = false
       setBusy(false)

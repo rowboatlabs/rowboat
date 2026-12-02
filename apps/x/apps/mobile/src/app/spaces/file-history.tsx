@@ -88,7 +88,7 @@ export default function FileHistoryScreen() {
     const current = head ?? version + 1;
     Alert.alert(
       `Restore “${baseName(path)}” to v${version}?`,
-      `This saves v${version}’s content as v${current + 1} for everyone in the space. Nothing is lost: v${current} stays in history, so you can come back to it the same way.`,
+      `This saves v${version}’s content as v${current + 1} for everyone in the channel. Nothing is lost: v${current} stays in history, so you can come back to it the same way.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

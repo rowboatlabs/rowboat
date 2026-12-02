@@ -123,7 +123,7 @@ export default function MyThreadsScreen() {
   const archivedCount = (ended ?? []).filter((t) => myThreadMatches(t, filters.kind, me)).length;
   const spaceOptions = [...new Map([...ofKind, ...all.filter((t) => filters.spaces.includes(t.spaceId))].map((t) => [t.spaceId, { id: t.spaceId, name: whereOf(t) }])).values()];
   const people = [...new Set(ofKind.flatMap((t) => participantsOf(t.root)))];
-  const summary = filterSummary(filters, nameOf, (id) => spaceOptions.find((s) => s.id === id)?.name ?? 'Space');
+  const summary = filterSummary(filters, nameOf, (id) => spaceOptions.find((s) => s.id === id)?.name ?? 'Channel');
   const clearAction = { label: 'Clear filters', onPress: () => setFilters(clearedFilters(filters)) };
 
   const items: ThreadItem[] = rows.map((t) => ({
@@ -183,7 +183,7 @@ export default function MyThreadsScreen() {
         ) : filters.kind === 'mine' ? (
           <ThreadsEmpty icon="sf:bubble.left" title="No threads started by you" detail="Threads whose first message you posted show up here." action={clearAction} />
         ) : (
-          <ThreadsEmpty icon="sf:bubble.left" title="No threads yet" detail="Threads you start or reply to, in any space, show up here." />
+          <ThreadsEmpty icon="sf:bubble.left" title="No threads yet" detail="Threads you start or reply to, in any channel, show up here." />
         )
       ) : null}
       <ThreadOptionsSheet
