@@ -66,6 +66,11 @@ export interface ChartEdit {
     /** The menu on a box, so nothing needs a drag. */
     podMenu: (pod: Pod) => ReactNode
     positionMenu: (position: Position) => ReactNode
+    /**
+     * The chart itself is being edited, not a draft of it (2026-12-02, Arjun: "editable in place"): a pod's name
+     * opens its channel as on a chart that is only read, so it is renamed from its menu.
+     */
+    inPlace?: boolean
 }
 
 /** The props that make an element a place to drop on. A box that takes a drag stops it there, so a pod under the pointer never also counts as empty canvas. */
@@ -487,7 +492,7 @@ function PodHead({ pod, view, staff }: { pod: Pod; view: CanvasView; /** How man
                 <Mark aria-label={pod.visibility === 'private' ? 'Private pod' : undefined} aria-hidden={pod.visibility === 'private' ? undefined : true} className="size-3 shrink-0 text-muted-foreground" />
                 {renaming ? (
                     <RenameInput value={pod.name} label="Pod name" className="text-[12.5px] font-semibold leading-5" onDone={(value) => edit.onRename('pod', pod.id, value)} />
-                ) : view.edit ? (
+                ) : view.edit && !view.edit.inPlace ? (
                     // In a draft the name is typed over where it stands; the space is opened from the chart as it is read.
                     <button type="button" title="Rename" onClick={edit ? () => edit.onStartRename('pod', pod.id) : undefined} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 focus-visible:underline focus-visible:outline-none">
                         {pod.name}

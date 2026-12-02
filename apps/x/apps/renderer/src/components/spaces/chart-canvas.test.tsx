@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, agent }: { name: string; agent?: boolean }) => <span data-testid="avatar" data-agent={agent ? 'true' : 'false'}>{name[0]}</span> }))
 
-import { ChartCanvas, type ChartFilter } from './chart-canvas'
+import { ChartCanvas, type ChartEdit, type ChartFilter } from './chart-canvas'
 import { memberMap, pod, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 
 // The org chart's canvas (2026-12-01): what it draws of a chart, and what
@@ -120,6 +120,25 @@ describe('the org chart canvas', () => {
         // Scout leads backend too, whose channel is regular: no DRI there. Nor on a box someone else holds.
         expect(box('p-be-lead').querySelector('[data-position-dri]')).toBeNull()
         expect(box('p-fe-lead').querySelector('[data-position-dri]')).toBeNull()
+    })
+
+    it('edited in place, a pod’s name still opens its channel, a box can be dragged, and each carries its menu (2026-12-02)', () => {
+        const edit: ChartEdit = {
+            pending: { pods: new Set(), positions: new Set() }, problems: { pods: new Set(), positions: new Set() },
+            onDragStart: vi.fn(), onDragEnd: vi.fn(), accepts: () => false, onDrop: vi.fn(), renaming: null, onStartRename: vi.fn(), onRename: vi.fn(),
+            podMenu: (p) => <button type="button">Options for pod {p.name}</button>, positionMenu: (p) => <button type="button">Options for {p.title}</button>,
+            inPlace: true,
+        }
+        render(<ChartCanvas orgId="org" chart={sampleChart()} members={memberMap()} filter="everyone" onOpenPosition={onOpenPosition} onOpenPod={onOpenPod} edit={edit} />)
+        fireEvent.click(within(podPanel('sales')).getByRole('button', { name: 'sales' }))
+        expect(onOpenPod).toHaveBeenCalledWith('s-sales')
+        expect(edit.onStartRename).not.toHaveBeenCalled()
+        expect(podPanel('sales')).toHaveAttribute('draggable', 'true')
+        expect(within(podPanel('sales')).getByRole('button', { name: 'Options for pod sales' })).toBeInTheDocument()
+        expect(within(box('p-sales')).getByRole('button', { name: 'Options for Head of Sales' })).toBeInTheDocument()
+        // A position's title opens its panel; a double click types over it.
+        fireEvent.doubleClick(within(box('p-sales')).getByRole('button', { name: 'Head of Sales' }))
+        expect(edit.onStartRename).toHaveBeenCalledWith('position', 'p-sales')
     })
 
     it('an autonomous channel whose DRI left says no agent runs it yet', () => {

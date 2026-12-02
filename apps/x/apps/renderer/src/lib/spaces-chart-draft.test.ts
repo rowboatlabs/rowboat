@@ -5,7 +5,7 @@ import {
     touchedPods,
     changeDraft, endDraft, getDraftSession, movePod, movePosition, pendingIn, pushHistory, redoHistory, removePod, removePosition, renamePod, renamePosition,
     resetDraftSessions, reviewDraft, startDraft, undoHistory,
-    moveToChannel, setPodAutonomous, setPodVisibility, shareChannel,
+    inverseChartOps, isBigChange, moveToChannel, setPodAutonomous, setPodVisibility, shareChannel,
     type DraftChart, type Gesture, type SpaceFacts,
 } from './spaces-chart-draft'
 import { memberMap, pod, sampleChart } from './spaces-chart-fixtures.test-util'
@@ -659,6 +659,71 @@ describe('a pod’s channel (2026-12-02: "pods share the same channel")', () => 
         expect(diffChartOps(sampleChart(), done(renamePod(put, adopted.id, 'brand')))[0]).toEqual({ op: 'create_pod', ref: adopted.id, name: 'brand', space: 's-design', parent: 'product', lead: { title: 'Lead' } })
         // A space may already have pods: it is one more.
         expect(applyChartOps(sampleChart(), [{ op: 'adopt_space', spaceId: 's-sales' }]).draft.pods.filter((p) => p.spaceId === 's-sales')).toHaveLength(2)
+    })
+})
+
+describe('undoing a batch that was applied (2026-12-02, editing in place)', () => {
+    /** Apply a gesture as Harbor would, with `ids` for what it made, and answer the batch that undoes it. */
+    function undoOf(gesture: (d: DraftChart) => Gesture, ids: { pods?: Record<string, string>; positions?: Record<string, string> } = {}, before = sampleChart()) {
+        const draft = done(gesture(lens(before)))
+        const ops = diffChartOps(before, draft)
+        // Harbor's answer: the drafted chart, with the ids it gave in place of the batch's names.
+        const rename = (id: string): string => ids.pods?.[id] ?? ids.positions?.[id] ?? id
+        const drawn = lens(before, ops)
+        const after: spaces.Chart = {
+            pods: drawn.pods.map(({ origin: _o, ...p }) => ({ ...p, id: rename(p.id), spaceId: rename(p.spaceId), ...(p.parent ? { parent: rename(p.parent) } : {}) })),
+            positions: drawn.positions.map(({ origin: _o, manualSpec: _m, ...p }) => ({ ...p, id: p.id.startsWith('lead:') ? `L-${rename(p.podId)}` : rename(p.id), podId: rename(p.podId) })),
+        }
+        return { ops, inverse: inverseChartOps({ before, draft, after, created: { pods: ids.pods ?? {}, positions: ids.positions ?? {} } }) }
+    }
+
+    it('puts back a holder, a title, a lead and a pod’s place', () => {
+        expect(undoOf((d) => fillPosition(d, 'p-sdr-2', 'tushar')).inverse).toEqual([{ op: 'update_position', position: 'p-sdr-2', holder: null }])
+        // A swap within a pod is undone as a swap.
+        expect(undoOf((d) => fillPosition(d, 'p-sales', 'priya')).inverse).toEqual([
+            { op: 'update_position', position: 'p-sales', holder: 'arjun' },
+            { op: 'update_position', position: 'p-sdr-1', holder: 'priya' },
+        ])
+        expect(undoOf((d) => renamePosition(d, 'p-sdr-1', 'AE')).inverse).toEqual([{ op: 'update_position', position: 'p-sdr-1', title: 'SDR' }])
+        // The old lead leads again: Harbor takes the lead from the other.
+        expect(undoOf((d) => makeLead(d, 'p-sdr-1')).inverse).toEqual([{ op: 'update_position', position: 'p-sales', lead: true }])
+        expect(undoOf((d) => movePod(d, 'sales', 'product')).inverse).toEqual([{ op: 'update_pod', pod: 'sales', parent: null }])
+        expect(undoOf((d) => movePosition(d, 'p-fe-1', 'backend')).inverse).toEqual([{ op: 'update_position', position: 'p-fe-1', pod: 'frontend' }])
+        expect(undoOf((d) => moveToChannel(d, 'sales', 's-frontend', new Map())).inverse).toEqual([{ op: 'update_pod', pod: 'sales', space: 's-sales' }])
+    })
+
+    it('removes what the gesture made, by the id Harbor gave it', () => {
+        const pod = undoOf((d) => addPod(d, 'product', 'priya'), { pods: { 'new:pod001': 'P9' } })
+        expect(pod.inverse).toEqual([{ op: 'remove_pod', pod: 'P9' }])
+        const position = undoOf((d) => addPosition(d, 'sales', { title: 'Closer', holder: 'tushar' }), { positions: { 'new:p001': 'X1' } })
+        expect(position.inverse).toEqual([{ op: 'remove_position', position: 'X1' }])
+    })
+
+    it('makes again what the gesture removed, in the channel it was in', () => {
+        expect(undoOf((d) => removePosition(d, 'p-fe-1')).inverse).toEqual([
+            { op: 'create_position', ref: 'new:u001', pod: 'frontend', title: 'Frontend Engineer', holder: 'scout', manual: { assetId: 'a-fe' } },
+        ])
+        expect(undoOf((d) => removePod(d, sampleChart(), 'sales')).inverse).toEqual([
+            { op: 'create_pod', ref: 'new:undo001', name: 'sales', space: 's-sales', lead: { title: 'Head of Sales', holder: 'arjun' } },
+            { op: 'create_position', ref: 'new:u001', pod: 'new:undo001', title: 'SDR', holder: 'priya' },
+            { op: 'create_position', ref: 'new:u002', pod: 'new:undo001', title: 'SDR' },
+            { op: 'create_position', ref: 'new:u003', pod: 'new:undo001', title: 'SDR' },
+        ])
+    })
+
+    it('asks first of a batch that moves people, manuals or tasks, and not of a small one', () => {
+        expect(isBigChange([{ op: 'update_position', position: 'p', holder: 'x' }, { op: 'create_position', pod: 'a', title: 'T' }, { op: 'update_pod', pod: 'a', name: 'b' }])).toBe(false)
+        expect(isBigChange([{ op: 'remove_pod', pod: 'a' }])).toBe(true)
+        expect(isBigChange([{ op: 'update_pod', pod: 'a', parent: null }])).toBe(true)
+        expect(isBigChange([{ op: 'update_pod', pod: 'a', space: 's' }])).toBe(true)
+        expect(isBigChange([{ op: 'update_position', position: 'p', pod: 'b' }])).toBe(true)
+    })
+
+    it('leaves alone what someone else changed meanwhile', () => {
+        const before = sampleChart()
+        const draft = done(fillPosition(lens(before), 'p-sdr-2', 'tushar'))
+        const after = lens(before, [...diffChartOps(before, draft), { op: 'update_position', position: 'p-fe-2', holder: 'priya' }])
+        expect(inverseChartOps({ before, draft, after: { pods: after.pods, positions: after.positions }, created: { pods: {}, positions: {} } })).toEqual([{ op: 'update_position', position: 'p-sdr-2', holder: null }])
     })
 })
 

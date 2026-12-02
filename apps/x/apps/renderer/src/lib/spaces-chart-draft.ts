@@ -804,6 +804,112 @@ export function removePod(draft: DraftChart, base: Chart, podId: string): Gestur
     return { draft: { pods, positions } }
 }
 
+// --- undoing a batch that was applied --------------------------------------------------------
+
+/**
+ * What applied a gesture: the changes it sent, as `diffChartOps` wrote them,
+ * the draft they were written from, and what Harbor answered.
+ */
+export interface AppliedGesture {
+    /** The chart before the batch. */
+    before: Chart
+    /** The draft the batch was written from: pods and positions it made go by their `new:<name>`. */
+    draft: DraftChart
+    /** The chart Harbor answered with, after the batch. */
+    after: Chart
+    /** The id Harbor gave each `new:<name>` (spaces.SpacesChartApplied `created`). */
+    created: { pods: Record<string, string>; positions: Record<string, string> }
+}
+
+/**
+ * The batch that undoes an applied one (2026-12-02, Arjun: the chart is
+ * edited in place, and each small act has Undo). It is the pen again: the
+ * chart as it came back, with what the gesture touched put back as it was,
+ * diffed into changes. Only the pods the gesture changed (`touchedPods`, as
+ * Harbor counts them) and their positions are put back, so a change someone
+ * else made meanwhile is left alone. What the gesture made is removed (it has
+ * an id now, `created`); what it removed is made again, in the channel it was
+ * in, with new ids, since Harbor cannot bring back an id. Membership a batch
+ * gave, manuals it copied and tasks it moved stay as they are: undo puts the
+ * chart back, not everything applying it did.
+ */
+export function inverseChartOps(applied: AppliedGesture): ChartOp[] {
+    const { before, after, created } = applied
+    const realPod = (id: string): string => created.pods[id] ?? id
+    const touched = new Set([...touchedPods(before, applied.draft)].map(realPod))
+    const beforePods = new Map(before.pods.map((p) => [p.id, p]))
+    const afterPods = new Map(after.pods.map((p) => [p.id, p]))
+    const target = toDraft(after)
+    const taken = new Set<string>()
+    const fresh = (stem: string): string => {
+        const id = freshRef((ref) => taken.has(ref), stem)
+        taken.add(id)
+        return id
+    }
+    // A pod made again goes by a new name in the batch, and so do the positions in it.
+    const remade = new Map<string, string>()
+    const podId = (id: string): string => remade.get(id) ?? id
+    let pods = target.pods
+    for (const id of touched) {
+        const was = beforePods.get(id)
+        const now = afterPods.get(id)
+        if (!was && now) pods = pods.filter((p) => p.id !== id)
+        else if (was && !now) {
+            const ref = fresh('undo')
+            remade.set(id, ref)
+            const { parentHidden: _hidden, ...rest } = was
+            pods = [...pods, { ...rest, id: ref, origin: 'new' }]
+        } else if (was && now) {
+            const { parent: _parent, purpose: _purpose, parentHidden: _hidden, dri: _dri, ...rest } = now
+            pods = pods.map((p) => (p.id !== id ? p : {
+                ...rest, origin: 'chart',
+                name: was.name, spaceId: was.spaceId, spaceName: was.spaceName, visibility: was.visibility, archived: was.archived, autonomous: was.autonomous,
+                ...(was.dri ? { dri: was.dri } : {}), ...(was.purpose ? { purpose: was.purpose } : {}), ...(was.parent ? { parent: was.parent } : {}), ...(was.parentHidden ? { parentHidden: true } : {}),
+            }))
+        }
+    }
+    // A pod made again under one that was made again: its parent goes by its new name too.
+    pods = pods.map((p) => (p.parent !== undefined && remade.has(p.parent) ? { ...p, parent: remade.get(p.parent)! } : p))
+
+    const beforePositions = new Map(before.positions.map((p) => [p.id, p]))
+    const afterPositions = new Map(after.positions.map((p) => [p.id, p]))
+    const inTouched = (p: spaces.Position | undefined): boolean => p !== undefined && touched.has(p.podId)
+    let positions = target.positions
+    for (const id of new Set([...beforePositions.keys(), ...afterPositions.keys()])) {
+        const was = beforePositions.get(id)
+        const now = afterPositions.get(id)
+        if (!inTouched(was) && !inTouched(now)) continue
+        if (!was && now) positions = positions.filter((p) => p.id !== id)
+        else if (was && !now) {
+            const home = podId(was.podId)
+            // The lead of a pod made again is the lead it is made with.
+            const lead = was.lead && home !== was.podId
+            const { manual: _manual, current: _current, ...rest } = was
+            positions = [...positions, {
+                ...rest, id: lead ? madeWithId(home) : fresh('u'), podId: home, origin: lead ? 'made-with' : 'new',
+                // A manual is a file in the channel, which a pod taken off the chart leaves where it was.
+                ...(was.manual ? { manualSpec: { assetId: was.manual.assetId } } : {}),
+            }]
+        } else if (was && now) {
+            const { holder: _holder, ...rest } = now
+            positions = positions.map((p) => (p.id !== id ? p : { ...rest, origin: 'chart', title: was.title, lead: was.lead, podId: podId(was.podId), ...(was.holder ? { holder: was.holder } : {}) }))
+        }
+    }
+    return diffChartOps(after, { pods, positions })
+}
+
+/**
+ * Whether a batch is one to ask about before it is applied in place
+ * (2026-12-02): it takes a pod off the chart, or moves a pod or a position,
+ * which moves people, manuals or tasks between channels that Undo does not
+ * move back.
+ */
+export function isBigChange(ops: readonly ChartOp[]): boolean {
+    return ops.some((op) => (op.op === 'remove_pod' && !op.pod.startsWith('new:'))
+        || (op.op === 'update_pod' && (op.parent !== undefined || op.space !== undefined))
+        || (op.op === 'update_position' && op.pod !== undefined))
+}
+
 // --- what is pending ------------------------------------------------------------------------
 
 /** The pods and positions the draft made or changed, for the canvas to mark. */
