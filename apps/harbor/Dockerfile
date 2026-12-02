@@ -35,6 +35,7 @@ RUN corepack enable
 WORKDIR /harbor
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/agent-runtime/package.json packages/agent-runtime/
 COPY packages/server/package.json packages/server/
 RUN pnpm install --frozen-lockfile
 COPY packages ./packages

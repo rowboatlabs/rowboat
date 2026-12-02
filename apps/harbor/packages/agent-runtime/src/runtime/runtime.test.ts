@@ -10,7 +10,7 @@ import {
     type TurnStreamEvent,
     isDurableTurnEvent,
     reduceTurn,
-} from "@x/shared/dist/turns.js";
+} from "../turns.js";
 import type { IAgentResolver } from "./agent-resolver.js";
 import type { TurnExecution, TurnOutcome } from "./api.js";
 import { TurnDependencyError, TurnInputError } from "./api.js";
@@ -34,7 +34,7 @@ import type {
 } from "./permission.js";
 import { composeModelRequest } from "./compose-model-request.js";
 import { TurnRuntime } from "./runtime.js";
-import { getCurrentUseCase } from "../../analytics/use_case.js";
+import { getCurrentUseCase } from "./use-case.js";
 import type {
     IToolRegistry,
     RuntimeTool,
@@ -42,15 +42,9 @@ import type {
     ToolExecutionContext,
 } from "./tool-registry.js";
 
-// createTurn defaults an omitted maxModelCalls from the fs-backed settings
-// module; mock it so tests stay hermetic (no real WorkDir reads) and can
-// steer the configured global limit.
-const turnLimitsMock = vi.hoisted(() => ({ maxModelCalls: 50 }));
-vi.mock("../../config/turn_limits.js", () => ({
-    loadTurnLimitsSettings: async () => ({
-        maxModelCalls: turnLimitsMock.maxModelCalls,
-    }),
-}));
+// createTurn defaults an omitted maxModelCalls from the host's setting; the
+// tests steer it through the injected dependency.
+const turnLimitsMock = { maxModelCalls: 50 };
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -354,6 +348,7 @@ function makeRuntime(opts: {
         lifecycleBus: bus,
         turnEventBus,
         usageReporter: usage,
+        defaultMaxModelCalls: async () => turnLimitsMock.maxModelCalls,
     });
     return { runtime, repo, models, checker, classifier, bus, turnEventBus, usage };
 }

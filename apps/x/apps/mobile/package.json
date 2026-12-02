@@ -68,7 +68,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "eas-build-post-install": "cd ../../../harbor && pnpm install --filter ./packages/protocol --no-frozen-lockfile && pnpm --filter ./packages/protocol run build && cd ../x && pnpm --filter @x/shared --filter @x/spaces-client --filter @x/client run build"
+    "eas-build-post-install": "cd ../../../harbor && pnpm install --filter ./packages/protocol --filter ./packages/agent-runtime --no-frozen-lockfile && pnpm --filter ./packages/protocol --filter ./packages/agent-runtime run build && cd ../x && pnpm --filter @x/shared --filter @x/spaces-client --filter @x/client run build"
   },
   "private": true
 }
