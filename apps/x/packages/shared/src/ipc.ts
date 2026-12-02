@@ -4336,7 +4336,14 @@ export const ipcSchemas = {
   // for it, and starting a call. The key stays in main: only the WebRTC offer and answer cross.
   'huddle:liveAvailable': {
     req: z.null(),
-    res: z.object({ available: z.boolean(), model: z.string().optional(), voice: z.string().optional() }),
+    // `via`: Rowboat's gateway (signed in, it serves GPT-Live) or the local key (2026-12-02).
+    res: z.object({ available: z.boolean(), via: z.enum(['rowboat', 'local']).optional(), model: z.string().optional(), voice: z.string().optional() }),
+  },
+  // Rowboat's gateway is ending a GPT-Live call it runs, or has (2026-12-02): out of credits, the time
+  // limit, or it lost the call (which is then no longer metered, so the window starts it again).
+  'huddle:liveClosed': {
+    req: z.object({ sessionId: z.string(), reason: z.enum(['ended', 'credits', 'time_limit', 'connection_lost']), final: z.boolean() }),
+    res: z.null(),
   },
   // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
   'huddle:liveVoices': {
@@ -4354,7 +4361,7 @@ export const ipcSchemas = {
       // The voice picked on the start screen, for the whole call; absent, the agent's default.
       voice: z.string().max(200).optional(),
     }),
-    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string() }),
+    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string(), via: z.enum(['rowboat', 'local']).optional() }),
   },
   // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
   // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the

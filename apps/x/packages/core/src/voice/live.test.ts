@@ -6,8 +6,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Huddles on GPT-Live (2026-12-02): the key is read in the main process and
 // the call is started there; the window only sees the connection answer.
 
-const h = vi.hoisted(() => ({ dir: '' }));
+const h = vi.hoisted(() => ({ dir: '', signedIn: false, liveVoice: false }));
 vi.mock('../config/config.js', () => ({ get WorkDir() { return h.dir; } }));
+vi.mock('../account/account.js', () => ({ isSignedIn: async () => h.signedIn }));
+vi.mock('../auth/tokens.js', () => ({ getAccessToken: async () => 'jwt' }));
+vi.mock('../config/remote-config.js', () => ({ getRemoteConfig: async () => ({ websocketApiUrl: 'https://ws.rowboat.test', liveVoice: h.liveVoice }) }));
+
+// The gateway's socket, faked: it answers a start with a call, or refuses.
+const g = vi.hoisted(() => ({ sockets: [] as Array<{ url: string; protocols: unknown; sent: string[]; say: (m: unknown) => void; close: () => void }>, refuse: false }));
+class FakeGatewaySocket {
+    readyState = 1;
+    sent: string[] = [];
+    private listeners = new Map<string, Array<(e: { data?: unknown }) => void>>();
+    constructor(public url: string, public protocols: unknown) {
+        g.sockets.push(this);
+        setTimeout(() => (g.refuse ? this.emit('error') : this.emit('open')), 0);
+    }
+    addEventListener(type: string, fn: (e: { data?: unknown }) => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
+    send(data: string) {
+        this.sent.push(data);
+        if (JSON.parse(data).type === 'start') setTimeout(() => this.say({ type: 'answer', sessionId: 'live_gw', sdp: 'gateway answer' }), 0);
+    }
+    close() { this.emit('close'); }
+    say(message: unknown) { this.emit('message', JSON.stringify(message)); }
+    emit(type: string, data?: unknown) { for (const fn of this.listeners.get(type) ?? []) fn({ data }); }
+}
 
 let live: typeof import('./live.js');
 let calls: Array<{ url: string; init: RequestInit }> = [];
@@ -19,6 +42,11 @@ beforeEach(async () => {
     h.dir = await fs.mkdtemp(path.join(os.tmpdir(), 'huddle-live-'));
     await fs.mkdir(path.join(h.dir, 'config'));
     calls = [];
+    h.signedIn = false;
+    h.liveVoice = false;
+    g.sockets = [];
+    g.refuse = false;
+    vi.stubGlobal('WebSocket', FakeGatewaySocket);
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
         calls.push({ url, init });
         return reply();
@@ -40,7 +68,7 @@ describe('liveAvailability', () => {
 
     it('is on with a key, on GPT-Live 1.1, with a voice only when one is set for every agent', async () => {
         await writeConfig({ apiKey: 'sk-test' });
-        expect(await live.liveAvailability()).toEqual({ available: true, model: 'gpt-live-1.1' });
+        expect(await live.liveAvailability()).toEqual({ available: true, via: 'local', model: 'gpt-live-1.1' });
         await writeConfig({ apiKey: 'sk-test', voice: 'meridian' });
         expect(await live.liveAvailability()).toMatchObject({ voice: 'meridian' });
     });
@@ -80,7 +108,7 @@ describe('startLiveSession', () => {
         reply = () => new Response(JSON.stringify({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer' } }), { status: 201 });
         const out = await live.startLiveSession({ sdp: 'offer', instructions: 'Be brief.', agent: { id: 'A1', name: 'Atlas' } });
         const voice = live.voiceFor({ voices: {} }, { id: 'A1', name: 'Atlas' });
-        expect(out).toEqual({ sessionId: 'live_1', sdp: 'answer', model: 'gpt-live-1.1', voice });
+        expect(out).toEqual({ sessionId: 'live_1', sdp: 'answer', model: 'gpt-live-1.1', voice, via: 'local' });
         expect(calls).toHaveLength(1);
         expect(calls[0]!.url).toBe('https://api.openai.com/v1/live/sessions');
         expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test');
@@ -115,10 +143,63 @@ describe('startLiveSession', () => {
     });
 
     it("says what OpenAI said when it refuses, and never calls out without a key", async () => {
-        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/needs an OpenAI key/);
+        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/needs a Rowboat sign-in, or an OpenAI key/);
         expect(calls).toHaveLength(0);
         await writeConfig({ apiKey: 'sk-test' });
         reply = () => new Response(JSON.stringify({ error: { message: 'No access to gpt-live-1.1' } }), { status: 403 });
         await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow('GPT-Live couldn’t start the call (403): No access to gpt-live-1.1');
+    });
+});
+
+// Rowboat's gateway (2026-12-02): signed in, and it serves GPT-Live.
+describe('through the gateway', () => {
+    const atlas = { id: 'A1', name: 'Atlas' };
+
+    it('is used when signed in and the gateway serves GPT-Live, even with a local key', async () => {
+        await writeConfig({ apiKey: 'sk-test' });
+        h.signedIn = true;
+        expect((await live.liveAvailability()).via).toBe('local');
+        h.liveVoice = true;
+        expect(await live.liveAvailability()).toEqual({ available: true, via: 'rowboat', model: 'gpt-live-1.1' });
+        const out = await live.startLiveSession({ sdp: 'offer', instructions: 'Be brief.', agent: atlas, voice: 'halo', history: [{ role: 'user', text: 'Hi' }] });
+        expect(out).toEqual({ sessionId: 'live_gw', sdp: 'gateway answer', model: 'gpt-live-1.1', voice: 'halo', via: 'rowboat' });
+        expect(calls).toHaveLength(0);
+        expect(g.sockets[0]!.url).toBe('wss://ws.rowboat.test/openai/live');
+        expect(g.sockets[0]!.protocols).toEqual(['bearer', 'jwt']);
+        expect(JSON.parse(g.sockets[0]!.sent[0]!)).toEqual({ type: 'start', sdp: 'offer', instructions: 'Be brief.', voice: 'halo', history: [{ role: 'user', text: 'Hi' }] });
+    });
+
+    it('offers only the nine built-in voices, and sends the agent’s own for a voice only the local key has', async () => {
+        await writeConfig({ apiKey: 'sk-test', voices: { Atlas: 'voice_mine' } });
+        h.signedIn = true;
+        h.liveVoice = true;
+        const { voices, defaults } = await live.liveVoices([atlas]);
+        expect(voices.map((v) => v.id)).toEqual([...live.AGENT_VOICES]);
+        expect(live.AGENT_VOICES).toContain(defaults.A1);
+        const out = await live.startLiveSession({ sdp: 'offer', instructions: '', agent: atlas, voice: 'voice_mine' });
+        expect(out.voice).toBe(defaults.A1);
+    });
+
+    it('falls back to the local key when the gateway can’t start the call, and says so when there is none', async () => {
+        h.signedIn = true;
+        h.liveVoice = true;
+        g.refuse = true;
+        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/out of Rowboat credits/);
+        await writeConfig({ apiKey: 'sk-test' });
+        reply = () => new Response(JSON.stringify({ session: { id: 'live_own' }, transport: { type: 'webrtc', sdp: 'answer' } }), { status: 201 });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect((await live.startLiveSession({ sdp: 'offer', instructions: '' })).via).toBe('local');
+    });
+
+    it('tells listeners when the gateway is ending a call, and why', async () => {
+        h.signedIn = true;
+        h.liveVoice = true;
+        const ends: unknown[] = [];
+        const off = live.onLiveGatewayEnd((e) => ends.push(e));
+        await live.startLiveSession({ sdp: 'offer', instructions: '' });
+        g.sockets[0]!.say({ type: 'closing', reason: 'credits' });
+        g.sockets[0]!.say({ type: 'closed', reason: 'credits' });
+        off();
+        expect(ends).toEqual([{ sessionId: 'live_gw', reason: 'credits', final: false }, { sessionId: 'live_gw', reason: 'credits', final: true }]);
     });
 });

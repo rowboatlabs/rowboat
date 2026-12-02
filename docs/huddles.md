@@ -138,7 +138,12 @@ A thread opens in the main window and the call goes on (`huddle:openThread`). A 
 
 Since 2026-12-02, on the `exp/huddles-gpt-live` branch, a huddle can use OpenAI's [GPT-Live](https://developers.openai.com/api/docs/guides/live) (`gpt-live-1.1`) in place of the speech loop above, to see whether it beats it. If it does, it becomes the default; if not, the branch is dropped.
 
-**Turning it on.** Desktop only. Put an OpenAI key in `~/.rowboat/config/openai-live.json` (`{ "apiKey": "sk-…" }`). The huddle window then offers *Classic voice* or *GPT-Live (experiment)* on its start screen and remembers the choice. The key is read only in the main process (core's `voice/live.ts`); the window sends its WebRTC offer through `huddle:liveSession` and never sees the key. Audio then goes straight between the window and OpenAI.
+**Turning it on.** The huddle window offers *Classic* or *GPT-Live* on its start screen, and remembers the choice, wherever a call can be started one of two ways:
+
+- **Rowboat's gateway** (2026-12-02), when signed in and `GET /v1/config` says `liveVoice`: the websocket service's `/openai/live` starts the call on Rowboat's OpenAI key and bills the person's credits (`OPENAI_LIVE_USAGE`, GPT-Live's $0.05 a minute, $0.02 on standby). Its contract and limits are rowboatx-backend's `packages/websocket/README.md`; the client is spaces-client's `huddle-live-gateway.ts`, shared by the desktop's main process and the web. Its socket stays open for the call: closing it ends the call, and the gateway says when it ends one itself (out of credits, its 35-minute limit) or has lost it (no longer metered: the window lets the call go and starts it again). Only OpenAI's nine built-in voices. This is how the web gets GPT-Live huddles.
+- **The person's own OpenAI key** in `~/.rowboat/config/openai-live.json` (`{ "apiKey": "sk-…" }`), on the desktop: for developers, where the gateway doesn't serve it, and as the fallback when the gateway can't start a call. It is read only in the main process.
+
+Either way the key never reaches a window: the window sends its WebRTC offer through `huddle:liveSession` (core's `voice/live.ts` on the desktop, `web/huddle-handlers.ts` in the browser), and audio goes straight between the window and OpenAI.
 
 **What changes.** GPT-Live listens while it speaks and does the turn-taking, interruptions and echo itself, so a GPT-Live call (`components/spaces/huddle-live-call.tsx`, `hooks/use-huddle-live.ts`) has no Deepgram, no ElevenLabs, no `SILENT`, no echo rules and no quick lines. It is told who it is, when to speak and when to hand work over (spaces-client's `huddle-live.ts`, in the layout OpenAI's [prompting guide](https://developers.openai.com/api/docs/guides/live-prompting) asks for), with the briefing.
 
@@ -156,7 +161,6 @@ Since 2026-12-02, on the `exp/huddles-gpt-live` branch, a huddle can use OpenAI'
 
 First checks against the API (2026-12-02, synthesized speech, quiet-room noise): handover 1.3–1.6 s after the request ended, its voice within 0.5 s of that, and an answer sent to it spoken 0.5 s later. Fed digital silence instead of a mic's noise, it waited 6.8 s and handed one request over twice.
 
-Not yet: the web, which needs Rowboat's gateway to start calls since a browser can't hold the key.
 
 Mobile: huddles are not on the phone. Spaces PRs for the call say `Mobile: not needed — huddles are not on the phone`; the summary and thread already show on the phone as ordinary messages.
 

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { agentVoice, gatewayVoices, startGatewayCall, type GatewayEnd } from './huddle-live-gateway.js';
+
+// GPT-Live through Rowboat's gateway (2026-12-02): the client side of the
+// websocket service's /openai/live, against a fake socket.
+
+class FakeSocket {
+    static last: FakeSocket;
+    readyState = 0;
+    sent: string[] = [];
+    closed = false;
+    private listeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    constructor(public url: string, public protocols?: string | string[]) { FakeSocket.last = this; }
+    addEventListener(type: string, fn: (event: { data?: unknown }) => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
+    send(data: string) { this.sent.push(data); }
+    close() { this.closed = true; this.emit('close'); }
+    emit(type: string, data?: unknown) { for (const fn of this.listeners.get(type) ?? []) fn({ data }); }
+    say(message: unknown) { this.emit('message', JSON.stringify(message)); }
+}
+
+const start = (ends: GatewayEnd[] = []) => startGatewayCall({
+    websocketApiUrl: 'https://ws.rowboat.test',
+    token: 'jwt',
+    start: { sdp: 'offer', instructions: 'Be brief.', voice: 'halo' },
+    onEnd: (e) => ends.push(e),
+    WebSocketImpl: FakeSocket,
+});
+
+describe('startGatewayCall', () => {
+    it('opens /openai/live with the person’s token, sends the start, and resolves with the answer', async () => {
+        const call = start();
+        const ws = FakeSocket.last;
+        expect(ws.url).toBe('wss://ws.rowboat.test/openai/live');
+        expect(ws.protocols).toEqual(['bearer', 'jwt']);
+        ws.emit('open');
+        expect(JSON.parse(ws.sent[0]!)).toEqual({ type: 'start', sdp: 'offer', instructions: 'Be brief.', voice: 'halo' });
+        ws.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
+        const answered = await call;
+        expect(answered).toMatchObject({ sessionId: 'live_1', sdp: 'answer' });
+        answered.close();
+        expect(ws.closed).toBe(true);
+    });
+
+    it('says what the gateway said when it couldn’t start, and suggests credits when the socket wouldn’t open', async () => {
+        const busy = start();
+        FakeSocket.last.emit('open');
+        FakeSocket.last.say({ type: 'error', code: 'busy', message: 'GPT-Live is busy right now; try again in a minute.' });
+        await expect(busy).rejects.toThrow('GPT-Live is busy right now');
+        const refused = start();
+        FakeSocket.last.emit('error');
+        await expect(refused).rejects.toThrow(/out of Rowboat credits/);
+    });
+
+    it('tells the call when the gateway is ending it and why, and counts a socket gone without a word as lost', async () => {
+        const ends: GatewayEnd[] = [];
+        const call = start(ends);
+        const ws = FakeSocket.last;
+        ws.emit('open');
+        ws.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
+        await call;
+        ws.say({ type: 'closing', reason: 'credits' });
+        ws.say({ type: 'closed', reason: 'credits' });
+        ws.emit('close');
+        expect(ends).toEqual([{ reason: 'credits', final: false }, { reason: 'credits', final: true }]);
+
+        const lost: GatewayEnd[] = [];
+        const other = start(lost);
+        FakeSocket.last.emit('open');
+        FakeSocket.last.say({ type: 'answer', sessionId: 'live_2', sdp: 'answer' });
+        await other;
+        FakeSocket.last.emit('close');
+        expect(lost).toEqual([{ reason: 'connection_lost', final: true }]);
+    });
+});
+
+describe('voices', () => {
+    it('gives each agent its own built-in voice, always the same', () => {
+        expect(agentVoice('A1')).toBe(agentVoice('A1'));
+        expect(agentVoice()).toBe('marin');
+        const { voices, defaults } = gatewayVoices([{ id: 'A1' }]);
+        expect(voices).toHaveLength(9);
+        expect(voices[3]).toEqual({ id: 'halo', label: 'Halo', note: 'British, feminine' });
+        expect(defaults).toEqual({ A1: agentVoice('A1') });
+    });
+});

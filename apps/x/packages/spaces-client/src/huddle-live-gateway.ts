@@ -1,0 +1,132 @@
+// GPT-Live through Rowboat's gateway (2026-12-02, exp/huddles-gpt-live,
+// docs/huddles.md): the websocket service's /openai/live starts a call on
+// Rowboat's OpenAI key and bills it to the person. This is its client, shared
+// by the desktop's main process and the web app, both of which have a
+// WebSocket. The socket stays open for the call: closing it ends the call,
+// and the gateway says on it when it ends the call itself, and why. The
+// contract is rowboatx-backend's packages/websocket/README.md.
+
+/** OpenAI's built-in voices: the only ones the gateway takes, and the ones each agent's default comes from. */
+export const LIVE_VOICES = ['marin', 'meridian', 'gleam', 'halo', 'vesper', 'willow', 'stone', 'pearl', 'ripple'] as const;
+export type BuiltInVoice = (typeof LIVE_VOICES)[number];
+
+/** How each sounds, for the picker on the huddle's start screen, from OpenAI's voice list. */
+export const VOICE_NOTES: Record<BuiltInVoice, string> = {
+    marin: 'North American', meridian: 'North American, masculine', gleam: 'North American, feminine',
+    halo: 'British, feminine', vesper: 'British, masculine', willow: 'Irish, feminine', stone: 'Irish, masculine',
+    pearl: 'Australian, feminine', ripple: 'Australian, masculine',
+};
+
+export const isBuiltInVoice = (voice: string | undefined): voice is BuiltInVoice => !!voice && (LIVE_VOICES as readonly string[]).includes(voice);
+
+/** An agent's own voice from the nine, picked from its id so it is always the same one. */
+export function agentVoice(agentId?: string): BuiltInVoice {
+    if (!agentId) return LIVE_VOICES[0];
+    let hash = 0;
+    for (const ch of agentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return LIVE_VOICES[hash % LIVE_VOICES.length]!;
+}
+
+/** The voices to pick from on the start screen, with each agent's default, when the gateway runs the call. */
+export function gatewayVoices(agents: ReadonlyArray<{ id: string }>): { voices: Array<{ id: string; label: string; note: string }>; defaults: Record<string, string> } {
+    return {
+        voices: LIVE_VOICES.map((id) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1), note: VOICE_NOTES[id] })),
+        defaults: Object.fromEntries(agents.map((a) => [a.id, agentVoice(a.id)])),
+    };
+}
+
+export type GatewayStart = {
+    sdp: string;
+    instructions: string;
+    voice?: BuiltInVoice;
+    history?: Array<{ role: 'user' | 'assistant' | 'developer'; text: string }>;
+};
+
+/** Why the gateway ended, or is ending, a call. `final`: the call is over; otherwise it is about to be. */
+export type GatewayEnd = { reason: 'ended' | 'credits' | 'time_limit' | 'connection_lost'; final: boolean };
+
+export type GatewayCall = { sessionId: string; sdp: string; close: () => void };
+
+type WebSocketLike = {
+    readonly readyState: number;
+    send(data: string): void;
+    close(code?: number): void;
+    addEventListener(type: 'open' | 'message' | 'close' | 'error', listener: (event: { data?: unknown }) => void): void;
+};
+type WebSocketCtor = new (url: string, protocols?: string | string[]) => WebSocketLike;
+
+// The gateway answers once the call is up and it has attached to it.
+const ANSWER_MS = 30_000;
+
+/** The person's words for a gateway error code, or for a socket that wouldn't open. */
+export function gatewayErrorText(code: string | undefined, message: string | undefined): string {
+    if (code === 'busy') return 'GPT-Live is busy right now; try again in a minute.';
+    if (message) return message;
+    return 'Couldn’t reach Rowboat’s voice service. If you’re out of Rowboat credits, add some and try again.';
+}
+
+/**
+ * Starts a call through the gateway and resolves with its WebRTC answer. `onEnd`
+ * hears when the gateway ends the call or loses it; a socket that closes
+ * without saying why counts as lost, since the call can no longer be metered.
+ */
+export function startGatewayCall(input: {
+    websocketApiUrl: string;
+    token: string;
+    start: GatewayStart;
+    onEnd: (end: GatewayEnd) => void;
+    WebSocketImpl?: WebSocketCtor;
+}): Promise<GatewayCall> {
+    const Impl = input.WebSocketImpl ?? (globalThis as unknown as { WebSocket: WebSocketCtor }).WebSocket;
+    const url = new URL('/openai/live', input.websocketApiUrl);
+    url.protocol = url.protocol === 'http:' ? 'ws:' : url.protocol === 'https:' ? 'wss:' : url.protocol;
+    const ws = new Impl(url.toString(), ['bearer', input.token]);
+    return new Promise<GatewayCall>((resolve, reject) => {
+        let answered = false;
+        let ended = false;
+        const end = (e: GatewayEnd) => {
+            if (ended || !answered) return;
+            if (e.final) ended = true;
+            input.onEnd(e);
+        };
+        const timer = setTimeout(() => fail(new Error('Rowboat’s voice service didn’t answer in time.')), ANSWER_MS);
+        const fail = (err: Error) => {
+            if (answered) return;
+            answered = true;
+            ended = true;
+            clearTimeout(timer);
+            try { ws.close(); } catch { /* already closed */ }
+            reject(err);
+        };
+        ws.addEventListener('open', () => {
+            ws.send(JSON.stringify({ type: 'start', ...input.start }));
+        });
+        ws.addEventListener('message', (event) => {
+            let message: { type?: string; sessionId?: string; sdp?: string; code?: string; message?: string; reason?: string };
+            try {
+                message = JSON.parse(String(event.data));
+            } catch {
+                return;
+            }
+            if (message.type === 'answer' && message.sessionId && message.sdp && !answered) {
+                answered = true;
+                clearTimeout(timer);
+                resolve({ sessionId: message.sessionId, sdp: message.sdp, close: () => { ended = true; ws.close(1000); } });
+            } else if (message.type === 'error') {
+                fail(new Error(gatewayErrorText(message.code, message.message)));
+            } else if (message.type === 'closing' && (message.reason === 'credits' || message.reason === 'time_limit')) {
+                end({ reason: message.reason, final: false });
+            } else if (message.type === 'closed') {
+                const reason = message.reason === 'credits' || message.reason === 'time_limit' || message.reason === 'connection_lost' ? message.reason : 'ended';
+                end({ reason, final: true });
+            }
+        });
+        ws.addEventListener('close', () => {
+            if (!answered) fail(new Error(gatewayErrorText(undefined, undefined)));
+            else end({ reason: 'connection_lost', final: true });
+        });
+        ws.addEventListener('error', () => {
+            if (!answered) fail(new Error(gatewayErrorText(undefined, undefined)));
+        });
+    });
+}

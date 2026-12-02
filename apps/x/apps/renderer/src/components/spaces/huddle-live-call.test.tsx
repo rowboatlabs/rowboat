@@ -10,7 +10,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 type Sent = { type: string; delegation_id?: string | null; content?: string }
 const h = vi.hoisted(() => ({
-    handlers: null as null | { onEvent: (e: Record<string, unknown> & { type: string }) => void; onLost: (why: string, retry: boolean) => void },
+    handlers: null as null | { onEvent: (e: Record<string, unknown> & { type: string }) => void; onLost: (why: string, retry: boolean) => void; onGatewayEnd?: (reason: 'ended' | 'credits' | 'time_limit' | 'connection_lost', final: boolean) => void },
+    drops: 0,
     sent: [] as Sent[],
     starts: [] as Array<{ instructions: string; history?: Array<{ role: string; text: string }> }>,
     startFails: false,
@@ -42,6 +43,7 @@ vi.mock('@/hooks/use-huddle-live', () => ({
                 return h.startFails ? { result: 'failed', error: 'no route to OpenAI' } : { result: 'ok' }
             },
             stop: async () => { h.stopped++ },
+            drop: () => { h.drops++ },
             send: (event: Sent) => {
                 if (!h.connected) return false
                 h.sent.push(event)
@@ -74,6 +76,7 @@ beforeEach(() => {
     h.startFails = false
     h.connected = true
     h.stopped = 0
+    h.drops = 0
     h.asked = []
     h.answer = Promise.resolve('')
     turn = async () => ({ reply: 'Done.' })
@@ -234,6 +237,23 @@ describe('HuddleLiveCall', () => {
         expect(h.agent).toEqual({ id: 'A1', name: 'Atlas', voice: 'halo' })
         rerender(<HuddleLiveCall {...props} voice="stone" />)
         expect(h.agent).toEqual({ id: 'A1', name: 'Atlas', voice: 'halo' })
+    })
+
+    // Rowboat's gateway (2026-12-02).
+    it('ends the huddle when the gateway says credits ran out, and starts a call it lost again', async () => {
+        const onHangUp = await open()
+        say('you', 'Morning.', 0, 600)
+        act(() => h.handlers!.onGatewayEnd!('connection_lost', true))
+        expect(h.drops).toBe(1)
+        await waitFor(() => expect(h.starts).toHaveLength(2), { timeout: 3000 })
+        expect(h.starts[1]!.history?.[0]).toEqual({ role: 'user', text: 'Morning.' })
+        expect(onHangUp).not.toHaveBeenCalled()
+        emit({ type: 'session.started', session: { id: 'live_2' } })
+
+        act(() => h.handlers!.onGatewayEnd!('credits', false))
+        expect(onHangUp).toHaveBeenCalledTimes(1)
+        const { toast } = await import('@/lib/toast')
+        expect(toast).toHaveBeenCalledWith(expect.stringMatching(/out of Rowboat credits/), 'error')
     })
 
     it('ends when something else takes the microphone, without trying again', async () => {

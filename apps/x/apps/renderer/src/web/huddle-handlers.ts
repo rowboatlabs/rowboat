@@ -7,6 +7,8 @@ import { cachedClip, synthesize, synthesizeStream } from './huddle-voice'
 import { huddlePayload, leaveHuddle, openInTab, setHuddleExpanded, setHuddleLayout } from './huddle-window'
 import { listOrgs, loadOrgs, orgKey } from './orgs'
 import { ROWBOAT_API, isPage } from './rowboat-api'
+import { LIVE_MODEL } from '@x/spaces-client/dist/huddle-live.js'
+import { agentVoice, gatewayVoices, isBuiltInVoice, startGatewayCall } from '@x/spaces-client/dist/huddle-live-gateway.js'
 import { routePath } from './routes'
 
 // What the huddle's screens ask of the desktop, answered in the huddle's own
@@ -24,6 +26,21 @@ async function placePath(place: { orgId: string; spaceId: string; rootMessageId?
     const org = orgs.find((o) => o.id === place.orgId)
     if (!org) return '/'
     return routePath(orgKey(org), { spaceId: place.spaceId, ...(place.rootMessageId ? { rail: { kind: 'thread' as const, rootMessageId: place.rootMessageId } } : {}) })
+}
+
+async function rowboatConfig() {
+    const response = await fetch(`${ROWBOAT_API}/config`, { credentials: 'omit' })
+    if (!response.ok || isPage(response)) return null
+    return RowboatApiConfig.parse(await response.json())
+}
+
+// GPT-Live on the web (2026-12-02): the browser can't hold an OpenAI key, but it can
+// have Rowboat's gateway start the call (its /openai/live), as the desktop does when
+// signed in. The socket stays open for the call; spaces-client's huddle-live-gateway.ts.
+async function liveGateway(): Promise<string | null> {
+    if (!signedIn()) return null
+    const config = await rowboatConfig().catch(() => null)
+    return config?.liveVoice && config.websocketApiUrl ? config.websocketApiUrl : null
 }
 
 export function huddleWindowHandlers(emit: (channel: string, payload: unknown) => void): Handlers {
@@ -73,9 +90,22 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
         'spaces:extractHuddle': async (args) => extractHuddle(args),
 
         'huddle:clip': async (args) => cachedClip(args.text),
-        // GPT-Live is desktop-only while it is an experiment (2026-12-02): its key lives on the person's machine.
-        'huddle:liveAvailable': async () => ({ available: false }),
-        'huddle:liveVoices': async () => ({ voices: [], defaults: {} }),
+        'huddle:liveAvailable': async () => ((await liveGateway()) ? { available: true, via: 'rowboat', model: LIVE_MODEL } : { available: false }),
+        'huddle:liveVoices': async ({ agents }) => ((await liveGateway()) ? gatewayVoices(agents) : { voices: [], defaults: {} }),
+        'huddle:liveSession': async (args) => {
+            const websocketApiUrl = await liveGateway()
+            if (!websocketApiUrl) throw new Error('GPT-Live huddles need a Rowboat sign-in.')
+            const voice = isBuiltInVoice(args.voice) ? args.voice : agentVoice(args.agent?.id)
+            let sessionId = ''
+            const call = await startGatewayCall({
+                websocketApiUrl,
+                token: await getAccessToken(),
+                start: { sdp: args.sdp, instructions: args.instructions, voice, ...(args.history && args.history.length > 0 ? { history: args.history } : {}) },
+                onEnd: (end) => emit('huddle:liveClosed', { ...end, sessionId }),
+            })
+            sessionId = call.sessionId
+            return { sessionId, sdp: call.sdp, model: LIVE_MODEL, voice, via: 'rowboat' as const }
+        },
         'voice:synthesize': async (args) => synthesize(args.text),
         'voice:synthesizeStreamStart': async ({ requestId, text }) => {
             const controller = new AbortController()
@@ -94,10 +124,6 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
         'voice:getConfig': async () => ({ deepgram: null, elevenlabs: null }),
         'oauth:getState': async () => ({ config: { rowboat: { connected: signedIn() } } }),
         'account:getRowboat': async () => (signedIn() ? { signedIn: true, accessToken: await getAccessToken() } : { signedIn: false, accessToken: null }),
-        'rowboat:getConfig': async () => {
-            const response = await fetch(`${ROWBOAT_API}/config`, { credentials: 'omit' })
-            if (!response.ok || isPage(response)) return null
-            return RowboatApiConfig.parse(await response.json())
-        },
+        'rowboat:getConfig': async () => rowboatConfig(),
     }
 }
