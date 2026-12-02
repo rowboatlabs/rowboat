@@ -139,7 +139,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */

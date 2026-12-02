@@ -75,7 +75,7 @@ export class OrgDirectory {
    * check; a collision is refused as `invalid_request` ("already routes"),
    * which the apex rewords as a taken slug.
    */
-  async createOrg(input: CreateOrgInput): Promise<OrgConfig> {
+  async createOrg(input: CreateOrgInput): Promise<OrgConfig & { created?: true }> {
     const id = `org-${ulid().toLowerCase()}`;
     const createdAt = new Date().toISOString();
     const domains = input.domains.map(normalizeDomain);
@@ -125,6 +125,8 @@ export class OrgDirectory {
       throw err;
     }
     return {
+      // Made now, not found (onlyIfFirstMembership): the apex welcomes a new founder once (2026-12-02).
+      created: true,
       id,
       name: input.name,
       createdAt,

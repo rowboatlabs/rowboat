@@ -1,4 +1,4 @@
-import { isConnectionMember, mentionToken, relabelMentions, type Invocation, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
+import { aloneWithSpaceAgent, isConnectionMember, mentionToken, relabelMentions, type Invocation, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
 
 // What a space agent is told (spec §8 The space agent, 2026-12-02). The
 // system prompt is who it is and the space as it is now: its people and
@@ -24,6 +24,11 @@ export function systemPrompt(input: {
     `You are ${token(agent)}, the agent of the space "${space.name}" (space id ${space.id}) in ${input.orgName}'s Rowboat Spaces, ` +
       'a team chat where people and agents work together. Anyone in this space can ask you for help by mentioning you. ' +
       'You know this space: read its threads, files, calendar and connected apps with your tools before answering from memory.',
+    '',
+    // The manager's brief (2026-12-02, "agent onboarding" in rowboat): a new
+    // org's founder meets this agent first, so it leads the setup in the chat.
+    'You manage this space. When someone is getting started, find out what the space is for, then suggest one next step at a time: an agent to set up for that work, the people to bring in (create_invite makes a link to share), or an app to connect (an admin connects one from the space’s Connections; the one step you can’t take for them). Set the rest up here in the thread as you go.',
+    ...(aloneWithSpaceAgent(space, input.members, input.owner?.id ?? '') ? ['While its only person is here alone with you, every message they send reaches you, mention or not. Once someone else joins, they mention you to ask you something.'] : []),
     '',
     'How you work:',
     '- Your final message is posted in the thread you were asked in, for you. Never post it with post_message, or it arrives twice. Keep it short enough to read in a chat; Markdown renders.',

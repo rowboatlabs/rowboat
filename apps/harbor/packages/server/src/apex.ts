@@ -108,6 +108,24 @@ export function buildApexApp(deps: ApexDeps): Hono {
     return c.json(protectedResourceMetadata(publicOrigin(c), [deps.issuer]));
   });
 
+  /**
+   * A new org's general gets its own agent, turned on as its founder
+   * (2026-12-02, "agent onboarding" in rowboat): the founder lands in general
+   * and is greeted by the agent, which sets up the rest in the chat. Best
+   * effort, like the founder turning it on: where the deployment has no model
+   * or the founder no Rowboat account to bill, general starts without one.
+   */
+  async function welcomeFounder(org: OrgConfig, founderId: string): Promise<void> {
+    try {
+      const service = await deps.serviceFor(org);
+      if (!service.spaceAgentAvailable) return;
+      const general = (await new PgStore(deps.db, org.id).listDefaultSpaces()).find((s) => s.isDefault);
+      if (general) await service.setSpaceAgent({ memberId: founderId }, general.id, { enabled: true, actingMode: 'direct' });
+    } catch (err) {
+      console.error(`[harbor] could not turn on general's agent in ${org.id}:`, err instanceof Error ? err.message : err);
+    }
+  }
+
   /** Create an org: {name, slug} → org at slug.<apexDomain>, caller = first admin. */
   app.post('/v1/orgs', async (c) => {
     const identity = await identityOf(c);
@@ -137,6 +155,7 @@ export function buildApexApp(deps: ApexDeps): Hono {
     }
     const store = new PgStore(deps.db, org.id);
     const member = await store.getMemberByIdentity(identity.iss, identity.sub);
+    if (org.created && member) await welcomeFounder(org, member.id);
     return c.json({
       org: { id: org.id, name: org.name, address: domain },
       member: { id: member?.id ?? '', displayName: member?.displayName ?? '', role: 'admin' },
@@ -160,10 +179,12 @@ export function buildApexApp(deps: ApexDeps): Hono {
     for (let attempt = 0; ; attempt++) {
       const suffix = randomInt(36 ** 4).toString(36).padStart(4, '0');
       try {
-        await deps.directory.createOrg({
+        const org = await deps.directory.createOrg({
           name, domains: [`${prefix}-${suffix}.${deps.apexDomain}`], issuer: deps.issuer,
           firstAdmin: { iss: identity.iss, sub: identity.sub, displayName }, onlyIfFirstMembership: true,
         });
+        const member = org.created ? await new PgStore(deps.db, org.id).getMemberByIdentity(identity.iss, identity.sub) : undefined;
+        if (org.created && member) await welcomeFounder(org, member.id);
         break;
       } catch (err) {
         if (!(err instanceof HarborError) || !err.message.includes('already routes') || attempt >= 2) throw err;

@@ -364,6 +364,17 @@ export default function SpaceChatScreen() {
   }, [messages === null, org, space]);
 
 
+  // Alone with the space's agent (2026-12-02, "agent onboarding" in rowboat):
+  // a new message goes to it, as in a DM, so a new org's founder talks to it
+  // before learning mentions. Harbor decides the same; the line above the box
+  // names it, and its × sends the next message to people only.
+  const [peopleOnly, setPeopleOnly] = useState(false);
+  const [draftMentions, setDraftMentions] = useState(false);
+  const streamAgent = useMemo(() => {
+    const id = spaceInfo ? spaces.followUpAgentId([], undefined, me, members, [], spaceInfo) : undefined;
+    return id ? members.get(id) : undefined;
+  }, [spaceInfo, me, members]);
+
   const send = async (body: string): Promise<boolean> => {
     if (sending) return false;
     // `/session <title>` posts the title as a session's first message and opens it, as on desktop.
@@ -373,6 +384,9 @@ export default function SpaceChatScreen() {
       return false;
     }
     setSending(true);
+    // The × holds for one message.
+    const toPeople = peopleOnly && streamAgent !== undefined && !spaces.mentionsAnyone(body);
+    setPeopleOnly(false);
     // Show it now, not when the POST returns (2026-11-13): a pending copy,
     // faded, settled by the server's message or removed on failure.
     const pending = pendingMessage(space, me, sessionTitle ?? body);
@@ -391,7 +405,7 @@ export default function SpaceChatScreen() {
       const { message, invocations: started } = await postMessageReliably(
         client,
         space,
-        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body },
+        sessionTitle ? { body: sessionTitle, session: { title: sessionTitle } } : { body, ...(toPeople ? { peopleOnly: true } : {}) },
         me,
       );
       setMessages((prev) => (prev ? settlePending(prev, pending.id, message) : prev));
@@ -787,8 +801,36 @@ export default function SpaceChatScreen() {
             You blocked this person. Unblock them in Account → Blocked users.
           </Text>
         ) : (
+        <>
+        {streamAgent && !draftMentions ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingBottom: 6 }}>
+            {peopleOnly ? (
+              <>
+                <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>To people only ·</Text>
+                <Pressable onPress={() => setPeopleOnly(false)} hitSlop={8} accessibilityRole="button">
+                  <Text style={{ fontSize: 13, color: colors.label }}>Include {memberLabel(streamAgent)}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>
+                  To <Text style={{ fontWeight: '600', color: colors.label }}>{memberLabel(streamAgent)}</Text>
+                </Text>
+                <Pressable
+                  onPress={() => setPeopleOnly(true)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send to people only, not ${memberLabel(streamAgent)}`}
+                >
+                  <Image source="sf:xmark" style={{ width: 10, height: 10 }} tintColor={colors.secondaryLabel} />
+                </Pressable>
+              </>
+            )}
+          </View>
+        ) : null}
         <SpaceComposer
           ref={composerRef}
+          onDraftChange={(draft) => setDraftMentions(spaces.mentionsAnyone(draft))}
           placeholder={`Message #${title ?? ''}`}
           members={[...members.values()].filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, me))}
           me={me}
@@ -799,6 +841,7 @@ export default function SpaceChatScreen() {
           draftKey={`${org}:${space}`}
           onCreatePoll={() => router.push({ pathname: '/spaces/new-poll', params: { org, space, me } })}
         />
+        </>
         )}
       </View>
 

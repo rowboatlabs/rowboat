@@ -127,10 +127,12 @@ const NewMessage = z.object({
    */
   agentOptions: z.record(MemberId, InvocationOptionValues).optional(),
   /**
-   * A thread reply meant for the people in it (spec §8, 2026-10-27): it
-   * continues no agent's conversation, and Ro tags no agent for it. A reply
-   * that mentions nobody otherwise invokes the agent its author last invoked
-   * in that thread. Mentions still invoke. Ignored on a new root message.
+   * A message meant for the people in its space (spec §8, 2026-10-27): it
+   * continues no agent's conversation, and Ro tags no agent for it. A message
+   * that mentions nobody otherwise invokes the agent it follows up
+   * (CONTRACT.md: a thread reply, and since 2026-12-02 any message in a space
+   * where a person is alone with its agent). Mentions still invoke. Honored
+   * on a new root message since 2026-12-02.
    */
   peopleOnly: z.boolean().optional(),
   /**

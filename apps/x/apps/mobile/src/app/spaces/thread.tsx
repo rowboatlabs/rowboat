@@ -103,10 +103,12 @@ export default function SpaceThreadScreen() {
   const followUp = useMemo(() => {
     // Not a pending send (2026-11-13): it isn't the thread's yet.
     const thread = rootMessage ? [rootMessage, ...withoutPending(replies ?? [])] : [];
-    const id = spaces.followUpAgentId(invocations, root, me, members, thread);
+    // The space as Home last listed it: alone with its agent, a reply goes to it (2026-12-02).
+    const listed = peekValue<Space[]>(`spaces:${org}`)?.find((s) => s.id === space);
+    const id = spaces.followUpAgentId(invocations, root, me, members, thread, listed);
     const agent = id ? members.get(id) : undefined;
     return agent && !isOthersPersonalAgent(agent, me) ? agent : undefined;
-  }, [invocations, root, me, members, rootMessage, replies]);
+  }, [invocations, root, me, members, rootMessage, replies, org, space]);
   // Virtualized like the space chat (2026-11-30, #1449): the root and its
   // header ride along as the list's header.
   const scrollRef = useRef<FlatList<ReplyRow>>(null);

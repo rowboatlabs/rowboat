@@ -137,11 +137,17 @@ describe('the switch', () => {
     expect(agent.personal).toBeUndefined();
     expect(billing.keys.get(agent.id)).toMatchObject({ customer: RAMNIQUE, revoked: false });
     expect(await eventsOf('space_agent_changed')).toHaveLength(1);
+    // It says hello as the space's manager; with Gagan here too, it says to mention it.
+    const hello = (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).filter((m) => m.author.memberId === agent.id);
+    expect(hello).toHaveLength(1);
+    expect(hello[0]!.body).toContain('the manager for #Engineering');
+    expect(hello[0]!.body).toContain('Mention');
   });
 
   it('on again is a no-op: no event, the same agent', async () => {
     expect(((await turn(true)).body as { space: Space }).space.agentId).toBe(agent.id);
     expect(await eventsOf('space_agent_changed')).toHaveLength(1);
+    expect((await eventsOf('message')).filter((e) => (e.event as { message: Message }).message.author.memberId === agent.id)).toHaveLength(1);
   });
 });
 
@@ -234,5 +240,62 @@ describe('off', () => {
     const space = ((await admin().post(`/v1/spaces/${spaceId}/agent`, { enabled: true, name: '  Ops   helper ', actingMode: 'direct' })).body as { space: Space }).space;
     const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
     expect(roster.members.find((m) => m.id === space.agentId)!.displayName).toBe('Ops helper');
+  });
+});
+
+// Meeting it without a mention (2026-12-02, "agent onboarding" in rowboat):
+// alone in a space with its own agent, a person's every message reaches it;
+// a second person ends that. And a reply in a thread an agent started goes to
+// that agent while its message is the thread's latest.
+describe('without a mention', () => {
+  let soloId: string;
+  let solo: Member;
+  const invocationsIn = async (id: string, root: string) =>
+    ((await admin().get(`/v1/spaces/${id}/invocations?threadRootId=${root}`)).body as { invocations: Array<{ agentId: string; trigger: { authorId: string } }> }).invocations;
+  const post = (client: ReturnType<typeof admin>, id: string, body: string, threadRoot?: string) =>
+    client.post(`/v1/spaces/${id}/messages`, { body, actingMode: 'direct', ...(threadRoot ? { threadRoot } : {}) }).then((r) => (r.body as { message: Message }).message);
+
+  it('alone with it: the hello says just to type, and a message in the stream reaches it', async () => {
+    soloId = ((await admin().post('/v1/spaces', { name: 'Solo' })).body as { space: Space }).space.id;
+    const space = ((await turn(true, admin(), soloId)).body as { space: Space }).space;
+    solo = ((await admin().get(`/v1/spaces/${soloId}/members`)).body as { members: Member[] }).members.find((m) => m.id === space.agentId)!;
+    const events = await harbor.store.listEventsAfter(soloId, 0);
+    const hello = events.map((e) => e.event).filter((e): e is { type: 'message'; message: Message } => e.type === 'message').find((e) => e.message.author.memberId === solo.id)!;
+    expect(hello.message.body).toContain('Just type here');
+
+    models.script = [(req) => {
+      expect(req.systemPrompt).toContain('every message they send reaches you');
+      return { text: 'Hi! What is it for?' };
+    }];
+    const msg = await post(admin(), soloId, 'hello there');
+    expect((await invocationsIn(soloId, msg.id)).map((i) => i.agentId)).toEqual([solo.id]);
+    await until(async () => ((await admin().get(`/v1/spaces/${soloId}/threads/${msg.id}`)).body as { messages: Message[] }).messages.some((m) => m.author.memberId === solo.id), 'its answer');
+  });
+
+  it('sent to people only, it does not', async () => {
+    const msg = (await admin().post(`/v1/spaces/${soloId}/messages`, { body: 'note to self', actingMode: 'direct', peopleOnly: true })).body as { message: Message };
+    expect(await invocationsIn(soloId, msg.message.id)).toEqual([]);
+  });
+
+  it('a second person ends it: a message in the stream reaches no one', async () => {
+    await admin().post(`/v1/spaces/${soloId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
+    const msg = await post(admin(), soloId, 'welcome Gagan');
+    expect(await invocationsIn(soloId, msg.id)).toEqual([]);
+  });
+
+  it('a reply in a thread the agent started reaches it while its message is the latest', async () => {
+    // The agent's hello is a thread root it started.
+    const hello = (await harbor.store.listEventsAfter(soloId, 0)).map((e) => e.event)
+      .filter((e): e is { type: 'message'; message: Message } => e.type === 'message')
+      .find((e) => e.message.author.memberId === solo.id && !e.message.threadRoot)!.message;
+    models.script = [() => ({ text: 'Noted.' })];
+    const reply = await post(gagan(), soloId, 'it is for the launch', hello.id);
+    const invs = await invocationsIn(soloId, hello.id);
+    expect(invs.filter((i) => i.trigger.authorId === 'gagan').map((i) => i.agentId)).toEqual([solo.id]);
+    await until(async () => ((await admin().get(`/v1/spaces/${soloId}/threads/${hello.id}`)).body as { messages: Message[] }).messages.some((m) => m.author.memberId === solo.id && m.offset > reply.offset), 'its answer');
+    // Once a person answers in between, a reply is to people.
+    await post(admin(), soloId, 'yes, the launch', hello.id);
+    const late = await post(gagan(), soloId, 'agreed', hello.id);
+    expect((await invocationsIn(soloId, hello.id)).filter((i) => (i as { trigger: { messageId?: string } }).trigger.messageId === late.id)).toEqual([]);
   });
 });

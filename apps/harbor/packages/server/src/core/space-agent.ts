@@ -1,8 +1,9 @@
-import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, defaultSpaceAgentName, type AgentCredential, type Member, type Routes, type Space } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, aloneWithSpaceAgent, defaultSpaceAgentName, mentionToken, type AgentCredential, type Member, type Routes, type Space } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import type { BillingAccounts } from '../billing.js';
 import { HarborError } from '../errors.js';
 import { canSetSpaceAgent, enforce } from '../policy.js';
+import type { Feed } from './feed.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import type { Spaces } from './spaces.js';
 
@@ -40,6 +41,7 @@ export class SpaceAgents {
   constructor(
     private readonly k: Kernel,
     private readonly spaces: Spaces,
+    private readonly feed: Feed,
   ) {}
 
   attach(deps: SpaceAgentDeps): void {
@@ -95,12 +97,34 @@ export class SpaceAgents {
         return (await this.k.store.getSpace(space.id)) ?? space;
       }
       deps.added(agent);
+      await this.welcome(updated, agent, ctx.memberId).catch((err) => console.error(`[harbor] space agent ${agent.id} could not say hello:`, err));
       return updated;
     } catch (err) {
       // Nothing half-made is left behind: the key, the member, its seat.
       await this.discard(agent.id, customer).catch(() => undefined);
       throw err;
     }
+  }
+
+  /**
+   * The agent's first message (2026-12-02, "agent onboarding" in rowboat): it
+   * introduces itself as the space's manager and asks what the space is for,
+   * so a person meets it in the stream instead of finding it in settings. A
+   * fixed text, not a turn: there at once, the same every time, and free.
+   * Alone with its owner it says just to type, since every message reaches it
+   * (aloneWithSpaceAgent); otherwise how to mention it. Best effort: the
+   * agent is on whether or not the hello lands.
+   */
+  private async welcome(space: Space, agent: Member, ownerId: string): Promise<void> {
+    const alone = aloneWithSpaceAgent(space, await this.k.store.listSpaceMembers(space.id), ownerId);
+    const me = mentionToken({ kind: 'member', id: agent.id, label: agent.displayName });
+    const body = [
+      `Hi, I'm ${me}, the manager for #${space.name}.`,
+      'I can set up agents to work here (Hermes, Codex, Claude Code and others), bring in your team, connect apps like GitHub or Linear, and keep notes and files in this space.',
+      'What is this space for? Tell me and I’ll suggest where to start.',
+      alone ? '_Just type here: while it’s only us, every message reaches me._' : `_Mention ${me} whenever you want me._`,
+    ].join('\n\n');
+    await this.feed.postMessage({ memberId: agent.id, agent: true }, space.id, { body, actingMode: 'direct' });
   }
 
   private async turnOff(ctx: ActorCtx, space: Space, by: ReturnType<Kernel['attributionOf']>): Promise<Space> {
