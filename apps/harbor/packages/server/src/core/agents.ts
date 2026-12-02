@@ -41,6 +41,8 @@ export interface AgentConnectorHooks {
   setup(connection: string): PlatformSetup | undefined;
   /** Stop the agent's connector, if Harbor runs one (an agent deleted, 2026-11-13). */
   stop(agentId: string): Promise<void>;
+  /** The org's address with its scheme, for the MCP server a super agent's new agent is pointed at (2026-12-02). */
+  orgUrl(): string;
 }
 
 /** The secret in a hook's address: like an agent key, random enough that a fast hash is safe to store. */
@@ -217,6 +219,15 @@ export class Agents {
     if (!setup.create) throw new HarborError('invalid_request', `Rowboat can’t create one on ${connection}; pick an existing one`);
     const { key, ...rest } = input;
     return this.onPlatform(() => setup.create!(key, rest));
+  }
+
+  /** Whether this platform's setup can make a new instance (agent37), for a super agent's chat setup (2026-12-02). */
+  canCreateInstance(connection: string): boolean {
+    return this.hooks?.setup(connection)?.create !== undefined;
+  }
+
+  orgUrl(): string | undefined {
+    return this.hooks?.orgUrl();
   }
 
   private setupFor(actor: Member, connection: string) {

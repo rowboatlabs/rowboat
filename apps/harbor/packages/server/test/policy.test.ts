@@ -37,6 +37,7 @@ import {
   canSetSuperAgent,
   canSuperAgentCreate,
   canSuperAgentDelete,
+  canCompleteSetupInChat,
   canDecideSuperAgentRequest,
   canSetAgentProfile,
   canClearAgentHook,
@@ -300,6 +301,11 @@ describe('policy', () => {
     expect(canSuperAgentDelete(deleter, 'hermes')).toBeNull();
     expect(canSuperAgentDelete(deleter, 'someone-else')).toMatchObject({ code: 'forbidden' });
     expect(canSuperAgentDelete(deleter, undefined)).toMatchObject({ code: 'forbidden' });
+    // Finishing a setup card from a key in the chat (2026-12-02): its own card, the owner's secret.
+    expect(canCompleteSetupInChat(boss, 'hermes', 'harsh')).toBeNull();
+    expect(canCompleteSetupInChat(boss, 'other-agent', 'harsh')).toMatchObject({ code: 'forbidden' });
+    expect(canCompleteSetupInChat(boss, 'hermes', 'ramnique')).toMatchObject({ code: 'forbidden' });
+    expect(canCompleteSetupInChat(hermes, 'hermes', 'harsh')).toMatchObject({ code: 'forbidden' });
     expect(canDecideSuperAgentRequest(owner, boss)).toBeNull();
     expect(canDecideSuperAgentRequest(admin, boss)).toMatchObject({ code: 'forbidden' });
   });

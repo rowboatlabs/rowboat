@@ -21,7 +21,7 @@ import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
-import { SuperAgents } from './core/super-agents.js';
+import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
 import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
 import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessageInput, EditMessageInput, EndPollInput, ManageTopicAction, NewMessage, PageOpts, ReactInput, VotePollInput } from './core/feed.js';
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
@@ -136,7 +136,7 @@ export class HarborService {
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
     this.humanPresence = new HumanPresence(this.k, undefined, options.presenceGraceMs);
     this.presence = new AgentPresence(this.k, options.presenceGraceMs);
-    this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations);
+    this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces);
@@ -319,6 +319,10 @@ export class HarborService {
   /** A super agent's create_agent and delete_agent (spec §4 Agent members, 2026-11-02). */
   superAgentCreate(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string }): Promise<SuperAgentResult> {
     return this.superAgents.create(ctx, input);
+  }
+  /** A super agent finishing its setup card from its owner's secret in the thread (2026-12-02). */
+  superAgentCompleteSetup(ctx: ActorCtx, input: CompleteSetupInput): Promise<SuperAgentResult> {
+    return this.superAgents.completeFromChat(ctx, input);
   }
   superAgentDelete(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; agentId: string; reason: string }): Promise<SuperAgentResult> {
     return this.superAgents.delete(ctx, input);

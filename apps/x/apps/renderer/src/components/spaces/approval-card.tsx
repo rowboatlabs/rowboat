@@ -119,10 +119,16 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                 ) : agentAction && orgId ? (
                     <OwnerOnly orgId={orgId} agentId={shown.agentId} selfMemberId={selfMemberId} memberNames={memberNames} setup={setup}>
                         {setup ? (
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                <SetUpButton orgId={orgId} approval={shown} disabled={busy !== null} />
-                                {choices}
-                            </div>
+                            <>
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    <SetUpButton orgId={orgId} approval={shown} disabled={busy !== null} />
+                                    {choices}
+                                </div>
+                                {/* Or in the chat (2026-12-02): the key as a secret for the agent, which finishes the card with it. */}
+                                {spaces.setupTakesKeyInChat(agentAction) && (
+                                    <p className="mt-2 text-xs text-muted-foreground">Or reply here with the key as a secret that mentions {agentName}, and it finishes the setup.</p>
+                                )}
+                            </>
                         ) : (
                             choiceButtons
                         )}
