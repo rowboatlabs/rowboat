@@ -32,10 +32,13 @@ import { PodDialog } from '@/components/spaces/chart-pod-dialog'
 
 
 
+/** Agent chats listed in the rail before "View all" (2026-12-01). */
+const AGENTS_SHOWN = 5
+
 /**
  * The chat list (spec §10, 2026-11-09, sections since the evening's design
  * pass): New space leads as the one primary action, Activity and Threads sit
- * above, and the chats come in three sections — Agents first, then Spaces,
+ * above, and the chats come in three sections — Spaces first, then Agents,
  * then People — each newest activity first and ending in its own "new" row.
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
@@ -189,6 +192,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
     }).sort(byActivity)
     const agentChats = directs.filter((row) => row.agent)
+    // Five agents at most (2026-12-01), newest first; the rest are one "View all"
+    // away. The open chat stays listed even when it is older than those five.
+    const shownAgents = agentChats.filter((row, i) => i < AGENTS_SHOWN || (activeSpace?.orgId === org.id && activeSpace.spaceId === row.space.id))
     const peopleChats = directs.filter((row) => !row.agent)
     const selfShown = !selfDm
 
@@ -388,17 +394,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 )}
             </SidebarMenu>}
 
-            {/* Agents lead: your agents' chats, then Add an agent; the Agents page is a quiet "View all" on the header. */}
-            <section aria-label="Agents" className="spaces-sec mt-3.5">
-                {sectionHead('Agents', onOpenAgents ? { label: 'View all agents', text: agentsActive ? 'Viewing' : 'View all', onClick: () => onOpenAgents(org.id) } : undefined)}
-                <SidebarMenu className="mt-0.5 gap-0.5">
-                    {agentChats.map(directRow)}
-                    {onOpenAgents
-                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
-                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
-                </SidebarMenu>
-            </section>
-
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
                 {sectionHead('Spaces')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
@@ -418,6 +413,27 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {archivedSpaces.length > 0 && <RailCollapse open={archivedShown}>
                     <SidebarMenu className="gap-0.5 pt-0.5">{archivedSpaces.map((space) => spaceRow(space))}</SidebarMenu>
                 </RailCollapse>}
+            </section>
+
+            {/* Agents follow Spaces (2026-12-01, sidebar order Spaces → Agents → People): your five newest agent chats, Add an agent, then View all agents last. */}
+            <section aria-label="Agents" className="spaces-sec mt-3.5">
+                {sectionHead('Agents')}
+                <SidebarMenu className="mt-0.5 gap-0.5">
+                    {shownAgents.map(directRow)}
+                    {onOpenAgents
+                        ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
+                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
+                    {onOpenAgents && (
+                        <SidebarMenuItem>
+                            <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
+                                className="spaces-rail-row text-muted-foreground">
+                                <ChevronRight className="size-3.5 shrink-0" />
+                                <span className="flex-1 truncate">View all</span>
+                                {agentChats.length > shownAgents.length && <span className="text-xs tabular-nums">{agentChats.length}</span>}
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    )}
+                </SidebarMenu>
             </section>
 
             <section aria-label="People" className="spaces-sec mt-3.5">
