@@ -88,27 +88,29 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
 /** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
-// The teammate line replaced "Reply concisely" 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent while working.
+// The chat lines lead since 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent
+// while working. They say who is reading and that the conversation goes on, because "reply concisely" and a described
+// personality both left the replies the same length when tried against one question.
 export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
-  const where =
-    invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the space "${invocation.where.spaceName}"`;
+  const where = invocation.where.spaceKind === 'direct' ? 'a direct message' : `the space "${invocation.where.spaceName}"`;
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   return (
-    `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
-    (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
-    'Questions asking for explanation do not authorize code changes. ' +
-    'Talk in this thread like a teammate in team chat: as you work, use post_message to share what you are doing, what you find and when plans change; keep replies the size of the question. ' +
+    `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
+    'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
+    'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
+    'While you work, think out loud in the thread with post_message. ' +
+    'Your final message is posted here for you as your last message: never send it with post_message, or it arrives twice, and do not recap what you already posted. ' +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
+    (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     `Once per session, update and read the rowboat-spaces skill, even if already loaded; otherwise read the latest at ${SKILL_URL}. ` +
     'If unavailable, use the existing copy. ' +
     'For app integrations, look for Composio MCP tools; if tools are deferred, search for "composio". ' +
     "Accounts must be connected specifically to this agent; desktop accounts and other agents' accounts are separate. Check Composio connections before requesting consent; Hermes's native app connector catalog does not determine their status. Follow the Composio workflow in that skill. " +
-    'Your final message is posted to this thread for you when you finish: write your reply as your answer, never post it with post_message, or it arrives twice. ' +
     `Include the following attribution in every PR description you create or update for this request: Requested by ${invoker}, ${thread}. ` +
     'Do not post to Slack.'
   );
