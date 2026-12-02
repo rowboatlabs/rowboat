@@ -51,7 +51,7 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
@@ -60,6 +60,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     briefing: string
     /** Names in the Space, for the voice and the backend to say and spell right. */
     keyterms?: readonly string[]
+    /** The voice picked on the start screen; absent, the agent's default. Fixed for the call. */
+    voice?: string
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
     onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
@@ -251,7 +253,9 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         }
     }, [syncLines])
 
-    const live = useHuddleLive({ id: agentId, name: agentName }, {
+    // Read once: the voice is the one picked before the call, whatever changes after.
+    const [voiceForCall] = useState(voice)
+    const live = useHuddleLive({ id: agentId, name: agentName, ...(voiceForCall ? { voice: voiceForCall } : {}) }, {
         onEvent,
         onLost: (why, retry) => {
             if (endedRef.current) return

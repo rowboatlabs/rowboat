@@ -40,6 +40,21 @@ type Voice = 'classic' | 'live'
 const VOICE_KEY = 'huddle:voice'
 const savedVoice = (): Voice => { try { return localStorage.getItem(VOICE_KEY) === 'live' ? 'live' : 'classic' } catch { return 'classic' } }
 
+// GPT-Live's voice, picked before the call and kept per agent (2026-12-02, the user: "the voice picker
+// should be available before starting the call … it should have a default voice … once a voice is
+// picked, it cannot be changed in the middle of the call"). Only a pick that isn't the default is kept,
+// so the default follows openai-live.json.
+const PICKS_KEY = 'huddle:liveVoicePicks'
+type VoiceList = { voices: Array<{ id: string; label: string; note: string }>; defaults: Record<string, string> }
+const savedPicks = (): Record<string, string> => {
+    try {
+        const raw = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as unknown
+        return raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {}
+    } catch {
+        return {}
+    }
+}
+
 export function HuddleWindow() {
     const [payload, setPayload] = useState<HuddleWindowPayload | null | undefined>(undefined)
     useEffect(() => {
@@ -84,6 +99,22 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         try { localStorage.setItem(VOICE_KEY, next) } catch { /* private mode: not remembered */ }
     }
     const canStart = engine === 'live' || voice
+    const [voiceList, setVoiceList] = useState<VoiceList | null>(null)
+    useEffect(() => {
+        if (!liveReady) return
+        void window.ipc.invoke('huddle:liveVoices', { agents: agents.map(({ id, name }) => ({ id, name })) }).then(setVoiceList).catch(() => {})
+    }, [liveReady, agents])
+    const [picks, setPicks] = useState<Record<string, string>>(savedPicks)
+    const defaultVoice = voiceList?.defaults[agentId]
+    const picked = picks[agentId]
+    const liveVoice = picked && voiceList?.voices.some((v) => v.id === picked) ? picked : defaultVoice
+    const pickVoice = (id: string) => {
+        const next = { ...picks }
+        if (id === defaultVoice) delete next[agentId]
+        else next[agentId] = id
+        setPicks(next)
+        try { localStorage.setItem(PICKS_KEY, JSON.stringify(next)) } catch { /* private mode: not remembered */ }
+    }
     const wide = useHuddleWide()
     const callAtRef = useRef(0)
     const [minutes, setMinutes] = useState(0)
@@ -216,6 +247,21 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 ))}
                             </div>
                         )}
+                        {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
+                            <label className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                                {agent.name}’s voice
+                                <select
+                                    aria-label={`${agent.name}’s voice`}
+                                    value={liveVoice}
+                                    onChange={(e) => pickVoice(e.target.value)}
+                                    className="h-8 rounded-full bg-[var(--huddle-pill)] px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    {voiceList.voices.map((v) => (
+                                        <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' (default)' : ''}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
                         <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
@@ -227,7 +273,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'call' && (
                 <HuddleStep id="call">
                     {engine === 'live'
-                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
                         : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}

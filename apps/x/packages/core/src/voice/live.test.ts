@@ -46,6 +46,17 @@ describe('liveAvailability', () => {
     });
 });
 
+describe('liveVoices', () => {
+    it('offers OpenAI’s nine and the config’s made voices, with each agent’s default', async () => {
+        expect(await live.liveVoices([{ id: 'A1', name: 'Atlas' }])).toEqual({ voices: [], defaults: {} });
+        await writeConfig({ apiKey: 'sk-test', voices: { Scout: 'voice_mine' } });
+        const { voices, defaults } = await live.liveVoices([{ id: 'A1', name: 'Atlas' }, { id: 'A2', name: 'Scout' }]);
+        expect(voices.map((v) => v.id)).toEqual([...live.AGENT_VOICES, 'voice_mine'])
+        expect(voices[3]).toEqual({ id: 'halo', label: 'Halo', note: 'British, feminine' });
+        expect(defaults).toEqual({ A1: live.voiceFor({ voices: {} }, { id: 'A1', name: 'Atlas' }), A2: 'voice_mine' });
+    });
+});
+
 describe('voiceFor', () => {
     const atlas = { id: 'A1', name: 'Atlas' };
     it('gives each agent its own voice from the list, always the same one', () => {
@@ -88,6 +99,19 @@ describe('startLiveSession', () => {
             { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hey' }] },
             { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'Same call.' }] },
         ]);
+    });
+
+    it('speaks with the voice picked before the call, and ignores one GPT-Live doesn’t have', async () => {
+        await writeConfig({ apiKey: 'sk-test', voices: { Atlas: 'voice_mine' } });
+        reply = () => new Response(JSON.stringify({ session: { id: 'live_3' }, transport: { type: 'webrtc', sdp: 'answer' } }), { status: 201 });
+        const voiceOf = (n: number) => JSON.parse(calls[n]!.init.body as string).session.audio.output.voice;
+        expect((await live.startLiveSession({ sdp: 'offer', instructions: '', agent: { id: 'A1', name: 'Atlas' }, voice: 'halo' })).voice).toBe('halo');
+        expect(voiceOf(0)).toBe('halo');
+        await live.startLiveSession({ sdp: 'offer', instructions: '', agent: { id: 'A1', name: 'Atlas' }, voice: 'voice_mine' });
+        expect(voiceOf(1)).toEqual({ id: 'voice_mine' });
+        // Not a voice it has, nor one the config made: the agent's own.
+        await live.startLiveSession({ sdp: 'offer', instructions: '', agent: { id: 'A1', name: 'Atlas' }, voice: 'voice_someone_elses' });
+        expect(voiceOf(2)).toEqual({ id: 'voice_mine' });
     });
 
     it("says what OpenAI said when it refuses, and never calls out without a key", async () => {

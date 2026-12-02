@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
     asked: [] as string[],
     answer: Promise.resolve(''),
     tools: [] as Array<(e: { turnId: string; event: unknown }) => void>,
+    agent: null as null | { id: string; name: string; voice?: string },
 }))
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
@@ -32,8 +33,9 @@ vi.mock('@/lib/huddle-ask', () => ({
     waitForHuddleAnswer: () => h.answer,
 }))
 vi.mock('@/hooks/use-huddle-live', () => ({
-    useHuddleLive: (_agent: unknown, handlers: NonNullable<typeof h.handlers>) => {
+    useHuddleLive: (agent: NonNullable<typeof h.agent>, handlers: NonNullable<typeof h.handlers>) => {
         h.handlers = handlers
+        h.agent = agent
         return {
             start: async (instructions: string, history?: Array<{ role: string; text: string }>) => {
                 h.starts.push({ instructions, ...(history ? { history } : {}) })
@@ -223,6 +225,15 @@ describe('HuddleLiveCall', () => {
         say('you', 'Thanks.', 0, 400)
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
         expect(onHangUp.mock.calls[0]![0]).toEqual([{ who: 'you', text: 'Add a task to fix login.' }, { who: 'you', text: 'Thanks.' }])
+    })
+
+    it('keeps the voice picked before the call for the whole of it', async () => {
+        const props = { orgId: 'org-1', agentId: 'A1', agentName: 'Atlas', briefing: '', onHangUp: vi.fn() }
+        const { rerender } = render(<HuddleLiveCall {...props} voice="halo" />)
+        await waitFor(() => expect(h.starts).toHaveLength(1))
+        expect(h.agent).toEqual({ id: 'A1', name: 'Atlas', voice: 'halo' })
+        rerender(<HuddleLiveCall {...props} voice="stone" />)
+        expect(h.agent).toEqual({ id: 'A1', name: 'Atlas', voice: 'halo' })
     })
 
     it('ends when something else takes the microphone, without trying again', async () => {

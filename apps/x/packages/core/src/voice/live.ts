@@ -23,6 +23,14 @@ const MAX_SDP = 64 * 1024;
 // made with OpenAI's prompt-to-voice.
 export const AGENT_VOICES = ['marin', 'meridian', 'gleam', 'halo', 'vesper', 'willow', 'stone', 'pearl', 'ripple'] as const;
 
+// How each sounds, for the picker on the huddle's start screen (2026-12-02), from OpenAI's voice list.
+const VOICE_NOTES: Record<(typeof AGENT_VOICES)[number], string> = {
+    marin: 'North American', meridian: 'North American, masculine', gleam: 'North American, feminine',
+    halo: 'British, feminine', vesper: 'British, masculine', willow: 'Irish, feminine', stone: 'Irish, masculine',
+    pearl: 'Australian, feminine', ripple: 'Australian, masculine',
+};
+const capital = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
 type LiveConfig = { apiKey: string; model: string; voice?: string; voices: Record<string, string> };
 type LiveVoice = string | { id: string };
 
@@ -60,6 +68,34 @@ export async function liveAvailability(): Promise<{ available: boolean; model?: 
     return { available: true, model: config.model, ...(config.voice ? { voice: config.voice } : {}) };
 }
 
+export type LiveVoiceOption = { id: string; label: string; note: string };
+
+/**
+ * The voices to pick from before a GPT-Live huddle, and each agent's default
+ * (2026-12-02, the user: "the voice picker should be available before starting
+ * the call … it should have a default voice"): OpenAI's nine, then any made
+ * with prompt-to-voice that openai-live.json names. The default is what the
+ * agent would speak with unpicked: the config's, else its own from the list.
+ */
+export async function liveVoices(agents: ReadonlyArray<{ id: string; name: string }>): Promise<{ voices: LiveVoiceOption[]; defaults: Record<string, string> }> {
+    const config = await readLiveConfig();
+    if (!config) return { voices: [], defaults: {} };
+    const voices: LiveVoiceOption[] = AGENT_VOICES.map((id) => ({ id, label: capital(id), note: VOICE_NOTES[id] }));
+    const made = [...new Set([config.voice, ...Object.values(config.voices)].filter((v): v is string => !!v && v.startsWith('voice_')))];
+    for (const id of made) voices.push({ id, label: 'Your voice', note: id });
+    const named = (v: LiveVoice) => (typeof v === 'string' ? v : v.id);
+    const defaults = Object.fromEntries(agents.map((a) => [a.id, named(voiceFor(config, a))]));
+    return { voices, defaults };
+}
+
+/** A voice picked on the start screen, if it is one GPT-Live has or the config made; otherwise the agent's own. */
+function pickedVoice(config: LiveConfig, picked: string | undefined): LiveVoice | null {
+    if (!picked) return null;
+    if ((AGENT_VOICES as readonly string[]).includes(picked)) return picked;
+    const made = [config.voice, ...Object.values(config.voices)];
+    return picked.startsWith('voice_') && made.includes(picked) ? { id: picked } : null;
+}
+
 type HistoryItem = { role: 'user' | 'assistant' | 'developer'; text: string };
 
 /** The conversation so far as GPT-Live takes it at the start of a call: one text part per message. */
@@ -69,12 +105,13 @@ const asInput = (history: readonly HistoryItem[]) => history.map((item) => ({
     content: [{ type: item.role === 'assistant' ? 'output_text' : 'input_text', text: item.text }],
 }));
 
-/** Starts a GPT-Live call for the window's offer; the answer goes back to it. `history`: a dropped call's conversation, started again. */
-export async function startLiveSession(input: { sdp: string; instructions: string; history?: readonly HistoryItem[]; agent?: { id: string; name: string } }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
+/** Starts a GPT-Live call for the window's offer; the answer goes back to it. `history`: a dropped call's conversation, started again. `voice`: the one picked before the call. */
+export async function startLiveSession(input: { sdp: string; instructions: string; history?: readonly HistoryItem[]; agent?: { id: string; name: string }; voice?: string }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
     const config = await readLiveConfig();
     if (!config) throw new Error(`GPT-Live needs an OpenAI key in ${path.join(WorkDir, 'config', CONFIG_FILE)}`);
     if (!input.sdp.trim() || input.sdp.length > MAX_SDP) throw new Error('The call’s connection offer was not usable');
-    const voice = voiceFor(config, input.agent);
+    // Picked before the call, and the same for the whole of it: a reconnect asks for it again.
+    const voice = pickedVoice(config, input.voice) ?? voiceFor(config, input.agent);
     const response = await fetch(LIVE_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },

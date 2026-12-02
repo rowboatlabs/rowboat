@@ -75,6 +75,7 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
         'huddle:clip': async (args) => cachedClip(args.text),
         // GPT-Live is desktop-only while it is an experiment (2026-12-02): its key lives on the person's machine.
         'huddle:liveAvailable': async () => ({ available: false }),
+        'huddle:liveVoices': async () => ({ voices: [], defaults: {} }),
         'voice:synthesize': async (args) => synthesize(args.text),
         'voice:synthesizeStreamStart': async ({ requestId, text }) => {
             const controller = new AbortController()

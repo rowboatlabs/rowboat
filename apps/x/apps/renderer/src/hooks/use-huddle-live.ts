@@ -29,7 +29,8 @@ const rmsOf = (analyser: AnalyserNode | null, buffer: { current: Float32Array<Ar
     return Math.sqrt(sum / buffer.current.length)
 }
 
-export function useHuddleLive(agent: { id: string; name: string }, handlers: {
+// `voice`: the one picked before the call; every connection of the call asks for it, so it never changes mid-call.
+export function useHuddleLive(agent: { id: string; name: string; voice?: string }, handlers: {
     /** Every event GPT-Live sends. */
     onEvent: (event: LiveServerEvent) => void
     /** The call was lost. `retry`: the connection failed, so starting again may work; not when something else took the mic. */
@@ -190,7 +191,8 @@ export function useHuddleLive(agent: { id: string; name: string }, handlers: {
             if (run !== runRef.current) return abandon()
             const sdp = pc.localDescription?.sdp
             if (!sdp) throw new Error('No connection offer was made')
-            const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions, agent: agentRef.current, ...(history && history.length > 0 ? { history } : {}) })
+            const { voice, ...who } = agentRef.current
+            const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions, agent: who, ...(voice ? { voice } : {}), ...(history && history.length > 0 ? { history } : {}) })
             // Started on OpenAI's side but no longer wanted: closing the connection ends it there too.
             if (run !== runRef.current) return abandon()
             console.info(`[huddle] GPT-Live call ${answer.sessionId} on ${answer.model}, voice ${answer.voice}`)

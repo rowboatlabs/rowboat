@@ -13,13 +13,19 @@ vi.mock('./huddle-call', () => ({
         return null
     },
 }))
+vi.mock('./huddle-live-call', () => ({
+    HuddleLiveCall: (props: { voice?: string; agentId: string }) => {
+        h.liveCall = { voice: props.voice, agentId: props.agentId }
+        return null
+    },
+}))
 vi.mock('@/hooks/use-voice-available', () => ({ useVoiceInputAvailable: () => h.voice }))
 vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -47,6 +53,11 @@ const posts: Array<Record<string, unknown>> = []
 let current: HuddleWindowPayload | null = payload
 const invoke = vi.fn(async (channel: string, args: Record<string, unknown>) => {
     if (channel === 'huddle:getPayload') return { payload: current }
+    if (channel === 'huddle:liveAvailable') return { available: h.live }
+    if (channel === 'huddle:liveVoices') return {
+        voices: [{ id: 'marin', label: 'Marin', note: 'North American' }, { id: 'halo', label: 'Halo', note: 'British, feminine' }, { id: 'stone', label: 'Stone', note: 'Irish, masculine' }],
+        defaults: { AGENT1: 'marin', AGENT3: 'stone' },
+    }
     if (channel === 'huddle:setLayout' || channel === 'huddle:posted') return {}
     if (channel === 'spaces:extractHuddle') return h.extract ? h.extract() : extract
     if (channel === 'spaces:postMessage') {
@@ -62,6 +73,9 @@ beforeEach(() => {
     posts.length = 0
     current = payload
     h.voice = true
+    h.live = false
+    h.liveCall = null
+    localStorage.clear()
     h.extract = null
     h.hangUp = null
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
@@ -82,6 +96,36 @@ describe('HuddleWindow', () => {
         fireEvent.click(screen.getByRole('radio', { name: 'Scout' }))
         expect(screen.getByRole('heading', { name: 'Huddle with Scout' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled()
+    })
+
+    // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.
+    it('offers GPT-Live’s voices before the call, each agent’s default first chosen, and starts the call in the one picked', async () => {
+        h.live = true
+        render(<HuddleWindow />)
+        fireEvent.click(await screen.findByRole('radio', { name: 'GPT-Live (experiment)' }))
+        const picker = await screen.findByRole('combobox', { name: 'Atlas’s voice' })
+        expect(picker).toHaveValue('marin')
+        expect(screen.getByRole('option', { name: 'Marin · North American (default)' })).toBeInTheDocument()
+        fireEvent.change(picker, { target: { value: 'halo' } })
+        // Another agent has its own default, and Atlas keeps the pick.
+        fireEvent.click(screen.getByRole('radio', { name: /Scout/ }))
+        expect(screen.getByRole('combobox', { name: 'Scout’s voice' })).toHaveValue('stone')
+        fireEvent.click(screen.getByRole('radio', { name: /Atlas/ }))
+        expect(screen.getByRole('combobox', { name: 'Atlas’s voice' })).toHaveValue('halo')
+        fireEvent.click(screen.getByRole('button', { name: 'Start huddle' }))
+        await waitFor(() => expect(h.liveCall).toEqual({ voice: 'halo', agentId: 'AGENT1' }))
+        // In the call there is nothing to change it with.
+        expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    it('remembers a picked voice for next time, and offers no picker for the classic voice', async () => {
+        h.live = true
+        localStorage.setItem('huddle:voice', 'live')
+        localStorage.setItem('huddle:liveVoicePicks', JSON.stringify({ AGENT1: 'stone' }))
+        render(<HuddleWindow />)
+        expect(await screen.findByRole('combobox', { name: 'Atlas’s voice' })).toHaveValue('stone')
+        fireEvent.click(screen.getByRole('radio', { name: 'Classic voice' }))
+        expect(screen.queryByRole('combobox')).toBeNull()
     })
 
     it('can’t start when voice isn’t set up', async () => {

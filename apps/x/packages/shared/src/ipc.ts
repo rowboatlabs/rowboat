@@ -4338,6 +4338,11 @@ export const ipcSchemas = {
     req: z.null(),
     res: z.object({ available: z.boolean(), model: z.string().optional(), voice: z.string().optional() }),
   },
+  // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
+  'huddle:liveVoices': {
+    req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
+    res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
+  },
   'huddle:liveSession': {
     req: z.object({
       sdp: z.string().min(1).max(65536),
@@ -4346,6 +4351,8 @@ export const ipcSchemas = {
       history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
       // Which agent is talking, for its own voice (2026-12-02).
       agent: z.object({ id: z.string(), name: z.string() }).optional(),
+      // The voice picked on the start screen, for the whole call; absent, the agent's default.
+      voice: z.string().max(200).optional(),
     }),
     res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string() }),
   },
