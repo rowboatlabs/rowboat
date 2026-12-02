@@ -72,7 +72,9 @@ const admin = () => restClient(harbor, 'dev-ramnique');
 const gagan = () => restClient(harbor, 'dev-gagan');
 const turn = (enabled: boolean, client = admin(), id = spaceId) => client.post(`/v1/spaces/${id}/agent`, { enabled, actingMode: 'direct' });
 const spaceOf = async (id = spaceId): Promise<Space> => ((await admin().get('/v1/spaces')).body as { spaces: Space[] }).spaces.find((s) => s.id === id)!;
-const eventsOf = async (type: string) => (await harbor.store.listEventsAfter(spaceId, 0)).filter((e) => e.event.type === type);
+// Events since the spaces were set up with their agents off (beforeAll).
+let baseline = 0;
+const eventsOf = async (type: string) => (await harbor.store.listEventsAfter(spaceId, baseline)).filter((e) => e.event.type === type);
 const thread = async (root: string): Promise<Message[]> => {
   const page = (await gagan().get(`/v1/spaces/${spaceId}/threads/${root}`)).body as { root: Message; messages: Message[] };
   return [page.root, ...page.messages];
@@ -105,6 +107,10 @@ beforeAll(async () => {
   spaceId = ((await admin().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space.id;
   otherSpaceId = ((await admin().post('/v1/spaces', { name: 'Design' })).body as { space: Space }).space.id;
   await admin().post(`/v1/spaces/${spaceId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
+  // Every new space starts with its agent (2026-12-02); these start off, so the switch is tested from off.
+  await turn(false);
+  await turn(false, admin(), otherSpaceId);
+  baseline = (await harbor.store.listEventsAfter(spaceId, 0)).at(-1)!.offset;
   dmId = ((await admin().post('/v1/direct', { memberId: 'gagan' })).body as { space: Space }).space.id;
   mcp = await agentClient(harbor, 'dev-ramnique', { agentName: 'Claude' });
 });
@@ -118,6 +124,23 @@ afterAll(async () => {
 let agent: Member;
 
 describe('the switch', () => {
+  it('a new space starts with its agent, as the person who made it; one they can’t be billed for starts without', async () => {
+    const made = ((await admin().post('/v1/spaces', { name: 'Fresh' })).body as { space: Space }).space;
+    expect(made.agentId).toBeDefined();
+    const roster = (await admin().get(`/v1/spaces/${made.id}/members`)).body as { members: Member[] };
+    expect(roster.members.find((m) => m.id === made.agentId)).toMatchObject({ ownerId: 'ramnique', displayName: 'Fresh agent' });
+    const said = (await harbor.store.listEventsAfter(made.id, 0)).map((e) => e.event).filter((e): e is { type: 'message'; message: Message } => e.type === 'message');
+    expect(said.map((e) => e.message.author.memberId)).toEqual([made.agentId]);
+    // Gagan is no admin, and still gets one, billed to him; without a Rowboat account the space starts without.
+    expect(((await gagan().post('/v1/spaces', { name: 'Unbilled' })).body as { space: Space }).space.agentId).toBeUndefined();
+    await harbor.store.putIdentity(ISSUER, 'gagan-sub', 'gagan');
+    const his = ((await gagan().post('/v1/spaces', { name: 'Gagan’s' })).body as { space: Space }).space;
+    expect(his.agentId).toBeDefined();
+    expect(billing.keys.get(his.agentId!)).toMatchObject({ customer: 'gagan-sub' });
+    // Turning it off is still an admin's.
+    expect((await turn(false, gagan(), his.id)).status).toBe(403);
+  });
+
   it('is off until an org admin turns it on; members and DMs are refused', async () => {
     expect((await spaceOf()).agentId).toBeUndefined();
     expect((await turn(true, gagan())).status).toBe(403);

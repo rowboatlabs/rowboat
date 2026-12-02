@@ -98,6 +98,18 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
  * archived space takes no new member, so it is not turned on there; turning
  * it off is always allowed. A DM has no admin and no agent of its own.
  */
+/**
+ * A new shared space gets its own agent, as its creator (2026-12-02, "agent
+ * onboarding" in rowboat, Arjun: "make all spaces default to having the agent
+ * turned on"): any person who creates one, admin or not, since they pay for
+ * it. Turning it on or off afterwards stays an admin's (canSetSpaceAgent).
+ */
+export function canGiveNewSpaceAgent(actor: Member | undefined, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person’s new space gets its agent' };
+  return null;
+}
+
 export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };

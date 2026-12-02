@@ -2,7 +2,7 @@ import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, aloneWithSpaceAgent, defaultSpac
 import type { z } from 'zod';
 import type { BillingAccounts } from '../billing.js';
 import { HarborError } from '../errors.js';
-import { canSetSpaceAgent, enforce } from '../policy.js';
+import { canGiveNewSpaceAgent, canSetSpaceAgent, enforce } from '../policy.js';
 import type { Feed } from './feed.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import type { Spaces } from './spaces.js';
@@ -60,6 +60,17 @@ export class SpaceAgents {
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
     return input.enabled ? this.turnOn(ctx, space, by, input) : this.turnOff(ctx, space, by);
+  }
+
+  /**
+   * A new space's agent, turned on as the person who just created it
+   * (canGiveNewSpaceAgent, 2026-12-02): every shared space starts with one,
+   * like a new org's general. The caller treats a refusal as "no agent".
+   */
+  async onNewSpace(ctx: ActorCtx, space: Space): Promise<Space> {
+    enforce(canGiveNewSpaceAgent(await this.k.store.getMember(ctx.memberId), space));
+    const input: SetSpaceAgentInput = { enabled: true, actingMode: 'direct' };
+    return this.turnOn(ctx, space, this.k.attributionOf(ctx, input), input);
   }
 
   private async turnOn(ctx: ActorCtx, space: Space, by: ReturnType<Kernel['attributionOf']>, input: SetSpaceAgentInput): Promise<Space> {
