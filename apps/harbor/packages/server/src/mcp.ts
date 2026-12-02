@@ -8,6 +8,7 @@ import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
 import { publicOriginOf } from './origin.js';
 import type { ActorCtx, HarborService } from './service.js';
+import type { CompleteSetupInput } from './core/super-agents.js';
 
 // The agent face (CONTRACT.md decision 5): the protocol tools served over
 // MCP streamable HTTP at /mcp. Every call is attributed as the token's member;
@@ -689,6 +690,8 @@ async function dispatch(
     // --- super agents (spec §4 Agent members, 2026-11-02) ----------------------
     case 'create_agent':
       return service.superAgentCreate(ctx, args as { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string });
+    case 'complete_agent_setup':
+      return service.superAgentCompleteSetup(ctx, args as CompleteSetupInput);
     case 'delete_agent':
       return service.superAgentDelete(ctx, args as { spaceId: string; threadRootId: string; agentId: string; reason: string });
     case 'search_space': {

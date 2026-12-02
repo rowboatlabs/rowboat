@@ -14,7 +14,7 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
+import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SecretName, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
 import { AssetId, AssetPath, BlobHash, MemberId, MessageId, SpaceId, TopicId } from './ids.js';
 import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
@@ -1268,7 +1268,8 @@ export const createAgent = tool({
     'or codex on maritime, or a bot (posthog, cal, attio). Ask your person in the thread for the name, kind and ' +
     'where it runs first; never ask for keys. Pass the thread you are working in: anything needing your owner\'s ' +
     'details (a key, an instance, setting it up where it runs) becomes a setup card there that only they fill in, ' +
-    'and the result is "pending" — say so and end your turn, and read the thread for the outcome when asked again. ' +
+    'and the result is "pending". When it needs only a key, ask your owner to reply with it as a secret that mentions ' +
+    'you and finish it with complete_agent_setup; either way end your turn, and read the thread when asked again. ' +
     'Only when the work needs another agent.',
   input: z.object({
     spaceId: SpaceId,
@@ -1277,6 +1278,30 @@ export const createAgent = tool({
     kind: z.string().min(1).max(32),
     connection: z.string().min(1).max(32).optional(),
     reason: z.string().min(1).max(1000),
+  }),
+  output: SuperAgentResult,
+});
+
+export const completeAgentSetup = tool({
+  name: 'complete_agent_setup',
+  description:
+    'Finish a setup card you raised with create_agent, from your owner\'s key in the chat (only for a super agent). ' +
+    'When create_agent answers pending for an agent that needs a key (Claude Code on Rowboat: an Anthropic key; replicas, ' +
+    'conductor, agent37, maritime, posthog, cal or attio: that platform\'s key), ask your owner, by mention, to reply in ' +
+    'this thread with the key as a secret (the composer\'s Add secret, not the message text) that mentions you. Then call ' +
+    'this with the card\'s approval id and where the secret is: its message id and name. You never see the key; Harbor ' +
+    'reads it, checks it with the platform and creates the agent as your owner\'s, in this space. For agent37 or maritime ' +
+    'it may answer needs_instance with the instances the key reaches: ask your owner which, then call again with ' +
+    '`instance` (an id) or, on agent37 when canCreate, `newInstance`. When it answers done with keyMessageId, Harbor gave ' +
+    'your owner the new agent\'s Rowboat key in that message: tell them to add the MCP server it names, with that key, ' +
+    'where the agent runs. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
+  input: z.object({
+    spaceId: SpaceId,
+    threadRootId: MessageId,
+    approvalId: z.string().min(1).max(64),
+    secret: z.object({ messageId: MessageId, name: SecretName }),
+    instance: z.string().min(1).max(128).optional(),
+    newInstance: z.object({ monthlyBudgetUsd: z.number().positive().max(10_000) }).optional(),
   }),
   output: SuperAgentResult,
 });
@@ -1371,6 +1396,7 @@ export const mcpTools = [
   callConnectionTool,
   listConnectionCalls,
   createAgent,
+  completeAgentSetup,
   deleteAgent,
 ] as const;
 
@@ -1379,7 +1405,7 @@ export const mcpTools = [
  * 2026-11-02): Harbor lists them to agents only, and a person's own
  * assistant (the desktop's projection) leaves them out.
  */
-export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, deleteAgent.name]);
+export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
 
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([

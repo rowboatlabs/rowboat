@@ -1,3 +1,4 @@
+import type { Member } from '@rowboat/spaces-protocol';
 import { describe, expect, it } from 'vitest';
 import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, resolveMentions } from './spaces.js';
 import type { Invocation } from '@rowboat/spaces-protocol';
@@ -76,6 +77,32 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
     ];
     expect(followUpAgentId(all, 'root', 'me', members, [msg('1', 'me')])).toBe('hermes');
     expect(followUpAgentId(all, 'root', 'sam', members, [msg('1', 'me')])).toBeUndefined();
+  });
+
+  // 2026-12-02, "agent onboarding" in rowboat.
+  it('else the agent that started the thread, while its message is the latest; not a connection, a command bot or another’s personal agent', () => {
+    const roster = new Map<string, Partial<Member>>([
+      ['me', { kind: 'human' }], ['alex', { kind: 'human' }], ['hermes', { kind: 'agent' }],
+      ['gh', { kind: 'agent', agentKind: 'connection' }], ['ph', { kind: 'agent', agentKind: 'posthog', agentConnection: 'posthog' }],
+      ['mine', { kind: 'agent', personal: true, ownerId: 'me' }], ['theirs', { kind: 'agent', personal: true, ownerId: 'alex' }],
+    ]);
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'hermes')])).toBe('hermes');
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'hermes'), msg('a', 'alex')])).toBeUndefined();
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'alex')])).toBeUndefined();
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'gh')])).toBeUndefined();
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'ph')])).toBeUndefined();
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'mine')])).toBe('mine');
+    expect(followUpAgentId([], 'root', 'me', roster, [msg('root', 'theirs')])).toBeUndefined();
+  });
+
+  it('alone with the space’s agent, every message goes to it, in the stream too; a second person ends it', () => {
+    const space = { kind: 'shared', agentId: 'sa' };
+    const solo = new Map<string, Partial<Member>>([['me', { kind: 'human' }], ['sa', { kind: 'agent' }], ['hermes', { kind: 'agent' }]]);
+    expect(followUpAgentId([], undefined, 'me', solo, [], space)).toBe('sa');
+    expect(followUpAgentId([], 'root', 'me', solo, [msg('root', 'me')], space)).toBe('sa');
+    expect(followUpAgentId([], undefined, 'me', solo, [], { kind: 'shared' })).toBeUndefined();
+    const two = new Map([...solo, ['alex', { kind: 'human' }]]);
+    expect(followUpAgentId([], undefined, 'me', two, [], space)).toBeUndefined();
   });
 
   it('a mention of anyone, @here or Ro counts; a bare name does not', () => {

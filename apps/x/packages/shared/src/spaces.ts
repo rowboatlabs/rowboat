@@ -1,8 +1,9 @@
 export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, mapMentionTokens, mentionsAsText, parseMentions } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, takesUnaddressed } from '@rowboat/spaces-protocol';
+export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
-export { LLM_PROVIDERS, ownerSetsUp } from '@rowboat/spaces-protocol';
+export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
 // The space graph (harbor spec §8 Space graph, 2026-11-12): the one computation of an edge's weight, so the app and the server agree.
 export { weighGraph, GRAPH_HALF_LIFE_DAYS } from '@rowboat/spaces-protocol';
 // The space calendar (harbor spec §7 The space calendar, 2026-11-28): the one computation of a repeat's occurrences, so the grid and the server agree.
@@ -505,21 +506,32 @@ export function mentionsAnyone(body: string): boolean {
 }
 
 /**
- * The agent a person's reply in this thread goes to when it mentions nobody
- * (Harbor spec §8, 2026-10-27): the one they most recently invoked there, a
- * refused invocation and Ro aside. Harbor decides; the composer shows the same
- * answer so the person can see it and send to people only instead. Amended
- * 2026-11-05 ("reply ux" in Main): only while that conversation is the
- * thread's latest, so `thread` (its messages oldest first, root included)
- * must end, Ro's cc lines aside, in the agent's message or the person's to it.
+ * The agent a person's message goes to when it mentions nobody (Harbor spec
+ * §8, 2026-10-27; Invocations.followedUp is the same rule). Harbor decides;
+ * the composer shows the same answer so the person can see it and send to
+ * people only instead.
+ *
+ * - Alone in a shared space with its own agent (2026-12-02, "agent
+ *   onboarding" in rowboat): that agent, root or reply. Pass the space, and
+ *   the space's roster as `members`.
+ * - In a thread (`threadRootId`): the agent the person most recently invoked
+ *   there, a refused invocation and Ro aside, else (2026-12-02) the agent
+ *   that wrote the root, if it takes unaddressed messages. Amended
+ *   2026-11-05 ("reply ux" in Main): only while that conversation is the
+ *   thread's latest, so `thread` (its messages oldest first, root included)
+ *   must end, Ro's cc lines aside, in the agent's message or the person's to
+ *   it.
  */
 export function followUpAgentId(
   invocations: Iterable<Invocation>,
-  threadRootId: string,
+  threadRootId: string | undefined,
   memberId: string,
-  members: ReadonlyMap<string, Pick<Member, 'agentKind'>>,
+  members: ReadonlyMap<string, Partial<Pick<Member, 'kind' | 'agentKind' | 'agentConnection' | 'personal' | 'ownerId' | 'deactivatedAt' | 'removedAt'>>>,
   thread: ReadonlyArray<{ id: string; author: { memberId: string } }>,
+  space?: { kind?: string; agentId?: string | undefined },
 ): string | undefined {
+  if (space?.agentId && aloneWithSpaceAgent(space, [...members].map(([id, m]) => ({ ...m, id })), memberId)) return space.agentId;
+  if (threadRootId === undefined) return undefined;
   const mine: Invocation[] = [];
   let latest: Invocation | undefined;
   for (const i of invocations) {
@@ -529,8 +541,9 @@ export function followUpAgentId(
     if (members.get(i.agentId)?.agentKind === JEV_KIND) continue;
     if (!latest || i.createdAt > latest.createdAt) latest = i;
   }
-  if (!latest) return undefined;
-  const agentId = latest.agentId;
+  const rootAuthor = thread[0]?.id === threadRootId ? thread[0].author.memberId : undefined;
+  const agentId = latest?.agentId ?? (rootAuthor && takesUnaddressed(members.get(rootAuthor), memberId) ? rootAuthor : undefined);
+  if (!agentId) return undefined;
   let previous: (typeof thread)[number] | undefined;
   for (let n = thread.length - 1; n >= 0 && !previous; n--) {
     if (members.get(thread[n]!.author.memberId)?.agentKind !== JEV_KIND) previous = thread[n];

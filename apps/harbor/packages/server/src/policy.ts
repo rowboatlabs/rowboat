@@ -98,6 +98,18 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
  * archived space takes no new member, so it is not turned on there; turning
  * it off is always allowed. A DM has no admin and no agent of its own.
  */
+/**
+ * A new shared space gets its own agent, as its creator (2026-12-02, "agent
+ * onboarding" in rowboat, Arjun: "make all spaces default to having the agent
+ * turned on"): any person who creates one, admin or not, since they pay for
+ * it. Turning it on or off afterwards stays an admin's (canSetSpaceAgent).
+ */
+export function canGiveNewSpaceAgent(actor: Member | undefined, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person’s new space gets its agent' };
+  return null;
+}
+
 export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
   if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
   if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };
@@ -400,6 +412,19 @@ export function canSetSuperAgent(actor: Member, agent: Member): Decision {
 export function canSuperAgentCreate(agent: Member): Decision {
   if (agent.kind === 'agent' && agent.superAgent && agent.ownerId !== undefined) return null;
   return { code: 'forbidden', message: 'only a super agent can create agents; an admin makes one on the agent’s page' };
+}
+
+/**
+ * A super agent finishing its own setup card from a key its owner handed it
+ * in the thread (2026-12-02): the card is the caller's, and the secret came
+ * from the owner, the one whose key it is and who would fill in the card.
+ */
+export function canCompleteSetupInChat(agent: Member, cardAgentId: string, secretAuthorId: string | undefined): Decision {
+  const refused = canSuperAgentCreate(agent);
+  if (refused) return refused;
+  if (cardAgentId !== agent.id) return { code: 'forbidden', message: 'a super agent completes only the setup cards it raised' };
+  if (secretAuthorId !== agent.ownerId) return { code: 'forbidden', message: 'the key must come from your owner, in a message that hands it to you' };
+  return null;
 }
 
 /** A super agent deleting: only an agent it created. */

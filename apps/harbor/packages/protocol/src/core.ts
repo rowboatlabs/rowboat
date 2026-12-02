@@ -269,6 +269,44 @@ export function isConnectionMember(member: { kind?: string; agentKind?: string |
   return member?.kind === 'agent' && member.agentKind === CONNECTION_KIND;
 }
 
+/** Integrations that answer only commands (2026-10-03): a reply in words would get "I don't know". */
+export const COMMAND_CONNECTIONS: readonly string[] = ['posthog', 'cal', 'attio'];
+
+/**
+ * Whether a person's message that mentions nobody may reach this agent
+ * (spec §8, amended 2026-12-02, "agent onboarding" in rowboat): a reply in a
+ * thread the agent started, and in a space where its own agent is the only
+ * one listening, every message. Not Ro, which tags and never converses; not
+ * a connection's member, which no one asks anything; not a command bot; not
+ * someone else's personal agent, which would only refuse. Harbor and the
+ * composers decide with this one rule.
+ */
+export function takesUnaddressed(
+  member: { kind?: string; agentKind?: string | undefined; agentConnection?: string | undefined; personal?: boolean | undefined; ownerId?: string | undefined } | undefined,
+  authorId: string,
+): boolean {
+  if (member?.kind !== 'agent') return false;
+  if (member.agentKind === JEV_KIND || member.agentKind === CONNECTION_KIND) return false;
+  if (member.agentConnection && COMMAND_CONNECTIONS.includes(member.agentConnection)) return false;
+  return !(member.personal && member.ownerId !== authorId);
+}
+
+/**
+ * Whether a shared space is one person and its own agent (2026-12-02): the
+ * first space a new org's founder lands in. There every message the person
+ * sends reaches the agent, as in a DM, so a new user talks to it before
+ * learning mentions. Other agents don't count; a second person ends it.
+ */
+export function aloneWithSpaceAgent(
+  space: { kind?: string; agentId?: string | undefined },
+  members: ReadonlyArray<{ id: string; kind?: string; deactivatedAt?: string | undefined; removedAt?: string | undefined }>,
+  authorId: string,
+): boolean {
+  if (space.kind !== 'shared' || !space.agentId) return false;
+  const people = members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
+  return people.length === 1 && people[0]!.id === authorId;
+}
+
 /**
  * What a super agent may ask for (spec §4 Agent members, 2026-11-02): an
  * agent Rowboat runs (no connection, one of MARITIME_AGENTS), or any pair in
@@ -288,6 +326,15 @@ export function superAgentMayCreate(kind: string, connection?: string): boolean 
  */
 export function ownerSetsUp(action: ApprovalAction): boolean {
   return action.kind === 'create_agent' && (action.connection !== undefined || !(TRIAL_KINDS as readonly string[]).includes(action.agentKind));
+}
+
+/**
+ * A setup card its owner can finish in the chat (2026-12-02): one that needs
+ * only a key, which they hand the super agent as a message secret, rather
+ * than setting the agent up where it runs (plugin, contract).
+ */
+export function setupTakesKeyInChat(action: ApprovalAction): boolean {
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {
@@ -554,12 +601,26 @@ export type PlatformInstance = z.infer<typeof PlatformInstance>;
 
 /** What a super agent's create or delete did: done now, or waiting on its owner's card. */
 export const SuperAgentResult = z.object({
-  status: z.enum(['done', 'pending']),
+  /**
+   * `needs_instance` (complete_agent_setup, 2026-12-02): the key reaches
+   * the platform, but the agent is one of its instances and none was named;
+   * `instances` lists the ones the key reaches.
+   */
+  status: z.enum(['done', 'pending', 'needs_instance']),
   /** The agent created or deleted, when done. */
   agent: Member.optional(),
   hosting: AgentHosting.optional(),
   /** The card its owner decides on, when pending. */
   approval: Approval.optional(),
+  /** What the owner's key reaches, when `needs_instance`; `canCreate` when Rowboat can make a new one there. */
+  instances: z.array(PlatformInstance).optional(),
+  canCreate: z.boolean().optional(),
+  /**
+   * The message in which Harbor handed the new agent's Rowboat key to its
+   * owner as a secret (2026-12-02), when the agent's platform needs the key
+   * placed there by hand for the Spaces tools (Replicas, Agent37).
+   */
+  keyMessageId: MessageId.optional(),
 });
 
 export type SuperAgentResult = z.infer<typeof SuperAgentResult>;
@@ -1266,7 +1327,7 @@ export const Message = z.object({
   chartProposal: ChartProposal.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
-  /** A thread reply its author sent to people only (NewMessage.peopleOnly, 2026-10-27). Written once. */
+  /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */
   peopleOnly: z.literal(true).optional(),
   /**
    * A root whose thread is archived (archiveThread, 2026-11-03, "archive

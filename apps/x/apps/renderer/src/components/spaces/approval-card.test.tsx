@@ -208,6 +208,8 @@ describe('ApprovalCard', () => {
             cleanup()
             render(<ApprovalCard approval={setupCard} orgId="org-1" selfMemberId="harsh" memberNames={names} />)
             expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Set it up…', 'Deny'])
+            // A key-only setup can be finished in the chat instead (2026-12-02); one set up where it runs can't.
+            expect(screen.getByText(/Or reply here with the key as a secret that mentions/)).toBeInTheDocument()
             fireEvent.click(screen.getByRole('button', { name: 'Set it up…' }))
             expect(screen.getByText('Agents form for ap1')).toBeInTheDocument()
             cleanup()
@@ -215,6 +217,12 @@ describe('ApprovalCard', () => {
             render(<ApprovalCard approval={done} orgId="org-1" selfMemberId="me" memberNames={names} />)
             expect(screen.getByText(/Set up by Harsh/)).toBeInTheDocument()
             expect(screen.getByText('Added Scout to this space.')).toBeInTheDocument()
+        })
+
+        it('offers no chat setup for an agent set up where it runs', () => {
+            const plugin: spaces.Approval = { ...request, title: 'Set up Scout, a Hermes on its Hermes plugin', choices: ['deny'], action: { kind: 'create_agent', displayName: 'Scout', agentKind: 'hermes', connection: 'plugin' } }
+            render(<ApprovalCard approval={plugin} orgId="org-1" selfMemberId="harsh" memberNames={names} />)
+            expect(screen.queryByText(/Or reply here with the key/)).not.toBeInTheDocument()
         })
 
         it('says what was created, or why it could not be', () => {

@@ -26,7 +26,7 @@ import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
 import { ReadState } from './core/read-state.js';
 import { Spaces } from './core/spaces.js';
-import { SuperAgents } from './core/super-agents.js';
+import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
 import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
 import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessageInput, EditMessageInput, EndPollInput, ManageTopicAction, NewMessage, PageOpts, ReactInput, VotePollInput } from './core/feed.js';
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
@@ -157,10 +157,10 @@ export class HarborService {
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
     this.humanPresence = new HumanPresence(this.k, undefined, options.presenceGraceMs);
     this.presence = new AgentPresence(this.k, options.presenceGraceMs);
-    this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations);
+    this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -340,6 +340,10 @@ export class HarborService {
   /** A super agent's create_agent and delete_agent (spec §4 Agent members, 2026-11-02). */
   superAgentCreate(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string }): Promise<SuperAgentResult> {
     return this.superAgents.create(ctx, input);
+  }
+  /** A super agent finishing its setup card from its owner's secret in the thread (2026-12-02). */
+  superAgentCompleteSetup(ctx: ActorCtx, input: CompleteSetupInput): Promise<SuperAgentResult> {
+    return this.superAgents.completeFromChat(ctx, input);
   }
   superAgentDelete(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; agentId: string; reason: string }): Promise<SuperAgentResult> {
     return this.superAgents.delete(ctx, input);
@@ -533,12 +537,16 @@ export class HarborService {
     return this.spaces.joinSpace(ctx, spaceId);
   }
   /**
+   * Every new shared space starts with its agent, as its creator (2026-12-02,
+   * SpaceAgents.onNewSpace). Best effort: no model, no account to bill, or an
+   * agent creating the space, and the space starts without one.
+   *
    * `autonomous` makes it an autonomous space (2026-12-02): its DRI is checked
    * before the space is made, then named, with its charter, as the creator.
-   * With no DRI named, the space's own agent is turned on and runs it (Arjun,
-   * 2026-12-02: "use that as the default DRI"): who may and whether this
-   * server can are asked first, so a refusal makes no space. A failure after
-   * that (billing) leaves a regular space, which the error says.
+   * With no DRI named, the space's own agent runs it (Arjun, 2026-12-02: "use
+   * that as the default DRI"): who may and whether this server can are asked
+   * first, so a refusal makes no space. A failure after that (billing) leaves
+   * a regular space, which the error says.
    */
   async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri?: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
     const acting = opts.acting ?? { actingMode: 'direct' as const };
@@ -548,15 +556,24 @@ export class HarborService {
       enforce(canSetSpaceAgent(await this.k.store.getMember(ctx.memberId), { kind: 'shared', archived: false } as Space, true));
       if (!this.spaceAgents.available) throw new HarborError('invalid_request', 'the space agent is not available on this server: pick an agent to run it');
     }
-    const space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
+    let space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
+    if (!ctx.agent && this.spaceAgents.available) {
+      space = await this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
+        console.error(`[harbor] space ${space.id} starts without its agent:`, err instanceof Error ? err.message : err);
+        return space;
+      });
+    }
     if (!opts.autonomous) return space;
     let dri = opts.autonomous.dri;
     if (own) {
-      try {
-        dri = (await this.spaceAgents.setEnabled(ctx, space.id, { enabled: true, ...acting })).agentId;
-      } catch (err) {
-        const why = err instanceof Error ? err.message : String(err);
-        throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on (${why})`);
+      dri = space.agentId;
+      if (!dri) {
+        try {
+          dri = (await this.spaceAgents.setEnabled(ctx, space.id, { enabled: true, ...acting })).agentId;
+        } catch (err) {
+          const why = err instanceof Error ? err.message : String(err);
+          throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on (${why})`);
+        }
       }
       if (!dri) throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on`);
     }

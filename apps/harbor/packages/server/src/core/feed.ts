@@ -563,6 +563,8 @@ export class Feed {
         ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
         ...(opts.task ? { task: opts.task } : {}),
         ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
+        // A root, too, since an unaddressed root can reach a space's agent (2026-12-02, Invocations.followedUp).
+        ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
         ...(secrets ? { secrets: secrets.card } : {}),
         ...(input.session ? { session: input.session } : {}),
         ...stampFields(stamps),
