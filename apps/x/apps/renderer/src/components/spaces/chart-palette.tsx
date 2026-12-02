@@ -9,7 +9,8 @@ import type { ChartDrag } from '@/components/spaces/chart-canvas'
 import { canHoldPosition } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
 
-// What a draft is built from (2026-12-01, "pods, org charts and tasks"): the
+// What the chart is built from (2026-12-01, "pods, org charts and tasks"; on
+// the chart itself as well as in a draft since 2026-12-02): the
 // two blocks, a pod and a position, and the members there are to fill
 // positions with. Everything here is picked up and dropped on the canvas;
 // each also has a way that needs no drag (a pod's and a position's own menu,
@@ -43,8 +44,8 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddPod,
     onDragEnd: () => void
     /** A click on the Pod block: a top-level pod, with no drag. */
     onAddPod: () => void
-    /** Loads a template's changes into the draft. */
-    onTemplate: (id: spaces.ChartTemplateId) => void
+    /** Loads a template's changes into the draft; absent on the chart itself, where a template is a plan (Plan changes). */
+    onTemplate?: (id: spaces.ChartTemplateId) => void
     /** The Agents page, where an agent is made; absent = no link. */
     onOpenAgents?: () => void
 }) {
@@ -59,7 +60,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddPod,
     const heading = 'mb-1.5 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground'
 
     return (
-        <aside aria-label="Draft palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-[var(--rowboat-panel-soft)] p-3">
+        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-[var(--rowboat-panel-soft)] p-3">
             <section aria-label="Blocks">
                 <h2 className={heading}>Blocks</h2>
                 <div className="grid grid-cols-2 gap-2">
@@ -75,7 +76,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddPod,
                     </div>
                 </div>
                 <p className="mt-2 text-xs leading-snug text-muted-foreground">Drag a block onto the canvas. Drag a person or an agent onto a position to fill it. Hold Alt while dragging a position to duplicate it.</p>
-                <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
+                {onTemplate && <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
                     <PopoverTrigger asChild>
                         <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start gap-2 text-[13px] font-normal"><LayoutTemplate className="size-3.5" />Start from a template</Button>
                     </PopoverTrigger>
@@ -88,7 +89,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddPod,
                             </button>
                         ))}
                     </PopoverContent>
-                </Popover>
+                </Popover>}
             </section>
 
             <Input value={query} placeholder="Search people and agents" aria-label="Search people and agents" className="h-8 shrink-0 text-[13px]" onChange={(event) => setQuery(event.target.value)} />

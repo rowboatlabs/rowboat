@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
-import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
+import type { ChartFilter, ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { ChartDraft } from '@/components/spaces/chart-draft'
+import { ChartLive } from '@/components/spaces/chart-live'
 import { PodDialog } from '@/components/spaces/chart-pod-dialog'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -23,10 +24,14 @@ import type { RailSelection } from '@/lib/spaces-selection'
 // sees the pods whose spaces they can read, so two members' charts differ;
 // a pod under one they cannot read is drawn as a root that says so.
 //
-// The chart changes one way, a batch of changes applied all or none, and
-// the page offers the two ends of that: New pod, a form that is one small
-// batch, and Edit chart, which turns the page into a draft (chart-draft.tsx)
-// where nothing is sent until it is applied.
+// The chart changes one way, a batch of changes applied all or none. Since
+// 2026-12-02 (Arjun: editable in place) the chart itself is edited
+// (chart-live.tsx): each drag, menu item or name typed is one batch, applied
+// at once with Undo, a big one after a confirm, and proposed instead by a
+// member Harbor would not take it from. New pod is a form that is one small
+// batch, and Plan changes (Edit chart until then) turns the page into a
+// draft (chart-draft.tsx) for a reorg of many changes or a template, where
+// nothing is sent until it is applied.
 //
 // Back on 2026-12-02 (Arjun: "bring back the original org chart with
 // editable stuff as well as positions and pods etc. The concept of
@@ -129,7 +134,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 {loaded && !error && !session && (
                                     <div className="flex shrink-0 items-center gap-2">
                                         {mayChange && <Button variant="outline" size="sm" onClick={() => setMakingPod(true)}><Plus className="size-3.5" />New pod</Button>}
-                                        <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Edit chart</Button>
+                                        <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Plan changes</Button>
                                     </div>
                                 )}
                             </div>
@@ -172,16 +177,14 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
                         )}
                         {loaded && !empty && !session && (
-                            <div className="flex min-h-0 flex-1">
-                                <ChartCanvas orgId={org.id} chart={chart} members={members} filter={filter} selected={selected}
-                                    onOpenPosition={setSelected} onOpenPod={openPod} viewport={viewport} onZoom={setZoom} />
-                                {position && (
+                            <ChartLive org={org} chart={chart} roster={roster} members={members} self={self} palette={mayChange} filter={filter}
+                                selected={selected} onSelect={setSelected} viewport={viewport} onZoom={setZoom} onOpenPod={openPod} onOpenAgents={onOpenAgents}
+                                panel={position && (
                                     <ChartPositionPanel key={position.id} orgId={org.id} chart={chart} position={position} members={members} selfId={org.memberId}
                                         onClose={() => setSelected(undefined)} onOpenPosition={setSelected} onOpenSpace={openPod}
                                         onOpenFile={(spaceId, assetId) => onOpenSpace(spaceId, { kind: 'file', assetId })}
                                         onOpenTask={(spaceId, taskId) => onOpenSpace(spaceId, { kind: 'tasks', taskId })} />
-                                )}
-                            </div>
+                                )} />
                         )}
                         {makingPod && (
                             <PodDialog orgId={org.id} chart={chart} members={roster} memberOf={org.spaces} selfMemberId={org.memberId} selfIsAdmin={self.admin}
