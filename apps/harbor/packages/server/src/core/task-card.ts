@@ -24,8 +24,10 @@ export function taskCardBody(task: Task, told: readonly string[], nameOf: Readon
     ...(task.reviewer ? [`review by ${name(task.reviewer, told, nameOf)}`] : []),
     ...(task.due ? [`due ${task.due}`] : []),
   ];
+  // Whoever else is told is named after (2026-12-02): an autonomous space's DRI, given a task for no one.
+  const others = told.filter((id) => id !== task.assignee && id !== task.reviewer).map((id) => name(id, told, nameOf));
   const parts = [`📋 ${title(task)}`];
-  if (who.length > 0) parts.push(who.join(' · '));
+  if (who.length > 0 || others.length > 0) parts.push([...who, ...others].join(' · '));
   if (task.description) parts.push(plain(task.description));
   return parts.join('\n\n');
 }

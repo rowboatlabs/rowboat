@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ChangeSet } from './changeset.js';
-import { Attribution, CalendarEntry, ChartProposal, Member, Membership, Message, MessageDeletion, MessageEdit, PollEnd, PollVote, Reaction, SessionMark, Space, SpaceKind, Task, Topic, TopicRemoval } from './core.js';
+import { Attribution, CalendarEntry, Member, Membership, Message, MessageDeletion, MessageEdit, PollEnd, PollVote, Reaction, SessionMark, Space, SpaceKind, Task, Topic, TopicRemoval } from './core.js';
 import { AssetId, MemberId, MessageId, SpaceId, StreamOffset } from './ids.js';
 import { Approval } from './approval.js';
 import { Invocation, InvocationActivity, InvocationId } from './invocation.js';
@@ -103,17 +103,6 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     type: z.literal('task'),
     task: Task,
     action: z.enum(['created', 'updated']),
-    by: Attribution,
-  }),
-  /**
-   * A chart proposal applied or dismissed (2026-12-01): the whole proposal as
-   * it now stands, for its card, the message whose `chartProposal` has this
-   * id. The chart itself is an org fact and not on any space's log: the
-   * `chart_changed` frame tells every member to read it again.
-   */
-  z.object({
-    type: z.literal('chart_proposal'),
-    proposal: ChartProposal,
     by: Attribution,
   }),
   MembershipEvent,
@@ -228,6 +217,17 @@ export const SpaceEvent = z.discriminatedUnion('type', [
     space: Space,
     by: Attribution,
   }),
+  /**
+   * The space was made autonomous, given another DRI, or made regular again
+   * (api.ts setAutonomy, 2026-12-02): the full row, whose `autonomous` and
+   * `dri` say which, plus who did it. Also appended when its DRI leaves the
+   * space, with `dri` gone. Clients older than it skip the event.
+   */
+  z.object({
+    type: z.literal('space_autonomy_changed'),
+    space: Space,
+    by: Attribution.optional(),
+  }),
   // November 9–24 logs retain their offsets on replay after orgs return.
   z.object({ type: z.literal('role_changed'), membership: Membership, by: Attribution }),
   z.object({ type: z.literal('agent_access_changed'), membership: Membership, by: Attribution }),
@@ -337,11 +337,12 @@ export const ServerFrame = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('space_directory_changed'), at: z.iso.datetime() }),
   z.object({ kind: z.literal('invite_policy_changed'), at: z.iso.datetime() }),
   /**
-   * The org chart changed (2026-12-01, "pods, org charts and tasks" in
-   * rowboat): a pod or a position was made, changed, filled, emptied or
-   * removed. It says nothing of what, because what a member may see of the
-   * chart depends on the spaces they can read: each client reads the chart
-   * again (api.ts getChart). Sent to every member, and never replayed.
+   * The chart may read differently (2026-12-02): a space was made
+   * autonomous, made regular, or given another DRI. It says nothing of what,
+   * because what a member may see depends on the spaces they can read: each
+   * client reads the chart again (api.ts getChart). Sent to every member,
+   * and never replayed. Members and tasks changing in an autonomous space do
+   * not send it; a client showing the chart reads it again now and then.
    */
   z.object({ kind: z.literal('chart_changed'), at: z.iso.datetime() }),
   /**

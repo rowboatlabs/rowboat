@@ -16,7 +16,7 @@ import { Images } from './core/images.js';
 import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
-import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
+import { Autonomy, checkDri } from './core/autonomy.js';
 import { approvalCardBody } from './core/approval-card.js';
 import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
@@ -39,10 +39,8 @@ import type {
   CalendarEntryPatch,
   CalendarOccurrence,
   NewCalendarEntry,
-  ApplyChart,
   Chart,
-  ChartProposal,
-  ProposeChart,
+  SetAutonomy,
   NewTask,
   Task,
   TaskPatch,
@@ -113,7 +111,7 @@ export class HarborService {
   private readonly feed: Feed;
   private readonly calendar: Calendar;
   private readonly tasks: Tasks;
-  private readonly chart: OrgChart;
+  private readonly autonomy: Autonomy;
   private readonly readState: ReadState;
   private readonly agents: Agents;
   private readonly hosting: Hosting;
@@ -143,7 +141,7 @@ export class HarborService {
     this.feed = new Feed(this.k, this.assets, notifier, this.invocations);
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
-    this.chart = new OrgChart(this.k, this.feed, this.assets);
+    this.autonomy = new Autonomy(this.k, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
@@ -513,8 +511,15 @@ export class HarborService {
   joinSpace(ctx: ActorCtx, spaceId: string): Promise<{ space: Space; membership: Membership }> {
     return this.spaces.joinSpace(ctx, spaceId);
   }
-  createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
-    return this.spaces.createSpace(ctx, name, visibility, opts);
+  /**
+   * `autonomous` makes it an autonomous space (2026-12-02): its DRI is checked
+   * before the space is made, then named, with its charter, as the creator.
+   */
+  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
+    if (opts.autonomous) await checkDri(this.k, opts.autonomous.dri);
+    const space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
+    if (!opts.autonomous) return space;
+    return this.autonomy.setAutonomy(ctx, space.id, { dri: opts.autonomous.dri, ...(opts.autonomous.charter ? { charter: opts.autonomous.charter } : {}), ...(opts.acting ?? { actingMode: 'direct' }) });
   }
   renameSpace(ctx: ActorCtx, spaceId: string, input: RenameSpaceInput): Promise<Space> {
     return this.spaces.renameSpace(ctx, spaceId, input);
@@ -792,18 +797,12 @@ export class HarborService {
   takeTask(ctx: ActorCtx, spaceId: string, taskId: string, input: TakeTaskInput): Promise<TaskWrite & { taken: boolean }> {
     return this.tasks.take(ctx, spaceId, taskId, input);
   }
-  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") ---
+  setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
+    return this.autonomy.setAutonomy(ctx, spaceId, input);
+  }
   getChart(ctx: ActorCtx): Promise<Chart> {
-    return this.chart.read(ctx);
-  }
-  applyChart(ctx: ActorCtx, input: ApplyChart): Promise<ApplyChartResult> {
-    return this.chart.apply(ctx, input);
-  }
-  proposeChart(ctx: ActorCtx, spaceId: string, input: ProposeChart): Promise<{ proposal: ChartProposal; message: Message; invocations: Invocation[] }> {
-    return this.chart.propose(ctx, spaceId, input);
-  }
-  dismissChartProposal(ctx: ActorCtx, spaceId: string, proposalId: string, input: DismissChartProposalInput): Promise<ChartProposal> {
-    return this.chart.dismiss(ctx, spaceId, proposalId, input);
+    return this.autonomy.readChart(ctx);
   }
 
   readMessageSecret(ctx: ActorCtx, spaceId: string, messageId: string, name: string): Promise<string> {

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -204,8 +204,8 @@ async function dispatch(
     case 'join_space':
       return service.joinSpace(ctx, (args as { spaceId: string }).spaceId);
     case 'create_space': {
-      const a = args as { name: string; visibility?: 'private' | 'open' };
-      return { space: await service.createSpace(ctx, a.name, a.visibility) };
+      const a = args as { name: string; visibility?: 'private' | 'open'; autonomous?: { dri: string; charter?: string } };
+      return { space: await service.createSpace(ctx, a.name, a.visibility, a.autonomous ? { autonomous: a.autonomous, acting: attribution } : {}) };
     }
     case 'rename_space': {
       const a = args as { spaceId: string; name: string };
@@ -555,25 +555,13 @@ async function dispatch(
       const taken = await service.takeTask(ctx, a.spaceId, a.taskId, attribution);
       return { ...taskWritten(taken), taken: taken.taken };
     }
-    // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ------
+    // --- autonomous spaces (2026-12-02, "autonomous channels") --------------------
+    case 'set_autonomy': {
+      const a = args as { spaceId: string; dri: string | null; charter?: string };
+      return { space: await service.setAutonomy(ctx, a.spaceId, { dri: a.dri, ...(a.charter ? { charter: a.charter } : {}), ...attribution }) };
+    }
     case 'read_chart':
       return service.getChart(ctx);
-    case 'propose_chart': {
-      const a = args as { spaceId: string; ops?: ChartOp[]; template?: ChartTemplateId; leads?: string; note?: string; threadRoot?: string };
-      const { proposal, message, invocations } = await service.proposeChart(ctx, a.spaceId, {
-        ...(a.ops ? { ops: a.ops } : {}),
-        ...(a.template ? { template: a.template } : {}),
-        ...(a.leads ? { leads: a.leads } : {}),
-        ...(a.note ? { note: a.note } : {}),
-        ...(a.threadRoot ? { threadRoot: a.threadRoot } : {}),
-        ...attribution,
-      });
-      return {
-        proposal,
-        messageId: message.id,
-        ...(invocations.length > 0 ? { invocations: invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) } : {}),
-      };
-    }
     case 'restore_asset': {
       const a = args as { spaceId: string; assetId: string; reason: string };
       return service.restoreAsset(ctx, a.spaceId, {

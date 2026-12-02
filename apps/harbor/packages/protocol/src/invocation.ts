@@ -84,11 +84,10 @@ export const Invocation = z.object({
     spaceKind: SpaceKind,
     spaceName: z.string(),
     /**
-     * The position the agent holds in this space, when the space is a pod
-     * and it holds one (2026-12-01): its title, and the path of its manual,
-     * a file in the space, which the agent reads before it works.
+     * When the space is autonomous (2026-12-02): its DRI, and whether its
+     * charter, CHARTER.md, is there for the agent to read before it works.
      */
-    position: z.object({ title: z.string(), lead: z.boolean(), manual: z.string().optional() }).optional(),
+    autonomy: z.object({ dri: MemberId.optional(), charter: z.boolean() }).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),

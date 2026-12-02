@@ -1,3 +1,4 @@
+import { CHARTER_PATH } from './chart.js';
 import { messageUrl } from './ids.js';
 import { mentionToken, relabelMentions } from './mentions.js';
 import type { Invocation } from './invocation.js';
@@ -94,12 +95,17 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
   const where =
     invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the space "${invocation.where.spaceName}"`;
-  // A pod tells its agents their job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
-  const held = invocation.where.position;
-  const position = held
-    ? `In this space you hold the position "${held.title}"${held.lead ? ', its lead' : ''}. ` +
-      (held.manual ? `Its manual is the file ${held.manual} in this space: read it with read_asset before you work, and follow it. ` : '')
-    : '';
+  // An autonomous space tells every agent asked for something there what it is for, and its DRI that it runs it (2026-12-02).
+  const autonomy = invocation.where.autonomy;
+  const position = !autonomy
+    ? ''
+    : (autonomy.charter ? `This is an autonomous space: its charter is the file ${CHARTER_PATH} in it. Read it with read_asset before you work, and follow it. ` : 'This is an autonomous space. ') +
+      (autonomy.dri === input.agentId
+        ? 'You are its DRI: you run it, and nothing here waits on a person. You are told of every message that mentions no one, every task opened for no one, and every task that is done, blocked or ready for review. ' +
+          'Turn what is asked into tasks (create_task), give each to the member best placed for it, mention an agent to start it, review what comes back, and close it. Ask a person only for what no agent here can do. '
+        : autonomy.dri
+          ? `Its DRI is ${token(autonomy.dri)}: take your work from the tasks given to you, and tell the DRI on the task when you are blocked. `
+          : 'It has no DRI at the moment. ');
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   return (
     `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +

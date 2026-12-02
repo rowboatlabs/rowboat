@@ -1,4 +1,5 @@
 import {
+  CHARTER_PATH,
   ConnectorCapabilities,
   JEV_KIND,
   type ActingMode,
@@ -112,6 +113,8 @@ export class Invocations {
     else {
       const followed = await this.followedUp(ctx, space.id, message);
       if (followed) invoked.add(followed);
+      // In an autonomous space, what is asked of no one is asked of its DRI (2026-12-02).
+      else if (await this.unaddressed(space, message)) invoked.add(space.dri!);
     }
     for (const agentId of invoked) {
       if (agentId === message.author.memberId) continue;
@@ -135,7 +138,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.autonomyOf(space)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -386,17 +389,32 @@ export class Invocations {
   // --- people's side ---------------------------------------------------------------
 
   /** The owner's defaults that fit the agent's declared options, as an invocation gets them. */
+  /** An autonomous space tells every agent invoked there its DRI, and whether its charter is there to read (2026-12-02). */
+  private async autonomyOf(space: Space): Promise<{ autonomy?: NonNullable<Invocation['where']['autonomy']> }> {
+    if (space.kind !== 'shared' || !space.autonomous) return {};
+    const charter = await this.k.store.getLiveAssetByPath(space.id, CHARTER_PATH);
+    return { autonomy: { ...(space.dri ? { dri: space.dri } : {}), charter: charter !== undefined } };
+  }
+
   /**
-   * The position the agent holds in a pod's space, for its connector to tell
-   * it (2026-12-01, "pods, org charts and tasks"): its title, and the path of
-   * its manual when that file is still there.
+   * A message an autonomous space's DRI hears though no one asked it
+   * (2026-12-02, Arjun: "autonomous channels"; spec §5 Autonomous spaces): a
+   * person's new message in the stream, acting directly, that mentions no
+   * one (no member, @here or Ro) and is not sent to people only. Its DRI
+   * runs the space, so what is said to the space is said to it. A reply in a
+   * thread is not: the people in it are talking to each other, or to the
+   * agent they last asked (followedUp). Nor is a card Harbor writes for a
+   * task, an event or an approval, which says who it is for itself. An
+   * agent's message never is, so two agents cannot keep each other going
+   * through the DRI.
    */
-  private async positionHeld(space: Space, agentId: string): Promise<{ position?: NonNullable<Invocation['where']['position']> }> {
-    if (space.kind !== 'shared') return {};
-    const held = await this.k.store.getPositionHeldBy(space.id, agentId);
-    if (!held) return {};
-    const manual = held.manual ? await this.k.store.getAssetById(space.id, held.manual) : undefined;
-    return { position: { title: held.title, lead: held.lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
+  private async unaddressed(space: Space, message: Message): Promise<boolean> {
+    if (!space.autonomous || !space.dri || message.threadRoot) return false;
+    if (message.author.actingMode !== 'direct' || message.author.memberId === space.dri) return false;
+    if (message.mentions.length > 0 || message.mentionsHere || message.mentionsRowboat || message.peopleOnly) return false;
+    if (message.task || message.calendarEntry || message.approval) return false;
+    const author = await this.k.store.getMember(message.author.memberId);
+    return author?.kind === 'human';
   }
 
   private async defaultsFor(agentId: string): Promise<InvocationOptionValues> {

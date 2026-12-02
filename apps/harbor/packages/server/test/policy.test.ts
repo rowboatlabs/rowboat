@@ -26,12 +26,8 @@ import {
   canReachPersonalAgent,
   canFinishTask,
   canSetTaskReviewer,
-  canApplyChart,
-  canManagePod,
-  canPlaceAtTop,
-  canHoldPosition,
-  canDismissChartProposal,
-  canChangePodIn,
+  canBeDri,
+  canBeAutonomous,
   canHandSecrets,
   canReadSecret,
   canCreateAgentKey,
@@ -396,46 +392,21 @@ describe('tasks (2026-12-01)', () => {
   });
 });
 
-describe('the org chart (2026-12-01)', () => {
-  const admin: Member = { id: 'arjun', displayName: 'Arjun', role: 'admin', kind: 'human' };
+describe('autonomous spaces (2026-12-02)', () => {
   const person: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
   const agent: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
 
-  it('applying a change is a person’s act, made directly', () => {
-    expect(canApplyChart({}, 'direct')).toBeNull();
-    expect(canApplyChart({ agent: true }, 'direct')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('propose the change instead') });
-    expect(canApplyChart({}, 'agent')).toMatchObject({ code: 'forbidden' });
-    expect(canApplyChart({}, 'scheduled')).toMatchObject({ code: 'forbidden' });
+  it('a team agent runs one; a person, a personal agent, a connection, or no one of this org does not', () => {
+    expect(canBeDri(agent, 'ada')).toBeNull();
+    expect(canBeDri(person, 'priya')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a person') });
+    expect(canBeDri({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
+    expect(canBeDri({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
+    expect(canBeDri(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
+    expect(canBeDri({ ...agent, deactivatedAt: NOW }, 'ada')).toMatchObject({ code: 'invalid_request' });
   });
 
-  it('a pod is managed by an admin, or the person who leads it or a pod above; the top is an admin’s', () => {
-    expect(canManagePod(admin, false, 'sales')).toBeNull();
-    expect(canManagePod(person, true, 'sales')).toBeNull();
-    expect(canManagePod(person, false, 'sales')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('leads sales') });
-    expect(canPlaceAtTop(admin)).toBeNull();
-    expect(canPlaceAtTop(person)).toMatchObject({ code: 'forbidden' });
-  });
-
-  it('a pod is changed by a member of its space, an admin included', () => {
-    const space = { id: 'S1', name: 'sales', createdAt: '2026-12-01T00:00:00.000Z', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false } as Space;
-    expect(canChangePodIn(space, { spaceId: 'S1', memberId: 'arjun', joinedAt: '2026-12-01T00:00:00.000Z' })).toBeNull();
-    expect(canChangePodIn(space, undefined)).toMatchObject({ code: 'forbidden', message: expect.stringContaining('join sales to change it') });
-  });
-
-  it('a person or a team agent holds a position; a personal agent, or no one of this org, does not', () => {
-    expect(canHoldPosition(person, 'priya')).toBeNull();
-    expect(canHoldPosition(agent, 'ada')).toBeNull();
-    expect(canHoldPosition({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
-    expect(canHoldPosition(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
-    expect(canHoldPosition({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
-    expect(canHoldPosition({ ...person, removedAt: '2026-12-01T00:00:00.000Z' }, 'priya')).toMatchObject({ code: 'invalid_request' });
-  });
-
-  it('a proposal is dismissed by a person acting directly, or by whoever proposed it', () => {
-    const proposal = { by: { memberId: 'ada' } };
-    expect(canDismissChartProposal({ memberId: 'priya' }, 'direct', proposal)).toBeNull();
-    expect(canDismissChartProposal({ memberId: 'ada', agent: true }, 'direct', proposal)).toBeNull();
-    expect(canDismissChartProposal({ memberId: 'bot', agent: true }, 'direct', proposal)).toMatchObject({ code: 'forbidden' });
-    expect(canDismissChartProposal({ memberId: 'priya' }, 'agent', proposal)).toMatchObject({ code: 'forbidden' });
+  it('only a shared space can be one', () => {
+    expect(canBeAutonomous(shared)).toBeNull();
+    expect(canBeAutonomous(direct)).toMatchObject({ code: 'invalid_request' });
   });
 });

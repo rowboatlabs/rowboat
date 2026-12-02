@@ -265,8 +265,8 @@ const HISTORICAL_KEY_ORDER = [
     "create_task",
     "update_task",
     "take_task",
+    "set_autonomy",
     "read_chart",
-    "propose_chart",
     "list_topics",
     "create_topic",
     "manage_topic",
@@ -436,8 +436,8 @@ describe("BuiltinTools permission audit", () => {
             create_task: "prompt",
             update_task: "prompt",
             take_task: "prompt",
-            // The org chart (2026-12-01): a proposal posts a card in the space; applying it is a person's act in the app.
-            propose_chart: "prompt",
+            // Autonomous spaces (2026-12-02): naming a DRI adds it to the space.
+            set_autonomy: "prompt",
             create_topic: "prompt",
             manage_topic: "prompt",
             archive_thread: "prompt",

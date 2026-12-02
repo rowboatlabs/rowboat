@@ -4,7 +4,6 @@ import {
   type Attribution,
   type Approval,
   type CalendarEntry,
-  type ChartProposal,
   type Task,
   type ApprovalAction,
   type ApprovalRequest,
@@ -85,8 +84,6 @@ export interface PostOptions {
   calendarEntry?: CalendarEntry;
   /** A task's card (2026-12-01): the task it shows, as `calendarEntry` is an entry's. */
   task?: Task;
-  /** A chart proposal's card (2026-12-01): built from the card's own id, as an approval's is. */
-  chartProposal?: (messageId: string) => ChartProposal;
   quiet?: boolean;
 }
 
@@ -178,9 +175,6 @@ export class Feed {
     // A task's card shows the task as it stands (2026-12-01), fetched the same way.
     const tasks = new Map<string, Task>();
     for (const t of await this.k.store.listTasksByIds(spaceId, [...new Set(messages.flatMap((m) => (m.task ? [m.task.id] : [])))])) tasks.set(t.id, t);
-    // A chart proposal's card shows the proposal as it stands (2026-12-01).
-    const proposals = new Map<string, ChartProposal>();
-    for (const p of await this.k.store.listChartProposalsByIds(spaceId, messages.flatMap((m) => (m.chartProposal ? [m.chartProposal.id] : [])))) proposals.set(p.id, p);
     return messages.map((m) => ({
       ...m,
       reactions: foldReactions(byMessage.get(m.id) ?? []),
@@ -188,7 +182,6 @@ export class Feed {
       ...(m.approval && !m.deletedAt ? { approval: approvals.get(m.id) ?? m.approval } : {}),
       ...(m.calendarEntry ? { calendarEntry: entries.get(m.calendarEntry.id) ?? m.calendarEntry } : {}),
       ...(m.task ? { task: tasks.get(m.task.id) ?? m.task } : {}),
-      ...(m.chartProposal ? { chartProposal: proposals.get(m.chartProposal.id) ?? m.chartProposal } : {}),
     }));
   }
 
@@ -384,9 +377,6 @@ export class Feed {
     if (message.task) {
       folded.task = (await this.k.store.getTask(spaceId, message.task.id)) ?? message.task;
     }
-    if (message.chartProposal) {
-      folded.chartProposal = (await this.k.store.getChartProposal(spaceId, message.chartProposal.id)) ?? message.chartProposal;
-    }
     return folded;
   }
 
@@ -501,7 +491,6 @@ export class Feed {
           ...(raising && opts.approval ? { approval: this.invocations!.approvalFor(raising, id, opts.approval.request, opts.approval.action) } : {}),
           ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
           ...(opts.task ? { task: opts.task } : {}),
-          ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
           ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
           ...(secrets ? { secrets: secrets.card } : {}),
           ...stampFields(stamps),
@@ -562,7 +551,6 @@ export class Feed {
         ...(poll ? { poll } : {}),
         ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
         ...(opts.task ? { task: opts.task } : {}),
-        ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
         ...(secrets ? { secrets: secrets.card } : {}),
         ...(input.session ? { session: input.session } : {}),
         ...stampFields(stamps),
@@ -844,7 +832,7 @@ export class Feed {
         },
       });
       // A poll is content: redacted with the body (the store already dropped it). A tombstone addresses nobody.
-      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, chartProposal: _chartProposal, summary: _summary, ...rest } = message;
+      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, summary: _summary, ...rest } = message;
       return this.foldLive(spaceId, { ...rest, body: '', deletedAt: at, mentions: [], mentionsHere: false, mentionsRowboat: false });
     });
   }
@@ -879,7 +867,6 @@ export class Feed {
       if (message.calendarEntry) throw new HarborError('invalid_request', "a calendar entry's card cannot be edited: change the entry");
       // A task's card is Harbor's text for the task (2026-12-01), as an entry's card is.
       if (message.task) throw new HarborError('invalid_request', "a task's card cannot be edited: change the task");
-      if (message.chartProposal) throw new HarborError('invalid_request', "a chart proposal's card cannot be edited: propose again");
       // The summary (2026-10-25): left out = kept, null = removed.
       const summary = input.summary === undefined ? message.summary : (input.summary ?? undefined);
       if (message.body === input.body && message.summary === summary) return this.foldLive(spaceId, message);

@@ -11,9 +11,9 @@ export type { CalendarEntry, CalendarRecurrence, CalendarOccurrence, NewCalendar
 // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): the one computation of whether a task still waits, so the app and the server agree.
 export { taskWaitsOn, taskIsLive } from '@rowboat/spaces-protocol';
 export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskPatch } from '@rowboat/spaces-protocol';
-// The org chart (harbor spec §7 The org chart, 2026-12-01, "pods, org charts and tasks"): the questions asked of a chart, answered by the protocol so the app and the server agree.
-export { positionsIn, leadOf, reportsTo, rootPods, podsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
-export type { Chart, Pod, Position, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
+// Autonomous spaces and the chart (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
+export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
+export type { Chart, ChartSpace, ChartMember, SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
 // Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
 export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
@@ -22,8 +22,6 @@ export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionT
 export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
-  Chart,
-  ChartProposal,
   Task,
   TaskRefInfo,
   AcceptInviteResult,
@@ -285,18 +283,6 @@ export interface SpacesTaskList {
   refs: TaskRefInfo[];
 }
 
-/** What applying chart changes answers (harbor applyChart, 2026-12-01): the chart afterwards, and the id each `new:<name>` in the batch was given. */
-export interface SpacesChartApplied {
-  chart: Chart;
-  created: { pods: Record<string, string>; positions: Record<string, string> };
-}
-
-/** What proposing chart changes answers (harbor proposeChart, 2026-12-01): the proposal, and its card in the space. */
-export interface SpacesChartProposed {
-  proposal: ChartProposal;
-  message: Message;
-  invocations?: Invocation[];
-}
 
 /** Promote (rootMessageId) or post + annotate (body) — exactly one of the two. */
 export interface SpacesCreateTopicInput {

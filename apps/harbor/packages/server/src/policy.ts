@@ -467,63 +467,24 @@ export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 
 }
 
 /**
- * Applying a change to the org chart (2026-12-01, "pods, org charts and
- * tasks" in rowboat): a person, acting directly. Filling a position puts a
- * member in a space, and an agent that could do that could put itself, or
- * another agent, anywhere (spec §4 Agent members: never an admin). An agent,
- * and a person's Rowboat assistant, propose instead.
+ * Who may be an autonomous space's DRI (2026-12-02, "autonomous channels"):
+ * a team agent of the org. The DRI runs the space with no one stepping in, so
+ * it is an agent; a personal agent answers only its owner (spec §4 Agent
+ * members, 2026-10-26), so nothing in a shared space could reach it; and a
+ * space connection only posts its app's updates (spec §8 Space connections).
  */
-export function canApplyChart(ctx: { agent?: boolean }, actingMode: string): Decision {
-  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can change the org chart: propose the change instead' };
-  return null;
-}
-
-/**
- * Managing a pod: an admin, or a person who leads it or a pod above it
- * (`leads`, worked out by the caller from the chart as it stood before the
- * change). It covers the pod's positions, what it is for, and the pods made
- * under it.
- */
-export function canManagePod(actor: Member, leads: boolean, podName: string): Decision {
-  if (actor.role === 'admin' || leads) return null;
-  return { code: 'forbidden', message: `only an admin, or the person who leads ${podName} or a pod above it, can change it` };
-}
-
-/**
- * Changing a pod is an act in its space (spec §5 Pods and the org chart), so
- * whoever changes it is a member of it, an admin included: the same rule as
- * `canAccessSpace`, said for the chart, where "join this space to post"
- * would tell an admin nothing.
- */
-export function canChangePodIn(space: Space, membership: Membership | undefined): Decision {
-  if (membership) return null;
-  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: changing a pod is an act in its space` };
-}
-
-/** A top-level pod has no lead above it to answer for it, so making one, or making a pod top-level, is an admin's. */
-export function canPlaceAtTop(actor: Member): Decision {
-  if (actor.role === 'admin') return null;
-  return { code: 'forbidden', message: 'only an admin can make a top-level pod' };
-}
-
-/**
- * Who may hold a position: a person or a team agent of the org. A personal
- * agent answers only its owner (spec §4 Agent members, 2026-10-26), so it
- * could not be given the position's work by anyone else.
- */
-export function canHoldPosition(member: Member | undefined, memberId: string): Decision {
+export function canBeDri(member: Member | undefined, memberId: string): Decision {
   if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
-  if (member.kind === 'agent' && member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot hold a position` };
-  // A space connection only posts its app's updates (spec §8 Space connections): no one can give it work.
-  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot hold a position` };
+  if (member.kind !== 'agent') return { code: 'invalid_request', message: `${member.displayName} is a person: the DRI of an autonomous space is an agent` };
+  if (member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot run a space` };
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot run a space` };
   return null;
 }
 
-/** Dismissing a chart proposal: a person in its space, acting directly, or whoever proposed it. */
-export function canDismissChartProposal(ctx: { memberId: string; agent?: boolean }, actingMode: string, proposal: { by: { memberId: string } }): Decision {
-  if (proposal.by.memberId === ctx.memberId) return null;
-  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, or its proposer can dismiss a chart proposal' };
-  return null;
+/** Only a shared space can be autonomous: a DM is two members talking, and has no one to run it for. */
+export function canBeAutonomous(space: Space): Decision {
+  if (space.kind === 'shared') return null;
+  return { code: 'invalid_request', message: 'a direct message cannot be an autonomous space' };
 }
 
 /**
