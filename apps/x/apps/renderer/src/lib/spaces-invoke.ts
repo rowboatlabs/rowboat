@@ -10,7 +10,7 @@ const memberActions = new Set<InvokeChannels>([
     'spaces:invokeRowboat', 'spaces:stopRowboat', 'spaces:schedule', 'spaces:addMembers',
     'spaces:createCalendarEntry', 'spaces:updateCalendarEntry', 'spaces:deleteCalendarEntry',
     'spaces:createTask', 'spaces:updateTask', 'spaces:takeTask',
-    'spaces:setAutonomy',
+    'spaces:proposeChart', 'spaces:dismissChartProposal', 'spaces:setAutonomy',
 ])
 
 // What an archived space still allows its members (harbor #1186, 2026-10-14):

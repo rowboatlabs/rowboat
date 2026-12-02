@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ExternalLink, Loader2, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
+import { ArrowLeft, Briefcase, ExternalLink, Loader2, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,6 +14,7 @@ import { TaskHolds, TaskStatusPill, useTakeTask } from '@/components/spaces/task
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import { useSpaceLive } from '@/hooks/use-spaces'
+import { useChart } from '@/lib/spaces-chart'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
     TASK_STATUSES, TASK_STATUS_LABEL, createTask, loadTask, noteTasks, taskActions, taskRefKey, useKnownTask, useTaskRefs,
@@ -103,6 +104,9 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
         if (changed.parent?.taskId === taskId || parts.current.some((c) => c.taskId === changed.id)) load()
     })
 
+    // The position this task follows (2026-12-01, pods): looked up on the org chart, which is read once and kept.
+    const { chart } = useChart(orgId, false)
+
     if (!task) {
         return (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
@@ -113,6 +117,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     }
 
     const can = taskActions(task, selfMemberId)
+    const heldAs = task.position ? chart.positions.find((p) => p.id === task.position) : undefined
     // Once named, the reviewer is changed only by the reviewer, the member who opened the task, or an admin (CONTRACT.md Tasks, The reviewer).
     const maySetReviewer = task.reviewer === undefined || task.reviewer === selfMemberId || task.createdBy.memberId === selfMemberId || selfIsAdmin
     const live = spaces.taskIsLive(task.status)
@@ -235,6 +240,14 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                         ? <MemberPicker orgId={orgId} members={members} value={task.assignee} label="Assignee" placeholder="Unassigned" clearLabel="Unassigned"
                                             onChange={(id) => void write({ assignee: id ?? null })} />
                                         : <span className="inline-block pt-1.5 text-[13px]">{task.assignee ? nameIn(members, task.assignee) : 'Unassigned'}</span>}
+                                    {/* The position the task follows (2026-12-01, pods): it goes to whoever holds that position next. */}
+                                    {heldAs && (
+                                        <span data-task-position className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                                            title={task.assignee ? 'This task follows the position: when its holder changes, the task goes to the new holder.' : 'This task waits for whoever holds this position next.'}>
+                                            <Briefcase aria-hidden="true" className="size-3 shrink-0" />
+                                            <span className="truncate">{task.assignee ? heldAs.title : `Waits for the next ${heldAs.title}`}</span>
+                                        </span>
+                                    )}
                                 </span>
                             </Field>
                             <Field label="Reviewer">
