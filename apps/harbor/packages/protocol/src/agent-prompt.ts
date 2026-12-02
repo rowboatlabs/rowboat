@@ -88,6 +88,7 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
 /** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
+// The reply-length line was tightened 2026-12-02 (spec §8 amendment): "concisely" alone still produced report-length answers to chat questions.
 export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
@@ -99,7 +100,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
     (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     'Questions asking for explanation do not authorize code changes. ' +
-    'Reply concisely for the shared thread, including verification and PR links when relevant. ' +
+    'Reply like a teammate in team chat: answer in a few sentences, lead with the answer, skip narration and detail nobody asked for, and ask at most one question; long plans or reports go in a file or PR with a short message linking it. Include verification and PR links when relevant. ' +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
