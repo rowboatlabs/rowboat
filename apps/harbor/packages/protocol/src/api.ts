@@ -515,13 +515,14 @@ export const routes = {
    * owns, joins it to the space and answers its mentions itself. Off: the
    * agent is deleted like any managed agent; its messages keep their author.
    * An unchanged value is a no-op with no event; a change is
-   * `space_agent_changed`.
+   * `space_agent_changed`. `name` names the agent when turning it on
+   * (default: the space's name plus "agent"); ignored otherwise.
    */
   setSpaceAgent: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/agent',
     params: z.object({ spaceId: SpaceId }),
-    request: z.object({ enabled: z.boolean(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    request: z.object({ enabled: z.boolean(), name: z.string().max(128).optional(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ space: Space }),
   },
   /**

@@ -225,8 +225,9 @@ export const setSpaceAgent = tool({
   description:
     'Turn a shared space\'s own agent on or off (org admins only; DMs refuse). While on, the space has an agent ' +
     'Rowboat runs for it, which anyone in the space can mention; it belongs to, and its model calls bill to, ' +
-    'whoever turned it on. Turning it off deletes that agent. Only when your person asked for it.',
-  input: z.object({ spaceId: SpaceId, enabled: z.boolean() }),
+    'whoever turned it on. `name` names it when turning it on (default: the space\'s name plus "agent"). ' +
+    'Turning it off deletes that agent. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, enabled: z.boolean(), name: z.string().max(128).optional() }),
   output: z.object({ space: Space }),
 });
 

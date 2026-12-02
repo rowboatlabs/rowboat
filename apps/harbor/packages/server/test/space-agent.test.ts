@@ -207,6 +207,18 @@ describe('a mention', () => {
   });
 });
 
+describe('its name', () => {
+  const nameOf = async (id: string) => ((await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] }).members.find((m) => m.id === id)?.displayName;
+
+  it('follows the space’s renames while it is the default, and stops once its owner names it', async () => {
+    await admin().post(`/v1/spaces/${spaceId}/rename`, { name: 'Platform', actingMode: 'direct' });
+    expect(await nameOf(agent.id)).toBe('Platform agent');
+    expect((await admin().put(`/v1/agents/${agent.id}/name`, { displayName: 'Scout' })).status).toBe(200);
+    await admin().post(`/v1/spaces/${spaceId}/rename`, { name: 'Engineering', actingMode: 'direct' });
+    expect(await nameOf(agent.id)).toBe('Scout');
+  });
+});
+
 describe('off', () => {
   it('deletes the agent over the agent face, and revokes its key', async () => {
     const result = await mcp.callTool({ name: 'set_space_agent', arguments: { spaceId, enabled: false } });
@@ -216,5 +228,11 @@ describe('off', () => {
     const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
     expect(roster.members.find((m) => m.id === agent.id)).toBeUndefined();
     expect(await eventsOf('space_agent_changed')).toHaveLength(2);
+  });
+
+  it('on again with a name: the admin names the new agent', async () => {
+    const space = ((await admin().post(`/v1/spaces/${spaceId}/agent`, { enabled: true, name: '  Ops   helper ', actingMode: 'direct' })).body as { space: Space }).space;
+    const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
+    expect(roster.members.find((m) => m.id === space.agentId)!.displayName).toBe('Ops helper');
   });
 });

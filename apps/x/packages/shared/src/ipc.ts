@@ -3935,7 +3935,7 @@ export const ipcSchemas = {
   // The space's own agent (2026-12-02, harbor spec §8 The space agent): an org
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean() }),
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns

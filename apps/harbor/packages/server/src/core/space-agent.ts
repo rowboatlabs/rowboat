@@ -1,4 +1,4 @@
-import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, type AgentCredential, type Member, type Routes, type Space } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, SPACE_AGENT_KIND, defaultSpaceAgentName, type AgentCredential, type Member, type Routes, type Space } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import type { BillingAccounts } from '../billing.js';
 import { HarborError } from '../errors.js';
@@ -34,11 +34,6 @@ export interface SpaceAgentDeps {
   stop(agentId: string): Promise<void>;
 }
 
-/** The agent's name until its owner renames it: the space's, so a mention reads as asking the space. */
-export function spaceAgentName(space: Space): string {
-  return `${space.name} agent`.slice(0, 128);
-}
-
 export class SpaceAgents {
   private deps: SpaceAgentDeps | undefined;
 
@@ -62,14 +57,15 @@ export class SpaceAgents {
     enforce(canSetSpaceAgent(actor, space, input.enabled));
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
-    return input.enabled ? this.turnOn(ctx, space, by) : this.turnOff(ctx, space, by);
+    return input.enabled ? this.turnOn(ctx, space, by, input) : this.turnOff(ctx, space, by);
   }
 
-  private async turnOn(ctx: ActorCtx, space: Space, by: ReturnType<Kernel['attributionOf']>): Promise<Space> {
+  private async turnOn(ctx: ActorCtx, space: Space, by: ReturnType<Kernel['attributionOf']>, input: SetSpaceAgentInput): Promise<Space> {
     if (space.agentId) return space; // idempotent, no event
     const deps = this.deps;
     if (!deps) throw new HarborError('invalid_request', 'the space agent is not available on this server');
-    const name = spaceAgentName(space);
+    // The admin's name for it, else the space's (protocol defaultSpaceAgentName), which follows the space's renames.
+    const name = input.name?.replace(/\s+/g, ' ').trim() || defaultSpaceAgentName(space.name);
     // The account first: nothing is made for an admin the deployment cannot bill.
     const customer = deps.billing ? deps.billing.accountFor(await this.k.store.listIdentitiesOf(ctx.memberId)) : undefined;
     if (deps.billing && !customer) {

@@ -242,6 +242,14 @@ export const JEV_KIND = 'jev';
  * admin who turned it on owns it like any agent they added.
  */
 export const SPACE_AGENT_KIND = 'rowboat';
+/**
+ * A space agent's name when no one gives it one (2026-12-02): the space's,
+ * so a mention reads as asking the space. Kept in step with the space's name
+ * until its owner names it otherwise (Spaces.renameSpace).
+ */
+export function defaultSpaceAgentName(spaceName: string): string {
+  return `${spaceName} agent`.slice(0, 128);
+}
 /** Whether a member is a space's own agent. */
 export function isSpaceAgent(member: { kind?: string; agentKind?: string | undefined; agentConnection?: string | undefined } | undefined): boolean {
   return member?.kind === 'agent' && member.agentKind === SPACE_AGENT_KIND && member.agentConnection === BUILT_IN_CONNECTION;
