@@ -96,6 +96,7 @@ describe('agent face (MCP)', () => {
       'open_direct',
       'post_message',
       'propose_change',
+      'propose_chart',
       'react',
       'read_activity',
       'read_asset',

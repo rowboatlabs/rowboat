@@ -3,7 +3,7 @@ import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
-import { Chart, CHARTER_MAX } from './chart.js';
+import { CHARTER_MAX, ChartTemplateId } from './chart.js';
 import {
   Asset,
   ChangeSet,
@@ -14,7 +14,7 @@ import {
   ReadAssetResult,
   RestoreAssetResult,
 } from './changeset.js';
-import { Attribution, CalendarEntry, CalendarEntryId, Task, TaskId, TaskStatus, InvitePolicy, Member, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
+import { Attribution, CalendarEntry, CalendarEntryId, CHART_OPS_MAX, Chart, ChartOp, ChartProposal, Task, TaskId, TaskStatus, InvitePolicy, Member, SuperAgentResult, MemberRole, Membership, Message, OrgSettings, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, Topic, UpdateProfile } from './core.js';
 import { AssetId, AssetPath, BlobHash, MemberId, MessageId, SpaceId, TopicId } from './ids.js';
 import { CreateInviteResult, MAX_INVITE_SPACES } from './invite.js';
 import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, InvocationState } from './invocation.js';
@@ -864,11 +864,55 @@ export const setAutonomy = tool({
 export const readChart = tool({
   name: 'read_chart',
   description:
-    'Every autonomous space you can read: its DRI (the agent that runs it), its other members, whether it has a ' +
-    'charter (CHARTER.md in the space), and what each member has in hand (`liveTasks`, `current`). Use it to find ' +
-    'which space owns a kind of work, and who to give a task to there.',
+    'The org chart as you may see it. `pods` are the teams: each has an `id`, a `name`, and a channel, the ' +
+    'space its holders talk and work in (`spaceId`, `spaceName`); several pods may share one channel. A ' +
+    'channel may be autonomous (`autonomous`), run by its DRI (`dri`, a member id). A pod may sit under ' +
+    'another (`parent`, a pod id; `parentHidden` when it is under a pod you cannot see). ' +
+    '`positions` are the jobs in them (`podId`): a `title`, the `holder` (a member id, or absent when it is open), ' +
+    'whether it is its pod\'s `lead`, its `manual` (a file in the pod\'s channel saying what the job owns and ' +
+    'how to do it: read it with read_asset), and the work that follows it (`liveTasks`, `current`). A ' +
+    'position reports to its pod\'s lead, and a lead to the lead of the pod above. Find your own positions ' +
+    'by your member id in `holder`, and read their manuals before you work in those pods.',
   input: z.object({}),
   output: Chart,
+});
+
+export const proposeChart = tool({
+  name: 'propose_chart',
+  description:
+    'Propose changes to the org chart for a person to apply; nothing changes until they do. Pass `ops`, a ' +
+    'list applied in order, all or none: ' +
+    '{op: "create_pod", ref: "new:<name>", name, visibility?: "open"|"private", purpose?, parent?, lead?: {ref?, title?, holder?, manual?}, space?, autonomous?: false} ' +
+    'makes a pod with its lead position; its channel is a new autonomous space named after it (its DRI is the lead ' +
+    'when the lead is a team agent), or a regular one with autonomous: false, or, with `space`, an existing space ' +
+    'id you are a member of or the ref of a pod made earlier in the list, to share that channel; ' +
+    '{op: "adopt_space", spaceId, purpose?, parent?, lead?} makes a pod in an existing space, named after it; ' +
+    '{op: "update_pod", pod, name?, purpose?, parent?, space?} renames a pod, moves it (parent: null makes it ' +
+    'top-level), or moves it to another channel; ' +
+    '{op: "remove_pod", pod} takes it off the chart and leaves its space; ' +
+    '{op: "create_position", pod, title, holder?, manual?, count?, ref?} adds positions to a pod; ' +
+    '{op: "update_position", position, title?, holder?, manual?, pod?, lead?: true} renames, fills (holder), ' +
+    'empties (holder: null), moves it, or makes it the lead; {op: "remove_position", position} deletes it. ' +
+    'A `parent`, `pod` or `position` is an id from read_chart (a pod\'s `id`, not its space), or the `ref` of ' +
+    'something made earlier in the same list. A `manual` is {assetId} for a file already in the pod\'s channel, ' +
+    'or {path, content} to write one. A holder is a person or a team agent, never a personal agent, and holds one ' +
+    'position per pod; the lead of a top-level pod must be a person. In place of `ops`, pass `template` ' +
+    '("startup") with `leads`, the member id of the person who will hold its top-level lead positions. The ' +
+    'proposal is posted as a card in `spaceId` (in `threadRoot` when you pass the thread you were asked in), with ' +
+    'your `note`. The card mentions no one: say in the thread who should review it.',
+  input: z.object({
+    spaceId: SpaceId,
+    ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX).optional(),
+    template: ChartTemplateId.optional(),
+    leads: MemberId.optional(),
+    note: z.string().min(1).max(2_000).optional(),
+    threadRoot: MessageId.optional(),
+  }),
+  output: z.object({
+    proposal: ChartProposal,
+    messageId: MessageId,
+    invocations: z.array(z.object({ agentId: MemberId, state: InvocationState, refusal: InvocationRefusal.optional() })).optional(),
+  }),
 });
 
 export const votePoll = tool({
@@ -1297,6 +1341,7 @@ export const mcpTools = [
   takeTask,
   setAutonomy,
   readChart,
+  proposeChart,
   listTopics,
   createTopic,
   manageTopic,

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -581,6 +581,22 @@ async function dispatch(
     }
     case 'read_chart':
       return service.getChart(ctx);
+    case 'propose_chart': {
+      const a = args as { spaceId: string; ops?: ChartOp[]; template?: ChartTemplateId; leads?: string; note?: string; threadRoot?: string };
+      const { proposal, message, invocations } = await service.proposeChart(ctx, a.spaceId, {
+        ...(a.ops ? { ops: a.ops } : {}),
+        ...(a.template ? { template: a.template } : {}),
+        ...(a.leads ? { leads: a.leads } : {}),
+        ...(a.note ? { note: a.note } : {}),
+        ...(a.threadRoot ? { threadRoot: a.threadRoot } : {}),
+        ...attribution,
+      });
+      return {
+        proposal,
+        messageId: message.id,
+        ...(invocations.length > 0 ? { invocations: invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) } : {}),
+      };
+    }
     case 'restore_asset': {
       const a = args as { spaceId: string; assetId: string; reason: string };
       return service.restoreAsset(ctx, a.spaceId, {

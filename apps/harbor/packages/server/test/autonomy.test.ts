@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { mcpTools, routes, standingParagraph, type Chart, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
+import { mcpTools, routes, standingParagraph, type Invocation, type Member, type Message, type Space, type Task } from '@rowboat/spaces-protocol';
 import type { RunningHarbor } from '../src/server.js';
 import { agentClient, liveClient, restClient, startTestHarbor } from './helpers.js';
 
 // Autonomous spaces (2026-12-02, Arjun: "autonomous channels"): a space its
 // DRI, a team agent, runs with no one having to step in. What reaches the
 // DRI is what is asked of no one in the space; the charter is CHARTER.md;
-// the chart is a read of every autonomous space. Every case speaks the wire.
+// the org chart's pods are tested in chart.test.ts. Every case speaks the wire.
 
 let harbor: RunningHarbor;
 let ada: Member; // a team agent: the DRI
@@ -25,11 +25,6 @@ const stream = async (spaceId: string) => (await arjun().get(`/v1/spaces/${space
 const turns = async (spaceId: string, agentId: string) =>
   ((await arjun().get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[]).filter((i) => i.agentId === agentId);
 const members = async (spaceId: string) => ((await arjun().get(`/v1/spaces/${spaceId}/members`)).body.members as Member[]).map((m) => m.id);
-async function chart(client: Rest = arjun()): Promise<Chart> {
-  const r = await client.get('/v1/chart');
-  expect(r.status).toBe(200);
-  return routes.getChart.response.parse(r.body);
-}
 async function autonomous(name: string, extra: Record<string, unknown> = {}, client: Rest = arjun()): Promise<Space> {
   const r = await client.post('/v1/spaces', { name, visibility: 'open', autonomous: { dri: ada.id, ...extra } });
   if (r.status !== 200) throw new Error(`create refused (${r.status}): ${r.body.message}`);
@@ -200,30 +195,8 @@ describe('what reaches the DRI', () => {
   });
 });
 
-describe('the chart', () => {
-  it('is every autonomous space the reader can read, with its DRI, members and work', async () => {
-    const space = await autonomous('frontend');
-    await arjun().post(`/v1/spaces/${space.id}/members`, { memberIds: ['tushar', finn.id], actingMode: 'direct' });
-    await task(space.id, { title: 'Login screen', assignee: finn.id });
-    await task(space.id, { title: 'Nobody’s yet' });
-    const secret = (await arjun().post('/v1/spaces', { name: 'fundraise', visibility: 'private', autonomous: { dri: ada.id } })).body.space as Space;
-
-    const c = await chart();
-    const fe = c.spaces.find((s) => s.spaceId === space.id)!;
-    expect(fe).toMatchObject({ name: 'frontend', visibility: 'open', archived: false, charter: false, liveTasks: 2, dri: { memberId: ada.id } });
-    // People first, then agents; the DRI is not among the members.
-    expect(fe.members.map((m) => m.memberId)).toEqual(['arjun', 'tushar', finn.id]);
-    expect(fe.members.find((m) => m.memberId === finn.id)).toMatchObject({ liveTasks: 1, current: { title: 'Login screen', status: 'open' } });
-    // Regular spaces are not on it; a private one only for its members.
-    expect(c.spaces.every((s) => s.name !== 'Lobby')).toBe(true);
-    expect(c.spaces.some((s) => s.spaceId === secret.id)).toBe(true);
-    expect((await chart(tushar())).spaces.some((s) => s.spaceId === secret.id)).toBe(false);
-    expect((await chart(tushar())).spaces.some((s) => s.spaceId === space.id)).toBe(true);
-  });
-
-  it('is read through read_chart, and set_autonomy and create_space work on the agent face too', async () => {
-    const seen = await call<Chart>(adaTools, 'read_chart', {});
-    expect(seen.spaces.length).toBeGreaterThan(0);
+describe('on the agent face', () => {
+  it('set_autonomy and create_space work there too', async () => {
     const made = await call<{ space: Space }>(adaTools, 'create_space', { name: 'research', autonomous: { dri: finn.id, charter: 'Find out what customers want.' } });
     expect(made.space).toMatchObject({ autonomous: true, dri: finn.id });
     const changed = await call<{ space: Space }>(adaTools, 'set_autonomy', { spaceId: made.space.id, dri: null });

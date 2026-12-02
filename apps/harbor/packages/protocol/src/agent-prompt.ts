@@ -99,7 +99,14 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
   const where = invocation.where.spaceKind === 'direct' ? 'a direct message' : `the space "${invocation.where.spaceName}"`;
   // An autonomous space tells every agent asked for something there what it is for, and its DRI that it runs it (2026-12-02).
   const autonomy = invocation.where.autonomy;
-  const position = !autonomy
+  // A pod tells its agents their job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
+  // It stands beside the channel's autonomy since 2026-12-02: a pod's channel is autonomous by default.
+  const held = invocation.where.position;
+  const job = held
+    ? `In this space you hold the position "${held.title}"${held.lead ? ', its lead' : ''}. ` +
+      (held.manual ? `Its manual is the file ${held.manual} in this space: read it with read_asset before you work, and follow it. ` : '')
+    : '';
+  const position = job + (!autonomy
     ? ''
     : (autonomy.charter ? `This is an autonomous space: its charter is the file ${CHARTER_PATH} in it. Read it with read_asset before you work, and follow it. ` : 'This is an autonomous space. ') +
       (autonomy.dri === input.agentId
@@ -107,7 +114,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
           'Turn what is asked into tasks (create_task), give each to the member best placed for it, mention an agent to start it, review what comes back, and close it. Ask a person only for what no agent here can do. '
         : autonomy.dri
           ? `Its DRI is ${token(autonomy.dri)}: take your work from the tasks given to you, and tell the DRI on the task when you are blocked. `
-          : 'It has no DRI at the moment. ');
+          : 'It has no DRI at the moment. '));
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +

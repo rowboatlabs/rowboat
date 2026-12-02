@@ -1,4 +1,4 @@
-import { CHARTER_PATH, taskIsLive, type Attribution, type Chart, type ChartMember, type SetAutonomy, type Space, type Task } from '@rowboat/spaces-protocol';
+import { CHARTER_PATH, type Attribution, type SetAutonomy, type Space } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canBeAutonomous, canBeDri, enforce } from '../policy.js';
 import type { Assets } from './assets.js';
@@ -10,17 +10,11 @@ import type { ActorCtx, Kernel } from './kernel.js';
 // CHARTER.md, and what reaches the DRI is said in invocations.ts (a message
 // that mentions no one) and tasks.ts (a task for no one, and every task that
 // finishes, blocks or is ready for review). This module makes a space
-// autonomous or regular, names its DRI, keeps the DRI a member, and reads
-// the chart: every autonomous space a member can read, its DRI, its members
-// and what each has in hand. Nothing is stored for the chart.
+// autonomous or regular, names its DRI, and keeps the DRI a member.
 //
-// It replaced an org chart of pods and positions, built the day before and
-// never released: a second structure beside the spaces, edited on its own.
-
-/** The most live tasks read to say what each member of the chart's spaces is working on. */
-const WORK_MAX = 2_000;
-/** Which of a member's live tasks the chart shows as their current one. */
-const CURRENT_RANK: Record<Task['status'], number> = { in_progress: 0, in_review: 1, blocked: 2, open: 3, done: 9, cancelled: 9 };
+// It stands beside the org chart (core/chart.ts) since 2026-12-02 (Arjun:
+// "the concept of autonomous channels can coexist"): a pod's channel is a
+// space, autonomous by default, and its DRI is that space's setting.
 
 export class Autonomy {
   constructor(
@@ -68,54 +62,6 @@ export class Autonomy {
   /** The charter, written once: a file already at CHARTER.md is the space's, edited as any file. */
   private async writeCharter(spaceId: string, content: string, by: Attribution): Promise<void> {
     await this.assets.createTextWithin(spaceId, { path: CHARTER_PATH, content, reason: 'The charter of this autonomous space' }, by);
-  }
-
-  /**
-   * The chart (api.ts getChart): every autonomous space the caller can read,
-   * a member's or an open one, by name. For each: its DRI and its other
-   * members, with how many live tasks each has there and the one in hand,
-   * whether its charter is there, and its live tasks.
-   */
-  async readChart(ctx: ActorCtx): Promise<Chart> {
-    const [all, mine] = await Promise.all([this.k.store.listAllSpaces(), this.k.store.listSpacesFor(ctx.memberId)]);
-    const member = new Set(mine.map((s) => s.id));
-    const seen = all
-      .filter((s) => s.kind === 'shared' && s.autonomous && (member.has(s.id) || s.visibility === 'open'))
-      .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-    const ids = seen.map((s) => s.id);
-    const live = await this.k.store.countLiveTasks(ids);
-    const work = new Map<string, { live: number; current?: Task }>();
-    for (const task of await this.k.store.listLiveTasks(ids, WORK_MAX)) {
-      if (!task.assignee || !taskIsLive(task.status)) continue;
-      const key = `${task.spaceId}/${task.assignee}`;
-      const at = work.get(key) ?? { live: 0 };
-      at.live += 1;
-      if (!at.current || CURRENT_RANK[task.status] < CURRENT_RANK[at.current.status]) at.current = task;
-      work.set(key, at);
-    }
-    const doing = (spaceId: string, memberId: string): ChartMember => {
-      const w = work.get(`${spaceId}/${memberId}`);
-      return { memberId, liveTasks: w?.live ?? 0, ...(w?.current ? { current: { taskId: w.current.id, title: w.current.title, status: w.current.status } } : {}) };
-    };
-    const spaces = [];
-    for (const space of seen) {
-      const members = await this.k.store.listSpaceMembers(space.id);
-      const charter = await this.k.store.getLiveAssetByPath(space.id, CHARTER_PATH);
-      spaces.push({
-        spaceId: space.id,
-        name: space.name,
-        visibility: space.visibility,
-        archived: space.archived,
-        ...(space.dri ? { dri: doing(space.id, space.dri) } : {}),
-        members: members
-          .filter((m) => m.id !== space.dri && !m.removedAt && !m.deactivatedAt)
-          .sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent') || a.displayName.localeCompare(b.displayName))
-          .map((m) => doing(space.id, m.id)),
-        charter: charter !== undefined,
-        liveTasks: live.get(space.id) ?? 0,
-      });
-    }
-    return { spaces };
   }
 }
 

@@ -138,7 +138,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.autonomyOf(space)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -394,6 +394,21 @@ export class Invocations {
     if (space.kind !== 'shared' || !space.autonomous) return {};
     const charter = await this.k.store.getLiveAssetByPath(space.id, CHARTER_PATH);
     return { autonomy: { ...(space.dri ? { dri: space.dri } : {}), charter: charter !== undefined } };
+  }
+
+  /**
+   * The position the agent holds in a pod whose channel is this space, for
+   * its connector to tell it (2026-12-01, "pods, org charts and tasks"): its
+   * title, and the path of its manual when that file is still there. Pods
+   * may share a channel since 2026-12-02; an agent holding positions in
+   * several is told the first, a lead first.
+   */
+  private async positionHeld(space: Space, agentId: string): Promise<{ position?: NonNullable<Invocation['where']['position']> }> {
+    if (space.kind !== 'shared') return {};
+    const held = (await this.k.store.listPositionsHeldBy(space.id, agentId))[0];
+    if (!held) return {};
+    const manual = held.manual ? await this.k.store.getAssetById(space.id, held.manual) : undefined;
+    return { position: { title: held.title, lead: held.lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
   }
 
   /**

@@ -1891,6 +1891,51 @@ export const MIGRATIONS: Migration[] = [
       `alter table spaces add constraint spaces_autonomous_shared_check check (not autonomous or kind = 'shared')`,
     ],
   },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat),
+    // brought back beside autonomous spaces (2026-12-02, Arjun: "by default
+    // each pod is a separate autonomous channel, but the user can change that
+    // so pods share the same channel"). A pod is its own row with its own id
+    // and points at its space, its channel, so several pods can share one;
+    // deleting the space deletes its pods, and a pod's positions go with it.
+    // The pod above is a column, set null when that pod is deleted, so the
+    // pods under it become top-level instead of pointing at nothing. A
+    // position's holder is a column: a member holds at most one position in
+    // a pod. A task records the position it follows, and a proposal's card
+    // keeps the proposal as posted on its message row, as a task's card does.
+    id: '074-org-chart',
+    statements: [
+      `create table if not exists pods (
+        id text primary key,
+        space_id text not null,
+        parent text,
+        data jsonb not null,
+        constraint pods_space_fk foreign key (space_id) references spaces(id) on delete cascade,
+        constraint pods_parent_fk foreign key (parent) references pods(id) on delete set null
+      )`,
+      `create index if not exists pods_space on pods (space_id)`,
+      `create index if not exists pods_parent on pods (parent) where parent is not null`,
+      `create table if not exists positions (
+        id text primary key,
+        pod_id text not null,
+        holder text,
+        data jsonb not null,
+        constraint positions_pod_fk foreign key (pod_id) references pods(id) on delete cascade
+      )`,
+      `create index if not exists positions_pod on positions (pod_id)`,
+      `create unique index if not exists positions_holder on positions (pod_id, holder) where holder is not null`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
 ];
 
 /**

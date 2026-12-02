@@ -18,6 +18,7 @@ import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
 import { Autonomy, checkDri } from './core/autonomy.js';
+import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
 import { HarborError } from './errors.js';
 import { canSetSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
@@ -42,7 +43,10 @@ import type {
   CalendarEntryPatch,
   CalendarOccurrence,
   NewCalendarEntry,
+  ApplyChart,
   Chart,
+  ChartProposal,
+  ProposeChart,
   SetAutonomy,
   NewTask,
   Task,
@@ -115,6 +119,7 @@ export class HarborService {
   private readonly calendar: Calendar;
   private readonly tasks: Tasks;
   private readonly autonomy: Autonomy;
+  private readonly chart: OrgChart;
   private readonly readState: ReadState;
   private readonly agents: Agents;
   private readonly hosting: Hosting;
@@ -146,6 +151,7 @@ export class HarborService {
     this.calendar = new Calendar(this.k, this.feed);
     this.tasks = new Tasks(this.k, this.feed);
     this.autonomy = new Autonomy(this.k, this.assets);
+    this.chart = new OrgChart(this.k, this.feed, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
@@ -836,8 +842,18 @@ export class HarborService {
   setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
     return this.autonomy.setAutonomy(ctx, spaceId, input);
   }
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
   getChart(ctx: ActorCtx): Promise<Chart> {
-    return this.autonomy.readChart(ctx);
+    return this.chart.read(ctx);
+  }
+  applyChart(ctx: ActorCtx, input: ApplyChart): Promise<ApplyChartResult> {
+    return this.chart.apply(ctx, input);
+  }
+  proposeChart(ctx: ActorCtx, spaceId: string, input: ProposeChart): Promise<{ proposal: ChartProposal; message: Message; invocations: Invocation[] }> {
+    return this.chart.propose(ctx, spaceId, input);
+  }
+  dismissChartProposal(ctx: ActorCtx, spaceId: string, proposalId: string, input: DismissChartProposalInput): Promise<ChartProposal> {
+    return this.chart.dismiss(ctx, spaceId, proposalId, input);
   }
 
   readMessageSecret(ctx: ActorCtx, spaceId: string, messageId: string, name: string): Promise<string> {

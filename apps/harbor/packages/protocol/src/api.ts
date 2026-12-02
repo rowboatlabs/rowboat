@@ -14,8 +14,8 @@ import {
 } from './changeset.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
-import { Chart, SetAutonomy } from './chart.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PodId, PositionId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -1967,15 +1967,60 @@ export const routes = {
     request: SetAutonomy,
     response: z.object({ space: Space }),
   },
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; pods point at spaces 2026-12-02) ---
   /**
-   * The chart: every autonomous space the caller can read (a member, or an
-   * open space), each with its DRI, its other members and what each has in
-   * hand. Any org member may ask. Read it again on a `chart_changed` frame.
+   * The org chart as the caller may see it: the pods whose spaces they can
+   * read, each with its channel's name, autonomy and DRI, and those pods'
+   * positions, each with the work that follows it. A pod under one the
+   * caller cannot read says only `parentHidden`. Any org member may ask.
+   * Read it again on a `chart_changed` frame.
    */
   getChart: {
     method: 'GET',
     path: '/v1/chart',
     response: Chart,
+  },
+  /**
+   * Apply a batch of chart changes, in order, all or none. A person's act,
+   * made directly: an agent proposes instead (proposeChart). The caller must
+   * manage every pod the batch changes, as an admin or as the person who
+   * leads it or a pod above it, and be a member of its space; a top-level
+   * pod is an admin's to make. `created` maps each `ref` in the batch to the
+   * id it was given (a pod's is a PodId, not its space's), and `chart` is
+   * the chart afterwards.
+   */
+  applyChart: {
+    method: 'POST',
+    path: '/v1/chart',
+    request: ApplyChart,
+    response: z.object({ chart: Chart, created: z.object({ pods: z.record(z.string(), PodId), positions: z.record(z.string(), PositionId) }) }),
+  },
+  /**
+   * Propose chart changes for a person to apply: any member of the space,
+   * person or agent. The changes are checked as applying them would be, but
+   * for who may, so a proposal that could never apply is refused with why.
+   * Harbor posts the proposal's card in the space as the proposer (`message`),
+   * as a new root or as a reply when `threadRoot` names a thread; the card
+   * mentions no one. Nothing on the chart changes until a person applies it.
+   */
+  proposeChart: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals',
+    params: z.object({ spaceId: SpaceId }),
+    request: ProposeChart,
+    response: z.object({ proposal: ChartProposal, message: Message, invocations: z.array(Invocation).default([]) }),
+  },
+  /**
+   * Dismiss an open proposal: a person in its space, acting directly, or
+   * whoever proposed it. Dismissing one that is already applied or dismissed
+   * is a no-op that answers it as it stands.
+   */
+  dismissChartProposal: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss',
+    params: z.object({ spaceId: SpaceId, proposalId: MessageId }),
+    request: z.object({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ proposal: ChartProposal }),
   },
   /**
    * Toggle a vote on a poll answer (reaction semantics: per-(member, answer),

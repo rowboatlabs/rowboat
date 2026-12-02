@@ -1,7 +1,7 @@
 import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
-import { AssetId, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
+import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
 // (spec §2, principle 4); attribution carries the acting mode. An agent that
@@ -924,6 +924,13 @@ export const Task = z.object({
   result: z.string().min(1).max(4_000).optional(),
   /** Why it cannot move, while its status is `blocked`. */
   blocked: z.string().min(1).max(1_000).optional(),
+  /**
+   * The position its assignee held in this space when they got it (pods,
+   * 2026-12-01). A task follows it: when the position's holder changes, the
+   * task goes to the new holder, and one a holder leaves behind waits,
+   * unassigned, for the next. Harbor sets it; a member never does.
+   */
+  position: Ulid.optional(),
   threadRoot: MessageId.optional(),
   createdBy: Attribution,
   createdAt: z.iso.datetime(),
@@ -938,6 +945,175 @@ export const Task = z.object({
   finishedBy: Attribution.optional(),
 });
 export type Task = z.infer<typeof Task>;
+
+export const PositionId = Ulid;
+export type PositionId = z.infer<typeof PositionId>;
+
+/**
+ * A pod's own id (2026-12-02, Arjun: "by default each pod is a separate
+ * autonomous channel, but the user can change that so pods share the same
+ * channel"). A pod was its space until then; now it is its own record that
+ * points at one, so several pods can share a channel.
+ */
+export const PodId = Ulid;
+export type PodId = z.infer<typeof PodId>;
+
+/**
+ * A position in a pod (2026-12-01, "pods, org charts and tasks" in rowboat):
+ * a job, kept apart from whoever does it. It has a title, at most one
+ * holder, a person or a team agent, and a manual, a file in the pod's space
+ * that says what the job owns and how to do it; several positions may share
+ * one. Exactly one position in a pod is its `lead`. Who a position reports
+ * to is not stored: it is its pod's lead, and a lead reports to the lead of
+ * the pod above (chart.ts `reportsTo`).
+ *
+ * `liveTasks` and `current` are worked out when the chart is read: the tasks
+ * in the pod's space that follow this position and are not done or
+ * cancelled, and the one being worked on.
+ */
+export const Position = z.object({
+  id: PositionId,
+  /** The pod it is in (a PodId since 2026-12-02; it was the pod's space before). */
+  podId: PodId,
+  title: z.string().min(1).max(120),
+  lead: z.boolean(),
+  holder: MemberId.optional(),
+  manual: z.object({ assetId: AssetId, path: z.string() }).optional(),
+  liveTasks: z.number().int().nonnegative().default(0),
+  current: z.object({ taskId: TaskId, title: z.string(), status: TaskStatus }).optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Position = z.infer<typeof Position>;
+
+/**
+ * A pod (2026-12-01, "pods, org charts and tasks" in rowboat): a team on
+ * the org chart, with what it is for, the pod it is under, and its
+ * positions. Since 2026-12-02 it is its own record with its own name, and
+ * points at a space, its channel (`spaceId`), where its holders talk, its
+ * manuals live and its tasks are. A new pod gets a channel of its own, open
+ * and autonomous; pods may share one. The channel's `visibility`,
+ * `archived`, `autonomous` and `dri` are the space's own, read with it: the
+ * DRI is a setting of the channel, never of the pod.
+ *
+ * A reader is told of a pod only when they can read its space. `parent` is
+ * present when they can read the pod above too; when they cannot,
+ * `parentHidden` says only that there is one.
+ */
+export const Pod = z.object({
+  id: PodId,
+  name: z.string().min(1).max(128),
+  spaceId: SpaceId,
+  /** Its channel's name, which is the pod's own unless the channel is shared or was renamed. */
+  spaceName: z.string(),
+  visibility: SpaceVisibility,
+  archived: z.boolean(),
+  /** Whether its channel is autonomous, and the channel's DRI (spec §5 Autonomous spaces). */
+  autonomous: z.boolean().default(false),
+  dri: MemberId.optional(),
+  purpose: z.string().min(1).max(1_000).optional(),
+  parent: PodId.optional(),
+  parentHidden: z.boolean().optional(),
+  /** The tasks in the pod's channel that are not done or cancelled: a shared channel's, for each pod in it. */
+  liveTasks: z.number().int().nonnegative().default(0),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Pod = z.infer<typeof Pod>;
+
+/** The org chart as one reader may see it: the pods whose spaces they can read, and those pods' positions. */
+export const Chart = z.object({ pods: z.array(Pod), positions: z.array(Position) });
+export type Chart = z.infer<typeof Chart>;
+
+/**
+ * A name for a pod or a position that one batch of chart changes creates,
+ * so later changes in the batch can point at it before it has an id.
+ */
+export const ChartRef = z.string().regex(/^new:[A-Za-z0-9_-]{1,40}$/, 'expected new:<name>');
+export type ChartRef = z.infer<typeof ChartRef>;
+
+/** A position's manual: a file already in the pod's space, or one to write there (a file already at that path is used as it is). */
+export const ManualSpec = z.union([
+  z.object({ assetId: AssetId }),
+  z.object({ path: AssetPath, content: z.string().max(20_000) }),
+]);
+export type ManualSpec = z.infer<typeof ManualSpec>;
+
+const PodRef = z.union([PodId, ChartRef]);
+/** A pod's channel: an existing space, or the channel of a pod made earlier in the batch, by its ref. */
+const ChannelRef = z.union([SpaceId, ChartRef]);
+const positionTitle = z.string().trim().min(1).max(120);
+const podPurpose = z.string().trim().min(1).max(1_000);
+/** A new pod's lead position. Its title is "Lead" when left out; `ref` names it for later changes in the batch. */
+const NewLead = z.object({ ref: ChartRef.optional(), title: positionTitle.optional(), holder: MemberId.optional(), manual: ManualSpec.optional() });
+
+/**
+ * One change to the org chart (2026-12-01, "pods, org charts and tasks" in
+ * rowboat). Changes are applied as a batch, in order, all or none
+ * (api.ts applyChart): a canvas draft, a form, an agent's proposal and a
+ * template are all a list of these.
+ *
+ * - `create_pod` makes a pod with its lead position. Its channel (2026-12-02)
+ *   is, without `space`, a new space named after it, open (or `visibility`)
+ *   and autonomous, whose DRI is the lead's holder when that is an agent
+ *   that may be one, else none (`autonomous: false` makes it regular);
+ *   with `space`, an existing space the caller is a member of, or the new
+ *   channel of a pod made earlier in the batch.
+ * - `adopt_space` makes a pod named after an existing shared space, in it.
+ * - `update_pod` renames it (and its channel, when it is that channel's
+ *   only pod), says what it is for, moves it under another pod (`parent:
+ *   null` makes it top-level), or moves it to another channel (`space`).
+ * - `remove_pod` takes it off the chart with its positions. The space stays.
+ * - `create_position` adds `count` positions with one title; only one with
+ *   no `count` may have a holder or a `ref`.
+ * - `update_position` renames it, fills it (`holder`), empties it
+ *   (`holder: null`), sets its manual, moves it to another pod, or makes it
+ *   its pod's lead.
+ * - `remove_position` deletes it.
+ *
+ * Every `pod` and `position` a change names is an id, or the `ref` of one an
+ * earlier change in the batch made, a pod's lead included (`lead.ref`): a
+ * draft can make a pod, move an existing position in as its lead, and remove
+ * the lead the pod was made with, in one batch.
+ */
+export const ChartOp = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create_pod'), ref: ChartRef, name: z.string().trim().min(1).max(128), visibility: SpaceVisibility.optional(), purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional(), space: ChannelRef.optional(), autonomous: z.literal(false).optional() }),
+  z.object({ op: z.literal('adopt_space'), spaceId: SpaceId, purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional() }),
+  z.object({ op: z.literal('update_pod'), pod: PodRef, name: z.string().trim().min(1).max(128).optional(), purpose: podPurpose.nullable().optional(), parent: PodRef.nullable().optional(), space: ChannelRef.optional() }),
+  z.object({ op: z.literal('remove_pod'), pod: PodRef }),
+  z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), pod: PodRef, title: positionTitle, holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
+  z.object({ op: z.literal('update_position'), position: z.union([PositionId, ChartRef]), title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), pod: PodRef.optional(), lead: z.literal(true).optional() }),
+  z.object({ op: z.literal('remove_position'), position: z.union([PositionId, ChartRef]) }),
+]);
+export type ChartOp = z.infer<typeof ChartOp>;
+
+/** The most changes one batch carries. */
+export const CHART_OPS_MAX = 200;
+
+/**
+ * Chart changes a member proposed for a person to apply (2026-12-01): how an
+ * agent changes the chart, since applying is a person's act. It rides on its
+ * card, a message in the space it was proposed in, as an approval rides on
+ * its own. `applied` and `dismissed` are its two ends.
+ */
+export const ChartProposal = z.object({
+  id: Ulid,
+  spaceId: SpaceId,
+  messageId: MessageId,
+  ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX),
+  /** The proposer's words for it. */
+  note: z.string().min(1).max(2_000).optional(),
+  state: z.enum(['open', 'applied', 'dismissed']),
+  by: Attribution,
+  at: z.iso.datetime(),
+  decidedBy: Attribution.optional(),
+  decidedAt: z.iso.datetime().optional(),
+});
+export type ChartProposal = z.infer<typeof ChartProposal>;
 
 /**
  * The author tombstoning their own message — the one act the content plane
@@ -1080,6 +1256,13 @@ export const Message = z.object({
    * when it posted the card. Deletion redacts it with the body.
    */
   task: Task.optional(),
+  /**
+   * Present on a chart proposal's card (2026-12-01), folded to the proposal
+   * as it stands wherever messages are read; `chart_proposal` space events
+   * carry each change. `body` keeps the text Harbor wrote when it posted the
+   * card. Deletion redacts it with the body.
+   */
+  chartProposal: ChartProposal.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
   /** A thread reply its author sent to people only (NewMessage.peopleOnly, 2026-10-27). Written once. */

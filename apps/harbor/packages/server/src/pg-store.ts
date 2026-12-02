@@ -11,6 +11,7 @@ import type {
   ConnectorCapabilities,
   Approval,
   CalendarEntry,
+  ChartProposal,
   Task,
   TaskStatus,
   ApprovalState,
@@ -51,6 +52,8 @@ import {
   type StoredPollVote,
   type StoredReaction,
   type StoredSpaceBlob,
+  type StoredPod,
+  type StoredPosition,
   type StoredOrgImage,
   type ThreadReadMark,
   type UnreadThreadRow,
@@ -340,6 +343,7 @@ interface MessageRow {
   approval?: Approval | null;
   calendar_entry?: CalendarEntry | null;
   task?: Task | null;
+  chart_proposal?: ChartProposal | null;
   stream_offset: number;
   mentions: string[] | null;
   mentions_here: boolean | null;
@@ -360,6 +364,17 @@ function tsqueryArgs(query: SearchQuery): [string[], string[]] {
 
 function withSummary(body: string, summary: string | undefined): string {
   return summary ? `${summary}\n${body}` : body;
+}
+
+interface PodRow { id: string; space_id: string; parent: string | null; data: Omit<StoredPod, 'id' | 'spaceId' | 'parent'> }
+interface PositionRow { id: string; pod_id: string; holder: string | null; data: Omit<StoredPosition, 'podId' | 'id' | 'holder'> }
+
+function rowToPod(r: PodRow): StoredPod {
+  return { ...r.data, id: r.id, spaceId: r.space_id, ...(r.parent !== null ? { parent: r.parent } : {}) };
+}
+
+function rowToPosition(r: PositionRow): StoredPosition {
+  return { ...r.data, id: r.id, podId: r.pod_id, ...(r.holder !== null ? { holder: r.holder } : {}) };
 }
 
 function rowToMessage(r: MessageRow): Message {
@@ -390,6 +405,7 @@ function rowToMessage(r: MessageRow): Message {
     // A task's card keeps the task as posted; the current one folds in on reads (2026-12-01).
     ...(r.task ? { task: r.task } : {}),
     // A chart proposal's card keeps the proposal as posted; the current one folds in on reads (2026-12-01).
+    ...(r.chart_proposal ? { chartProposal: r.chart_proposal } : {}),
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
@@ -1591,8 +1607,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1616,6 +1632,7 @@ export class PgStore implements Store {
         message.session?.title ?? null,
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
         message.task ? JSON.stringify(message.task) : null,
+        message.chartProposal ? JSON.stringify(message.chartProposal) : null,
       ],
     );
   }
@@ -1727,7 +1744,7 @@ export class PgStore implements Store {
 
   async markMessageDeleted(spaceId: string, messageId: string, deletedAt: string): Promise<void> {
     await this.sql.query(
-      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
+      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, chart_proposal = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
        where space_id = $1 and id = $2`,
       [spaceId, messageId, deletedAt],
     );
@@ -1738,7 +1755,7 @@ export class PgStore implements Store {
     // Redact the stored message event too — replay must never resurrect the
     // body (nor a poll, which is content the same way).
     await this.sql.query(
-      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
+      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{chartProposal}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
          'body', '', 'deletedAt', $3::text, 'mentions', '[]'::jsonb, 'mentionsHere', false, 'mentionsRowboat', false))
        where space_id = $1 and event->>'type' = 'message' and event->'message'->>'id' = $2`,
       [spaceId, messageId, deletedAt],
@@ -2431,12 +2448,12 @@ export class PgStore implements Store {
 
   async putTask(task: Task): Promise<void> {
     await this.sql.query(
-      `insert into tasks (space_id, id, status, assignee, reviewer, parent_space, parent_id, data)
-       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+      `insert into tasks (space_id, id, status, assignee, reviewer, parent_space, parent_id, position, data)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
        on conflict (space_id, id) do update set
          status = excluded.status, assignee = excluded.assignee, reviewer = excluded.reviewer,
-         parent_space = excluded.parent_space, parent_id = excluded.parent_id, data = excluded.data`,
-      [task.spaceId, task.id, task.status, task.assignee ?? null, task.reviewer ?? null, task.parent?.spaceId ?? null, task.parent?.taskId ?? null, JSON.stringify(task)],
+         parent_space = excluded.parent_space, parent_id = excluded.parent_id, position = excluded.position, data = excluded.data`,
+      [task.spaceId, task.id, task.status, task.assignee ?? null, task.reviewer ?? null, task.parent?.spaceId ?? null, task.parent?.taskId ?? null, task.position ?? null, JSON.stringify(task)],
     );
   }
 
@@ -2484,6 +2501,12 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  async listTasksByPositions(spaceId: string, positionIds: string[]): Promise<Task[]> {
+    if (positionIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and position = any($2::text[]) order by id', [spaceId, positionIds]);
+    return rows.map((r) => r.data);
+  }
+
   async countLiveTasks(spaceIds: string[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     if (spaceIds.length === 0) return out;
@@ -2495,15 +2518,113 @@ export class PgStore implements Store {
     return out;
   }
 
-  async listLiveTasks(spaceIds: string[], limit: number): Promise<Task[]> {
+  async listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]> {
     if (spaceIds.length === 0) return [];
     const rows = await this.sql.query<{ data: Task }>(
       `select data from tasks
-       where space_id = any($1::text[]) and status not in ('done', 'cancelled')
+       where space_id = any($1::text[]) and position is not null and status not in ('done', 'cancelled')
        order by id desc limit $2`,
       [spaceIds, limit],
     );
     return rows.map((r) => r.data);
+  }
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; pods point at spaces 2026-12-02) ---
+
+  async listPods(): Promise<StoredPod[]> {
+    // Org-scoped through the space, as getSpace is.
+    const rows = await this.sql.query<PodRow>('select p.id, p.space_id, p.parent, p.data from pods p join spaces s on s.id = p.space_id where s.org_id = $1 order by p.id', [this.orgId]);
+    return rows.map(rowToPod);
+  }
+
+  async listPodsIn(spaceId: string): Promise<StoredPod[]> {
+    const rows = await this.sql.query<PodRow>('select p.id, p.space_id, p.parent, p.data from pods p join spaces s on s.id = p.space_id where s.org_id = $1 and p.space_id = $2 order by p.id', [this.orgId, spaceId]);
+    return rows.map(rowToPod);
+  }
+
+  async putPod(pod: StoredPod): Promise<void> {
+    const { id, spaceId, parent, ...data } = pod;
+    await this.sql.query(
+      `insert into pods (id, space_id, parent, data) values ($1, $2, $3, $4::jsonb)
+       on conflict (id) do update set space_id = excluded.space_id, parent = excluded.parent, data = excluded.data`,
+      [id, spaceId, parent ?? null, JSON.stringify(data)],
+    );
+  }
+
+  async deletePod(id: string): Promise<void> {
+    await this.sql.query('delete from positions where pod_id = $1', [id]);
+    await this.sql.query('delete from pods where id = $1', [id]);
+  }
+
+  async listPositions(): Promise<StoredPosition[]> {
+    const rows = await this.sql.query<PositionRow>(
+      'select q.id, q.pod_id, q.holder, q.data from positions q join pods p on p.id = q.pod_id join spaces s on s.id = p.space_id where s.org_id = $1 order by q.id',
+      [this.orgId],
+    );
+    return rows.map(rowToPosition);
+  }
+
+  async putPosition(position: StoredPosition): Promise<void> {
+    const { podId, id, holder, ...data } = position;
+    await this.sql.query(
+      `insert into positions (id, pod_id, holder, data) values ($1, $2, $3, $4::jsonb)
+       on conflict (id) do update set pod_id = excluded.pod_id, holder = excluded.holder, data = excluded.data`,
+      [id, podId, holder ?? null, JSON.stringify(data)],
+    );
+  }
+
+  async deletePosition(id: string): Promise<void> {
+    await this.sql.query('delete from positions where id = $1', [id]);
+  }
+
+  async listPositionsHeldBy(spaceId: string, memberId: string): Promise<StoredPosition[]> {
+    const rows = await this.sql.query<PositionRow>(
+      `select q.id, q.pod_id, q.holder, q.data from positions q join pods p on p.id = q.pod_id
+       where p.space_id = $1 and q.holder = $2 order by (q.data->>'lead')::boolean desc, q.id`,
+      [spaceId, memberId],
+    );
+    return rows.map(rowToPosition);
+  }
+
+  async vacatePositions(spaceId: string, memberId: string): Promise<StoredPosition[]> {
+    const rows = await this.sql.query<PositionRow>(
+      `update positions q set holder = null from pods p
+       where p.id = q.pod_id and p.space_id = $1 and q.holder = $2
+       returning q.id, q.pod_id, q.holder, q.data`,
+      [spaceId, memberId],
+    );
+    return rows.map(rowToPosition);
+  }
+
+  async putChartProposal(proposal: ChartProposal): Promise<void> {
+    await this.sql.query(
+      `insert into chart_proposals (space_id, id, data) values ($1, $2, $3::jsonb)
+       on conflict (space_id, id) do update set data = excluded.data`,
+      [proposal.spaceId, proposal.id, JSON.stringify(proposal)],
+    );
+  }
+
+  async getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined> {
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listChartProposalsByIds(spaceId: string, ids: string[]): Promise<ChartProposal[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async withChartLock<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.withTransaction(async (tx) => {
+      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`chart:${this.orgId}`]);
+      return this.als.run(tx, fn);
+    });
+  }
+
+  async lockSpaces(spaceIds: string[]): Promise<void> {
+    // The same lock withSpaceLock takes, in one order for every chart change.
+    for (const spaceId of [...new Set(spaceIds)].sort()) await this.sql.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
   }
 
   async getMessageHops(spaceId: string, messageId: string): Promise<number> {

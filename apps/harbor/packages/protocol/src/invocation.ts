@@ -84,6 +84,14 @@ export const Invocation = z.object({
     spaceKind: SpaceKind,
     spaceName: z.string(),
     /**
+     * The position the agent holds in this space, when a pod's channel is
+     * this space and it holds one (2026-12-01): its title, and the path of
+     * its manual, a file in the space, which the agent reads before it
+     * works. Several pods may share a space since 2026-12-02: then it is the
+     * first the agent holds, its pod's lead first.
+     */
+    position: z.object({ title: z.string(), lead: z.boolean(), manual: z.string().optional() }).optional(),
+    /**
      * When the space is autonomous (2026-12-02): its DRI, and whether its
      * charter, CHARTER.md, is there for the agent to read before it works.
      */
