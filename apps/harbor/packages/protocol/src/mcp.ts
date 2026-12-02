@@ -190,11 +190,12 @@ export const createSpace = tool({
     'Create a new shared space (a channel: one message stream plus a file folder). Your person ' +
     'becomes its first member. Visibility defaults to private (invite required); open spaces allow org members to browse and self-join. Check list_spaces and browse_spaces ' +
     'first so you do not create a duplicate of a space that already exists. Pass `autonomous` ({dri, charter?}) ' +
-    'to make an autonomous space: a team agent as its DRI, which runs it, and the charter written to CHARTER.md.',
+    'to make an autonomous space: a team agent as its DRI, which runs it, and the charter written to CHARTER.md. ' +
+    'Leave `dri` out to have the space\'s own agent run it (org admins only; it bills to your person).',
   input: z.object({
     name: z.string().min(1).max(128),
     visibility: SpaceVisibility.default('private'),
-    autonomous: z.object({ dri: MemberId, charter: z.string().trim().min(1).max(CHARTER_MAX).optional() }).optional(),
+    autonomous: z.object({ dri: MemberId.optional(), charter: z.string().trim().min(1).max(CHARTER_MAX).optional() }).optional(),
   }),
   output: z.object({ space: Space }),
 });

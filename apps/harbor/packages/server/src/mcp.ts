@@ -219,7 +219,7 @@ async function dispatch(
     case 'join_space':
       return service.joinSpace(ctx, (args as { spaceId: string }).spaceId);
     case 'create_space': {
-      const a = args as { name: string; visibility?: 'private' | 'open'; autonomous?: { dri: string; charter?: string } };
+      const a = args as { name: string; visibility?: 'private' | 'open'; autonomous?: { dri?: string; charter?: string } };
       return { space: await service.createSpace(ctx, a.name, a.visibility, a.autonomous ? { autonomous: a.autonomous, acting: attribution } : {}) };
     }
     case 'rename_space': {

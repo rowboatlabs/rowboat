@@ -40,7 +40,7 @@ export class Autonomy {
   async setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canBeAutonomous(space));
-    if (input.dri !== null) enforce(canBeDri(await this.k.store.getMember(input.dri), input.dri));
+    if (input.dri !== null) enforce(canBeDri(await this.k.store.getMember(input.dri), input.dri, space));
     this.k.guardWrite();
     const by = this.k.attributionOf(ctx, input);
     const at = this.k.now();

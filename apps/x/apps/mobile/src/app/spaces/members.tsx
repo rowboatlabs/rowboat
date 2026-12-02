@@ -412,6 +412,7 @@ export default function MembersScreen() {
       {shared && choosingDri ? (
         <DriPicker
           members={orgMembers}
+          space={space}
           value={space.autonomous ? space.dri : undefined}
           onChange={nameDri}
           disabled={busy}

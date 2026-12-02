@@ -17,7 +17,7 @@ import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
 import { MemberPicker } from './task-pickers'
-import { canBeDri, setAutonomy } from '@/lib/spaces-chart'
+import { driChoices, setAutonomy } from '@/lib/spaces-chart'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
 
 type Tab = 'general' | 'people' | 'agents' | 'connections' | 'actions'
@@ -86,7 +86,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                     ? (space.dri ? `Autonomous: ${names.get(space.dri) ?? 'an agent'} is its DRI. It hears whatever is asked of no one here and turns it into tasks for the members. Its charter is ${spaces.CHARTER_PATH} in Files.` : 'Autonomous, but its DRI left: pick an agent to run it.')
                     : 'Regular: agents here work when they are asked. Make it autonomous to have an agent run it.'}</p>
                 <div className="flex flex-wrap items-center gap-2">
-                    <MemberPicker orgId={org.id} members={orgRoster.filter(canBeDri)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
+                    <MemberPicker orgId={org.id} members={driChoices(orgRoster, space)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
                         onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
                     {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
                 </div>

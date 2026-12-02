@@ -1,4 +1,4 @@
-import { isConnectionMember, type ChartMember, type ChartSpace, type Member, type Space } from '@rowboat/spaces-protocol';
+import { isConnectionMember, isSpaceAgent, type ChartMember, type ChartSpace, type Member, type Space } from '@rowboat/spaces-protocol';
 
 // Autonomous spaces on the phone (2026-12-02, "autonomous spaces"; harbor
 // spec §5 Autonomous spaces): a space run by its DRI, a team agent, with a
@@ -18,9 +18,13 @@ export function canBeDri(member: Pick<Member, 'kind' | 'personal' | 'agentKind' 
   return member.kind === 'agent' && member.personal !== true && !isConnectionMember(member) && !member.deactivatedAt && !member.removedAt;
 }
 
-/** The agents New space and the Members screen offer as DRI, by name. */
-export function driChoices<M extends Pick<Member, 'id' | 'displayName' | 'kind' | 'personal' | 'agentKind' | 'deactivatedAt' | 'removedAt'>>(members: Iterable<M>): M[] {
-  return [...members].filter(canBeDri).sort((a, b) => a.displayName.localeCompare(b.displayName));
+/**
+ * The agents New space and the Members screen offer as DRI, by name. Of the
+ * space agents only the space's own: each works only in its space (harbor
+ * spec §8 The space agent, 2026-12-02), and a space being made has none.
+ */
+export function driChoices<M extends Pick<Member, 'id' | 'displayName' | 'kind' | 'personal' | 'agentKind' | 'agentConnection' | 'deactivatedAt' | 'removedAt'>>(members: Iterable<M>, space?: { agentId?: string }): M[] {
+  return [...members].filter((m) => canBeDri(m) && (!isSpaceAgent(m) || m.id === space?.agentId)).sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /** How a space's settings say what runs it: "Autonomous · DRI: Ada", "Autonomous · no DRI", or "Regular". */

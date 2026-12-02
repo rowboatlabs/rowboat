@@ -18,7 +18,7 @@ export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, 
 // Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
 export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
 // The space agent's default name (2026-12-02): what the settings field shows before it is turned on.
-export { defaultSpaceAgentName } from '@rowboat/spaces-protocol';
+export { defaultSpaceAgentName, isSpaceAgent } from '@rowboat/spaces-protocol';
 export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionTrigger, ConnectionTriggerInput, ConnectionEvent, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 // Tools (harbor spec §8 Space connections, tools, 2026-12-01): what agents may do with a connected app, its actions, and the record of their use.
 export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction } from '@rowboat/spaces-protocol';

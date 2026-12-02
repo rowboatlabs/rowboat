@@ -19,6 +19,8 @@ type Member = spaces.Member
 export function listable(member: Member): boolean {
     if (member.deactivatedAt || member.removedAt || member.agentKind === 'jev') return false
     if (spaces.isConnectionMember(member)) return false
+    // A space's own agent works only in its space (harbor spec §8 The space agent, 2026-12-02): nothing to drop it on.
+    if (spaces.isSpaceAgent(member)) return false
     return !(member.kind === 'agent' && member.personal === true)
 }
 

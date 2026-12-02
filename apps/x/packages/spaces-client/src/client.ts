@@ -404,7 +404,7 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/join'), routes.joinSpace.response);
   }
 
-  async createSpace(name: string, visibility?: Space['visibility'], autonomous?: { dri: string; charter?: string }): Promise<Space> {
+  async createSpace(name: string, visibility?: Space['visibility'], autonomous?: { dri?: string; charter?: string }): Promise<Space> {
     return (await this.request('POST', routes.createSpace.path, routes.createSpace.response, { name, ...(visibility ? { visibility } : {}), ...(autonomous ? { autonomous } : {}) })).space;
   }
 

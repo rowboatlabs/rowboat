@@ -13,8 +13,10 @@ import { type } from '@/theme/type';
  * screen both ask with it. `members` is the org's roster; the picker keeps
  * only those Harbor accepts as DRI.
  */
-export function DriPicker({ members, value, onChange, label = 'DRI', footer, disabled }: {
+export function DriPicker({ members, space, value, onChange, label = 'DRI', footer, disabled }: {
   members: Iterable<Member>;
+  /** The space the DRI is for, when it exists: its own agent may run it. */
+  space?: { agentId?: string };
   value: string | undefined;
   onChange: (memberId: string) => void;
   label?: string;
@@ -22,7 +24,7 @@ export function DriPicker({ members, value, onChange, label = 'DRI', footer, dis
   disabled?: boolean;
 }) {
   const colors = useColors();
-  const agents = driChoices(members);
+  const agents = driChoices(members, space);
   if (agents.length === 0) {
     return (
       <Group label={label} footer="An autonomous space is run by a team agent, and this server has none yet. Make one in Agents.">

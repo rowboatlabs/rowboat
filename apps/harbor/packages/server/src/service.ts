@@ -18,6 +18,8 @@ import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
 import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
 import { Autonomy, checkDri } from './core/autonomy.js';
+import { HarborError } from './errors.js';
+import { canSetSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
 import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
@@ -527,12 +529,32 @@ export class HarborService {
   /**
    * `autonomous` makes it an autonomous space (2026-12-02): its DRI is checked
    * before the space is made, then named, with its charter, as the creator.
+   * With no DRI named, the space's own agent is turned on and runs it (Arjun,
+   * 2026-12-02: "use that as the default DRI"): who may and whether this
+   * server can are asked first, so a refusal makes no space. A failure after
+   * that (billing) leaves a regular space, which the error says.
    */
-  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
-    if (opts.autonomous) await checkDri(this.k, opts.autonomous.dri);
+  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri?: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
+    const acting = opts.acting ?? { actingMode: 'direct' as const };
+    const own = opts.autonomous !== undefined && opts.autonomous.dri === undefined;
+    if (opts.autonomous?.dri !== undefined) await checkDri(this.k, opts.autonomous.dri);
+    if (own) {
+      enforce(canSetSpaceAgent(await this.k.store.getMember(ctx.memberId), { kind: 'shared', archived: false } as Space, true));
+      if (!this.spaceAgents.available) throw new HarborError('invalid_request', 'the space agent is not available on this server: pick an agent to run it');
+    }
     const space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
     if (!opts.autonomous) return space;
-    return this.autonomy.setAutonomy(ctx, space.id, { dri: opts.autonomous.dri, ...(opts.autonomous.charter ? { charter: opts.autonomous.charter } : {}), ...(opts.acting ?? { actingMode: 'direct' }) });
+    let dri = opts.autonomous.dri;
+    if (own) {
+      try {
+        dri = (await this.spaceAgents.setEnabled(ctx, space.id, { enabled: true, ...acting })).agentId;
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on (${why})`);
+      }
+      if (!dri) throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on`);
+    }
+    return this.autonomy.setAutonomy(ctx, space.id, { dri: dri!, ...(opts.autonomous.charter ? { charter: opts.autonomous.charter } : {}), ...acting });
   }
   renameSpace(ctx: ActorCtx, spaceId: string, input: RenameSpaceInput): Promise<Space> {
     return this.spaces.renameSpace(ctx, spaceId, input);

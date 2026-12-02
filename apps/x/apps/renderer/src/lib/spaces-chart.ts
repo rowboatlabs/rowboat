@@ -210,3 +210,12 @@ export function canBeDri(member: Pick<Member, 'kind' | 'personal' | 'deactivated
     if (member.agentKind === 'jev') return false
     return !spaces.isConnectionMember(member)
 }
+
+/**
+ * The agents a space can be given as DRI (2026-12-02): team agents, and of
+ * the space agents only the space's own, since each works only in its space
+ * (harbor spec §8 The space agent). A space being made has none yet.
+ */
+export function driChoices<M extends Pick<Member, 'id' | 'kind' | 'personal' | 'deactivatedAt' | 'removedAt' | 'agentKind' | 'agentConnection'>>(roster: readonly M[], space?: { agentId?: string }): M[] {
+    return roster.filter((m) => canBeDri(m) && (!spaces.isSpaceAgent(m) || m.id === space?.agentId))
+}

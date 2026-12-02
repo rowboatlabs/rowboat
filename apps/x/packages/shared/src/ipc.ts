@@ -3928,7 +3928,7 @@ export const ipcSchemas = {
   },
   'spaces:createSpace': {
     // `autonomous` (2026-12-02): its DRI agent and the charter written to CHARTER.md.
-    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string(), charter: z.string().optional() }).optional() }),
+    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string().optional(), charter: z.string().optional() }).optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   'spaces:renameSpace': {

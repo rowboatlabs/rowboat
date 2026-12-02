@@ -500,11 +500,13 @@ export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 
  * members, 2026-10-26), so nothing in a shared space could reach it; and a
  * space connection only posts its app's updates (spec §8 Space connections).
  */
-export function canBeDri(member: Member | undefined, memberId: string): Decision {
+export function canBeDri(member: Member | undefined, memberId: string, space?: Pick<Space, 'agentId'>): Decision {
   if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
   if (member.kind !== 'agent') return { code: 'invalid_request', message: `${member.displayName} is a person: the DRI of an autonomous space is an agent` };
   if (member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot run a space` };
   if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot run a space` };
+  // A space's own agent works only in its space (spec §8 The space agent), so it runs that space and no other.
+  if (isSpaceAgent(member) && space?.agentId !== member.id) return { code: 'invalid_request', message: `${member.displayName} is another space’s own agent: it works only in its space` };
   return null;
 }
 

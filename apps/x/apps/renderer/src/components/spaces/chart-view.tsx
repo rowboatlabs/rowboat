@@ -221,7 +221,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             </div>
                         )}
 
-                        <NewSpaceDialog orgId={org.id} open={making !== null} onOpenChange={(open) => { if (!open) setMaking(null) }} roster={roster}
+                        <NewSpaceDialog orgId={org.id} open={making !== null} onOpenChange={(open) => { if (!open) setMaking(null) }} roster={roster} selfIsAdmin={members.get(org.memberId)?.role === 'admin'}
                             initial={{ kind: 'autonomous', ...(making?.dri ? { dri: making.dri } : {}) }} onCreated={landIn} />
 
                         <AlertDialog open={handing !== null} onOpenChange={(open) => { if (!open) setHanding(null) }}>
