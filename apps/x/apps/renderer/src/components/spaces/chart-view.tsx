@@ -1,32 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { Loader2, Maximize2, Minus, Network, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
-import { ChartDraft } from '@/components/spaces/chart-draft'
-import { PodDialog } from '@/components/spaces/chart-pod-dialog'
-import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
+import { ChartCanvas, type ChartDropTarget, type ChartDrops, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
+import { ChartPalette, listable } from '@/components/spaces/chart-palette'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
+import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 import { FilterTabs, SpacesEmpty } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
-import { useOrgRoster } from '@/hooks/use-space-members'
+import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
-import { canChangeChart, chartLine, useChart } from '@/lib/spaces-chart'
-import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
+import { canBeDri, chartLine, refreshChart, setAutonomy, useChart } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
+import { invokeSpace } from '@/lib/spaces-invoke'
 import type { RailSelection } from '@/lib/spaces-selection'
+import { toast } from '@/lib/toast'
 
-// The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
-// Pods and the org chart): who does what on this server, people and agents
-// on one chart. Pods are spaces with a place on it, a position is a job in
-// a pod, and who reports to whom follows from where the pods sit. A reader
-// sees the pods whose spaces they can read, so two members' charts differ;
-// a pod under one they cannot read is drawn as a root that says so.
+// The chart (2026-12-02, Arjun: "autonomous channels"; harbor spec §5
+// Autonomous spaces): every autonomous space this member can read, the agent
+// that runs each (its DRI), who else is in it, and what everyone has in hand.
+// It replaced an org chart of pods and positions built the day before.
 //
-// The chart changes one way, a batch of changes applied all or none, and
-// the page offers the two ends of that: New pod, a form that is one small
-// batch, and Edit chart, which turns the page into a draft (chart-draft.tsx)
-// where nothing is sent until it is applied.
+// It is a picture of the spaces and never a thing of its own to edit, but it
+// is also where autonomous spaces are made and filled: an agent dragged onto
+// the empty canvas makes a new one with that agent as DRI (the same form as
+// the sidebar's), anyone dragged onto a space joins it, and an agent dragged
+// onto a DRI's box runs that space instead, after a confirm. Each is the
+// ordinary act, applied at once: nothing is drafted, and nothing starts an
+// agent's turn (Arjun, 2026-12-01: the DRI assigns and wakes the agents).
 
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
 
@@ -36,7 +38,7 @@ const FILTERS: ReadonlyArray<{ value: ChartFilter; label: string }> = [
     { value: 'agents', label: 'Agents' },
 ]
 
-/** What the dot on a position means: the Tasks tab's own statuses, and no task at all. */
+/** What the dots mean: the Tasks tab's own statuses, and nothing in hand. */
 const LEGEND: ReadonlyArray<{ status?: spaces.TaskStatus; label: string }> = [
     { status: 'in_progress', label: 'In progress' },
     { status: 'in_review', label: 'In review' },
@@ -62,9 +64,9 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     org: OrgWithSpaces
     /** False while the Spaces view is kept mounted but hidden: the chart is not read for a page nobody sees. */
     active?: boolean
-    /** Opens a pod's space, on what is named in it: a file, a task. */
+    /** Opens a space, on what is named in it: a file, a task. */
     onOpenSpace: (spaceId: string, rail?: RailSelection) => void
-    /** The Agents page, where an agent is made: the draft's palette links to it. */
+    /** The Agents page, where an agent is made: the palette links to it. */
     onOpenAgents?: () => void
 }) {
     const { chart, loaded, error } = useChart(active ? org.id : null)
@@ -76,32 +78,97 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     const refs = useMemo(() => ({ orgId: org.id, orgAddress: org.address, spaceId: '' }), [org.id, org.address])
 
     const [filter, setFilter] = useState<ChartFilter>('everyone')
-    const [selected, setSelected] = useState<string | undefined>(undefined)
     const [zoom, setZoom] = useState(1)
     const viewport = useRef<ChartViewportHandle | null>(null)
-    const position = selected ? chart.positions.find((p) => p.id === selected) : undefined
-    // A position that left the chart (removed, or its pod no longer readable) closes its panel.
-    useEffect(() => {
-        if (selected && loaded && !position) setSelected(undefined)
-    }, [selected, loaded, position])
-    useEffect(() => {
-        if (!selected) return
-        const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape' && !event.defaultPrevented) setSelected(undefined) }
-        window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-    }, [selected])
+    const [making, setMaking] = useState<{ dri?: string } | null>(null)
+    const [handing, setHanding] = useState<{ spaceId: string; dri: string } | null>(null)
+    const dragged = useRef<string | null>(null)
+    const empty = loaded && chart.spaces.length === 0
 
-    const openPod = useCallback((podId: string) => onOpenSpace(podId), [onOpenSpace])
-    const session = useDraftSession(org.id)
-    const self = useMemo(() => ({ memberId: org.memberId, admin: members.get(org.memberId)?.role === 'admin' }), [org.memberId, members])
-    // New pod is for a member Harbor would accept one from: an admin, or the lead of a pod to put it under. Everyone may draft, and proposes.
-    const mayChange = canChangeChart(chart, self)
-    const [makingPod, setMakingPod] = useState(false)
-    const empty = loaded && chart.pods.length === 0 && !session
-    const landIn = (spaceId: string): void => {
-        // The new pod is a new space: the listing learns it before the pane opens on it.
-        void refreshSpacesOrgs().finally(() => { if (spaceId) onOpenSpace(spaceId) })
+    const nameOf = (id: string): string => (members.get(id) ? memberLabel(members.get(id)!) : id)
+    const spaceOf = (id: string) => chart.spaces.find((s) => s.spaceId === id)
+
+    const landIn = (space: spaces.Space): void => {
+        // The new space is in the listing before the pane opens on it.
+        void refreshSpacesOrgs().finally(() => onOpenSpace(space.id))
+        void refreshChart(org.id)
     }
+
+    const add = async (spaceId: string, memberId: string): Promise<void> => {
+        const space = spaceOf(spaceId)
+        try {
+            await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [memberId] })
+            refreshMembers(org.id, spaceId, { force: true })
+            void refreshChart(org.id)
+            toast(`${nameOf(memberId)} added to #${space?.name ?? 'the space'}`, 'success')
+        } catch (err) {
+            toast(err instanceof Error ? err.message : 'Could not add them', 'error')
+        }
+    }
+
+    const hand = async (spaceId: string, dri: string): Promise<void> => {
+        const space = spaceOf(spaceId)
+        try {
+            await setAutonomy(org.id, spaceId, dri)
+            void refreshSpacesOrgs()
+            toast(`${nameOf(dri)} now runs #${space?.name ?? 'the space'}`, 'success')
+        } catch (err) {
+            toast(err instanceof Error ? err.message : 'Could not change the DRI', 'error')
+        }
+    }
+
+    const drops = useMemo<ChartDrops>(() => {
+        const inSpace = (spaceId: string, memberId: string): boolean => {
+            const space = chart.spaces.find((s) => s.spaceId === spaceId)
+            return !!space && (space.dri?.memberId === memberId || space.members.some((m) => m.memberId === memberId))
+        }
+        return {
+            accepts: (target: ChartDropTarget) => {
+                const member = dragged.current ? members.get(dragged.current) : undefined
+                if (!member) return false
+                const space = target.kind === 'canvas' ? undefined : chart.spaces.find((s) => s.spaceId === target.spaceId)
+                if (space?.archived) return false
+                switch (target.kind) {
+                    case 'canvas': return canBeDri(member)
+                    case 'space': return listable(member) && !inSpace(target.spaceId, member.id)
+                    case 'dri': return canBeDri(member) && space?.dri?.memberId !== member.id
+                }
+            },
+            onDrop: (target: ChartDropTarget) => {
+                const memberId = dragged.current
+                dragged.current = null
+                if (!memberId) return
+                if (target.kind === 'canvas') setMaking({ dri: memberId })
+                else if (target.kind === 'space') void add(target.spaceId, memberId)
+                else setHanding({ spaceId: target.spaceId, dri: memberId })
+            },
+        }
+        // add/hand read the chart and roster when they run.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chart, members])
+
+    const startDrag = useCallback((memberId: string, event: React.DragEvent) => {
+        dragged.current = memberId
+        // Firefox starts no drag without data; the member is read from the ref, since dragover cannot read it.
+        event.dataTransfer.setData('application/x-rowboat-member', memberId)
+        event.dataTransfer.effectAllowed = 'copy'
+    }, [])
+    const endDrag = useCallback(() => { dragged.current = null }, [])
+
+    // The charter is the file CHARTER.md in the space: found by its path, opened in the space.
+    const openCharter = useCallback(async (spaceId: string) => {
+        try {
+            const { entries } = await window.ipc.invoke('spaces:listAssets', { orgId: org.id, spaceId })
+            const charter = entries.find((e) => e.path === spaces.CHARTER_PATH && e.state !== 'deleted')
+            onOpenSpace(spaceId, charter ? { kind: 'file', assetId: charter.id } : { kind: 'files' })
+        } catch {
+            onOpenSpace(spaceId, { kind: 'files' })
+        }
+    }, [org.id, onOpenSpace])
+    const openSpace = useCallback((spaceId: string) => onOpenSpace(spaceId), [onOpenSpace])
+    const openTask = useCallback((spaceId: string, taskId: string) => onOpenSpace(spaceId, { kind: 'tasks', taskId }), [onOpenSpace])
+
+    const handingSpace = handing ? spaceOf(handing.spaceId) : undefined
 
     return (
         <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
@@ -113,19 +180,16 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 <div className="min-w-0">
                                     <h1 className="text-2xl font-semibold tracking-tight">Org chart</h1>
                                     <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">
-                                        {chart.pods.length === 0 || !loaded ? 'Who does what on this server: people and agents, in pods.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
+                                        {empty || !loaded ? 'The spaces agents run, and who is doing what in them.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
                                     </p>
                                 </div>
-                                {loaded && !error && !session && (
-                                    <div className="flex shrink-0 items-center gap-2">
-                                        {mayChange && <Button variant="outline" size="sm" onClick={() => setMakingPod(true)}><Plus className="size-3.5" />New pod</Button>}
-                                        <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Edit chart</Button>
-                                    </div>
+                                {loaded && !error && (
+                                    <Button size="sm" onClick={() => setMaking({})}><Plus className="size-3.5" />New autonomous space</Button>
                                 )}
                             </div>
                             {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                                    <FilterTabs label="Whose boxes stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
@@ -139,44 +203,42 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                         </header>
 
                         {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
-                        {empty && (
-                            <div className="px-3">
-                                <SpacesEmpty icon={<Network />} title={error ? 'The org chart could not be read' : 'No pods yet'}>
-                                    {error ?? 'A pod is a space with a place on the chart: a team, with a lead and the positions under it. Pods you can read show up here.'}
-                                </SpacesEmpty>
-                                {/* An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied. */}
-                                {!error && (
-                                    <div className="flex flex-wrap items-center gap-2 px-3">
-                                        {spaces.CHART_TEMPLATES.map((template) => (
-                                            <Button key={template.id} size="sm" title={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
-                                                <LayoutTemplate className="size-3.5" />Start from the {template.name} template
-                                            </Button>
-                                        ))}
-                                        <span className="basis-full text-xs text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        {loaded && session && (
-                            <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
-                                viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
-                        )}
-                        {loaded && !empty && !session && (
+                        {loaded && (
                             <div className="flex min-h-0 flex-1">
-                                <ChartCanvas orgId={org.id} chart={chart} members={members} filter={filter} selected={selected}
-                                    onOpenPosition={setSelected} onOpenPod={openPod} viewport={viewport} onZoom={setZoom} />
-                                {position && (
-                                    <ChartPositionPanel key={position.id} orgId={org.id} chart={chart} position={position} members={members} selfId={org.memberId}
-                                        onClose={() => setSelected(undefined)} onOpenPosition={setSelected} onOpenSpace={openPod}
-                                        onOpenFile={(podId, assetId) => onOpenSpace(podId, { kind: 'file', assetId })}
-                                        onOpenTask={(podId, taskId) => onOpenSpace(podId, { kind: 'tasks', taskId })} />
+                                <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onOpenAgents={onOpenAgents} />
+                                {empty ? (
+                                    <div className="flex min-w-0 flex-1 flex-col"
+                                        onDragOver={(event) => { if (drops.accepts({ kind: 'canvas' })) event.preventDefault() }}
+                                        onDrop={(event) => { event.preventDefault(); if (drops.accepts({ kind: 'canvas' })) drops.onDrop({ kind: 'canvas' }) }}>
+                                        <SpacesEmpty icon={<Network />} title={error ? 'The chart could not be read' : 'No autonomous spaces yet'}>
+                                            {error ?? 'An autonomous space is one an agent runs: its DRI hears whatever is asked of no one there, splits it into tasks for the members, and follows them through. Drag an agent here, or use New autonomous space.'}
+                                        </SpacesEmpty>
+                                    </div>
+                                ) : (
+                                    <ChartCanvas orgId={org.id} chart={chart} members={members} filter={filter} drops={drops}
+                                        onOpenSpace={openSpace} onOpenCharter={(id) => void openCharter(id)} onOpenTask={openTask} viewport={viewport} onZoom={setZoom} />
                                 )}
                             </div>
                         )}
-                        {makingPod && (
-                            <PodDialog orgId={org.id} chart={chart} members={roster} selfMemberId={org.memberId} selfIsAdmin={self.admin}
-                                onClose={() => setMakingPod(false)} onDone={landIn} />
-                        )}
+
+                        <NewSpaceDialog orgId={org.id} open={making !== null} onOpenChange={(open) => { if (!open) setMaking(null) }} roster={roster}
+                            initial={{ kind: 'autonomous', ...(making?.dri ? { dri: making.dri } : {}) }} onCreated={landIn} />
+
+                        <AlertDialog open={handing !== null} onOpenChange={(open) => { if (!open) setHanding(null) }}>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>{handing ? `Have ${nameOf(handing.dri)} run #${handingSpace?.name ?? 'this space'}?` : ''}</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        {handingSpace?.dri ? `${nameOf(handingSpace.dri.memberId)} stops being its DRI and stays a member. ` : ''}
+                                        {handing ? `${nameOf(handing.dri)} joins the space if it is not in it. Nothing starts until something is asked of the space.` : ''}
+                                    </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => { if (handing) void hand(handing.spaceId, handing.dri); setHanding(null) }}>Make DRI</AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
                     </section>
                 </SpaceRefsProvider>
             </SpaceProfilesProvider>

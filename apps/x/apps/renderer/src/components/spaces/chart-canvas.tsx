@@ -1,115 +1,66 @@
-import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, ChevronRight, Hash, ListTodo, Lock } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Hash, ListTodo, Lock } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { memberLabel } from '@/lib/spaces-direct'
-import { childPods, countHolders, holderKind, holdersLine, podsBelow, positionRows, positionWork, runLabel, topPods, type PositionRow } from '@/lib/spaces-chart'
+import { memberWork } from '@/lib/spaces-chart'
 import { cn } from '@/lib/utils'
 import '@/styles/spaces-chart.css'
 
-// The org chart's canvas (2026-12-01, "pods, org charts and tasks"): a forest
-// drawn top down as a tree of positions, people and agents, where a line is
-// who reports to whom. A pod is the label on its lead (see "a pod" below).
+// The chart's canvas (2026-12-02, "autonomous channels"; harbor spec §5
+// Autonomous spaces): every autonomous space this member can read, side by
+// side. Each is drawn as its DRI's box with the space's name as the label on
+// it, and the space's other members hanging below in one column, people
+// first, each with what they have in hand. A line is who runs the space and
+// who works in it; nothing is stored for the chart, so it cannot disagree
+// with the spaces (it replaced an org chart of pods and positions, 2026-12-01).
 // The tree is laid out by the browser (nested lists, lines as borders:
-// spaces-chart.css), and the whole of it sits on one layer that pans and
-// zooms, the hand-built way: a translate and a scale on that layer, no
-// canvas library.
+// spaces-chart.css), on one layer that pans and zooms, a translate and a
+// scale, no canvas library.
 //
-// Everything asked of the chart is asked of the protocol (`positionsIn`,
-// `leadOf`), so the draft, which is the same shape, draws through here too.
-// While a draft is open (`edit`) the same boxes are dragged, dropped on,
-// renamed where they stand and carry a menu; what a drop or a menu does is
-// the draft's business, not the canvas's.
+// The canvas takes drops and says what landed where; what a drop does is
+// the page's business (chart-view.tsx): a new autonomous space, a member
+// added, or another DRI.
 
 type Chart = spaces.Chart
-type Pod = spaces.Pod
-type Position = spaces.Position
+type ChartSpace = spaces.ChartSpace
+type ChartMember = spaces.ChartMember
 type Member = spaces.Member
 
-/** Whose positions stand out: everyone's, or one kind with the other dimmed. */
+/** Whose boxes stand out: everyone's, or one kind with the other dimmed. */
 export type ChartFilter = 'everyone' | 'people' | 'agents'
 
-/** What is being dragged: a block or a member from the palette, or a box already on the canvas. */
-export type ChartDrag = { kind: 'new-pod' } | { kind: 'new-position' } | { kind: 'member'; id: string } | { kind: 'position'; id: string } | { kind: 'pod'; id: string }
-/** Where it can land: the empty canvas, a pod, a position, or a folded row of positions. */
-export type ChartDropTarget = { kind: 'canvas' } | { kind: 'pod'; id: string } | { kind: 'position'; id: string } | { kind: 'run'; podId: string; title: string }
+/** Where a member dragged from the palette can land: the empty canvas, a space, or a space's DRI. */
+export type ChartDropTarget = { kind: 'canvas' } | { kind: 'space'; spaceId: string } | { kind: 'dri'; spaceId: string }
 
-/** What the canvas needs while a draft is open. Everything here is the draft's: the canvas only says what was dropped where. */
-export interface ChartEdit {
-    /** The boxes the draft made or changed. */
-    pending: { pods: ReadonlySet<string>; positions: ReadonlySet<string> }
-    /** The boxes something is wrong with, that the app can already see. */
-    problems: { pods: ReadonlySet<string>; positions: ReadonlySet<string> }
-    onDragStart: (drag: ChartDrag, event: React.DragEvent) => void
-    onDragEnd: () => void
+/** What the canvas needs to take drops. */
+export interface ChartDrops {
     /** Whether what is being dragged can land here. */
     accepts: (target: ChartDropTarget) => boolean
-    /** `copy`: a modifier key was held, which duplicates a position instead of moving it. */
-    onDrop: (target: ChartDropTarget, copy: boolean) => void
-    /** The box whose name is being typed where it stands. */
-    renaming: { kind: 'pod' | 'position'; id: string } | null
-    onStartRename: (kind: 'pod' | 'position', id: string) => void
-    /** null: the typing was abandoned. */
-    onRename: (kind: 'pod' | 'position', id: string, value: string | null) => void
-    /** The menu on a box, so nothing needs a drag. */
-    podMenu: (pod: Pod) => ReactNode
-    positionMenu: (position: Position) => ReactNode
+    onDrop: (target: ChartDropTarget) => void
 }
 
-/** The props that make an element a place to drop on. A box that takes a drag stops it there, so a pod under the pointer never also counts as empty canvas. */
-function dropProps(edit: ChartEdit | undefined, target: ChartDropTarget, over: boolean, setOver: (over: boolean) => void, contain = true) {
-    if (!edit) return {}
+/** The props that make an element a place to drop on. A box that takes a drag stops it there, so a space under the pointer never also counts as empty canvas. */
+function dropProps(drops: ChartDrops | undefined, target: ChartDropTarget, over: boolean, setOver: (over: boolean) => void) {
+    if (!drops) return {}
     return {
         onDragOver: (event: React.DragEvent) => {
-            const ok = edit.accepts(target)
-            if (ok || contain) event.stopPropagation()
-            if (!ok) return
+            event.stopPropagation()
+            if (!drops.accepts(target)) return
             event.preventDefault()
-            event.dataTransfer.dropEffect = event.altKey || event.ctrlKey ? 'copy' : 'move'
+            event.dataTransfer.dropEffect = 'copy'
             if (!over) setOver(true)
         },
         onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) },
         onDrop: (event: React.DragEvent) => {
-            const ok = edit.accepts(target)
-            if (ok || contain) event.stopPropagation()
+            event.stopPropagation()
             setOver(false)
-            if (!ok) return
+            if (!drops.accepts(target)) return
             event.preventDefault()
-            edit.onDrop(target, event.altKey || event.ctrlKey)
+            drops.onDrop(target)
         },
     }
-}
-
-/** A name typed where the box stands: Enter or leaving the field keeps it, Escape does not. */
-function RenameInput({ value, label, className, onDone }: { value: string; label: string; className?: string; onDone: (value: string | null) => void }) {
-    const settled = useRef(false)
-    const field = useRef<HTMLInputElement | null>(null)
-    const reveal = useContext(RevealContext)
-    const finish = (next: string | null): void => {
-        if (settled.current) return
-        settled.current = true
-        onDone(next)
-    }
-    // Not autoFocus (2026-12-01, the UI pass): a box made off the edge of the view would have the browser scroll the
-    // clipped canvas under its own pan to show the field. The field takes focus where it is, and the canvas pans to its box.
-    useEffect(() => {
-        const input = field.current
-        if (!input) return
-        input.focus({ preventScroll: true })
-        reveal(input.closest('[data-position], [data-pod]') ?? input)
-    }, [reveal])
-    return (
-        <input ref={field} aria-label={label} defaultValue={value} maxLength={128} data-no-pan
-            onFocus={(event) => event.currentTarget.select()}
-            onBlur={(event) => finish(event.currentTarget.value)}
-            onKeyDown={(event) => {
-                event.stopPropagation()
-                if (event.key === 'Enter') finish(event.currentTarget.value)
-                if (event.key === 'Escape') finish(null)
-            }}
-            className={cn('relative z-10 min-w-0 flex-1 rounded border border-[var(--stream-link)] bg-background px-1 outline-none', className)} />
-    )
 }
 
 // --- the layer that pans and zooms ---------------------------------------------------
@@ -124,12 +75,8 @@ const ZOOM_MAX = 2
 const OPEN_MIN = 0.85
 /** How much of the chart a pan always leaves in view, so it cannot be lost off an edge. */
 const KEEP_IN_VIEW = 80
-/** The room left around a box the canvas pans to. */
-const REVEAL_MARGIN = 32
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
 
-/** Pans the canvas so a box on it is in view: a pod or a position a draft just made, whose name is about to be typed. */
-const RevealContext = createContext<(el: Element) => void>(() => {})
 
 export interface ChartViewportHandle {
     zoomBy: (factor: number) => void
@@ -175,31 +122,6 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
             x: clamp(v.x, KEEP_IN_VIEW - layer.offsetWidth * v.k, el.clientWidth - KEEP_IN_VIEW),
             y: clamp(v.y, KEEP_IN_VIEW - layer.offsetHeight * v.k, el.clientHeight - KEEP_IN_VIEW),
         }
-    }, [])
-
-    const reveal = useCallback((target: Element) => {
-        const [el, layer] = [viewRef.current, layerRef.current]
-        if (!el || !layer || layer.offsetWidth === 0 || el.clientWidth === 0) return
-        // A scroll the browser made for the same box is undone first: this pan is the one that shows it.
-        if (el.scrollLeft !== 0) el.scrollLeft = 0
-        if (el.scrollTop !== 0) el.scrollTop = 0
-        // Where the box sits on the layer, whatever the layer's transform is at this moment: the view is worked out from the state, which may be ahead of the DOM.
-        const [box, sheet] = [target.getBoundingClientRect(), layer.getBoundingClientRect()]
-        const drawn = sheet.width / layer.offsetWidth
-        if (!drawn) return
-        const at = { x: (box.left - sheet.left) / drawn, y: (box.top - sheet.top) / drawn, w: box.width / drawn, h: box.height / drawn }
-        setSettling(true)
-        setView((v) => {
-            const shift = (start: number, size: number, room: number): number => {
-                if (start < REVEAL_MARGIN) return REVEAL_MARGIN - start
-                // A box larger than the view shows its start.
-                if (start + size > room - REVEAL_MARGIN) return Math.max(REVEAL_MARGIN - start, room - REVEAL_MARGIN - (start + size))
-                return 0
-            }
-            const dx = shift(v.x + at.x * v.k, at.w * v.k, el.clientWidth)
-            const dy = shift(v.y + at.y * v.k, at.h * v.k, el.clientHeight)
-            return dx === 0 && dy === 0 ? v : { k: v.k, x: v.x + dx, y: v.y + dy }
-        })
     }, [])
 
     const zoomAt = useCallback((factor: number, at?: { x: number; y: number }, ease = false) => {
@@ -302,36 +224,22 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
             onScroll={onScroll}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPan} onPointerCancel={endPan}>
             <div ref={layerRef} data-settling={settling} className="space-chart-layer" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-                <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
+                {children}
             </div>
         </div>
     )
 }
 
-// --- a position -------------------------------------------------------------------------
+// --- a member -------------------------------------------------------------------------------
 
-/** A small label beside a title or a name: "Lead", "Agent". */
+/** A small label beside a title or a name: "DRI", "Agent". */
 export function ChartTag({ children, className }: { children: ReactNode; className?: string }) {
     return <span className={cn('shrink-0 rounded bg-muted px-1 py-px text-[10px] font-medium leading-4 text-muted-foreground', className)}>{children}</span>
 }
 
-/** Who holds a position: their face and name, with "Agent" for an agent, or "Open". */
-export function PositionHolder({ position, member, orgId }: { position: Pick<Position, 'holder'>; member: Member | undefined; orgId: string }) {
-    if (!position.holder) return <span className="text-[12.5px] text-muted-foreground">Open</span>
-    const name = member ? memberLabel(member) : position.holder
-    const agent = member?.kind === 'agent'
-    return (
-        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
-            <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={position.holder} name={name} size="sm" agent={agent} agentKind={member?.agentKind} />
-            <span className="truncate">{name}</span>
-            {agent && <ChartTag>Agent</ChartTag>}
-        </span>
-    )
-}
-
-/** What a position has in hand: a status dot and its task, a count, or "Idle". */
-export function PositionWorkLine({ position, className }: { position: Pick<Position, 'holder' | 'liveTasks' | 'current'>; className?: string }) {
-    const work = positionWork(position)
+/** What a member has in hand: a status dot and its task, a count, or "Idle". */
+export function MemberWorkLine({ member, className }: { member: Pick<ChartMember, 'liveTasks' | 'current'>; className?: string }) {
+    const work = memberWork(member)
     return (
         <span className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', className)}>
             {work.status ? <span aria-hidden="true" className="space-task-dot" data-status={work.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
@@ -341,181 +249,95 @@ export function PositionWorkLine({ position, className }: { position: Pick<Posit
     )
 }
 
-function PositionBox({ position, view, locked = false }: { position: Position; view: CanvasView; /** Its pod is archived: nothing in it is changed. */ locked?: boolean }) {
-    const member = position.holder ? view.members.get(position.holder) : undefined
-    const kind = holderKind(position, view.members)
-    const dim = (view.filter === 'people' && kind === 'agent') || (view.filter === 'agents' && kind === 'person')
-    const edit = locked ? undefined : view.edit
+/** One member of a space: their face and name, "Agent" for an agent, "DRI" for the one that runs it, and what they have in hand. */
+function MemberBox({ space, entry, dri = false, view }: { space: ChartSpace; entry: ChartMember; dri?: boolean; view: CanvasView }) {
+    const member = view.members.get(entry.memberId)
+    const name = member ? memberLabel(member) : entry.memberId
+    const agent = member?.kind === 'agent'
+    const dim = (view.filter === 'people' && agent) || (view.filter === 'agents' && !agent)
     const [over, setOver] = useState(false)
-    const renaming = edit?.renaming?.kind === 'position' && edit.renaming.id === position.id
+    const current = entry.current
     return (
-        <div data-position={position.id} data-open={kind === 'open'} data-dim={dim} data-selected={view.selected === position.id}
-            data-pending={edit?.pending.positions.has(position.id) || undefined} data-problem={edit?.problems.positions.has(position.id) || undefined} data-drop={over || undefined}
-            draggable={!!edit && !renaming}
-            onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'position', id: position.id }, event) } : undefined}
-            onDragEnd={edit?.onDragEnd}
-            // A member dropped here takes the position; anything else is for the pod around it.
-            {...dropProps(edit, { kind: 'position', id: position.id }, over, setOver, false)}
-            className={cn('space-chart-position flex flex-col gap-1 px-2.5 py-2', edit && 'cursor-grab active:cursor-grabbing')}>
-            <div className="flex min-w-0 items-center gap-1.5">
-                {renaming ? (
-                    <RenameInput value={position.title} label="Position title" className="text-[13px] font-semibold leading-5" onDone={(value) => edit.onRename('position', position.id, value)} />
-                ) : (
-                    <button type="button" onClick={() => view.onOpenPosition(position.id)} onDoubleClick={edit ? () => edit.onStartRename('position', position.id) : undefined}
-                        className="space-chart-open min-w-0 truncate text-left text-[13px] font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-[10px]">
-                        {position.title}
-                    </button>
-                )}
-                {position.lead && <ChartTag>Lead</ChartTag>}
-                {edit && <span className="relative z-10 ml-auto flex shrink-0 items-center">{edit.positionMenu(position)}</span>}
-            </div>
-            <PositionHolder position={position} member={member} orgId={view.orgId} />
-            <PositionWorkLine position={position} />
+        <div data-chart-member={entry.memberId} data-dri={dri || undefined} data-dim={dim} data-drop={over || undefined}
+            {...(dri ? dropProps(view.drops, { kind: 'dri', spaceId: space.spaceId }, over, setOver) : {})}
+            className="space-chart-position flex flex-col gap-1 px-2.5 py-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                <MemberAvatar orgId={view.orgId} avatarUrl={member?.avatarUrl} id={entry.memberId} name={name} size="sm" agent={agent} agentKind={member?.agentKind} />
+                <span className="truncate font-semibold">{name}</span>
+                {dri ? <ChartTag className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]">DRI</ChartTag> : agent ? <ChartTag>Agent</ChartTag> : null}
+            </span>
+            {/* The task in hand opens in its space's Tasks tab. */}
+            {current
+                ? <button type="button" className="min-w-0 text-left outline-none hover:underline focus-visible:underline" onClick={() => view.onOpenTask(space.spaceId, current.taskId)}><MemberWorkLine member={entry} /></button>
+                : <MemberWorkLine member={entry} />}
         </div>
     )
 }
 
-/** Several positions with one title, as one row that opens: "SDR × 5, 2 open". */
-function PositionRun({ run, view, locked = false }: { run: Extract<PositionRow, { kind: 'run' }>; view: CanvasView; locked?: boolean }) {
-    const podId = run.positions[0]!.podId
-    const key = `${podId}/${run.title}`
-    const edit = locked ? undefined : view.edit
-    const [over, setOver] = useState(false)
-    // A row stays open while one of its positions is the one selected, or the one being named.
-    const open = view.openRuns.has(key) || run.positions.some((p) => p.id === view.selected || (edit?.renaming?.kind === 'position' && edit.renaming.id === p.id))
-    const marked = (set: ReadonlySet<string> | undefined): true | undefined => (!open && run.positions.some((p) => set?.has(p.id)) ? true : undefined)
-    const held = run.positions.filter((p) => p.holder)
-    const kinds = run.positions.map((p) => holderKind(p, view.members))
-    const dim = (view.filter === 'people' && !kinds.includes('person') && !kinds.includes('open')) || (view.filter === 'agents' && !kinds.includes('agent') && !kinds.includes('open'))
-    return (
-        <div className="flex flex-col gap-1.5">
-            <button type="button" aria-expanded={open} data-run={run.title} data-dim={!open && dim} onClick={() => view.onToggleRun(key)}
-                data-pending={marked(edit?.pending.positions)} data-problem={marked(edit?.problems.positions)} data-drop={over || undefined}
-                // Folded, the row takes a member for its first open position.
-                {...(open ? {} : dropProps(edit, { kind: 'run', podId, title: run.title }, over, setOver, false))}
-                className="space-chart-position flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
-                <span className="min-w-0 flex-1 text-[13px] font-semibold leading-snug [overflow-wrap:anywhere]">{runLabel(run)}</span>
-                {!open && held.length > 0 && (
-                    <span aria-hidden="true" className="flex shrink-0 -space-x-1">
-                        {held.slice(0, 4).map((p) => {
-                            const m = view.members.get(p.holder!)
-                            return <MemberAvatar key={p.id} orgId={view.orgId} avatarUrl={m?.avatarUrl} id={p.holder!} name={m ? memberLabel(m) : p.holder!} size="sm" agent={m?.kind === 'agent'} agentKind={m?.agentKind} className="ring-1 ring-background" />
-                        })}
-                    </span>
-                )}
-                {open ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
-            </button>
-            {open && run.positions.map((position) => <PositionBox key={position.id} position={position} view={view} locked={locked} />)}
-        </div>
-    )
-}
+// --- a space ---------------------------------------------------------------------------------
 
-// --- a pod ---------------------------------------------------------------------------------
-//
-// A pod is a label on its lead, not a box around its people (Arjun, 2026-12-01: "tree of ppl and a pod as label";
-// the chart was a tree of pod boxes until then). Nobody reports to a pod. They report to its lead, and that is what the
-// lines now join: the lead's box is the node, the pod's name rides on it, the positions in the pod hang from the lead
-// in one column, and the leads of the pods under it hang beside that column from the same bar. The chart is the same
-// chart and Harbor the same Harbor; only the drawing changed, so the rule it draws is still that a pod's lead is the
-// one with reports.
-
-/** The pod's label and its lead: the node of the tree, and in a draft what is dragged and dropped on as the pod. */
-function PodHead({ pod, view, staff }: { pod: Pod; view: CanvasView; /** How many positions the pod has besides its lead. */ staff: number }) {
-    const positions = spaces.positionsIn(view.chart, pod.spaceId)
-    const lead = spaces.leadOf(view.chart, pod.spaceId)
-    const below = podsBelow(view.chart.pods, pod.spaceId).length
-    const collapsed = view.collapsed.has(pod.spaceId)
-    const counts = holdersLine(countHolders(positions, view.members))
-    const Mark = pod.visibility === 'private' ? Lock : Hash
-    // An archived pod is not changed, only removed (harbor CONTRACT.md, What a batch must leave): it is not dragged or
-    // renamed. It keeps its menu, and stays a place to drop: a pod can go under it, and the draft says what it takes.
-    const edit = pod.archived ? undefined : view.edit
+/** The space's label and its DRI: the node of the tree, and a place to drop someone to add them. */
+function SpaceHead({ space, view, folded }: { space: ChartSpace; view: CanvasView; folded: number }) {
+    const collapsed = view.collapsed.has(space.spaceId)
+    const Mark = space.visibility === 'private' ? Lock : Hash
     const [over, setOver] = useState(false)
-    const renaming = edit?.renaming?.kind === 'pod' && edit.renaming.id === pod.spaceId
-    // Pods are drawn in name order, so one renamed in a draft may now stand somewhere else on the chart: the view goes
-    // with it (2026-12-01, the UI pass), where it used to be left looking at the place the pod had been.
-    const reveal = useContext(RevealContext)
-    const panel = useRef<HTMLElement | null>(null)
-    const named = useRef(pod.name)
-    const drafting = view.edit !== undefined
-    useEffect(() => {
-        if (named.current === pod.name) return
-        named.current = pod.name
-        if (drafting && panel.current) reveal(panel.current)
-    }, [pod.name, drafting, reveal])
-    const folded = [
-        ...(staff > 0 ? [`${staff} ${staff === 1 ? 'position' : 'positions'}`] : []),
-        ...(below > 0 ? [`${below} ${below === 1 ? 'pod' : 'pods'}`] : []),
-    ]
     return (
-        <section ref={panel} aria-label={`Pod ${pod.name}`} data-pod={pod.spaceId} data-private={pod.visibility === 'private'} data-archived={pod.archived}
-            data-pending={view.edit?.pending.pods.has(pod.spaceId) || undefined} data-problem={view.edit?.problems.pods.has(pod.spaceId) || undefined} data-drop={over || undefined}
-            draggable={!!edit && !renaming}
-            onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'pod', id: pod.spaceId }, event) } : undefined}
-            onDragEnd={edit?.onDragEnd}
-            {...dropProps(view.edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
-            className={cn('space-chart-pod flex flex-col gap-1', edit && 'cursor-grab active:cursor-grabbing')}>
-            {/* What the pod is for and who is in it are the label's tooltip: on the chart a pod is a name, and its people are the boxes. */}
-            <header className="space-chart-pod-label flex min-w-0 items-center gap-1" title={[pod.purpose, counts].filter(Boolean).join('\n')}>
-                <button type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${pod.name}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(pod.spaceId)}
+        <section aria-label={`Space ${space.name}`} data-space={space.spaceId} data-private={space.visibility === 'private'} data-archived={space.archived} data-drop={over || undefined}
+            {...dropProps(view.drops, { kind: 'space', spaceId: space.spaceId }, over, setOver)}
+            className="space-chart-pod flex flex-col gap-1">
+            <header className="space-chart-pod-label flex min-w-0 items-center gap-1">
+                <button type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${space.name}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(space.spaceId)}
                     className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
                     {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                 </button>
-                <Mark aria-label={pod.visibility === 'private' ? 'Private pod' : undefined} aria-hidden={pod.visibility === 'private' ? undefined : true} className="size-3 shrink-0 text-muted-foreground" />
-                {renaming ? (
-                    <RenameInput value={pod.name} label="Pod name" className="text-[12.5px] font-semibold leading-5" onDone={(value) => edit.onRename('pod', pod.spaceId, value)} />
-                ) : view.edit ? (
-                    // In a draft the name is typed over where it stands; the space is opened from the chart as it is read.
-                    <button type="button" title="Rename" onClick={edit ? () => edit.onStartRename('pod', pod.spaceId) : undefined} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 focus-visible:underline focus-visible:outline-none">
-                        {pod.name}
-                    </button>
-                ) : (
-                    <button type="button" title={`Open #${pod.name}`} onClick={() => view.onOpenPod(pod.spaceId)} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
-                        {pod.name}
-                    </button>
-                )}
+                <Mark aria-label={space.visibility === 'private' ? 'Private space' : undefined} aria-hidden={space.visibility === 'private' ? undefined : true} className="size-3 shrink-0 text-muted-foreground" />
+                <button type="button" title={`Open #${space.name}`} onClick={() => view.onOpenSpace(space.spaceId)} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
+                    {space.name}
+                </button>
                 <span className="min-w-0 flex-1" />
-                {pod.archived && <ChartTag>Archived</ChartTag>}
-                <span data-pod-tasks className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground" title={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'} in this pod`} aria-label={`${pod.liveTasks} open ${pod.liveTasks === 1 ? 'task' : 'tasks'}`}>
-                    <ListTodo aria-hidden="true" className="size-3" />{pod.liveTasks}
+                {space.archived && <ChartTag>Archived</ChartTag>}
+                {space.charter && (
+                    <button type="button" aria-label={`Open the charter of ${space.name}`} title="Charter" onClick={() => view.onOpenCharter(space.spaceId)}
+                        className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><FileText className="size-3" /></button>
+                )}
+                <span data-space-tasks className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground" title={`${space.liveTasks} open ${space.liveTasks === 1 ? 'task' : 'tasks'} in this space`} aria-label={`${space.liveTasks} open ${space.liveTasks === 1 ? 'task' : 'tasks'}`}>
+                    <ListTodo aria-hidden="true" className="size-3" />{space.liveTasks}
                 </span>
-                {view.edit && <span className="flex shrink-0 items-center">{view.edit.podMenu(pod)}</span>}
             </header>
-            {pod.parentHidden && <p className="px-1 text-[11px] italic text-muted-foreground">under a pod you can’t see</p>}
-            {lead ? <PositionBox position={lead} view={view} locked={pod.archived} /> : <p className="rounded-[10px] border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground">No lead position</p>}
-            {collapsed && folded.length > 0 && <p data-pod-folded className="px-1 text-[11px] text-muted-foreground">{folded.join(' · ')} folded</p>}
+            {space.dri
+                ? <MemberBox space={space} entry={space.dri} dri view={view} />
+                : <NoDri space={space} view={view} />}
+            {collapsed && folded > 0 && <p data-space-folded className="px-1 text-[11px] text-muted-foreground">{folded} {folded === 1 ? 'member' : 'members'} folded</p>}
         </section>
     )
 }
 
-/** The positions in a pod besides its lead: one column that hangs from the lead, each row on the column's rail. In a draft it is the pod too, for whatever is dropped on it. */
-function PodStaff({ pod, rows, view }: { pod: Pod; rows: readonly PositionRow[]; view: CanvasView }) {
+/** An autonomous space whose DRI left: an empty box that takes an agent. */
+function NoDri({ space, view }: { space: ChartSpace; view: CanvasView }) {
     const [over, setOver] = useState(false)
     return (
-        <div role="group" aria-label={`Positions in ${pod.name}`} data-pod-staff={pod.spaceId} data-archived={pod.archived} data-drop={over || undefined}
-            {...dropProps(view.edit, { kind: 'pod', id: pod.spaceId }, over, setOver)}
-            className="space-chart-staff flex flex-col">
-            {rows.map((row) => (row.kind === 'one'
-                ? <PositionBox key={row.position.id} position={row.position} view={view} locked={pod.archived} />
-                : <PositionRun key={`run:${row.positions[0]!.id}`} run={row} view={view} locked={pod.archived} />))}
+        <div data-no-dri data-drop={over || undefined} {...dropProps(view.drops, { kind: 'dri', spaceId: space.spaceId }, over, setOver)}
+            className="space-chart-position flex flex-col gap-0.5 px-2.5 py-2" data-open="true">
+            <span className="text-[13px] font-semibold">No DRI</span>
+            <span className="text-xs text-muted-foreground">Drop an agent here to have it run this space.</span>
         </div>
     )
 }
 
-function PodNode({ pod, view, depth }: { pod: Pod; view: CanvasView; depth: number }) {
-    const collapsed = view.collapsed.has(pod.spaceId)
-    const rows = positionRows(spaces.positionsIn(view.chart, pod.spaceId).filter((p) => !p.lead))
-    const staff = rows.reduce((sum, row) => sum + (row.kind === 'one' ? 1 : row.positions.length), 0)
-    const children = collapsed || depth > 100 ? [] : childPods(view.chart.pods, pod.spaceId)
-    const column = !collapsed && rows.length > 0
+function SpaceNode({ space, view }: { space: ChartSpace; view: CanvasView }) {
+    const collapsed = view.collapsed.has(space.spaceId)
+    const shown = collapsed ? [] : space.members
     return (
         <li className="space-chart-node">
-            <PodHead pod={pod} view={view} staff={staff} />
-            {(column || children.length > 0) && (
-                // Everyone who reports to the lead hangs from one bar: the pod's own positions first, as a column, then the leads of the pods under it.
+            <SpaceHead space={space} view={view} folded={space.members.length} />
+            {shown.length > 0 && (
+                // Everyone else in the space hangs from its DRI: one column, people first, then agents.
                 <ul className="space-chart-children">
-                    {column && <li className="space-chart-node"><PodStaff pod={pod} rows={rows} view={view} /></li>}
-                    {children.map((child) => <PodNode key={child.spaceId} pod={child} view={view} depth={depth + 1} />)}
+                    <li className="space-chart-node">
+                        <div role="group" aria-label={`Members of ${space.name}`} className="space-chart-staff flex flex-col">
+                            {shown.map((entry) => <MemberBox key={entry.memberId} space={space} entry={entry} view={view} />)}
+                        </div>
+                    </li>
                 </ul>
             )}
         </li>
@@ -524,77 +346,50 @@ function PodNode({ pod, view, depth }: { pod: Pod; view: CanvasView; depth: numb
 
 // --- the canvas -----------------------------------------------------------------------------
 
-/**
- * A draft that opens with changes already in it (a proposal's, a template's) starts on the first of them: on a chart
- * wider than its window the pod a proposal adds is otherwise somewhere off the right edge, and the reviewer is shown
- * the part of the chart that does not change.
- */
-function RevealFirstPending() {
-    const reveal = useContext(RevealContext)
-    const anchor = useRef<HTMLSpanElement | null>(null)
-    useEffect(() => {
-        const first = anchor.current?.closest('.space-chart-layer')?.querySelector('[data-pending="true"]')
-        if (first) reveal(first)
-        // Once, as the canvas opens: after that the view is the reader's own.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-    return <span ref={anchor} hidden />
-}
-
 /** What every box on the canvas is drawn from. */
 interface CanvasView {
     orgId: string
-    chart: Chart
     members: ReadonlyMap<string, Member>
     filter: ChartFilter
-    selected: string | undefined
     collapsed: ReadonlySet<string>
-    openRuns: ReadonlySet<string>
-    onOpenPosition: (positionId: string) => void
-    onOpenPod: (podId: string) => void
-    onToggleCollapsed: (podId: string) => void
-    onToggleRun: (key: string) => void
-    /** Present while a draft is open. */
-    edit?: ChartEdit
+    onOpenSpace: (spaceId: string) => void
+    onOpenCharter: (spaceId: string) => void
+    onOpenTask: (spaceId: string, taskId: string) => void
+    onToggleCollapsed: (spaceId: string) => void
+    drops?: ChartDrops
 }
 
-export function ChartCanvas({ orgId, chart, members, filter, selected, onOpenPosition, onOpenPod, viewport, onZoom, edit }: {
+export function ChartCanvas({ orgId, chart, members, filter, onOpenSpace, onOpenCharter, onOpenTask, viewport, onZoom, drops }: {
     orgId: string
     chart: Chart
     members: ReadonlyMap<string, Member>
     filter: ChartFilter
-    /** The position whose panel is open. */
-    selected?: string
-    onOpenPosition: (positionId: string) => void
-    /** A pod's name opens its space. */
-    onOpenPod: (podId: string) => void
+    /** A space's name opens it. */
+    onOpenSpace: (spaceId: string) => void
+    onOpenCharter: (spaceId: string) => void
+    onOpenTask: (spaceId: string, taskId: string) => void
     viewport?: Ref<ChartViewportHandle>
     onZoom?: (scale: number) => void
-    /** A draft is open: boxes are dragged, dropped on, renamed, and carry menus. */
-    edit?: ChartEdit
+    /** Present when members can be dropped on the chart. */
+    drops?: ChartDrops
 }) {
     const [over, setOver] = useState(false)
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-    const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set())
-    const toggle = (set: ReadonlySet<string>, key: string): Set<string> => {
-        const next = new Set(set)
-        if (!next.delete(key)) next.add(key)
-        return next
-    }
     const view = useMemo<CanvasView>(() => ({
-        orgId, chart, members, filter, selected, collapsed, openRuns, onOpenPosition, onOpenPod, edit,
-        onToggleCollapsed: (podId) => setCollapsed((set) => toggle(set, podId)),
-        onToggleRun: (key) => setOpenRuns((set) => toggle(set, key)),
-    }), [orgId, chart, members, filter, selected, collapsed, openRuns, onOpenPosition, onOpenPod, edit])
-    const roots = topPods(chart.pods)
+        orgId, members, filter, collapsed, onOpenSpace, onOpenCharter, onOpenTask, drops,
+        onToggleCollapsed: (spaceId) => setCollapsed((set) => {
+            const next = new Set(set)
+            if (!next.delete(spaceId)) next.add(spaceId)
+            return next
+        }),
+    }), [orgId, members, filter, collapsed, onOpenSpace, onOpenCharter, onOpenTask, drops])
     return (
-        <ChartViewport handle={viewport} onZoom={onZoom} aria-label="Org chart canvas" role="group" data-drop={over || undefined}
-            // The empty canvas: a pod dropped here is a top-level one.
-            {...dropProps(edit, { kind: 'canvas' }, over, setOver)}>
+        <ChartViewport handle={viewport} onZoom={onZoom} aria-label="Chart canvas" role="group" data-drop={over || undefined}
+            // The empty canvas: an agent dropped here is a new autonomous space with it as DRI.
+            {...dropProps(drops, { kind: 'canvas' }, over, setOver)}>
             <ul className="space-chart-forest">
-                {roots.map((pod) => <PodNode key={pod.spaceId} pod={pod} view={view} depth={0} />)}
+                {chart.spaces.map((space) => <SpaceNode key={space.spaceId} space={space} view={view} />)}
             </ul>
-            {edit && <RevealFirstPending />}
         </ChartViewport>
     )
 }

@@ -79,12 +79,6 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-/** Wait until the sidebar has read the org chart and drawn with it. Nothing in the list moves when it does, so the read itself is the signal. */
-const chartRead = async (invoke: ReturnType<typeof vi.fn>) => {
-    await vi.waitFor(() => expect(invoke.mock.calls.some(([channel]) => channel === 'spaces:getChart')).toBe(true))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-}
-
 const nav = (props: Partial<Parameters<typeof ServerSpaceNavigation>[0]> = {}) =>
     render(<SidebarProvider><ServerSpaceNavigation org={org as unknown as OrgWithSpaces} spaceId="main" onOpenSpace={vi.fn()} showDiscussions={false} {...props} /></SidebarProvider>)
 // A section's rows: a group row also carries its ⋯ options button, a header its +.
@@ -171,50 +165,18 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 
-    it('lists a pod with the other spaces, as any channel: no section of its own and no indent (2026-12-01)', async () => {
-        const by = { memberId: 'me', actingMode: 'direct' }
-        const podOf = (spaceId: string, parent?: string) => ({ spaceId, name: spaceId, visibility: 'open', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z', ...(parent ? { parent } : {}) })
-        // product and web are yours, and web is two pods under product on the chart.
-        const chart = { pods: [podOf('product'), podOf('frontend', 'product'), podOf('web', 'frontend')], positions: [] }
-        const invoke = vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : { threads: [], spaces: [] }))
-        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke })
-        const mine = [...org.spaces, { id: 'product', name: 'product', createdAt: '2026-09-03' }, { id: 'web', name: 'web', createdAt: '2026-09-04' }]
-        const openSpace = vi.fn()
-        nav({ org: { ...org, spaces: mine } as unknown as OrgWithSpaces, onOpenSpace: openSpace, onOpenChart: vi.fn() })
-        await chartRead(invoke)
-        expect(screen.queryByRole('region', { name: 'Pods' })).toBeNull()
-        const spaces = screen.getByRole('region', { name: 'Spaces' })
-        expect(names('Spaces')).toEqual(expect.arrayContaining(['founders', 'main', 'product', 'web']))
-        expect(within(spaces).getByRole('button', { name: 'web' }).closest('li')).not.toHaveAttribute('style')
-        fireEvent.click(within(spaces).getByRole('button', { name: 'web' }))
-        expect(openSpace).toHaveBeenCalledWith(org.id, 'web')
-    })
-
-    it('puts a space on the org chart from its menu: an admin’s to offer, and never for a space that is a pod already (2026-12-01)', async () => {
-        const by = { memberId: 'me', actingMode: 'direct' }
-        const chart = { pods: [{ spaceId: 'founders', name: 'founders', visibility: 'private', archived: false, liveTasks: 0, createdBy: by, createdAt: '2026-12-01T10:00:00.000Z' }], positions: [] }
-        const invoke = vi.fn(async (channel: string) => (channel === 'spaces:getChart' ? chart : channel === 'spaces:applyChart' ? { chart, created: { pods: {}, positions: {} } } : { threads: [], spaces: [] }))
-        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke })
-        const openSpace = vi.fn()
-        nav({ onOpenSpace: openSpace })
-        await chartRead(invoke)
-        // founders is on the chart already.
-        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for founders' }), { key: 'Enter' })
-        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
-        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Put on the org chart' }))
-        expect(await screen.findByRole('dialog', { name: 'Put #main on the org chart' })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Put on the chart' }))
-        await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith(org.id, 'main'))
-        expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: org.id, ops: [{ op: 'adopt_space', spaceId: 'main', lead: { title: 'Lead', holder: 'me' } }] })
-        cleanup()
-        // A member who is no admin and leads no pod is not offered it.
-        permissions.role = 'member'
+    it('makes a space regular or autonomous, and an autonomous one is not made without its DRI (2026-12-02)', () => {
         nav()
-        await chartRead(invoke)
-        fireEvent.keyDown(screen.getByRole('button', { name: 'Options for main' }), { key: 'Enter' })
-        expect(screen.queryByRole('menuitem', { name: 'Put on the org chart' })).toBeNull()
+        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
+        const dialog = screen.getByRole('dialog', { name: 'Create a space' })
+        expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
+        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
+        expect(within(dialog).getByRole('button', { name: 'DRI' })).toBeInTheDocument()
+        expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeDisabled()
+        // No "Put on the org chart": the chart of pods is gone.
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

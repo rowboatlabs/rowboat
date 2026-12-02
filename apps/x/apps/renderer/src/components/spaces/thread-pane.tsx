@@ -24,7 +24,6 @@ import { ForwardDialog } from '@/components/spaces/forward-dialog'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
 import { CalendarCard } from '@/components/spaces/calendar-card'
 import { TaskCard } from '@/components/spaces/task-card'
-import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
@@ -1332,9 +1331,6 @@ export function ThreadPane({
                                 ) : root.task ? (
                                     // A task's thread opens on its card, as the stream shows it (2026-12-01).
                                     <TaskCard task={root.task} />
-                                ) : root.chartProposal ? (
-                                    // A chart proposal's thread opens on its card, as the stream shows it (2026-12-01).
-                                    <ChartProposalCard proposal={root.chartProposal} />
                                 ) : rootCard ? null : (
                                     <SpaceMarkdown body={root.body} />
                                 )}

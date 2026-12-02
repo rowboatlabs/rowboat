@@ -16,6 +16,8 @@ import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
+import { MemberPicker } from './task-pickers'
+import { canBeDri, setAutonomy } from '@/lib/spaces-chart'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
 
 type Tab = 'general' | 'people' | 'agents' | 'connections' | 'actions'
@@ -74,7 +76,19 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <p className="my-2 text-sm text-muted-foreground">{space.isDefault ? 'Everyone joins general when they join the organization.' : space.visibility === 'open' ? 'Anyone in the organization can browse and join.' : 'Only space members can read this space.'}</p>
                 {!space.isDefault && <Button variant="outline" disabled={!writable || busy} onClick={() => setEditingVisibility(true)}>Make {space.visibility === 'open' ? 'private' : 'open'}</Button>}
                 <SpaceVisibilityDialog orgId={org.id} orgName={org.name} space={space} open={editingVisibility} onOpenChange={setEditingVisibility} />
-            </section><section className="border-t border-border pt-7"><h2 className="text-base font-medium">Space link</h2><p className="mt-1 mb-4 text-sm text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
+            </section>
+            {/* Autonomous spaces (2026-12-02, "autonomous channels"; harbor spec §5): an agent, the DRI, runs the space. Any member may change it. */}
+            {space.kind === 'shared' && <section className="border-t border-border pt-7">
+                <h2 className="text-base font-medium">Who runs it</h2>
+                <p className="my-2 text-sm text-muted-foreground">{space.autonomous
+                    ? (space.dri ? `Autonomous: ${names.get(space.dri) ?? 'an agent'} is its DRI. It hears whatever is asked of no one here and turns it into tasks for the members. Its charter is ${spaces.CHARTER_PATH} in Files.` : 'Autonomous, but its DRI left: pick an agent to run it.')
+                    : 'Regular: agents here work when they are asked. Make it autonomous to have an agent run it.'}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <MemberPicker orgId={org.id} members={orgRoster.filter(canBeDri)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
+                        onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
+                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
+                </div>
+            </section>}<section className="border-t border-border pt-7"><h2 className="text-base font-medium">Space link</h2><p className="mt-1 mb-4 text-sm text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
             {/* The space graph (2026-11-12, harbor spec §8 Space graph): the space's call, so an admin's switch, and it says what turning it on sends. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><h2 className="text-base font-medium" id="space-graph-setting">Knowledge graph</h2><p className="mt-1 text-sm text-muted-foreground">A map of what this space’s threads are about, for people to look through and for agents to ask. While it is on, this space’s messages are sent to Jev, a decision model from TypeSafe, to be classified. Turning it off deletes the map.</p></div>
                 <Switch aria-labelledby="space-graph-setting" checked={space.graph === true} disabled={busy} onCheckedChange={(enabled) => void perform(() => window.ipc.invoke('spaces:setSpaceGraph',{orgId:org.id,spaceId:space.id,enabled}), enabled ? 'Knowledge graph turned on' : 'Knowledge graph turned off')} /></section></div>}

@@ -1123,7 +1123,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
                                     {isSelf
                                         ? `Your notes in ${org.name} — just you and your agent`
-                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} space in ${org.name}`}
+                                        : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
+                                    {/* Who runs an autonomous space (2026-12-02): its DRI, named for everyone, since settings are an admin's. */}
+                                    {!isDirect && space.autonomous && <span data-space-dri className="block">{space.dri ? `Run by ${members.find((m) => m.id === space.dri)?.displayName ?? 'its DRI'}, its DRI` : 'Its DRI left: no agent runs it'}</span>}
                                 </div>
                                 <div className="mt-2 text-xs text-muted-foreground">
                                     {members.length} {members.length === 1 ? 'member' : 'members'}

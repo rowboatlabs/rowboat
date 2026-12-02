@@ -1,41 +1,49 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { spaces } from '@x/shared'
+import type { spaces } from '@x/shared'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
 vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map(), refreshSpacesOrgs: vi.fn(async () => {}) }))
-vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members, usePeopleOnline: () => new Set(), useSpaceRosters: () => new Map() }))
+vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster.members, usePeopleOnline: () => new Set(), refreshMembers: vi.fn() }))
+vi.mock('@/hooks/use-space-directory', () => ({ useSpaceDirectory: () => ({ loaded: true, supported: true }), invalidateSpaceDirectory: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ spacesSpaceCreated: vi.fn() }))
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-profile-image', () => ({ useProfileImage: () => undefined }))
-vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div>{body}</div> }))
 
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { resetChartStore } from '@/lib/spaces-chart'
-import { getDraftSession, resetDraftSessions } from '@/lib/spaces-chart-draft'
-import { MEMBERS, pod, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
-import { resetTaskStore } from '@/lib/spaces-tasks'
+import { MEMBERS, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
 import { ChartView } from './chart-view'
 
-// The org chart's page (2026-12-01): what it reads, and what opens from it.
+// The chart's page (2026-12-02, autonomous spaces): what it reads, and what
+// a member dragged onto it does.
 
 const roster = vi.hoisted(() => ({ members: [] as spaces.Member[] }))
 const org = { id: 'org', name: 'Acme', address: 'acme.example', memberId: 'arjun', spaces: [], directs: [], directLabels: {} } as unknown as OrgWithSpaces
 let chart: spaces.Chart | Error
-const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> => {
+const invoke = vi.fn(async (channel: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (channel === 'spaces:getChart') { if (chart instanceof Error) throw chart; return chart }
-    if (channel === 'spaces:listTasks') return { tasks: [], refs: [] }
-    if (channel === 'spaces:readAsset') return { id: 'a-fe', path: 'manuals/frontend-engineer.md', content: '# Frontend Engineer', version: 1, recentHistory: [] }
-    if (channel === 'spaces:applyChart') return { chart: sampleChart(), created: { pods: { 'new:pod': 'NEWSPACE' }, positions: {} } }
+    if (channel === 'spaces:addMembers') return { memberships: [] }
+    if (channel === 'spaces:setAutonomy') return { space: { id: args!.spaceId, name: 'x', autonomous: true, dri: args!.dri } }
+    if (channel === 'spaces:createSpace') return { space: { id: 'NEW', name: args!.name, visibility: 'private', autonomous: true, dri: (args!.autonomous as { dri: string }).dri } }
     throw new Error(`unexpected ${channel}`)
 })
 const onOpenSpace = vi.fn()
 const mount = () => render(<ChartView org={org} onOpenSpace={onOpenSpace} />)
+const sent = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, a]) => a)
+/** Pick a member up in the palette and drop them on `onto`. */
+function drag(memberId: string, onto: HTMLElement) {
+    const from = document.querySelector<HTMLElement>(`[data-palette-member="${memberId}"]`)!
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+    fireEvent.dragStart(from, { dataTransfer })
+    fireEvent.dragOver(onto, { dataTransfer })
+    fireEvent(onto, createEvent.drop(onto, { dataTransfer }))
+    fireEvent.dragEnd(from, { dataTransfer })
+}
 
 beforeEach(() => {
     resetChartStore()
-    resetDraftSessions()
-    resetTaskStore()
     roster.members = MEMBERS
     chart = sampleChart()
     invoke.mockClear()
@@ -44,112 +52,60 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('the org chart page', () => {
-    it('reads the chart and says how many people, agents and pods are on it', async () => {
+describe('the chart page', () => {
+    it('reads the chart and counts it', async () => {
         mount()
-        expect(await screen.findByRole('region', { name: 'Pod product' })).toBeInTheDocument()
-        expect(invoke).toHaveBeenCalledWith('spaces:getChart', { orgId: 'org' })
-        expect(document.querySelector('[data-chart-counts]')).toHaveTextContent('3 people · 1 agent · 4 pods')
-        // The legend names every dot, so no status is told by colour alone.
-        expect(within(screen.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['In progress', 'In review', 'Blocked', 'Not started', 'Idle'])
-        expect(screen.getByRole('group', { name: 'Zoom' })).toBeInTheDocument()
+        expect(await screen.findByText('2 autonomous spaces · 2 people · 2 agents')).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Space frontend' })).toBeInTheDocument()
+        // A personal agent cannot be put anywhere, so the palette leaves it out.
+        expect(document.querySelector('[data-palette-member="helper"]')).toBeNull()
     })
 
-    it('dims the other kind when People or Agents is picked', async () => {
+    it('says when there are none, and offers to make one', async () => {
+        chart = { spaces: [] }
         mount()
-        await screen.findByRole('region', { name: 'Pod product' })
-        const agentLed = () => document.querySelector('[data-position="p-be-lead"]')
-        expect(agentLed()).toHaveAttribute('data-dim', 'false')
-        fireEvent.click(screen.getByRole('button', { name: 'People' }))
-        expect(screen.getByRole('button', { name: 'People' })).toHaveAttribute('aria-pressed', 'true')
-        expect(agentLed()).toHaveAttribute('data-dim', 'true')
+        expect(await screen.findByText('No autonomous spaces yet')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'New autonomous space' })).toBeInTheDocument()
     })
 
-    it('opens a position beside the chart, follows who it reports to, and closes on Escape', async () => {
+    it('adds whoever is dropped on a space, at once', async () => {
         mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'Frontend Engineer × 2, 1 open' }))
-        const boxes = screen.getAllByRole('button', { name: 'Frontend Engineer' })
-        fireEvent.click(boxes[0]!)
-        const panel = await screen.findByRole('complementary', { name: 'Position Frontend Engineer' })
-        expect(document.querySelector('[data-position="p-fe-1"]')).toHaveAttribute('data-selected', 'true')
-        fireEvent.click(within(panel).getAllByRole('button').find((b) => b.textContent === 'Frontend Lead · Tushar · #frontend')!)
-        expect(await screen.findByRole('complementary', { name: 'Position Frontend Lead' })).toBeInTheDocument()
-        fireEvent.keyDown(window, { key: 'Escape' })
-        expect(screen.queryByRole('complementary')).toBeNull()
+        await screen.findByRole('region', { name: 'Space sales' })
+        drag('tushar', screen.getByRole('region', { name: 'Space sales' }))
+        await waitFor(() => expect(sent('spaces:addMembers')).toEqual([{ orgId: 'org', spaceId: 'sales', memberIds: ['tushar'] }]))
     })
 
-    it('opens a pod’s space from its name, a manual as a file there, and a task in that space’s tab', async () => {
+    it('takes no one already in the space, and makes no person a DRI', async () => {
         mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'sales' }))
-        expect(onOpenSpace).toHaveBeenLastCalledWith('sales')
-        fireEvent.click(screen.getByRole('button', { name: 'Frontend Engineer × 2, 1 open' }))
-        fireEvent.click(screen.getAllByRole('button', { name: 'Frontend Engineer' })[0]!)
-        fireEvent.click(await screen.findByRole('button', { name: 'Open the file' }))
-        expect(onOpenSpace).toHaveBeenLastCalledWith('frontend', { kind: 'file', assetId: 'a-fe' })
+        await screen.findByRole('region', { name: 'Space frontend' })
+        drag('tushar', screen.getByRole('region', { name: 'Space frontend' }))
+        drag('priya', document.querySelector<HTMLElement>('[data-chart-member="scout"]')!)
+        expect(sent('spaces:addMembers')).toEqual([])
+        expect(screen.queryByRole('alertdialog')).toBeNull()
     })
 
-    it('says so when no pod can be read, and why when the chart could not be', async () => {
-        chart = { pods: [], positions: [] }
-        const { unmount } = mount()
-        expect(await screen.findByText('No pods yet')).toBeInTheDocument()
-        expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
-        unmount()
-        resetChartStore()
-        chart = new Error('not found')
+    it('hands a space to an agent dropped on its DRI, after asking', async () => {
         mount()
-        expect(await screen.findByText('The org chart could not be read')).toBeInTheDocument()
-        expect(screen.getByText('not found')).toBeInTheDocument()
+        await screen.findByRole('region', { name: 'Space frontend' })
+        drag('ada', document.querySelector<HTMLElement>('[data-chart-member="scout"]')!)
+        const ask = await screen.findByRole('alertdialog')
+        expect(ask).toHaveTextContent('Have Ada run #frontend?')
+        expect(ask).toHaveTextContent('Scout stops being its DRI and stays a member.')
+        fireEvent.click(within(ask).getByRole('button', { name: 'Make DRI' }))
+        await waitFor(() => expect(sent('spaces:setAutonomy')).toEqual([{ orgId: 'org', spaceId: 'frontend', dri: 'ada' }]))
     })
 
-    it('offers New pod to a member Harbor would take one from, and Edit chart to everyone', async () => {
-        const { unmount } = mount()
-        await screen.findByRole('region', { name: 'Pod product' })
-        expect(screen.getByRole('button', { name: 'New pod' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
-        unmount()
-        // Priya is no admin and leads no pod: she drafts, and proposes.
-        render(<ChartView org={{ ...org, memberId: 'priya' } as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
-        await screen.findByRole('region', { name: 'Pod product' })
-        expect(screen.queryByRole('button', { name: 'New pod' })).toBeNull()
-        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
-    })
-
-    it('makes a pod from the form and lands in its space', async () => {
+    it('opens a new autonomous space for an agent dropped on the empty canvas, with it as DRI', async () => {
         mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'New pod' }))
-        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'growth' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Create pod' }))
-        await waitFor(() => expect(onOpenSpace).toHaveBeenCalledWith('NEWSPACE'))
-    })
-
-    it('turns into a draft on Edit chart: a palette, a bar, and nothing sent', async () => {
-        mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit chart' }))
-        expect(screen.getByRole('complementary', { name: 'Draft palette' })).toBeInTheDocument()
-        expect(screen.getByRole('region', { name: 'Draft' })).toHaveTextContent('No changes yet')
-        // The page's own buttons step back while the draft is open: it ends from its bar.
-        expect(screen.queryByRole('button', { name: 'Edit chart' })).toBeNull()
-        expect(screen.queryByRole('button', { name: 'New pod' })).toBeNull()
-        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
-        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
-        expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument()
-    })
-
-    it('offers an empty chart a template, which opens as a draft to be read before anything is made', async () => {
-        chart = { pods: [], positions: [] }
-        mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'Start from the Startup template' }))
-        expect(getDraftSession('org')?.history.ops).toEqual(spaces.chartTemplate('startup', 'arjun'))
-        expect(await screen.findByRole('region', { name: 'Pod product' })).toHaveAttribute('data-pending', 'true')
-        expect(document.querySelector('[data-draft-count]')).toHaveTextContent('7 pods and 15 positions')
-        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
-    })
-
-    it('reads nothing while the page is hidden', async () => {
-        render(<ChartView org={org} active={false} onOpenSpace={onOpenSpace} />)
-        await waitFor(() => expect(screen.getByText('Loading…')).toBeInTheDocument())
-        expect(invoke).not.toHaveBeenCalled()
-        // A chart with one pod the reader may see draws it once the page shows.
-        chart = { pods: [pod('only')], positions: [] }
+        await screen.findByRole('region', { name: 'Space frontend' })
+        drag('ada', screen.getByRole('group', { name: 'Chart canvas' }))
+        const dialog = await screen.findByRole('dialog')
+        expect(within(dialog).getByRole('radio', { name: /^Autonomous/ })).toBeChecked()
+        expect(within(dialog).getByRole('button', { name: 'DRI' })).toHaveTextContent('Ada')
+        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'research' } })
+        fireEvent.change(within(dialog).getByLabelText('Charter'), { target: { value: 'Find out what customers want.' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create autonomous space' }))
+        await waitFor(() => expect(sent('spaces:createSpace')).toEqual([{ orgId: 'org', name: 'research', visibility: 'private', autonomous: { dri: 'ada', charter: 'Find out what customers want.' } }]))
+        await waitFor(() => expect(onOpenSpace).toHaveBeenCalledWith('NEW'))
     })
 })

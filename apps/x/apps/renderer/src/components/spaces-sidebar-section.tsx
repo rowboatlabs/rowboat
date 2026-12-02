@@ -1,5 +1,3 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { useSpaceDirectory, invalidateSpaceDirectory } from '@/hooks/use-space-directory'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessageSquarePlus, MessagesSquare, MoreHorizontal, Network, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
@@ -24,11 +22,9 @@ import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } fr
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/lib/toast'
-import * as analytics from '@/lib/analytics'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
 import { useMyTasks } from '@/lib/spaces-my-tasks'
-import { canChangeChart, useChart } from '@/lib/spaces-chart'
-import { PodDialog } from '@/components/spaces/chart-pod-dialog'
+import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
 
@@ -74,10 +70,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
     // The New chat sheet, opened on the screen the click meant: a group, a message, or the menu.
     const [creating, setCreating] = useState(false)
-    const [newName, setNewName] = useState('')
-    const [visibility, setVisibility] = useState<'private' | 'open'>('private')
-    const [submitting, setSubmitting] = useState(false)
-    const directory = useSpaceDirectory(org.id, creating)
     // Rename-in-place: the row's label becomes an input.
     const [renamingId, setRenamingId] = useState<string | null>(null)
     const [renameValue, setRenameValue] = useState('')
@@ -103,27 +95,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             toast(err instanceof Error ? err.message : 'Sign-in failed', 'error')
         } finally {
             setSigningIn(false)
-        }
-    }
-
-    const createSpace = async () => {
-        const name = newName.trim()
-        if (!name || submitting || (visibility === 'open' && (!directory.loaded || !directory.supported || directory.error))) return
-        setSubmitting(true)
-        try {
-            const { space } = await window.ipc.invoke('spaces:createSpace', { orgId: org.id, name, visibility })
-            if (space.visibility !== visibility) toast('The server created this space as private. Update the server to create open spaces.', 'info')
-            invalidateSpaceDirectory(org.id)
-            setVisibility('private')
-            analytics.spacesSpaceCreated()
-            setCreating(false)
-            setNewName('')
-            onChanged()
-            onOpenSpace(org.id, space.id)
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not create the space', 'error')
-        } finally {
-            setSubmitting(false)
         }
     }
 
@@ -178,14 +149,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    // A pod is a space, and the sidebar lists it with the rest, as any channel: who sits under whom is the org chart's
-    // to show (Arjun, 2026-12-01: no Pods section and no indent; keep it as teams' channels are in Slack). The chart is
-    // still read here, once per org and shared with the chart's own page, to know which spaces are on it already.
-    const { chart } = useChart(org.id, false)
-    // Put on the org chart (2026-12-01): a space that is not a pod, offered to a member Harbor would accept the change from.
-    const onChart = useMemo(() => new Set(chart.pods.map((pod) => pod.spaceId)), [chart.pods])
-    const mayChangeChart = canChangeChart(chart, { memberId: org.memberId, admin: selfIsAdmin })
-    const [adopting, setAdopting] = useState<OrgWithSpaces['spaces'][number] | null>(null)
     const groups = org.spaces.filter((space) => !space.archived).map((space) => ({ space })).sort(byActivity).map((row) => row.space)
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
@@ -256,9 +219,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             <ContextMenuItem disabled={space.archived || space.isDefault} onClick={() => startRename(space)}>
                                 <Pencil className="mr-2 size-3.5" /> Rename space
                             </ContextMenuItem>
-                            {mayChangeChart && !space.archived && !onChart.has(space.id) && (
-                                <ContextMenuItem onClick={() => setAdopting(space)}><Network className="mr-2 size-3.5" /> Put on the org chart</ContextMenuItem>
-                            )}
                         </ContextMenuContent>
                     </ContextMenu>
                     {/* Spaces redesign (2026-10-21): rename was right-click only; a quiet
@@ -276,9 +236,6 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             <DropdownMenuItem disabled={space.isDefault} onSelect={() => startRename(space)}>
                                 <Pencil className="size-3.5" /> Rename space
                             </DropdownMenuItem>
-                            {mayChangeChart && !onChart.has(space.id) && (
-                                <DropdownMenuItem onSelect={() => setAdopting(space)}><Network className="size-3.5" /> Put on the org chart</DropdownMenuItem>
-                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>}
                     </>) }}
@@ -474,25 +431,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenu>
                 </div>
             )}
-            <Dialog open={creating} onOpenChange={(open) => { if (!submitting) { setCreating(open); if (!open) { setNewName(''); setVisibility('private') } } }}>
-                <DialogContent>
-                    <DialogHeader><DialogTitle>Create a space</DialogTitle><DialogDescription>Choose who can discover and read this space.</DialogDescription></DialogHeader>
-                    <form className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); void createSpace() }}>
-                        <label className="text-sm">Name<Input autoFocus maxLength={128} value={newName} onChange={event => setNewName(event.target.value)} placeholder="Space name" /></label>
-                        <fieldset className="space-y-3" disabled={submitting}><legend className="mb-2 text-sm font-medium">Visibility</legend>
-                            <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only space members can read and participate.</span></span></label>
-                            <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
-                        </fieldset>
-                        {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
-                        {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open spaces.</p>}
-                        <Button type="submit" disabled={!newName.trim() || submitting}>{submitting ? 'Creating…' : 'Create space'}</Button>
-                    </form>
-                </DialogContent>
-            </Dialog>
-            {adopting && (
-                <PodDialog orgId={org.id} chart={chart} members={profileRoster} selfMemberId={org.memberId} selfIsAdmin={selfIsAdmin} adopt={{ id: adopting.id, name: adopting.name, visibility: adopting.visibility ?? 'private' }}
-                    onClose={() => setAdopting(null)} onDone={(spaceId) => { onChanged(); if (spaceId) onOpenSpace(org.id, spaceId) }} />
-            )}
+            <NewSpaceDialog orgId={org.id} open={creating} onOpenChange={setCreating} roster={profileRoster}
+                onCreated={(space) => { onChanged(); onOpenSpace(org.id, space.id) }} />
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
             <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
         </>
