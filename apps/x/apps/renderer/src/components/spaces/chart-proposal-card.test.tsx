@@ -18,7 +18,7 @@ import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
 // A chart proposal's card in the stream (2026-12-01): what is proposed, where
 // it stands, and the two things a person does with it.
 
-const ops: spaces.ChartOp[] = [{ op: 'create_pod', ref: 'new:qa', name: 'qa', parent: 'S1', lead: { title: 'QA Lead', holder: 'scout' } }, { op: 'create_position', pod: 'new:qa', title: 'QA Tester', count: 2 }]
+const ops: spaces.ChartOp[] = [{ op: 'create_position', ref: 'new:qa', title: 'QA Lead', reportsTo: 'P1', holder: 'scout' }, { op: 'create_position', reportsTo: 'new:qa', title: 'QA Tester', count: 2 }, { op: 'name_team', position: 'new:qa', name: 'qa' }]
 const proposal = (patch: Partial<spaces.ChartProposal> = {}): spaces.ChartProposal => ({
     id: 'PR1', spaceId: 'S1', messageId: 'M1', ops, note: 'A lead and two testers.', state: 'open', by: { memberId: 'scout', actingMode: 'direct' }, at: '2026-12-01T10:00:00.000Z', ...patch,
 })
@@ -57,10 +57,10 @@ describe('a chart proposal’s card', () => {
     it('says what is proposed in the protocol’s own count, the proposer’s note, and that nothing has changed yet', () => {
         mount()
         expect(card()).toHaveAttribute('data-state', 'open')
-        expect(card().querySelector('[data-proposal-summary]')).toHaveTextContent('1 pod and 3 positions')
+        expect(card().querySelector('[data-proposal-summary]')).toHaveTextContent('3 positions and 1 team')
         expect(screen.getByText('A lead and two testers.')).toBeInTheDocument()
         expect(card().querySelector('[data-proposal-state]')).toHaveTextContent('Open')
-        expect(screen.getByText('Nothing on the chart changes until a person who manages these pods applies it.')).toBeInTheDocument()
+        expect(screen.getByText('Nothing on the chart changes until a person above these positions applies it.')).toBeInTheDocument()
     })
 
     it('Review opens the chart as a draft loaded with the proposal’s changes, and sends nothing', () => {
@@ -75,10 +75,10 @@ describe('a chart proposal’s card', () => {
     })
 
     it('does not throw away a draft the person already has open', () => {
-        startDraft('org', [{ op: 'remove_pod', pod: 'S9' }])
+        startDraft('org', [{ op: 'remove_position', position: 'P9' }])
         mount()
         fireEvent.click(screen.getByRole('button', { name: 'Review' }))
-        expect(getDraftSession('org')?.history.ops).toEqual([{ op: 'remove_pod', pod: 'S9' }])
+        expect(getDraftSession('org')?.history.ops).toEqual([{ op: 'remove_position', position: 'P9' }])
         expect(toast).toHaveBeenCalledWith('You have a chart draft open: apply or discard it, then review this proposal.', 'info')
         expect(onOpenChart).toHaveBeenCalled()
     })

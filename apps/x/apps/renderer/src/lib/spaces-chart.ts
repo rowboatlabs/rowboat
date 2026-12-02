@@ -4,36 +4,34 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { invokeSpace } from '@/lib/spaces-invoke'
 
 // The org chart in the renderer (2026-12-01, "pods, org charts and tasks";
-// harbor spec §7 The org chart). One chart per org, as this member may see
-// it: the page, the sidebar's space menu, a task's position and a proposal's
-// card all read the same store.
+// harbor spec §5 The org chart and teams). One chart per org, as this member
+// may see it: the page, a task's position and a proposal's card all read the
+// same store.
+//
+// Since 2026-12-02 (Arjun: "a team is a named collection of positions … not
+// every position is part of a named team … a named team is a convenience,
+// when a few positions are governed by a manager … a named team could
+// default to a separate channel"; "an agent can report to another agent")
+// the chart is one tree of positions, each storing whom it reports to, with
+// named teams as names on managers' positions. A position's channel
+// (`spaceId`) is its team's space, or the org's default space; whatever
+// needs the space (opening it, its tasks, its files) reads that. A team
+// carries its channel's autonomy and DRI, a setting of the space, which
+// `setAutonomy` changes.
 //
 // The chart is not on any space's log, so there is nothing to fold: Harbor
 // says only that it changed (`chart_changed`, to every member) and the app
-// reads it again (harbor CONTRACT.md, The org chart). That frame covers a
-// batch applied, a holder leaving a pod's space, and a pod's space renamed,
-// archived, deleted or made open or private. Two things it does not cover,
-// so the store reads again for them too: this member joining or leaving a
-// pod's space (`space_added`, `space_removed`), which changes the pods they
-// may see, and a task moving, which changes what a position is working on.
-// While something is showing the chart it is also read once a minute, for
-// the tasks of spaces whose frames this client is not subscribed to.
+// reads it again (harbor CONTRACT.md, The org chart). Two things that frame
+// does not cover, so the store reads again for them too: this member joining
+// or leaving a space (`space_added`, `space_removed`), which changes what
+// they may see, and a task moving, which changes what a position is working
+// on. While something is showing the chart it is also read once a minute.
 //
-// Who a position reports to, a pod's lead and its positions in order are
-// never worked out here: they are the protocol's `reportsTo`, `leadOf` and
-// `positionsIn`, the functions Harbor uses.
-//
-// Since 2026-12-02 (Arjun: "by default each pod is a separate autonomous
-// channel, but the user can change that so pods share the same channel") a
-// pod is its own record, keyed by `pod.id`, that points at a space, its
-// channel (`pod.spaceId`); several pods may share one. Everything here that
-// names a pod names its id; whatever needs the space (opening it, its tasks,
-// its files, who is in it) reads `pod.spaceId`. Autonomous spaces live
-// beside the chart: a pod carries its channel's `autonomous` and `dri`, and
-// `setAutonomy` changes them, a setting of the space, never of the pod.
+// Whom a position reports to, its direct reports and its team are never
+// worked out here: they are the protocol's `reportsTo`, `directReports` and
+// `teamOf`, the functions Harbor uses.
 
 type Chart = spaces.Chart
-type Pod = spaces.Pod
 type Position = spaces.Position
 type Member = spaces.Member
 
@@ -44,7 +42,7 @@ export interface ChartEntry {
     error?: string
 }
 
-export const EMPTY_CHART: Chart = { pods: [], positions: [] }
+export const EMPTY_CHART: Chart = { positions: [], teams: [] }
 const EMPTY: ChartEntry = { chart: EMPTY_CHART, loaded: false }
 const REFRESH_MS = 60_000
 const DEBOUNCE_MS = 400
@@ -77,7 +75,7 @@ export function refreshChart(orgId: string): Promise<void> {
     const run = window.ipc.invoke('spaces:getChart', { orgId })
         .then((chart) => {
             // The store is drawn from on the next render: an answer that is not a chart must fail here, as a read that failed, not there.
-            if (!Array.isArray(chart?.pods) || !Array.isArray(chart?.positions)) throw new Error('Could not load the org chart')
+            if (!Array.isArray(chart?.teams) || !Array.isArray(chart?.positions)) throw new Error('Could not load the org chart')
             noteChart(orgId, chart)
         })
         .catch((err: unknown) => {
@@ -111,9 +109,9 @@ function wire(): void {
     subscribeSpacesFeed((event) => {
         if (!('frame' in event)) return
         const frame = event.frame
-        // Being put in a space, or taken out of one, changes which pods this member may see.
+        // Being put in a space, or taken out of one, changes which positions this member may see.
         if (frame.kind === 'chart_changed' || frame.kind === 'space_added' || frame.kind === 'space_removed') return refreshSoon(event.orgId)
-        // A pod carries its channel's autonomy and DRI (2026-12-02): a channel made autonomous or regular, or given another DRI.
+        // A team carries its channel's autonomy and DRI (2026-12-02): a channel made autonomous or regular, or given another DRI.
         if (frame.kind === 'event' && frame.event.type === 'space_autonomy_changed') return refreshSoon(event.orgId)
         // The work that follows a position is worked out when the chart is read: worth a read only while someone is looking at it.
         if (frame.kind === 'event' && frame.event.type === 'task' && (watchers.get(event.orgId) ?? 0) > 0) refreshSoon(event.orgId)
@@ -128,7 +126,7 @@ function subscribe(listener: () => void): () => void {
 /**
  * The org chart as this member may see it. `watch` is for a surface that
  * shows the chart's figures (the page): it reads on mount, follows tasks as
- * they move, and reads once a minute. A surface that only needs the pods and
+ * they move, and reads once a minute. A surface that only needs the teams and
  * positions (the sidebar, a task's position) leaves it off: it reads once,
  * and the frames that say the chart itself changed keep it true.
  */
@@ -184,7 +182,7 @@ export async function applyChart(orgId: string, ops: spaces.ChartOp[], proposal?
 /**
  * Make a space autonomous with `dri` as its DRI, give it another, or
  * (`null`) make it regular (harbor setAutonomy, 2026-12-02). A refusal is
- * thrown as Harbor worded it. The chart reads again, since every pod in the
+ * thrown as Harbor worded it. The chart reads again, since every team in the
  * space carries its autonomy and DRI.
  */
 export async function setAutonomy(orgId: string, spaceId: string, dri: string | null, charter?: string): Promise<spaces.Space> {
@@ -207,11 +205,11 @@ export interface ChartCounts {
     people: number
     agents: number
     open: number
-    pods: number
+    teams: number
 }
 
-/** How many different people and agents hold the positions given, and how many stand open. A member in two pods is one. */
-export function countHolders(positions: readonly Pick<Position, 'holder'>[], members: ReadonlyMap<string, Pick<Member, 'kind'>>): Omit<ChartCounts, 'pods'> {
+/** How many different people and agents hold the positions given, and how many stand open. A member in two positions is one. */
+export function countHolders(positions: readonly Pick<Position, 'holder'>[], members: ReadonlyMap<string, Pick<Member, 'kind'>>): Omit<ChartCounts, 'teams'> {
     const people = new Set<string>()
     const agents = new Set<string>()
     let open = 0
@@ -226,41 +224,38 @@ export function countHolders(positions: readonly Pick<Position, 'holder'>[], mem
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 /** "3 people · 10 agents", with "2 open" when positions stand open. */
-export function holdersLine(counts: Omit<ChartCounts, 'pods'>): string {
+export function holdersLine(counts: Omit<ChartCounts, 'teams'>): string {
     return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), ...(counts.open > 0 ? [`${counts.open} open`] : [])].join(' · ')
 }
 
-/** The page's own line: "3 people · 10 agents · 8 pods". */
+/** The page's own line: "3 people · 10 agents · 4 teams". */
 export function chartLine(chart: Chart, members: ReadonlyMap<string, Pick<Member, 'kind'>>): string {
     const counts = countHolders(chart.positions, members)
-    return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), plural(chart.pods.length, 'pod', 'pods')].join(' · ')
+    return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), plural(chart.teams.length, 'team', 'teams')].join(' · ')
 }
 
-/** One row of a pod: a position, or several in a row that share a title. */
-export type PositionRow<P extends Pick<Position, 'title' | 'lead' | 'holder'> = Position> =
+/** One row of a column of reports: a position, or several in a row that share a title. */
+export type PositionRow<P extends Pick<Position, 'title' | 'holder'> = Position> =
     | { kind: 'one'; position: P }
     | { kind: 'run'; title: string; positions: P[]; open: number }
 
 /**
- * A pod's positions as rows, in the order given (`positionsIn`: the lead,
- * then as they were made). Neighbours with one title that are not the lead
- * fold into one row, "SDR × 5, 2 open", so a pod of twenty agents doing one
- * job is not twenty boxes.
+ * A manager's reports with no reports of their own, as rows, in the order
+ * given. Neighbours with one title fold into one row, "SDR × 5, 2 open", so a
+ * manager of twenty agents doing one job is not twenty boxes.
  */
-export function positionRows<P extends Pick<Position, 'title' | 'lead' | 'holder'>>(positions: readonly P[]): PositionRow<P>[] {
+export function positionRows<P extends Pick<Position, 'title' | 'holder'>>(positions: readonly P[]): PositionRow<P>[] {
     const rows: PositionRow<P>[] = []
     for (const position of positions) {
         const last = rows.at(-1)
-        if (!position.lead && last) {
-            if (last.kind === 'run' && last.title === position.title) {
-                last.positions.push(position)
-                if (!position.holder) last.open += 1
-                continue
-            }
-            if (last.kind === 'one' && !last.position.lead && last.position.title === position.title) {
-                rows[rows.length - 1] = { kind: 'run', title: position.title, positions: [last.position, position], open: [last.position, position].filter((p) => !p.holder).length }
-                continue
-            }
+        if (last?.kind === 'run' && last.title === position.title) {
+            last.positions.push(position)
+            if (!position.holder) last.open += 1
+            continue
+        }
+        if (last?.kind === 'one' && last.position.title === position.title) {
+            rows[rows.length - 1] = { kind: 'run', title: position.title, positions: [last.position, position], open: [last.position, position].filter((p) => !p.holder).length }
+            continue
         }
         rows.push({ kind: 'one', position })
     }
@@ -294,30 +289,18 @@ export function positionWork(position: Pick<Position, 'holder' | 'liveTasks' | '
     return { status: position.current.status, text: position.current.title, more: live - 1 }
 }
 
-/** The pods under a pod, in name order, as the canvas draws them left to right. */
-export function childPods<P extends Pick<Pod, 'id' | 'name' | 'parent'>>(pods: readonly P[], podId: string): P[] {
-    return pods.filter((p) => p.parent === podId).sort((a, b) => a.name.localeCompare(b.name))
-}
-
-/** The pods with nothing above them that this reader can see, in name order. */
-export function topPods<P extends Pick<Pod, 'id' | 'name' | 'parent'>>(pods: readonly P[]): P[] {
-    const ids = new Set(pods.map((p) => p.id))
-    // A parent that is not in the list (a draft may name one that was since removed) leaves the pod at the top, never lost.
-    return pods.filter((p) => !p.parent || !ids.has(p.parent)).sort((a, b) => a.name.localeCompare(b.name))
-}
-
-/** Every pod below a pod, at any depth. */
-export function podsBelow<P extends Pick<Pod, 'id' | 'parent'>>(pods: readonly P[], podId: string): P[] {
+/** Every position below a position, at any depth: what moves with it. */
+export function positionsBelow<P extends Pick<Position, 'id' | 'reportsTo'>>(positions: readonly P[], positionId: string): P[] {
     const out: P[] = []
     const walk = (id: string, depth: number): void => {
-        if (depth > 100) return
-        for (const pod of pods) {
-            if (pod.parent !== id) continue
-            out.push(pod)
-            walk(pod.id, depth + 1)
+        if (depth > 200) return
+        for (const p of positions) {
+            if (p.reportsTo !== id) continue
+            out.push(p)
+            walk(p.id, depth + 1)
         }
     }
-    walk(podId, 0)
+    walk(positionId, 0)
     return out
 }
 
@@ -363,27 +346,33 @@ export function driChoices<M extends Pick<Member, 'id' | 'kind' | 'personal' | '
 
 // --- who may change it -----------------------------------------------------------------
 
-/** Does this member lead the pod, or one above it? Harbor's `leadsOrAbove`, over the chart this reader sees. */
-export function leadsPodOrAbove(chart: Chart, podId: string, memberId: string | undefined): boolean {
+/**
+ * Does this member hold the position (with `self`) or one above it, on the
+ * chart this reader sees? Harbor's `holdsAbove` (core/chart.ts).
+ */
+export function holdsAbove(chart: Pick<Chart, 'positions'>, positionId: string, memberId: string | undefined, self = false): boolean {
     if (!memberId) return false
-    let at: string | undefined = podId
-    for (let depth = 0; at !== undefined && depth < 100; depth++) {
-        if (spaces.leadOf(chart, at)?.holder === memberId) return true
-        at = chart.pods.find((p) => p.id === at)?.parent
+    const byId = new Map(chart.positions.map((p) => [p.id, p]))
+    let at: string | undefined = self ? positionId : byId.get(positionId)?.reportsTo
+    for (let depth = 0; at !== undefined && depth < 200; depth++) {
+        const p = byId.get(at)
+        if (!p) return false
+        if (p.holder === memberId) return true
+        at = p.reportsTo
     }
     return false
 }
 
 /**
- * Whether this member may change a pod (harbor policy.ts canManagePod): an
- * admin, or the person who leads it or a pod above it. Harbor is the judge;
- * this only decides what the app offers.
+ * Whether this member may change a position or a team named on it (harbor
+ * policy.ts canManagePosition): an admin, or a person who holds a position
+ * above it. Harbor is the judge; this only decides what the app offers.
  */
-export function canManagePod(chart: Chart, podId: string, self: { memberId: string | undefined; admin: boolean }): boolean {
-    return self.admin || leadsPodOrAbove(chart, podId, self.memberId)
+export function canManagePosition(chart: Pick<Chart, 'positions'>, positionId: string, self: { memberId: string | undefined; admin: boolean }): boolean {
+    return self.admin || holdsAbove(chart, positionId, self.memberId)
 }
 
-/** Whether this member can apply any change at all: an admin, or the lead of some pod. Everyone else proposes. */
-export function canChangeChart(chart: Chart, self: { memberId: string | undefined; admin: boolean }): boolean {
-    return self.admin || (self.memberId !== undefined && chart.positions.some((p) => p.lead && p.holder === self.memberId))
+/** Whether this member can apply any change at all: an admin, or someone who holds a position, who may add reports under it. Everyone else proposes. */
+export function canChangeChart(chart: Pick<Chart, 'positions'>, self: { memberId: string | undefined; admin: boolean }): boolean {
+    return self.admin || (self.memberId !== undefined && chart.positions.some((p) => p.holder === self.memberId))
 }

@@ -10,15 +10,15 @@ const feeds = vi.hoisted(() => ({ listeners: [] as Array<(event: unknown) => voi
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: unknown) => void) => { feeds.listeners.push(listener); return () => {} } }))
 
 import {
-    applyChart, canChangeChart, canHoldPosition, canManagePod, chartLine, childPods, countHolders, holdersLine, leadsPodOrAbove, otherPositionsOf,
-    canBeDri, driChoices, podsBelow, positionRows, positionWork, resetChartStore, runLabel, setAutonomy, topPods, useChart,
+    applyChart, canChangeChart, canHoldPosition, canManagePosition, chartLine, countHolders, holdersLine, holdsAbove, otherPositionsOf,
+    canBeDri, driChoices, positionsBelow, positionRows, positionWork, resetChartStore, runLabel, setAutonomy, useChart,
 } from './spaces-chart'
-import { MEMBERS, member, memberMap, pod, position, sampleChart } from './spaces-chart-fixtures.test-util'
+import { MEMBERS, member, memberMap, position, sampleChart, team } from './spaces-chart-fixtures.test-util'
 
 let answer: spaces.Chart
 const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> => {
     if (channel === 'spaces:getChart') return answer
-    if (channel === 'spaces:applyChart') return { chart: answer, created: { pods: { 'new:x': 'X' }, positions: {} } }
+    if (channel === 'spaces:applyChart') return { chart: answer, created: { positions: { 'new:x': 'X' }, teams: {} } }
     if (channel === 'spaces:setAutonomy') return { space: { id: (_args as { spaceId: string }).spaceId, name: 'frontend', kind: 'shared', autonomous: true } }
     throw new Error(`unexpected ${channel}`)
 })
@@ -38,12 +38,12 @@ describe('useChart', () => {
     it('reads the chart, and reads it again once for a burst of frames that say it moved', async () => {
         const { result } = renderHook(() => useChart('org-a'))
         await waitFor(() => expect(result.current.loaded).toBe(true))
-        expect(result.current.chart.pods).toHaveLength(4)
+        expect(result.current.chart.teams).toHaveLength(4)
         expect(invoke).toHaveBeenCalledTimes(1)
 
-        answer = { ...sampleChart(), pods: [...sampleChart().pods, pod('growth')] }
+        answer = { ...sampleChart(), teams: [...sampleChart().teams, team('growth', 'p-ops')] }
         act(() => {
-            // The chart itself; being put in a pod's space; and a task, which changes what a position is working on.
+            // The chart itself; being put in a team's channel; and a task, which changes what a position is working on.
             emit({ kind: 'chart_changed', at: '2026-12-01T10:00:00.000Z' })
             emit({ kind: 'space_added', spaceId: 'growth', spaceKind: 'shared', by: 'arjun', at: '2026-12-01T10:00:00.000Z' })
             emit({ kind: 'event', spaceId: 'sales', event: { type: 'task' } })
@@ -53,7 +53,7 @@ describe('useChart', () => {
             emit({ kind: 'chart_changed', at: '2026-12-01T10:00:00.000Z' }, 'org-unasked')
         })
         await act(async () => { await vi.advanceTimersByTimeAsync(500) })
-        await waitFor(() => expect(result.current.chart.pods).toHaveLength(5))
+        await waitFor(() => expect(result.current.chart.teams).toHaveLength(5))
         expect(invoke).toHaveBeenCalledTimes(2)
 
         act(() => { emit({ kind: 'event', spaceId: 'sales', event: { type: 'message' } }) })
@@ -61,7 +61,7 @@ describe('useChart', () => {
         expect(invoke).toHaveBeenCalledTimes(2)
     })
 
-    it('a surface that only needs the pods reads once, follows the chart, and leaves tasks to whoever shows the figures', async () => {
+    it('a surface that only needs the positions reads once, follows the chart, and leaves tasks to whoever shows the figures', async () => {
         const { result } = renderHook(() => useChart('org-a', false))
         await waitFor(() => expect(result.current.loaded).toBe(true))
         act(() => { emit({ kind: 'event', spaceId: 'sales', event: { type: 'task' } }) })
@@ -75,7 +75,7 @@ describe('useChart', () => {
         expect(invoke).toHaveBeenCalledTimes(2)
     })
 
-    it('reads again when a pod’s channel is made autonomous or regular, or given another DRI (2026-12-02)', async () => {
+    it('reads again when a team’s channel is made autonomous or regular, or given another DRI (2026-12-02)', async () => {
         const { result } = renderHook(() => useChart('org-a', false))
         await waitFor(() => expect(result.current.loaded).toBe(true))
         act(() => { emit({ kind: 'event', spaceId: 's-sales', event: { type: 'space_autonomy_changed', space: { id: 's-sales' } } }) })
@@ -91,37 +91,36 @@ describe('useChart', () => {
         invoke.mockRejectedValueOnce(new Error('not found'))
         const { result } = renderHook(() => useChart('org-b'))
         await waitFor(() => expect(result.current.loaded).toBe(true))
-        expect(result.current).toMatchObject({ chart: { pods: [], positions: [] }, error: 'not found' })
+        expect(result.current).toMatchObject({ chart: { positions: [], teams: [] }, error: 'not found' })
     })
 
     it('has the chart an applied batch answered with before any frame arrives', async () => {
         const { result } = renderHook(() => useChart('org-a'))
         await waitFor(() => expect(result.current.loaded).toBe(true))
-        answer = { pods: [pod('only')], positions: [] }
+        answer = { positions: [position('only', undefined, { holder: 'arjun' })], teams: [] }
         let applied: spaces.SpacesChartApplied | undefined
-        await act(async () => { applied = await applyChart('org-a', [{ op: 'create_pod', ref: 'new:x', name: 'only', lead: { holder: 'arjun' } }], { spaceId: 'S', id: 'P' }) })
-        expect(invoke).toHaveBeenLastCalledWith('spaces:applyChart', { orgId: 'org-a', ops: [{ op: 'create_pod', ref: 'new:x', name: 'only', lead: { holder: 'arjun' } }], proposal: { spaceId: 'S', id: 'P' } })
-        expect(applied?.created.pods['new:x']).toBe('X')
-        expect(result.current.chart.pods.map((p) => p.name)).toEqual(['only'])
+        await act(async () => { applied = await applyChart('org-a', [{ op: 'create_position', ref: 'new:x', title: 'only', holder: 'arjun' }], { spaceId: 'S', id: 'P' }) })
+        expect(invoke).toHaveBeenLastCalledWith('spaces:applyChart', { orgId: 'org-a', ops: [{ op: 'create_position', ref: 'new:x', title: 'only', holder: 'arjun' }], proposal: { spaceId: 'S', id: 'P' } })
+        expect(applied?.created.positions['new:x']).toBe('X')
+        expect(result.current.chart.positions.map((p) => p.title)).toEqual(['only'])
     })
 })
 
 describe('what a chart says', () => {
     const chart = sampleChart()
 
-    it('counts different people and agents, a member in two pods once, and the positions left open', () => {
-        // Arjun leads product and sales; Scout leads backend and is an engineer in frontend.
-        expect(countHolders(chart.positions, members)).toEqual({ people: 3, agents: 1, open: 3 })
-        expect(chartLine(chart, members)).toBe('3 people · 1 agent · 4 pods')
-        expect(holdersLine(countHolders(chart.positions.filter((p) => p.podId === 'sales'), members))).toBe('2 people · 0 agents · 2 open')
+    it('counts different people and agents, a member in two positions once, and the positions left open', () => {
+        // Arjun heads product and sales; Scout heads backend and is an engineer in frontend.
+        expect(countHolders(chart.positions, members)).toEqual({ people: 3, agents: 1, open: 4 })
+        expect(chartLine(chart, members)).toBe('3 people · 1 agent · 4 teams')
+        expect(holdersLine(countHolders(chart.positions.filter((p) => p.teamId === 'sales'), members))).toBe('2 people · 0 agents · 2 open')
         expect(holdersLine({ people: 1, agents: 2, open: 0 })).toBe('1 person · 2 agents')
     })
 
-    it('folds neighbours with one title into a row, and never the lead', () => {
-        const rows = positionRows(chart.positions.filter((p) => p.podId === 'sales'))
+    it('folds neighbours with one title into a row', () => {
+        const rows = positionRows(chart.positions.filter((p) => p.teamId === 'sales'))
         expect(rows.map((row) => (row.kind === 'one' ? row.position.title : runLabel(row)))).toEqual(['Head of Sales', 'SDR × 3, 2 open'])
-        // Two leads that share a title, as a pod mid-draft may have, stay two boxes.
-        expect(positionRows([position('a', 'p', { title: 'Lead', lead: true }), position('b', 'p', { title: 'Lead' }), position('c', 'p', { title: 'Other' })]).map((row) => row.kind)).toEqual(['one', 'one', 'one'])
+        expect(positionRows([position('a', 'p', { title: 'A' }), position('b', 'p', { title: 'B' }), position('c', 'p', { title: 'A' })]).map((row) => row.kind)).toEqual(['one', 'one', 'one'])
         expect(runLabel({ title: 'SDR', positions: [1, 2, 3, 4, 5], open: 0 })).toBe('SDR × 5')
     })
 
@@ -135,17 +134,9 @@ describe('what a chart says', () => {
         expect(positionWork(position('a', 'p'))).toEqual({ text: 'No tasks waiting', more: 0 })
     })
 
-    it('orders the tree by name, and keeps a pod whose parent is gone at the top', () => {
-        expect(topPods(chart.pods).map((p) => p.name)).toEqual(['product', 'sales'])
-        expect(childPods(chart.pods, 'product').map((p) => p.name)).toEqual(['backend', 'frontend'])
-        expect(topPods([pod('orphan', { parent: 'gone' })]).map((p) => p.name)).toEqual(['orphan'])
-    })
-
-    it('knows a pod by its own id, not its channel’s: two pods in one space are two places on the tree (2026-12-02)', () => {
-        const shared = { pods: [...chart.pods, pod('web', { parent: 'frontend', spaceId: 's-frontend', spaceName: 'frontend' })], positions: chart.positions }
-        expect(childPods(shared.pods, 'frontend').map((p) => p.id)).toEqual(['web'])
-        expect(childPods(shared.pods, 's-frontend')).toEqual([])
-        expect(podsBelow(shared.pods, 'product').map((p) => p.id).sort()).toEqual(['backend', 'frontend', 'web'])
+    it('finds everything under a position, which moves with it (2026-12-02)', () => {
+        expect(positionsBelow(chart.positions, 'p-pm').map((p) => p.id).sort()).toEqual(['p-be-lead', 'p-fe-1', 'p-fe-2', 'p-fe-lead', 'p-pa'])
+        expect(positionsBelow(chart.positions, 'p-sdr-1')).toEqual([])
     })
 
     it('finds what else a holder holds, and who may hold a position at all', () => {
@@ -172,15 +163,17 @@ describe('what a chart says', () => {
 
 describe('who may change the chart', () => {
     const chart = sampleChart()
-    it('an admin anywhere; a lead in their pod and the pods under it; no one else', () => {
-        expect(leadsPodOrAbove(chart, 'frontend', 'arjun')).toBe(true) // he leads product, above it
-        expect(leadsPodOrAbove(chart, 's-frontend', 'arjun')).toBe(false) // a pod is named by its id, never its space's
-        expect(leadsPodOrAbove(chart, 'product', 'tushar')).toBe(false)
-        expect(canManagePod(chart, 'frontend', { memberId: 'tushar', admin: false })).toBe(true)
-        expect(canManagePod(chart, 'sales', { memberId: 'tushar', admin: false })).toBe(false)
-        expect(canManagePod(chart, 'sales', { memberId: 'tushar', admin: true })).toBe(true)
+    it('an admin anywhere; a person above a position; no one else (2026-12-02)', () => {
+        expect(holdsAbove(chart, 'p-fe-1', 'arjun')).toBe(true) // he holds the Product Manager, two above
+        expect(holdsAbove(chart, 'p-pm', 'arjun')).toBe(false) // not above his own
+        expect(holdsAbove(chart, 'p-pm', 'arjun', true)).toBe(true) // but his own, to put a report under it
+        expect(canManagePosition(chart, 'p-fe-1', { memberId: 'tushar', admin: false })).toBe(true)
+        expect(canManagePosition(chart, 'p-fe-lead', { memberId: 'tushar', admin: false })).toBe(false)
+        expect(canManagePosition(chart, 'p-sdr-1', { memberId: 'tushar', admin: true })).toBe(true)
         expect(canChangeChart(chart, { memberId: 'tushar', admin: false })).toBe(true)
-        expect(canChangeChart(chart, { memberId: 'priya', admin: false })).toBe(false)
-        expect(canChangeChart({ pods: [], positions: [] }, { memberId: 'priya', admin: true })).toBe(true)
+        // Priya holds positions, so she may add reports under them.
+        expect(canChangeChart(chart, { memberId: 'priya', admin: false })).toBe(true)
+        expect(canChangeChart({ positions: [] }, { memberId: 'priya', admin: true })).toBe(true)
+        expect(canChangeChart(chart, { memberId: 'helper', admin: false })).toBe(false)
     })
 })

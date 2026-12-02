@@ -11,17 +11,16 @@ import { TASK_STATUS_LABEL, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/l
 import { cn } from '@/lib/utils'
 
 // One position, opened from its box (2026-12-01, "pods, org charts and
-// tasks"): the job, apart from whoever does it. Its pod, who holds it, who
-// that reports to, what else they hold, the manual that says what the job
-// owns, and the work that follows it. Nothing is changed from here; the
-// chart is changed in a draft.
+// tasks"; a tree of positions with named teams since 2026-12-02): the job,
+// apart from whoever does it. Who holds it, whom it reports to and who
+// reports to it, what else its holder holds, its team and channel, the
+// manual that says what the job owns, and the work that follows it. Nothing
+// is changed from here; the chart is changed on its boxes.
 //
-// Who it reports to is the protocol's `reportsTo`: never stored, and the
-// same answer Harbor gives an agent about its own position.
-//
-// The pod points at its channel (2026-12-02): the manual is a file there,
-// the tasks are that space's that follow this position, and the pod's name
-// opens it. A position whose holder runs the channel says so.
+// Whom it reports to is stored, and read with the protocol's `reportsTo`.
+// Its channel is its team's space, or the default space (`spaceId`): the
+// manual is a file there, the tasks are that space's that follow this
+// position, and the team's name opens it. A holder who runs the channel says so.
 
 type Chart = spaces.Chart
 type Position = spaces.Position
@@ -31,7 +30,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 /** When a task was finished: Harbor's own stamp, or its last change on a server that does not send one. */
 const finishedAt = (task: spaces.Task): string => task.finishedAt ?? taskStamp(task)
 
-/** The tasks of a pod that follow a position: the live ones, most worked-on first, and the ones done in the last week, newest first. */
+/** The tasks of a channel that follow a position: the live ones, most worked-on first, and the ones done in the last week, newest first. */
 export function positionTasks(tasks: readonly spaces.Task[], positionId: string, now = Date.now()): { working: spaces.Task[]; done: spaces.Task[] } {
     const rank: Record<spaces.TaskStatus, number> = { in_progress: 0, in_review: 1, blocked: 2, open: 3, done: 9, cancelled: 9 }
     const mine = tasks.filter((task) => task.position === positionId)
@@ -61,7 +60,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     )
 }
 
-/** Another position, as a link to it: its title, who holds it, and its pod. */
+/** Another position, as a link to it: its title, who holds it, and its team. */
 function PositionLink({ position, chart, members, selfId, onOpen, holder: showHolder = true }: {
     position: Position
     chart: Chart
@@ -71,18 +70,18 @@ function PositionLink({ position, chart, members, selfId, onOpen, holder: showHo
     /** Off where the holder is already known: the list of what one member holds. */
     holder?: boolean
 }) {
-    const pod = chart.pods.find((p) => p.id === position.podId)
+    const team = position.teamId ? chart.teams.find((t) => t.id === position.teamId) : undefined
     const holder = position.holder ? members.get(position.holder) : undefined
     const name = !position.holder ? 'open' : position.holder === selfId ? 'you' : holder ? memberLabel(holder) : position.holder
     return (
         <button type="button" onClick={() => onOpen(position.id)} className="max-w-full text-left hover:underline focus-visible:underline focus-visible:outline-none">
             <span className="font-medium">{position.title}</span>
-            <span className="text-muted-foreground">{showHolder ? ` · ${name}` : ''}{pod ? ` · #${pod.name}` : ''}</span>
+            <span className="text-muted-foreground">{showHolder ? ` · ${name}` : ''}{team ? ` · ${team.name}` : ''}</span>
         </button>
     )
 }
 
-/** The manual, read from the pod's channel: its path, the page as Markdown, and the way to the file. */
+/** The manual, read from the position's channel: its path, the page as Markdown, and the way to the file. */
 function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId: string; manual: NonNullable<Position['manual']>; onOpenFile: (spaceId: string, assetId: string) => void }) {
     const [read, setRead] = useState<{ assetId: string; content?: string; error?: string } | null>(null)
     useEffect(() => {
@@ -128,24 +127,26 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     position: Position
     members: ReadonlyMap<string, spaces.Member>
     selfId: string | undefined
-    /** False for a position the draft made: its pod may have no channel to read yet. */
+    /** False for a position the draft made: it may have no channel to read yet. */
     canReadTasks?: boolean
     /** A manual the draft will write for this position: shown as it will be, since there is no file to read yet. */
     draftManual?: { path: string; content: string }
     onClose: () => void
     onOpenPosition: (positionId: string) => void
-    /** Each is given the pod's channel: the space's id. */
+    /** Each is given the position's channel: the space's id. */
     onOpenSpace: (spaceId: string) => void
     onOpenFile: (spaceId: string, assetId: string) => void
     onOpenTask: (spaceId: string, taskId: string) => void
 }) {
-    const pod = chart.pods.find((p) => p.id === position.podId)
+    const team = position.teamId ? chart.teams.find((t) => t.id === position.teamId) : undefined
     // A channel the draft makes has no space to read yet: its id is a `new:<name>`.
-    const spaceId = pod && !pod.spaceId.startsWith('new:') ? pod.spaceId : undefined
+    const spaceId = position.spaceId && !position.spaceId.startsWith('new:') ? position.spaceId : undefined
+    const channelName = team?.spaceName ?? (position.spaceId && position.spaceId === chart.defaultSpace?.spaceId ? chart.defaultSpace.name : undefined)
     const readable = canReadTasks && spaceId !== undefined
     const holder = position.holder ? members.get(position.holder) : undefined
-    const runs = holder !== undefined && pod?.autonomous === true && pod.dri === position.holder
+    const runs = holder !== undefined && team?.autonomous === true && team.dri === position.holder
     const above = spaces.reportsTo(chart, position)
+    const reports = spaces.directReports(chart, position.id)
     const others = otherPositionsOf(chart, position)
     const tasks = useSpaceTasks(orgId, spaceId ?? '')
     const [tasksError, setTasksError] = useState<string | null>(null)
@@ -153,25 +154,26 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
         if (!readable || !spaceId) return
         let cancelled = false
         setTasksError(null)
-        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : 'Could not load this pod’s tasks') })
+        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : 'Could not load this position’s tasks') })
         return () => { cancelled = true }
         // Asked again when the chart says the position's work moved, so the lists follow the box.
     }, [orgId, spaceId, position.liveTasks, position.current?.taskId, position.current?.status, readable])
     const { working, done } = positionTasks(tasks, position.id)
-    const Mark = pod?.visibility === 'private' ? Lock : Hash
+    const Mark = team?.visibility === 'private' ? Lock : Hash
 
     return (
         <aside aria-label={`Position ${position.title}`} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
             <header className="flex items-start gap-2 px-4 pb-3 pt-4">
                 <div className="min-w-0 flex-1">
                     <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[17px] font-semibold leading-snug [overflow-wrap:anywhere]">
-                        {position.title}{position.lead && <ChartTag>Lead</ChartTag>}
+                        {position.title}
                     </h2>
-                    {pod && (
-                        <button type="button" disabled={!spaceId} aria-label={pod.spaceName !== pod.name ? `${pod.name} in #${pod.spaceName}` : pod.name} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} title={spaceId ? `Open #${pod.spaceName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground enabled:hover:underline">
-                            <Mark aria-label={pod.visibility === 'private' ? 'Private pod' : undefined} aria-hidden={pod.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
-                            <span className="truncate">{pod.name}</span>
-                            {pod.spaceName !== pod.name && <span className="truncate">in #{pod.spaceName}</span>}
+                    {/* Its team and channel: the nearest named team at or above it, else the default team's channel. */}
+                    {channelName && (
+                        <button type="button" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} title={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground enabled:hover:underline">
+                            <Mark aria-label={team?.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team?.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
+                            <span className="truncate">{team ? team.name : channelName}</span>
+                            {team && team.spaceName !== team.name && <span className="truncate">in #{team.spaceName}</span>}
                         </button>
                     )}
                 </div>
@@ -186,17 +188,24 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
                             {position.holder === selfId && <span className="text-xs text-muted-foreground">you</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
-                            {runs && pod && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${pod.spaceName} as its DRI`}>DRI</ChartTag>}
+                            {runs && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                         </span>
                     ) : <span className="text-muted-foreground">Open: no one holds it yet</span>}
                 </Field>
                 <Field label="Reports to">
                     {above === undefined
-                        ? <span className="text-muted-foreground">{position.lead ? 'No one: it leads a top-level pod' : 'No one: this pod has no lead'}</span>
+                        ? <span className="text-muted-foreground">No one: it is at the top of the chart</span>
                         : 'hidden' in above
-                            ? <span className="text-muted-foreground">a pod you can’t see</span>
+                            ? <span className="text-muted-foreground">a position you can’t see</span>
                             : <PositionLink position={above.position} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} />}
                 </Field>
+                {reports.length > 0 && (
+                    <Field label="Reports">
+                        <ul className="flex flex-col gap-1">
+                            {reports.map((r) => <li key={r.id} className="min-w-0"><PositionLink position={r} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} /></li>)}
+                        </ul>
+                    </Field>
+                )}
                 {others.length > 0 && (
                     <Field label="Also holds">
                         <ul className="flex flex-col gap-1">
@@ -214,11 +223,11 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-mono text-xs" title={draftManual.path}>{draftManual.path}</span>
                         </div>
                         <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={draftManual.content} /></div>
-                        <p className="text-xs text-muted-foreground">Written in the pod’s channel when the draft is applied, unless a file is already at that path.</p>
+                        <p className="text-xs text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
                     </div>
                 ) : position.manual && spaceId
                     ? <Manual orgId={orgId} spaceId={spaceId} manual={position.manual} onOpenFile={onOpenFile} />
-                    : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in the pod’s channel that says what this job owns and how to do it.</p>}
+                    : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in the position’s channel that says what this job owns and how to do it.</p>}
             </Part>
 
             <Part title="Working on" count={working.length}>

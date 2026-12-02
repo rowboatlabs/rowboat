@@ -69,7 +69,7 @@ beforeEach(() => {
     resetTaskStore()
     children = []
     refusal = null
-    chart = { pods: [], positions: [] }
+    chart = { positions: [], teams: [] }
     resetChartStore()
     invoke.mockClear()
     onBack.mockClear()
@@ -93,8 +93,8 @@ describe('the task view', () => {
     it('names the position a task follows beside its assignee, and says an unassigned one waits for the next holder (2026-12-01)', async () => {
         const by = { memberId: 'arjun', actingMode: 'direct' as const }
         chart = {
-            pods: [{ id: 'POD1', name: 'launch', spaceId: 'S1', spaceName: 'launch', visibility: 'open', archived: false, autonomous: true, liveTasks: 1, createdBy: by, createdAt: later(0) }],
-            positions: [{ id: 'P1', podId: 'POD1', title: 'Release Engineer', lead: false, holder: 'gagan', liveTasks: 1, createdBy: by, createdAt: later(0) }],
+            teams: [{ id: 'T1', headId: 'P1', name: 'launch', spaceId: 'S1', spaceName: 'launch', visibility: 'open', archived: false, autonomous: true, liveTasks: 1, createdBy: by, createdAt: later(0) }],
+            positions: [{ id: 'P1', title: 'Release Engineer', holder: 'gagan', teamId: 'T1', spaceId: 'S1', liveTasks: 1, createdBy: by, createdAt: later(0) }],
         }
         const { unmount } = mount(task({ assignee: 'gagan', position: 'P1' }))
         const field = () => screen.getByText('Assignee', { selector: 'dt' }).nextElementSibling as HTMLElement

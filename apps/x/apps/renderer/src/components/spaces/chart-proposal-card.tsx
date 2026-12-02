@@ -67,7 +67,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
             {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
             {open ? (
                 <>
-                    <p className="mt-2 text-xs text-muted-foreground">Nothing on the chart changes until a person who manages these pods applies it.</p>
+                    <p className="mt-2 text-xs text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         {nav?.onOpenChart && <Button type="button" size="sm" onClick={review}>Review</Button>}
                         {writable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void dismiss()}>Dismiss</Button>}

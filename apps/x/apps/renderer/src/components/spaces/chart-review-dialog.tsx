@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useSpaceRosters } from '@/hooks/use-space-members'
 import { applyChart } from '@/lib/spaces-chart'
-import { reviewDraft, touchedPods, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
+import { changedIn, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 
 // The last look before a draft is sent (2026-12-01, "pods, org charts and
@@ -36,25 +36,24 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
     selfId: string | undefined
     /** The spaces this member can propose in: the ones they are in. */
     shareable: ReadonlyArray<Pick<spaces.Space, 'id' | 'name'>>
-    /** Joins an open pod's space, for a problem that asks it; throws with Harbor's words when it cannot. */
+    /** Joins an open channel, for a problem that asks it; throws with Harbor's words when it cannot. */
     onJoin: (spaceId: string) => Promise<void>
     onClose: () => void
     onApplied: (applied: spaces.SpacesChartApplied) => void
     onProposed: (spaceId: string) => void
 }) {
     const canApply = blockers.length === 0
-    // Whether a member is already in a space is known for the spaces whose rosters the app has: the channels, existing
-    // ones, of the pods the draft puts someone in, or moves (2026-12-02: a pod's channel, never the pod's id).
+    // Whether a member is already in a space is known for the spaces whose rosters the app has: the existing channels
+    // the draft puts a holder in, and those of the teams it names or moves (2026-12-02: a position's channel is worked out).
     const touched = useMemo(() => {
         const was = new Map(chart.positions.map((p) => [p.id, p]))
-        const channel = new Map(draft.pods.map((p) => [p.id, p.spaceId]))
         const ids = new Set<string>()
         const add = (spaceId: string | undefined): void => { if (spaceId && !spaceId.startsWith('new:')) ids.add(spaceId) }
         for (const position of draft.positions) {
             const before = was.get(position.id)
-            if (position.holder && (!before || before.holder !== position.holder || before.podId !== position.podId)) add(channel.get(position.podId))
+            if (position.holder && (!before || before.holder !== position.holder || before.spaceId !== position.spaceId)) add(position.spaceId)
         }
-        for (const pod of draft.pods) if (pod.parent || chart.pods.some((p) => p.id === pod.id && p.spaceId !== pod.spaceId)) add(pod.spaceId)
+        for (const team of draft.teams) if (!chart.teams.some((t) => t.id === team.id && t.spaceId === team.spaceId)) add(team.spaceId)
         return [...ids].sort()
     }, [chart, draft])
     const rosters = useSpaceRosters(orgId, touched)
@@ -80,12 +79,12 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
             setJoining(null)
         }
     }
-    // A proposal is a card in a space (2026-12-02: a pod's channel, never the pod): the one it came from, else the channel
-    // of the first pod the draft changes that this member is in, else the first space they are in.
+    // A proposal is a card in a space: the one it came from, else the channel of the first position the draft
+    // changes that this member is in, else the first space they are in.
     const [spaceId, setSpaceId] = useState<string>(() => {
         if (proposal && shareable.some((s) => s.id === proposal.spaceId)) return proposal.spaceId
         const mine = new Set(shareable.map((s) => s.id))
-        const changed = [...touchedPods(chart, draft)].map((id) => chart.pods.find((p) => p.id === id)?.spaceId).find((id) => id !== undefined && mine.has(id))
+        const changed = [...changedIn(chart, draft).positions].map((id) => chart.positions.find((p) => p.id === id)?.spaceId ?? draft.positions.find((p) => p.id === id)?.spaceId).find((id) => id !== undefined && mine.has(id))
         return changed ?? shareable[0]?.id ?? ''
     })
     const [note, setNote] = useState('')
@@ -122,7 +121,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     <DialogTitle>{canApply ? 'Review and apply' : 'Review and propose'}</DialogTitle>
                     <DialogDescription>
                         <span data-review-summary className="font-medium text-foreground">{spaces.describeChartOps(ops)}.</span>{' '}
-                        {canApply ? 'It is applied all at once, or not at all.' : 'Nothing on the chart changes until a person who manages these pods applies it.'}
+                        {canApply ? 'It is applied all at once, or not at all.' : 'Nothing on the chart changes until a person above these positions applies it.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -134,7 +133,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                                 {problems.map((problem, at) => (
                                     <li key={at}>
                                         {problem.text}
-                                        {/* A pod that is open is one click from being changeable: joining it is the fix. */}
+                                        {/* A channel that is open is one click away: joining it is the fix. */}
                                         {problem.join && (
                                             <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
                                                 {joining === problem.join.spaceId && <Loader2 className="size-3 animate-spin" />}Join #{problem.join.name}

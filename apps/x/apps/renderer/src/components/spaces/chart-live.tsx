@@ -11,16 +11,17 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { applyChart, refreshChart } from '@/lib/spaces-chart'
 import {
-    applyBlockers, applyChartOps, diffChartOps, draftProblems, inverseChartOps, isBigChange, pendingIn, renamePod, renamePosition, reviewDraft,
+    applyBlockers, applyChartOps, diffChartOps, draftProblems, inverseChartOps, isBigChange, pendingIn, renamePosition, reviewDraft,
     type DraftChart, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
-// in place). The draft's gestures (chart-edit.tsx) work on the chart itself:
-// a member dropped on a position fills it, a block dropped on a pod adds one,
-// a name is typed where it stands, and each box has its ⋯ menu. A gesture is
+// in place; a tree of positions with named teams the same day). The draft's
+// gestures (chart-edit.tsx) work on the chart itself: a member dropped on a
+// position fills it, dropped under one is a new report, a title is typed
+// where it stands, and each box has its ⋯ menu. A gesture is
 // applied at once, as ONE batch (`applyChart`), worked out the draft's way:
 // the gesture on a draft of the chart as it stands, diffed into changes.
 //
@@ -28,11 +29,12 @@ import { toast } from '@/lib/toast'
 //   that puts back what it touched (`inverseChartOps`, against the chart as it
 //   came back, where what the gesture made has its id).
 // - A big act asks first, in a few sentences from the review's own
-//   (`reviewDraft`): taking a pod off the chart, moving a pod under another or
-//   to another channel, and moving a position to another pod. Each moves
-//   people, manuals or tasks between channels, which Undo does not move back.
-// - A box the gesture makes (a pod, a position) has its name typed first: the
-//   batch is sent when the name is, and Escape sends nothing.
+//   (`reviewDraft`): removing a position, moving one (with everything under
+//   it), moving a team to another channel, and taking a team's name off
+//   (`isBigChange`). Each moves people, manuals or tasks between channels,
+//   which Undo does not move back.
+// - A position the gesture makes has its title typed first: the batch is sent
+//   when the title is, and Escape sends nothing.
 // - Harbor's refusal is shown in its own words and the chart is read again.
 // - A member Harbor would not take the change from (`applyBlockers`) is
 //   offered the propose dialog with that one change in it instead.
@@ -45,14 +47,15 @@ type Member = spaces.Member
 /** How long the notice with Undo stays. */
 const UNDO_MS = 10_000
 
-/** What the confirm asks, from the first big change in the batch: "Take #sales off the chart?". */
+/** What the confirm asks, from the first big change in the batch: "Remove SDR?". */
 function confirmWords(chart: spaces.Chart, draft: DraftChart, ops: readonly spaces.ChartOp[]): { title: string; action: string } {
-    const pod = (id: string): string => `#${draft.pods.find((p) => p.id === id)?.name ?? chart.pods.find((p) => p.id === id)?.name ?? 'the pod'}`
+    const title = (id: string): string => chart.positions.find((p) => p.id === id)?.title ?? draft.positions.find((p) => p.id === id)?.title ?? 'the position'
+    const team = (id: string): string => chart.teams.find((t) => t.id === id)?.name ?? draft.teams.find((t) => t.id === id)?.name ?? 'the team'
     for (const op of ops) {
-        if (op.op === 'remove_pod') return { title: `Take ${pod(op.pod)} off the chart?`, action: 'Take off the chart' }
-        if (op.op === 'update_pod' && op.space !== undefined) return { title: `Move ${pod(op.pod)} to #${draft.pods.find((p) => p.id === op.pod)?.spaceName ?? 'another channel'}?`, action: 'Move' }
-        if (op.op === 'update_pod' && op.parent !== undefined) return { title: op.parent === null ? `Make ${pod(op.pod)} a top-level pod?` : `Move ${pod(op.pod)} under ${pod(op.parent)}?`, action: 'Move' }
-        if (op.op === 'update_position' && op.pod !== undefined) return { title: `Move ${chart.positions.find((p) => p.id === op.position)?.title ?? 'the position'} to ${pod(op.pod)}?`, action: 'Move' }
+        if (op.op === 'remove_position') return { title: `Remove ${title(op.position)}?`, action: 'Remove' }
+        if (op.op === 'update_position' && op.reportsTo !== undefined) return { title: op.reportsTo === null ? `Move ${title(op.position)} to the top of the chart?` : `Move ${title(op.position)} under ${title(op.reportsTo)}?`, action: 'Move' }
+        if (op.op === 'update_team' && op.space !== undefined) return { title: `Move ${team(op.team)} to #${draft.teams.find((t) => t.id === op.team)?.spaceName ?? 'another channel'}?`, action: 'Move' }
+        if (op.op === 'unname_team') return { title: `Take the name ${team(op.team)} off?`, action: 'Take the name off' }
     }
     return { title: 'Apply this change?', action: 'Apply' }
 }
@@ -63,7 +66,7 @@ interface Held {
     ops: spaces.ChartOp[]
 }
 
-export function ChartLive({ org, chart, roster, members, self, palette, filter, selected, onSelect, viewport, onZoom, onOpenPod, onOpenAgents, panel }: {
+export function ChartLive({ org, chart, roster, members, self, palette, filter, selected, onSelect, viewport, onZoom, onOpenChannel, onOpenAgents, panel, empty }: {
     org: OrgWithSpaces
     chart: spaces.Chart
     roster: readonly Member[]
@@ -76,10 +79,12 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     onSelect: (positionId: string | undefined) => void
     viewport?: Ref<ChartViewportHandle>
     onZoom?: (scale: number) => void
-    onOpenPod: (spaceId: string) => void
+    onOpenChannel: (spaceId: string) => void
     onOpenAgents?: () => void
     /** The position's panel, beside the canvas. */
     panel?: ReactNode
+    /** What an empty chart says, and offers. */
+    empty?: ReactNode
 }) {
     const facts = useMemo<SpaceFacts>(() => new Map(org.spaces.map((s) => [s.id, { name: s.name, visibility: s.visibility ?? 'private', archived: s.archived === true, autonomous: s.autonomous === true, ...(s.dri ? { dri: s.dri } : {}) }])), [org.spaces])
     /** A box being made, whose name is being typed: drawn, and not sent until it is named. */
@@ -89,7 +94,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     const [busy, setBusy] = useState(false)
     const draft = useMemo(() => applyChartOps(chart, staged ?? [], facts).draft, [chart, staged, facts])
     const pending = useMemo(() => pendingIn(chart, draft), [chart, draft])
-    const noProblems = useMemo(() => ({ pods: new Set<string>(), positions: new Set<string>() }), [])
+    const noProblems = useMemo(() => ({ positions: new Set<string>(), teams: new Set<string>() }), [])
     const shareable = useMemo(() => org.spaces.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })), [org.spaces])
 
     /** Put back what a batch touched. Harbor may refuse that too: its words are shown, and the chart read again. */
@@ -112,7 +117,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
             const applied = await applyChart(org.id, ops)
             const said = spaces.describeChartOps(ops)
             toast(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, 'success', UNDO_MS, { label: 'Undo', onClick: () => void undo(before, next, applied) })
-            // A new pod is a new space, and holders join channels: the listing learns them.
+            // A new team is a new space, and holders join channels: the listing learns them.
             void refreshSpacesOrgs()
             return true
         } catch (err) {
@@ -155,18 +160,18 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         return result.id
     }, [draft, chart])
 
-    const finishRename = (kind: 'pod' | 'position', id: string, value: string | null): void => {
+    const finishRename = (id: string, value: string | null): void => {
         if (staged) {
             // Escape: the box was never made.
             if (value === null) return setStaged(null)
-            const named = kind === 'pod' ? renamePod(draft, id, value) : renamePosition(draft, id, value)
+            const named = renamePosition(draft, id, value)
             return commit('refused' in named ? draft : named.draft)
         }
-        if (value !== null) act((d) => (kind === 'pod' ? renamePod(d, id, value) : renamePosition(d, id, value)))
+        if (value !== null) act((d) => renamePosition(d, id, value))
     }
 
-    const { edit, startDrag, endDrag, addTopPod } = useChartEditing({
-        org, base: chart, draft, roster, members, self, facts, pending, problems: noProblems, selected, setSelected: onSelect, act, create, finishRename, inPlace: true,
+    const { edit, startDrag, endDrag, addRoot, dropOnCanvas, accepting, dialogs } = useChartEditing({
+        org, base: chart, draft, roster, members, self, facts, pending, problems: noProblems, act, create, finishRename, inPlace: true,
     })
 
     const sentences = useMemo(() => (confirming ? reviewDraft(chart, confirming.draft, { members, selfId: self.memberId }).flatMap((s) => s.lines) : []), [confirming, chart, members, self.memberId])
@@ -174,10 +179,20 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
     return (
         <div className="flex min-h-0 flex-1">
-            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddPod={addTopPod} onOpenAgents={onOpenAgents} />}
-            <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
-                onOpenPosition={onSelect} onOpenPod={onOpenPod} viewport={viewport} onZoom={onZoom} />
+            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddRoot={addRoot} onOpenAgents={onOpenAgents} />}
+            {draft.positions.length === 0 ? (
+                // An empty chart: a position dropped here is the first, at the top.
+                <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
+                    onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
+                    onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
+                    {empty}
+                </div>
+            ) : (
+                <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
+                    onOpenPosition={onSelect} onOpenChannel={onOpenChannel} viewport={viewport} onZoom={onZoom} />
+            )}
             {panel}
+            {dialogs}
 
             {confirming && words && (
                 <Dialog open onOpenChange={(open) => { if (!open && !busy) setConfirming(null) }}>

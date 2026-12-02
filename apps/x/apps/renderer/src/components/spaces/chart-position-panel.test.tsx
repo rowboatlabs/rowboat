@@ -12,7 +12,7 @@ vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }:
 
 import { ChartPositionPanel, positionTasks } from './chart-position-panel'
 import { resetTaskStore } from '@/lib/spaces-tasks'
-import { memberMap, pod, position, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
+import { chartOf, memberMap, position, sampleChart, team } from '@/lib/spaces-chart-fixtures.test-util'
 import { task } from './task-fixtures.test-util'
 
 // A position's panel (2026-12-01): the job, who holds it, who that reports
@@ -51,47 +51,54 @@ afterEach(() => {
 })
 
 describe('a position’s panel', () => {
-    it('says the job, its pod, who holds it with an agent’s kind, and who that reports to', async () => {
+    it('says the job, who holds it with an agent’s kind, whom it reports to, and its team and channel', async () => {
         mount('p-fe-1')
         expect(screen.getByRole('heading', { name: 'Frontend Engineer' })).toBeInTheDocument()
         expect(within(field('Holder')).getByText('Scout')).toBeInTheDocument()
         expect(within(field('Holder')).getByTestId('agent-kind')).toHaveTextContent('claude-code')
-        // A position reports to its pod's lead.
         const above = within(field('Reports to')).getByRole('button')
-        expect(above).toHaveTextContent('Frontend Lead · Tushar · #frontend')
+        expect(above).toHaveTextContent('Frontend Lead · Tushar · frontend')
         fireEvent.click(above)
         expect(handlers.onOpenPosition).toHaveBeenCalledWith('p-fe-lead')
         // What else the holder holds, anywhere on the chart.
-        expect(within(field('Also holds')).getByRole('button')).toHaveTextContent('Backend Lead · #backend')
-        // Its pod opens the pod's channel (2026-12-02): the space, not the pod.
+        expect(within(field('Also holds')).getByRole('button')).toHaveTextContent('Backend Lead · backend')
+        // Its team opens its channel: the space, not the team.
         fireEvent.click(screen.getByRole('button', { name: 'frontend' }))
         expect(handlers.onOpenSpace).toHaveBeenCalledWith('s-frontend')
     })
 
-    it('says the holder runs the channel when they are its DRI, and names a channel the pod shares (2026-12-02)', () => {
+    it('lists who reports to it (2026-12-02)', () => {
+        mount('p-fe-lead')
+        expect(within(field('Reports')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Frontend Engineer · Scout · frontend', 'Frontend Engineer · open · frontend'])
+        cleanup()
+        mount('p-fe-1')
+        expect(screen.queryByText('Reports', { selector: 'dt' })).toBeNull()
+    })
+
+    it('says the holder runs the channel when they are its DRI, and names a channel the team shares (2026-12-02)', () => {
         const { unmount } = mount('p-fe-1')
         expect(field('Holder').querySelector('[data-position-dri]')).toHaveTextContent('DRI')
         unmount()
-        // Scout leads backend too, a regular channel.
+        // Scout holds the Backend Lead too, in a regular channel.
         const again = mount('p-be-lead')
         expect(field('Holder').querySelector('[data-position-dri]')).toBeNull()
         again.unmount()
         const chart = sampleChart()
-        const shared: spaces.Chart = { ...chart, pods: [...chart.pods, pod('web', { parent: 'frontend', spaceId: 's-frontend', spaceName: 'frontend' })], positions: [...chart.positions, position('p-web', 'web', { title: 'Web Lead', lead: true, holder: 'priya' })] }
-        mount('p-web', shared)
+        const shared = chartOf(chart.positions, [...chart.teams, team('web', 'p-pa', { spaceId: 's-frontend', spaceName: 'frontend' })], chart.defaultSpace)
+        mount('p-pa', shared)
         expect(screen.getByRole('button', { name: /web in #frontend/ })).toHaveAttribute('title', 'Open #frontend')
     })
 
-    it('a lead reports to the lead of the pod above, to no one at the top, and to a pod the reader cannot see when it is hidden', () => {
+    it('reports to its manager, to no one at the top, and to a position the reader cannot see; one in no team is in the default channel', () => {
         const { unmount } = mount('p-fe-lead')
-        expect(field('Reports to')).toHaveTextContent('Product Manager · you · #product')
+        expect(field('Reports to')).toHaveTextContent('Product Manager · you · product')
         unmount()
-        const top = mount('p-pm')
-        expect(field('Reports to')).toHaveTextContent('No one: it leads a top-level pod')
+        const top = mount('p-ops')
+        expect(field('Reports to')).toHaveTextContent('No one: it is at the top of the chart')
+        expect(screen.getByRole('button', { name: '#general' })).toHaveAttribute('title', 'Open #general')
         top.unmount()
-        const hidden: spaces.Chart = { pods: [pod('finance', { parentHidden: true })], positions: [position('f-lead', 'finance', { title: 'Finance Lead', lead: true, holder: 'priya' })] }
-        mount('f-lead', hidden)
-        expect(field('Reports to')).toHaveTextContent('a pod you can’t see')
+        mount('f-lead', chartOf([position('f-lead', undefined, { title: 'Finance Lead', holder: 'priya', reportsToHidden: true })], []))
+        expect(field('Reports to')).toHaveTextContent('a position you can’t see')
     })
 
     it('says an open position is open', () => {
@@ -101,7 +108,7 @@ describe('a position’s panel', () => {
         expect(screen.getByText(/No manual/)).toBeInTheDocument()
     })
 
-    it('reads the manual from the pod’s own space, shows it as Markdown, and links to the file', async () => {
+    it('reads the manual from the position’s channel, shows it as Markdown, and links to the file', async () => {
         mount('p-fe-1')
         expect(screen.getByText('manuals/frontend-engineer.md')).toBeInTheDocument()
         await waitFor(() => expect(screen.getByTestId('markdown')).toHaveTextContent('Owns the screens.'))
@@ -110,7 +117,7 @@ describe('a position’s panel', () => {
         expect(handlers.onOpenFile).toHaveBeenCalledWith('s-frontend', 'a-fe')
     })
 
-    it('lists the pod’s tasks that follow this position: what is live, and what was done this week', async () => {
+    it('lists the channel’s tasks that follow this position: what is live, and what was done this week', async () => {
         mount('p-fe-1')
         const working = screen.getByRole('region', { name: 'Working on' })
         await waitFor(() => expect(within(working).getAllByRole('listitem')).toHaveLength(2))

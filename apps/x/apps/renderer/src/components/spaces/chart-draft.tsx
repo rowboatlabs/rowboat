@@ -34,14 +34,13 @@ export { accepts } from '@/components/spaces/chart-edit'
 // would refuse is refused here in a sentence, and undo steps back through
 // the batch.
 //
-// A member who cannot apply the draft (not an admin, and not leading the pods
-// it changes) drafts all the same, and proposes it where they would apply.
+// A member who cannot apply the draft (not an admin, and not above the
+// positions it changes) drafts all the same, and proposes it where they
+// would apply.
 //
-// A pod points at its channel (2026-12-02): one dropped from the palette has
-// its own, autonomous, as Harbor makes it. Its menu puts it in another pod's
-// channel ("Share a channel with…") or in a space this member is in ("Move
-// to channel…"), and a channel the draft makes can be made private or
-// regular there. The review says which pods share a channel and which move.
+// The chart is a tree of positions with named teams (2026-12-02): the draft
+// makes positions where they report, names teams on them with a channel of
+// their own or a shared one, and the review says who joins which channel.
 
 type Member = spaces.Member
 
@@ -64,14 +63,14 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     const { draft, skipped } = useMemo(() => applyChartOps(chart, ops, facts), [chart, ops, facts])
     const pending = useMemo(() => pendingIn(chart, draft), [chart, draft])
     const blockers = useMemo(() => applyBlockers(chart, draft, self), [chart, draft, self])
-    // Being in a pod's space is asked of whoever applies the batch, an admin included: a member who will propose it instead is not asked.
+    // Being in each channel the batch acts in is asked of whoever applies it, an admin included: a member who will propose it instead is not asked.
     const memberOf = useMemo(() => new Set(org.spaces.map((s) => s.id)), [org.spaces])
     const problems = useMemo(
         () => draftProblems(chart, draft, members, { skipped, opCount: ops.length, ...(blockers.length === 0 ? { memberOf } : {}) }),
         [chart, draft, members, skipped, ops.length, blockers.length, memberOf],
     )
     const problemMarks = useMemo(() => ({
-        pods: new Set(problems.flatMap((p) => (p.podId && !p.positionIds ? [p.podId] : []))),
+        teams: new Set(problems.flatMap((p) => (p.teamId ? [p.teamId] : []))),
         positions: new Set(problems.flatMap((p) => p.positionIds ?? [])),
     }), [problems])
     const [selected, setSelected] = useState<string | undefined>(undefined)
@@ -105,22 +104,22 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         return () => window.removeEventListener('keydown', onKey)
     }, [undo, redo])
 
-    const { edit, startDrag, endDrag, addTopPod, dropOnCanvas, accepting } = useChartEditing({
-        org, base: chart, draft, roster, members, self, facts, pending, problems: problemMarks, selected, setSelected, act,
+    const { edit, startDrag, endDrag, addRoot, dropOnCanvas, accepting, dialogs } = useChartEditing({
+        org, base: chart, draft, roster, members, self, facts, pending, problems: problemMarks, act,
     })
 
     const loadTemplate = (id: spaces.ChartTemplateId): void => {
         if (!self.memberId) return
         const template = spaces.chartTemplate(id, self.memberId)
-        const taken = new Set(draft.pods.map((p) => p.id))
-        if (template.some((op) => op.op === 'create_pod' && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
+        const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
+        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
         changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
     }
 
     const position = selected ? draft.positions.find((p) => p.id === selected) : undefined
     const spec = position?.manualSpec
     const count = spaces.describeChartOps(ops)
-    // With nothing drafted there is nothing to be refused yet: a member who can change no pod at all is told from the start that they propose.
+    // With nothing drafted there is nothing to be refused yet: a member who can change nothing at all is told from the start that they propose.
     const canApply = blockers.length === 0 && (ops.length > 0 || canChangeChart(chart, self))
     const shareable = useMemo(() => org.spaces.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })), [org.spaces])
 
@@ -128,18 +127,18 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         <>
             <div className="flex min-h-0 flex-1">
                 <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag}
-                    onAddPod={addTopPod}
+                    onAddRoot={addRoot}
                     onTemplate={loadTemplate} onOpenAgents={onOpenAgents} />
-                {draft.pods.length === 0 ? (
+                {draft.positions.length === 0 ? (
                     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
                         onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                         onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
                         <p className="font-medium text-foreground">An empty chart</p>
-                        <p className="max-w-sm">Drag the Pod block here for a first pod, or start from a template. Nothing is sent until you apply the draft.</p>
+                        <p className="max-w-sm">Drag the Position block here for the first position, or start from a template. Nothing is sent until you apply the draft.</p>
                     </div>
                 ) : (
                     <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
-                        onOpenPosition={setSelected} onOpenPod={() => {}} viewport={viewport} onZoom={onZoom} />
+                        onOpenPosition={setSelected} onOpenChannel={() => {}} viewport={viewport} onZoom={onZoom} />
                 )}
                 {position && (
                     <ChartPositionPanel key={position.id} orgId={org.id} chart={draft} position={position} members={members} selfId={org.memberId}
@@ -179,7 +178,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         if (session.proposal && self.memberId) noteChartProposal(org.id, { ...session.proposal, state: 'applied', decidedBy: { memberId: self.memberId, actingMode: 'direct' }, decidedAt: new Date().toISOString() })
                         endDraft(org.id)
                         toast(`Applied: ${count}`, 'success')
-                        // New pods are new spaces, and holders were added to others.
+                        // New teams are new spaces, and holders were added to others.
                         void refreshSpacesOrgs()
                     }}
                     onProposed={(spaceId) => {
@@ -188,6 +187,8 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         onOpenSpace(spaceId)
                     }} />
             )}
+
+            {dialogs}
 
             <AlertDialog open={discarding} onOpenChange={setDiscarding}>
                 <AlertDialogContent>

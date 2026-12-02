@@ -11,7 +11,7 @@ import { noteChartProposal, resetChartProposals, useChartProposal } from './spac
 // Proposals as they stand (2026-12-01): a decision is folded onto the card by
 // proposal id, and a decided proposal never reads as open again.
 
-const open: spaces.ChartProposal = { id: 'P1', spaceId: 'S1', messageId: 'M1', ops: [{ op: 'remove_pod', pod: 'S2' }], state: 'open', by: { memberId: 'scout', actingMode: 'direct' }, at: '2026-12-01T10:00:00.000Z' }
+const open: spaces.ChartProposal = { id: 'P1', spaceId: 'S1', messageId: 'M1', ops: [{ op: 'remove_position', position: 'P2' }], state: 'open', by: { memberId: 'scout', actingMode: 'direct' }, at: '2026-12-01T10:00:00.000Z' }
 const applied: spaces.ChartProposal = { ...open, state: 'applied', decidedBy: { memberId: 'arjun', actingMode: 'direct' }, decidedAt: '2026-12-01T11:00:00.000Z' }
 
 beforeEach(resetChartProposals)
