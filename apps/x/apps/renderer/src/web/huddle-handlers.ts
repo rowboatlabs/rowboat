@@ -68,6 +68,8 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
             }
         },
         'huddle:cancelTurn': async (args) => { turns.get(args.turnId)?.abort(); return {} },
+        // The browser's talker needs nothing made ready ahead (GPT-Live is desktop-only for now).
+        'huddle:warm': async () => ({}),
         'spaces:extractHuddle': async (args) => extractHuddle(args),
 
         'huddle:clip': async (args) => cachedClip(args.text),

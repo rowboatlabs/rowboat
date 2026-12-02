@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
     stopped: 0,
     asked: [] as string[],
     answer: Promise.resolve(''),
+    tools: [] as Array<(e: { turnId: string; event: unknown }) => void>,
 }))
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
@@ -31,7 +32,7 @@ vi.mock('@/lib/huddle-ask', () => ({
     waitForHuddleAnswer: () => h.answer,
 }))
 vi.mock('@/hooks/use-huddle-live', () => ({
-    useHuddleLive: (handlers: NonNullable<typeof h.handlers>) => {
+    useHuddleLive: (_agent: unknown, handlers: NonNullable<typeof h.handlers>) => {
         h.handlers = handlers
         return {
             start: async (instructions: string, history?: Array<{ role: string; text: string }>) => {
@@ -60,7 +61,7 @@ afterEach(cleanup)
 let turn: (args: Record<string, unknown>) => Promise<{ reply: string; events?: unknown[] }>
 const invoke = vi.fn(async (channel: string, args?: unknown) => {
     if (channel === 'spaces:huddleTurn') return turn(args as Record<string, unknown>)
-    if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded' || channel === 'huddle:openThread') return {}
+    if (channel === 'huddle:cancelTurn' || channel === 'huddle:setExpanded' || channel === 'huddle:openThread' || channel === 'huddle:warm') return {}
     throw new Error(`unexpected ${channel}`)
 })
 
@@ -76,7 +77,14 @@ beforeEach(() => {
     turn = async () => ({ reply: 'Done.' })
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 })
     vi.spyOn(console, 'info').mockImplementation(() => {})
-    ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
+    h.tools = []
+    ;(window as unknown as { ipc: unknown }).ipc = {
+        invoke,
+        on: (channel: string, fn: (e: { turnId: string; event: unknown }) => void) => {
+            if (channel === 'huddle:tool') h.tools.push(fn)
+            return () => {}
+        },
+    }
 })
 
 const emit = (event: Record<string, unknown> & { type: string }) => act(() => h.handlers!.onEvent(event))
@@ -128,6 +136,31 @@ describe('HuddleLiveCall', () => {
         expect(screen.getByText('Added: Fix Safari login')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
         expect(onHangUp.mock.calls[0]![1]).toEqual([expect.objectContaining({ id: 't1', title: 'Fix Safari login' })])
+    })
+
+    it('tells what a tool did as soon as it is done, and the turn’s own words after as context unless they ask something', async () => {
+        await open()
+        expect(invoke).toHaveBeenCalledWith('huddle:warm', null)
+        let finish: (reply: string) => void = () => {}
+        turn = () => new Promise((resolve) => { finish = (reply) => resolve({ reply }) })
+        say('you', 'Add a task to fix login.', 0, 1500)
+        emit({ type: 'session.delegation.created', offset_ms: 1600, delegation: { id: 'del_1', target: 'client' } })
+        await waitFor(() => expect(turns()).toHaveLength(1))
+        const added = { id: 'live-del_1:0', type: 'task_added', task: { id: 't1', kind: 'pr', title: 'Fix login', detail: '', quote: 'fix login', asked: true } }
+        act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_1', event: added }) })
+        expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: 'del_1', content: 'Added "Fix login" to the list as a PR.' }])
+        expect(screen.getByText('Added: Fix login')).toBeInTheDocument()
+        act(() => finish('Added the login fix as a PR.'))
+        await waitFor(() => expect(h.sent.at(-1)).toEqual({ type: 'session.thinking.append', delegation_id: 'del_1', content: 'Added the login fix as a PR.' }))
+        expect(commentary()).toHaveLength(1)
+
+        say('you', 'And one for the docs.', 3000, 4000)
+        emit({ type: 'session.delegation.created', offset_ms: 4100, delegation: { id: 'del_2', target: 'client' } })
+        await waitFor(() => expect(turns()).toHaveLength(2))
+        const docs = { id: 'live-del_2:0', type: 'task_added', task: { id: 't2', kind: 'pr', title: 'Docs', detail: '', quote: 'one for the docs', asked: true } }
+        act(() => { for (const fn of h.tools) fn({ turnId: 'live-del_2', event: docs }) })
+        act(() => finish('Added. Should the docs one be an issue instead?'))
+        await waitFor(() => expect(commentary().at(-1)).toEqual({ type: 'session.commentary.append', delegation_id: 'del_2', content: 'Added. Should the docs one be an issue instead?' }))
     })
 
     it('runs handovers one at a time, so the second sees what the first did', async () => {

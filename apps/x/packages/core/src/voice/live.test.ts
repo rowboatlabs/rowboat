@@ -38,11 +38,28 @@ describe('liveAvailability', () => {
         expect(await live.liveAvailability()).toEqual({ available: false });
     });
 
-    it('is on with a key, on GPT-Live 1.1 and the default voice unless named', async () => {
+    it('is on with a key, on GPT-Live 1.1, with a voice only when one is set for every agent', async () => {
         await writeConfig({ apiKey: 'sk-test' });
-        expect(await live.liveAvailability()).toEqual({ available: true, model: 'gpt-live-1.1', voice: 'marin' });
+        expect(await live.liveAvailability()).toEqual({ available: true, model: 'gpt-live-1.1' });
         await writeConfig({ apiKey: 'sk-test', voice: 'meridian' });
         expect(await live.liveAvailability()).toMatchObject({ voice: 'meridian' });
+    });
+});
+
+describe('voiceFor', () => {
+    const atlas = { id: 'A1', name: 'Atlas' };
+    it('gives each agent its own voice from the list, always the same one', () => {
+        const voices = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'].map((id) => live.voiceFor({ voices: {} }, { id, name: id }));
+        for (const v of voices) expect(live.AGENT_VOICES).toContain(v);
+        expect(new Set(voices).size).toBeGreaterThan(1);
+        expect(live.voiceFor({ voices: {} }, atlas)).toBe(live.voiceFor({ voices: {} }, atlas));
+        expect(live.voiceFor({ voices: {} })).toBe('marin');
+    });
+
+    it('uses the config: one voice for all, one per agent by id or name, and a made voice by its id', () => {
+        expect(live.voiceFor({ voice: 'halo', voices: {} }, atlas)).toBe('halo');
+        expect(live.voiceFor({ voice: 'halo', voices: { Atlas: 'stone' } }, atlas)).toBe('stone');
+        expect(live.voiceFor({ voices: { A1: 'voice_123' } }, atlas)).toEqual({ id: 'voice_123' });
     });
 });
 
@@ -50,13 +67,14 @@ describe('startLiveSession', () => {
     it('posts the offer with the key and our own delegation, and returns the answer', async () => {
         await writeConfig({ apiKey: 'sk-test' });
         reply = () => new Response(JSON.stringify({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer' } }), { status: 201 });
-        const out = await live.startLiveSession({ sdp: 'offer', instructions: 'Be brief.' });
-        expect(out).toEqual({ sessionId: 'live_1', sdp: 'answer', model: 'gpt-live-1.1', voice: 'marin' });
+        const out = await live.startLiveSession({ sdp: 'offer', instructions: 'Be brief.', agent: { id: 'A1', name: 'Atlas' } });
+        const voice = live.voiceFor({ voices: {} }, { id: 'A1', name: 'Atlas' });
+        expect(out).toEqual({ sessionId: 'live_1', sdp: 'answer', model: 'gpt-live-1.1', voice });
         expect(calls).toHaveLength(1);
         expect(calls[0]!.url).toBe('https://api.openai.com/v1/live/sessions');
         expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test');
         expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
-            session: { model: 'gpt-live-1.1', instructions: 'Be brief.', audio: { output: { voice: 'marin' } }, delegation: { type: 'client' } },
+            session: { model: 'gpt-live-1.1', instructions: 'Be brief.', audio: { output: { voice } }, delegation: { type: 'client' } },
             transport: { type: 'webrtc', sdp: 'offer' },
         });
     });

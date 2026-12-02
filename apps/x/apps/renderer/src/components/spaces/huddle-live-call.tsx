@@ -9,6 +9,7 @@ import { dueNudge, NUDGE_QUIET_MS } from '@/lib/huddle-quick'
 import { HUDDLE_MAX_MS } from '@/lib/huddle-voice'
 import { LatencyMeter, latencyText } from '@/lib/huddle-latency'
 import { LiveTranscript } from '@/lib/huddle-live-lines'
+import { asksSomething, quickResult } from '@/lib/huddle-live-results'
 import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/lib/toast'
 
@@ -104,6 +105,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const triesRef = useRef(0)
     const reconnectsRef = useRef(0)
     const heldRef = useRef<Array<{ kind: 'thinking' | 'commentary'; content: string }>>([])
+    // Handovers being worked on, by turn: which handover, when it came, and whether a quick result was told (phase 2).
+    const activeRef = useRef(new Map<string, { handover: { id: string; gen: number }; at: number; told: boolean }>())
     // Told once, at the start: GPT-Live's instructions can't change during a call.
     const instructions = useMemo(() => liveInstructions(agentName, briefing, keyterms), [agentName, briefing, keyterms])
     const backendBriefing = useMemo(() => withNames(briefing, keyterms), [briefing, keyterms])
@@ -147,6 +150,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         setWorking((n) => n + 1)
         const turnId = `live-${id}`
         turnsRef.current.add(turnId)
+        const active = { handover, at, told: false }
+        activeRef.current.set(turnId, active)
         const before = queueRef.current
         let release = () => {}
         queueRef.current = new Promise((resolve) => { release = resolve })
@@ -162,8 +167,14 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             })
             for (const event of events ?? []) onToolEvent(event)
             if (endedRef.current) return
-            tell('commentary', reply.trim() || 'Done.', handover)
-            resultMsRef.current.push(Date.now() - at)
+            const words = reply.trim()
+            if (!active.told) {
+                tell('commentary', words || 'Done.', handover)
+                resultMsRef.current.push(Date.now() - at)
+            } else if (words) {
+                // Its quick result was told already: these words are context, unless they ask them something.
+                tell(asksSomething(words) ? 'commentary' : 'thinking', words, handover)
+            }
         } catch (err) {
             if (endedRef.current) return
             const why = err instanceof Error ? humanizeModelError(err.message) : 'it failed'
@@ -172,12 +183,23 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             failedRef.current = true
         } finally {
             release()
+            activeRef.current.delete(turnId)
             turnsRef.current.delete(turnId)
             setWorking((n) => n - 1)
         }
     }, [agentName, backendBriefing, spaceId, orgId, agentId, turnState, onToolEvent, tell])
     const handOverRef = useRef(handOver)
     useEffect(() => { handOverRef.current = handOver }, [handOver])
+
+    // What a handover's tool did, the moment it is done, rather than after the turn has put it into words.
+    useEffect(() => window.ipc.on('huddle:tool', ({ turnId, event }) => {
+        const active = activeRef.current.get(turnId)
+        const line = active ? quickResult(event) : null
+        if (!active || !line || endedRef.current) return
+        if (!active.told) resultMsRef.current.push(Date.now() - active.at)
+        active.told = true
+        tell('commentary', line, active.handover)
+    }), [tell])
 
     const hangUpRef = useRef<() => void>(() => {})
     const reconnectRef = useRef<(why: string) => void>(() => {})
@@ -229,7 +251,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         }
     }, [syncLines])
 
-    const live = useHuddleLive({
+    const live = useHuddleLive({ id: agentId, name: agentName }, {
         onEvent,
         onLost: (why, retry) => {
             if (endedRef.current) return
@@ -296,6 +318,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
 
     useEffect(() => {
         let cancelled = false
+        // The backend's model is made ready while the call connects, so the first handover doesn't wait for it.
+        void window.ipc.invoke('huddle:warm', null).catch(() => {})
         void live.start(instructions).then((r) => {
             if (cancelled || r.result === 'stopped' || r.result === 'ok') return
             toast(r.result === 'failed' ? r.error : 'Allow the microphone to start a huddle', 'error')

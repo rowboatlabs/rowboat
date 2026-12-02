@@ -4323,6 +4323,11 @@ export const ipcSchemas = {
     req: z.object({ turnId: z.string() }),
     res: z.object({}),
   },
+  // GPT-Live phase 2 (2026-12-02): the talker's model made ready when a call starts, not on its first turn.
+  'huddle:warm': {
+    req: z.null(),
+    res: z.object({}),
+  },
   'huddle:clip': {
     req: z.object({ text: z.string().min(1).max(200) }),
     res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
@@ -4339,6 +4344,8 @@ export const ipcSchemas = {
       instructions: z.string().max(200_000),
       // The conversation so far, when a dropped call is started again (spaces-client's liveHistory).
       history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
+      // Which agent is talking, for its own voice (2026-12-02).
+      agent: z.object({ id: z.string(), name: z.string() }).optional(),
     }),
     res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string() }),
   },

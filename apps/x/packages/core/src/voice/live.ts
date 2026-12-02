@@ -12,30 +12,52 @@ import { WorkDir } from '../config/config.js';
 
 const LIVE_URL = 'https://api.openai.com/v1/live/sessions';
 const CONFIG_FILE = 'openai-live.json';
-// OpenAI's default voice; config/openai-live.json can name another.
-const DEFAULT_VOICE = 'marin';
 // OpenAI refuses bigger offers; ours are a few kilobytes.
 const MAX_SDP = 64 * 1024;
 
-type LiveConfig = { apiKey: string; voice: string; model: string };
+// A voice per agent (2026-12-02, GPT-Live phase 2): the classic call has one
+// voice for every agent; on GPT-Live each agent gets one of OpenAI's English
+// voices, picked from its id so it is always the same one. OpenAI's default
+// voice first. config/openai-live.json can set one voice for all ("voice"),
+// or one per agent by id or name ("voices"); a "voice_…" id there is a voice
+// made with OpenAI's prompt-to-voice.
+export const AGENT_VOICES = ['marin', 'meridian', 'gleam', 'halo', 'vesper', 'willow', 'stone', 'pearl', 'ripple'] as const;
+
+type LiveConfig = { apiKey: string; model: string; voice?: string; voices: Record<string, string> };
+type LiveVoice = string | { id: string };
+
+const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
+/** The voice an agent speaks with: the config's, else its own from the list. */
+export function voiceFor(config: Pick<LiveConfig, 'voice' | 'voices'>, agent?: { id: string; name: string }): LiveVoice {
+    const named = (agent && (config.voices[agent.id] ?? config.voices[agent.name])) ?? config.voice;
+    if (named) return named.startsWith('voice_') ? { id: named } : named;
+    if (!agent) return AGENT_VOICES[0];
+    let hash = 0;
+    for (const ch of agent.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return AGENT_VOICES[hash % AGENT_VOICES.length]!;
+}
 
 async function readLiveConfig(): Promise<LiveConfig | null> {
     try {
         const raw = JSON.parse(await fs.readFile(path.join(WorkDir, 'config', CONFIG_FILE), 'utf8')) as Record<string, unknown>;
         const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '';
         if (!apiKey || apiKey.includes('PASTE_YOUR')) return null;
-        const voice = typeof raw.voice === 'string' && raw.voice.trim() ? raw.voice.trim() : DEFAULT_VOICE;
-        const model = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : LIVE_MODEL;
-        return { apiKey, voice, model };
+        const voices = raw.voices && typeof raw.voices === 'object'
+            ? Object.fromEntries(Object.entries(raw.voices as Record<string, unknown>).flatMap(([k, v]) => (text(v) ? [[k, text(v)!]] : [])))
+            : {};
+        const voice = text(raw.voice);
+        return { apiKey, model: text(raw.model) ?? LIVE_MODEL, voices, ...(voice ? { voice } : {}) };
     } catch {
         return null;
     }
 }
 
-/** Whether a huddle can run on GPT-Live here, and on which model and voice. */
+/** Whether a huddle can run on GPT-Live here, and on which model; `voice` only when one is set for every agent. */
 export async function liveAvailability(): Promise<{ available: boolean; model?: string; voice?: string }> {
     const config = await readLiveConfig();
-    return config ? { available: true, model: config.model, voice: config.voice } : { available: false };
+    if (!config) return { available: false };
+    return { available: true, model: config.model, ...(config.voice ? { voice: config.voice } : {}) };
 }
 
 type HistoryItem = { role: 'user' | 'assistant' | 'developer'; text: string };
@@ -48,10 +70,11 @@ const asInput = (history: readonly HistoryItem[]) => history.map((item) => ({
 }));
 
 /** Starts a GPT-Live call for the window's offer; the answer goes back to it. `history`: a dropped call's conversation, started again. */
-export async function startLiveSession(input: { sdp: string; instructions: string; history?: readonly HistoryItem[] }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
+export async function startLiveSession(input: { sdp: string; instructions: string; history?: readonly HistoryItem[]; agent?: { id: string; name: string } }): Promise<{ sessionId: string; sdp: string; model: string; voice: string }> {
     const config = await readLiveConfig();
     if (!config) throw new Error(`GPT-Live needs an OpenAI key in ${path.join(WorkDir, 'config', CONFIG_FILE)}`);
     if (!input.sdp.trim() || input.sdp.length > MAX_SDP) throw new Error('The call’s connection offer was not usable');
+    const voice = voiceFor(config, input.agent);
     const response = await fetch(LIVE_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
@@ -59,7 +82,7 @@ export async function startLiveSession(input: { sdp: string; instructions: strin
             session: {
                 model: config.model,
                 instructions: input.instructions,
-                audio: { output: { voice: config.voice } },
+                audio: { output: { voice } },
                 ...(input.history && input.history.length > 0 ? { input: asInput(input.history) } : {}),
                 // Our app does the work it hands over (huddle-tools.ts), on our own models.
                 delegation: { type: 'client' },
@@ -72,5 +95,5 @@ export async function startLiveSession(input: { sdp: string; instructions: strin
     const sessionId = body?.session?.id;
     const sdp = body?.transport?.sdp;
     if (!sessionId || !sdp) throw new Error('GPT-Live started the call but sent no answer');
-    return { sessionId, sdp, model: config.model, voice: config.voice };
+    return { sessionId, sdp, model: config.model, voice: typeof voice === 'string' ? voice : voice.id };
 }
