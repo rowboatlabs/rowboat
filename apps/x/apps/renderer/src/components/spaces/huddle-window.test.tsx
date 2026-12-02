@@ -105,7 +105,7 @@ describe('HuddleWindow', () => {
         fireEvent.click(await screen.findByRole('radio', { name: 'GPT-Live (experiment)' }))
         const picker = await screen.findByRole('combobox', { name: 'Atlas’s voice' })
         expect(picker).toHaveValue('marin')
-        expect(screen.getByRole('option', { name: 'Marin · North American (default)' })).toBeInTheDocument()
+        expect(screen.getByRole('option', { name: 'Marin · North American · default' })).toBeInTheDocument()
         fireEvent.change(picker, { target: { value: 'halo' } })
         // Another agent has its own default, and Atlas keeps the pick.
         fireEvent.click(screen.getByRole('radio', { name: /Scout/ }))

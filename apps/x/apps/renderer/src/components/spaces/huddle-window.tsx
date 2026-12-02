@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
+import { ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -203,69 +204,75 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'start' && (
                 <HuddleStep id="start">
                     <HuddleTitleBar />
-                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 text-center">
-                        <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,48vh)]' : 'w-[min(304px,42vh)]'} />
-                        <h1 className={cn('font-semibold', wide ? 'mt-1 text-[44px] leading-[50px] tracking-[-0.035em]' : '-mt-3 text-[26px] leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
-                        <p className={cn('text-muted-foreground', wide ? 'mt-3 text-[17px] leading-[25px]' : 'mt-2 max-w-[260px] text-sm leading-5')}>
-                            Talk through your day. Nothing starts until you approve it.
-                        </p>
-                        {agents.length > 1 && (
-                            <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
-                                {agents.map((a) => (
-                                    <button
-                                        key={a.id}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={a.id === agent.id}
-                                        onClick={() => setAgentId(a.id)}
-                                        className={cn(
-                                            'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-sm transition-colors',
-                                            a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <span className={cn('grid size-7 place-items-center rounded-full text-[11px] font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
-                                        {a.name}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                    <div className={cn('flex shrink-0 flex-col items-center gap-1 px-7', wide ? 'pb-[12vh]' : 'pb-9')}>
-                        {liveReady && (
-                            <div className="mb-3 flex items-center gap-1 rounded-full bg-[var(--huddle-pill)] p-1 text-xs" role="radiogroup" aria-label="Voice">
-                                {(['classic', 'live'] as const).map((v) => (
-                                    <button
-                                        key={v}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={engine === v}
-                                        onClick={() => choose(v)}
-                                        className={cn('h-7 rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-                                    >
-                                        {v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
-                            <label className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
-                                {agent.name}’s voice
-                                <select
-                                    aria-label={`${agent.name}’s voice`}
-                                    value={liveVoice}
-                                    onChange={(e) => pickVoice(e.target.value)}
-                                    className="h-8 rounded-full bg-[var(--huddle-pill)] px-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                    {voiceList.voices.map((v) => (
-                                        <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' (default)' : ''}</option>
+                    {/* Too short a window scrolls this, rather than letting it run into the controls under it (2026-12-02). */}
+                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
+                        <div className="my-auto flex flex-col items-center py-4 text-center">
+                            <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
+                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-[44px] leading-[50px] tracking-[-0.035em]' : '-mt-3 text-[26px] leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
+                            <p className={cn('text-muted-foreground', wide ? 'mt-3 text-[17px] leading-[25px]' : 'mt-2 max-w-[260px] text-sm leading-5')}>
+                                Talk through your day. Nothing starts until you approve it.
+                            </p>
+                            {agents.length > 1 && (
+                                <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
+                                    {agents.map((a) => (
+                                        <button
+                                            key={a.id}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={a.id === agent.id}
+                                            onClick={() => setAgentId(a.id)}
+                                            className={cn(
+                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-sm transition-colors',
+                                                a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span className={cn('grid size-7 place-items-center rounded-full text-[11px] font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            {a.name}
+                                        </button>
                                     ))}
-                                </select>
-                            </label>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-3', wide ? 'pb-[8vh]' : 'pb-8')}>
+                        {liveReady && (
+                            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                                <div className="flex h-9 items-center gap-1 rounded-full bg-[var(--huddle-pill)] p-1" role="radiogroup" aria-label="Voice engine">
+                                    {(['classic', 'live'] as const).map((v) => (
+                                        <button
+                                            key={v}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={engine === v}
+                                            onClick={() => choose(v)}
+                                            className={cn('h-7 whitespace-nowrap rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+                                        >
+                                            {v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
+                                        </button>
+                                    ))}
+                                </div>
+                                {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
+                                    <label className="relative flex h-9 items-center rounded-full bg-[var(--huddle-pill)] pl-4 pr-8 focus-within:ring-2 focus-within:ring-ring">
+                                        <span className="mr-2 text-muted-foreground">Voice</span>
+                                        <select
+                                            aria-label={`${agent.name}’s voice`}
+                                            value={liveVoice}
+                                            onChange={(e) => pickVoice(e.target.value)}
+                                            className="max-w-[220px] cursor-pointer appearance-none truncate bg-transparent font-medium text-foreground outline-none"
+                                        >
+                                            {voiceList.voices.map((v) => (
+                                                <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' · default' : ''}</option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute right-3 size-3.5 text-muted-foreground" aria-hidden="true" />
+                                    </label>
+                                )}
+                            </div>
                         )}
                         <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
-                        {!canStart && <p className="pt-2 text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
+                        {!canStart && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
                     </div>
                 </HuddleStep>
             )}
