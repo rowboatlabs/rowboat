@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
-import { ChevronDown } from 'lucide-react'
+import { AudioLines, ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -234,37 +234,43 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             )}
                         </div>
                     </div>
-                    <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-3', wide ? 'pb-[8vh]' : 'pb-8')}>
+                    <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-2', wide ? 'pb-[8vh]' : 'pb-7')}>
                         {liveReady && (
-                            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-                                <div className="flex h-9 items-center gap-1 rounded-full bg-[var(--huddle-pill)] p-1" role="radiogroup" aria-label="Voice engine">
+                            // Compact (2026-12-02, the user: "decrease the size of the voice section"): short labels on
+                            // the switch, and only the voice's name on the picker; its accent is in the list.
+                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                                <div className="flex h-8 items-center rounded-full bg-[var(--huddle-pill)] p-0.5" role="radiogroup" aria-label="Voice engine">
                                     {(['classic', 'live'] as const).map((v) => (
                                         <button
                                             key={v}
                                             type="button"
                                             role="radio"
                                             aria-checked={engine === v}
+                                            aria-label={v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
+                                            title={v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
                                             onClick={() => choose(v)}
                                             className={cn('h-7 whitespace-nowrap rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
                                         >
-                                            {v === 'classic' ? 'Classic voice' : 'GPT-Live (experiment)'}
+                                            {v === 'classic' ? 'Classic' : 'GPT-Live'}
                                         </button>
                                     ))}
                                 </div>
                                 {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
-                                    <label className="relative flex h-9 items-center rounded-full bg-[var(--huddle-pill)] pl-4 pr-8 focus-within:ring-2 focus-within:ring-ring">
-                                        <span className="mr-2 text-muted-foreground">Voice</span>
+                                    <label className="relative flex h-8 items-center gap-1.5 rounded-full bg-[var(--huddle-pill)] pl-3 pr-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
+                                        <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                                        <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
+                                        <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+                                        {/* The system's menu, over the pill: the list says how each sounds. */}
                                         <select
                                             aria-label={`${agent.name}’s voice`}
                                             value={liveVoice}
                                             onChange={(e) => pickVoice(e.target.value)}
-                                            className="max-w-[220px] cursor-pointer appearance-none truncate bg-transparent font-medium text-foreground outline-none"
+                                            className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
                                         >
                                             {voiceList.voices.map((v) => (
                                                 <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' · default' : ''}</option>
                                             ))}
                                         </select>
-                                        <ChevronDown className="pointer-events-none absolute right-3 size-3.5 text-muted-foreground" aria-hidden="true" />
                                     </label>
                                 )}
                             </div>
