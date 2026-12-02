@@ -79,8 +79,15 @@ describe('the chart page', () => {
         mount()
         await screen.findByRole('region', { name: 'Space frontend' })
         drag('tushar', screen.getByRole('region', { name: 'Space frontend' }))
-        drag('priya', document.querySelector<HTMLElement>('[data-chart-member="scout"]')!)
         expect(sent('spaces:addMembers')).toEqual([])
+        expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    it('adds a person dropped on a DRI’s box to its space, since a person runs no space', async () => {
+        mount()
+        await screen.findByRole('region', { name: 'Space frontend' })
+        drag('priya', document.querySelector<HTMLElement>('[data-chart-member="scout"]')!)
+        await waitFor(() => expect(sent('spaces:addMembers')).toEqual([{ orgId: 'org', spaceId: 'frontend', memberIds: ['priya'] }]))
         expect(screen.queryByRole('alertdialog')).toBeNull()
     })
 

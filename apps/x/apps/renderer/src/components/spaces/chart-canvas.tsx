@@ -44,19 +44,22 @@ export interface ChartDrops {
 /** The props that make an element a place to drop on. A box that takes a drag stops it there, so a space under the pointer never also counts as empty canvas. */
 function dropProps(drops: ChartDrops | undefined, target: ChartDropTarget, over: boolean, setOver: (over: boolean) => void) {
     if (!drops) return {}
+    // A DRI's box that will not take what is dragged (a person, say) passes it to its space, which adds them
+    // (2026-12-02): the box is most of a space's node, so a person dropped on it was otherwise dropped on nothing.
+    const passes = target.kind === 'dri'
     return {
         onDragOver: (event: React.DragEvent) => {
+            if (!drops.accepts(target)) { if (!passes) event.stopPropagation(); return }
             event.stopPropagation()
-            if (!drops.accepts(target)) return
             event.preventDefault()
             event.dataTransfer.dropEffect = 'copy'
             if (!over) setOver(true)
         },
         onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) },
         onDrop: (event: React.DragEvent) => {
-            event.stopPropagation()
             setOver(false)
-            if (!drops.accepts(target)) return
+            if (!drops.accepts(target)) { if (!passes) event.stopPropagation(); return }
+            event.stopPropagation()
             event.preventDefault()
             drops.onDrop(target)
         },
