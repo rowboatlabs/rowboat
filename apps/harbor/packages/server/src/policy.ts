@@ -1,5 +1,5 @@
 import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space } from '@rowboat/spaces-protocol';
-import { BUILT_IN_CONNECTION, isConnectionMember } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
 // Who may do what. The service loads the facts (space, membership, message,
@@ -92,6 +92,20 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
 }
 
 /**
+ * The space's own agent is an org admin's switch on a shared space (spec §8
+ * The space agent, 2026-12-02): the agent belongs to whoever turns it on and
+ * its model calls bill to them, while everyone in the space may ask it. An
+ * archived space takes no new member, so it is not turned on there; turning
+ * it off is always allowed. A DM has no admin and no agent of its own.
+ */
+export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };
+  if (enabled && space.archived) return { code: 'invalid_request', message: 'this space is archived' };
+  return null;
+}
+
+/**
  * A space's connections are an org admin's to change (spec §8 Space
  * connections, 2026-11-28): connecting an app shows the whole space what the
  * connecting person's account can see there, and may send its events to Jev,
@@ -129,6 +143,16 @@ export function canRemoveConnectionMember(target: Member | undefined): Decision 
   return { code: 'invalid_request', message: `${target!.displayName} is a connection: disconnect it in the space’s settings` };
 }
 
+/**
+ * A space's own agent leaves its space only through the space's switch (spec
+ * §8 The space agent, 2026-12-02): removed or deleted any other way, the
+ * space would still name an agent that is gone.
+ */
+export function canRemoveSpaceAgent(target: Member | undefined): Decision {
+  if (!isSpaceAgent(target)) return null;
+  return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
+}
+
 /** Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14). */
 export function canDeleteSpace(actor: Member, space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be deleted' };
@@ -164,6 +188,7 @@ export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
 export function canRemoveFromOrg(actor: Member, target: Member): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from the org' };
   if (target.id === actor.id) return { code: 'invalid_request', message: 'you can’t remove yourself from the org' };
+  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target);
   if (target.agentConnection === BUILT_IN_CONNECTION) return { code: 'invalid_request', message: `${target.displayName} is built into the org and can’t be removed` };
   return canRemoveConnectionMember(target);
 }
@@ -280,6 +305,8 @@ export function canReachMember(member: Member): Decision {
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
   // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
   if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
+  // A space's own agent works in its space, on its context, billed for it (spec §8 The space agent, 2026-12-02): no DM, no other space.
+  if (isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: it works only in its space` };
   return null;
 }
 

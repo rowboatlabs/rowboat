@@ -1829,6 +1829,27 @@ export const MIGRATIONS: Migration[] = [
       `create unique index space_connection_calls_approval on space_connection_calls (approval_id) where approval_id is not null`,
     ],
   },
+  {
+    // The space agent (spec §8 The space agent, 2026-12-02): which member a
+    // space's own agent is, and the turns Harbor runs for it. A turn is the
+    // agent loop's append-only event list (@rowboat/agent-runtime), one row
+    // per event in order; a thread's next turn reads the one before it, which
+    // is how the agent remembers a conversation. The agent's own working
+    // record, never part of the space's log, and gone with the space.
+    id: '071-space-agent',
+    statements: [
+      `alter table spaces add column agent_id text`,
+      `create table space_agent_turns (
+        org_id text not null,
+        space_id text not null,
+        turn_id text not null,
+        seq integer not null,
+        event jsonb not null,
+        primary key (org_id, turn_id, seq),
+        constraint space_agent_turns_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
 ];
 
 /**

@@ -220,6 +220,16 @@ export const setSpaceGraph = tool({
   output: z.object({ space: Space }),
 });
 
+export const setSpaceAgent = tool({
+  name: 'set_space_agent',
+  description:
+    'Turn a shared space\'s own agent on or off (org admins only; DMs refuse). While on, the space has an agent ' +
+    'Rowboat runs for it, which anyone in the space can mention; it belongs to, and its model calls bill to, ' +
+    'whoever turned it on. Turning it off deletes that agent. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId, enabled: z.boolean() }),
+  output: z.object({ space: Space }),
+});
+
 export const readGraph = tool({
   name: 'read_graph',
   description:
@@ -1172,6 +1182,7 @@ export const mcpTools = [
   assetHistory,
   diff,
   setSpaceGraph,
+  setSpaceAgent,
   readGraph,
   listConnections,
   listConnectionApps,

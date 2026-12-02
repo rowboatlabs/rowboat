@@ -275,6 +275,7 @@ const HISTORICAL_KEY_ORDER = [
     "asset_history",
     "diff",
     "set_space_graph",
+    "set_space_agent",
     "read_graph",
     "list_connections",
     "list_connection_apps",
@@ -392,6 +393,8 @@ describe("BuiltinTools permission audit", () => {
             archive_space: "prompt",
             // Turning a space's graph on sends its messages to Jev (2026-11-12): the person is asked.
             set_space_graph: "prompt",
+            // A space's own agent bills to whoever turns it on (2026-12-02): the person is asked.
+            set_space_agent: "prompt",
             // Space connections (2026-11-28): connecting an app shows a space what
             // the person's account can see there and bills them, so every change is asked.
             create_connection: "prompt",

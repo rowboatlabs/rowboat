@@ -24,7 +24,7 @@ export type HarborChannel =
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
-  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph'
+  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:setSpaceAgent'
   | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
   | 'spaces:authorizeSpaceConnection' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
@@ -90,6 +90,10 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:renameSpace': async (args) => ({
       space: await getClient(args.orgId).renameSpace(args.spaceId, args.name),
+    }),
+
+    'spaces:setSpaceAgent': async (args) => ({
+      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled),
     }),
 
     'spaces:setSpaceGraph': async (args) => ({

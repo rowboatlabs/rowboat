@@ -1,5 +1,6 @@
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
+import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
 import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
@@ -110,6 +111,7 @@ export class HarborService {
   private readonly superAgents: SuperAgents;
   private readonly graph: Graph;
   private readonly connections: Connections;
+  private readonly spaceAgents: SpaceAgents;
 
   constructor(
     store: Store,
@@ -137,6 +139,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -222,6 +225,16 @@ export class HarborService {
   }
   stopGraph(): Promise<void> {
     return this.graph.stop();
+  }
+  /** The space agent (spec §8 The space agent, 2026-12-02): what turning one on needs, when the deployment has a model for it (runtime.ts). */
+  attachSpaceAgents(deps: SpaceAgentDeps): void {
+    this.spaceAgents.attach(deps);
+  }
+  get spaceAgentAvailable(): boolean {
+    return this.spaceAgents.available;
+  }
+  setSpaceAgent(ctx: ActorCtx, spaceId: string, input: SetSpaceAgentInput): Promise<Space> {
+    return this.spaceAgents.setEnabled(ctx, spaceId, input);
   }
   setSpaceGraph(ctx: ActorCtx, spaceId: string, input: SetSpaceGraphInput): Promise<Space> {
     return this.graph.setEnabled(ctx, spaceId, input);
