@@ -1,6 +1,8 @@
 import {
   ConnectorCapabilities,
   JEV_KIND,
+  aloneWithSpaceAgent,
+  takesUnaddressed,
   type ActingMode,
   type Approval,
   type ApprovalClose,
@@ -87,8 +89,8 @@ export class Invocations {
 
   /**
    * The agents a new message invokes: the agents it mentions, the agent in a
-   * DM, and in a shared space's thread the agent a person's unaddressed reply
-   * follows up (followedUp). Each agent member other than the author gets an
+   * DM, and in a shared space the agent a person's unaddressed message goes
+   * to (followedUp). Each agent member other than the author gets an
    * invocation: refused (no shared space, personal, or past the hop limit),
    * pending (its conversation is free, or its turn is waiting on a person,
    * which this answers, or its turn is working and the connector steers,
@@ -110,7 +112,7 @@ export class Invocations {
     const invoked = new Set(message.mentions);
     if (space.kind === 'direct') for (const id of space.participants ?? []) invoked.add(id);
     else {
-      const followed = await this.followedUp(ctx, space.id, message);
+      const followed = await this.followedUp(ctx, space, message);
       if (followed) invoked.add(followed);
     }
     for (const agentId of invoked) {
@@ -166,32 +168,44 @@ export class Invocations {
   }
 
   /**
-   * The agent a thread reply follows up without a mention (spec §8, amended
-   * 2026-10-27): a person's own reply, acting directly, that mentions nobody
-   * (no member, @here or Ro) and is not sent to people only continues the
-   * conversation with the agent its author most recently invoked in that
-   * thread. Only that one, so a reply never starts two agents. A refused
-   * invocation does not count, since it never reached the agent, and neither
-   * does Ro, which tags and never converses (§8 Jev). Policy then applies as
-   * to a mention. Amended 2026-11-05 ("reply ux" in Main): only while that
-   * conversation is the thread's latest, so the message before the reply is
-   * the agent's own or the author's to it; otherwise the reply is to people.
+   * The agent a person's message reaches without a mention (spec §8, amended
+   * 2026-10-27): a person's own message, acting directly, that mentions
+   * nobody (no member, @here or Ro) and is not sent to people only. Only one
+   * agent, so a message never starts two, and policy then applies as to a
+   * mention.
+   *
+   * - In a space where its own agent is the only one listening
+   *   (aloneWithSpaceAgent, 2026-12-02, "agent onboarding" in rowboat): that
+   *   agent, thread or not, as in a DM. A new org's founder talks to it
+   *   before learning mentions; a second person ends it.
+   * - In a thread: the agent its author most recently invoked there (a
+   *   refused invocation never reached it; Ro tags and never converses), else
+   *   (2026-12-02) the agent that started the thread, if it takes
+   *   unaddressed messages (takesUnaddressed). Amended 2026-11-05 ("reply ux"
+   *   in Main): only while that conversation is the thread's latest, so the
+   *   message before the reply is the agent's own or the author's to it;
+   *   otherwise the reply is to people.
    */
-  private async followedUp(ctx: ActorCtx, spaceId: string, message: Message): Promise<string | undefined> {
-    if (!message.threadRoot || message.peopleOnly || ctx.agent || message.author.actingMode !== 'direct') return undefined;
+  private async followedUp(ctx: ActorCtx, space: Space, message: Message): Promise<string | undefined> {
+    if (message.peopleOnly || ctx.agent || message.author.actingMode !== 'direct') return undefined;
     if (message.mentions.length > 0 || message.mentionsHere || message.mentionsRowboat) return undefined;
+    const authorId = message.author.memberId;
+    if (space.agentId && aloneWithSpaceAgent(space, await this.k.store.listSpaceMembers(space.id), authorId)) return space.agentId;
+    if (!message.threadRoot) return undefined;
+    const spaceId = space.id;
     const invocations = await this.k.store.listSpaceInvocations(spaceId, message.threadRoot, LIST_LIMIT);
     let agentId: string | undefined;
     for (const i of invocations) {
-      if (i.trigger.authorId !== message.author.memberId || i.state === 'refused') continue;
+      if (i.trigger.authorId !== authorId || i.state === 'refused') continue;
       if ((await this.k.store.getMember(i.agentId))?.agentKind === JEV_KIND) continue;
       agentId = i.agentId;
       break;
     }
+    const root = await this.k.store.getMessage(spaceId, message.threadRoot);
+    if (!agentId && root && takesUnaddressed(await this.k.store.getMember(root.author.memberId), authorId)) agentId = root.author.memberId;
     if (!agentId) return undefined;
     // Ro's cc lines only tag, so they are not the conversation's latest.
     const earlier = (await this.k.store.listThread(spaceId, message.threadRoot, { beforeOffset: message.offset, limit: 10 })).reverse();
-    const root = await this.k.store.getMessage(spaceId, message.threadRoot);
     let previous: Message | undefined;
     for (const m of [...earlier, ...(root ? [root] : [])]) {
       if ((await this.k.store.getMember(m.author.memberId))?.agentKind === JEV_KIND) continue;
@@ -200,7 +214,7 @@ export class Invocations {
     }
     if (!previous) return undefined;
     if (previous.author.memberId === agentId) return agentId;
-    const toAgent = previous.author.memberId === message.author.memberId
+    const toAgent = previous.author.memberId === authorId
       && invocations.some((i) => i.agentId === agentId && i.trigger.messageId === previous.id);
     return toAgent ? agentId : undefined;
   }

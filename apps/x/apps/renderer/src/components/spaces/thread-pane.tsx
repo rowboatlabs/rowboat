@@ -639,7 +639,7 @@ export function ThreadPane({
         () => (hasMoreAfter || !root ? [] : [root, ...messages.filter((m) => !m.pending && !m.failed)]),
         [hasMoreAfter, root, messages],
     )
-    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread)
+    const followUp = useFollowUpAgent(org.id, space.id, rootMessageId, org.memberId, followUpThread, space)
     const [peopleOnly, setPeopleOnly] = useState(false)
     const [draftMentions, setDraftMentions] = useState(false)
 

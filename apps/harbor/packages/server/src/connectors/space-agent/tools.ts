@@ -25,12 +25,14 @@ type ToolResult = { output: JsonValue; isError: boolean };
 /**
  * Agent-face tools a space agent is not given: what reaches outside its space
  * or changes the org (it has no business there, and policy would refuse most
- * anyway), and its own switch.
+ * anyway), and its own switch. Not create_invite (2026-12-02, "agent
+ * onboarding" in rowboat): bringing the team in is part of setting a space
+ * up, and the agent is in this one space only, so its links name no other.
  */
 const WITHHELD = new Set([
   'set_space_agent', 'update_profile', 'create_space', 'delete_space', 'rename_space', 'archive_space', 'unarchive_space',
   'set_space_visibility', 'set_default_space', 'join_space', 'browse_spaces', 'leave_space', 'open_direct',
-  'remove_org_member', 'set_member_role', 'get_org_settings', 'set_invite_policy', 'create_invite',
+  'remove_org_member', 'set_member_role', 'get_org_settings', 'set_invite_policy',
   'set_space_graph', 'create_connection', 'authorize_connection', 'update_connection', 'delete_connection', 'mark_all_read',
 ]);
 

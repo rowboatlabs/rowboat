@@ -269,6 +269,44 @@ export function isConnectionMember(member: { kind?: string; agentKind?: string |
   return member?.kind === 'agent' && member.agentKind === CONNECTION_KIND;
 }
 
+/** Integrations that answer only commands (2026-10-03): a reply in words would get "I don't know". */
+export const COMMAND_CONNECTIONS: readonly string[] = ['posthog', 'cal', 'attio'];
+
+/**
+ * Whether a person's message that mentions nobody may reach this agent
+ * (spec §8, amended 2026-12-02, "agent onboarding" in rowboat): a reply in a
+ * thread the agent started, and in a space where its own agent is the only
+ * one listening, every message. Not Ro, which tags and never converses; not
+ * a connection's member, which no one asks anything; not a command bot; not
+ * someone else's personal agent, which would only refuse. Harbor and the
+ * composers decide with this one rule.
+ */
+export function takesUnaddressed(
+  member: { kind?: string; agentKind?: string | undefined; agentConnection?: string | undefined; personal?: boolean | undefined; ownerId?: string | undefined } | undefined,
+  authorId: string,
+): boolean {
+  if (member?.kind !== 'agent') return false;
+  if (member.agentKind === JEV_KIND || member.agentKind === CONNECTION_KIND) return false;
+  if (member.agentConnection && COMMAND_CONNECTIONS.includes(member.agentConnection)) return false;
+  return !(member.personal && member.ownerId !== authorId);
+}
+
+/**
+ * Whether a shared space is one person and its own agent (2026-12-02): the
+ * first space a new org's founder lands in. There every message the person
+ * sends reaches the agent, as in a DM, so a new user talks to it before
+ * learning mentions. Other agents don't count; a second person ends it.
+ */
+export function aloneWithSpaceAgent(
+  space: { kind?: string; agentId?: string | undefined },
+  members: ReadonlyArray<{ id: string; kind?: string; deactivatedAt?: string | undefined; removedAt?: string | undefined }>,
+  authorId: string,
+): boolean {
+  if (space.kind !== 'shared' || !space.agentId) return false;
+  const people = members.filter((m) => m.kind === 'human' && !m.deactivatedAt && !m.removedAt);
+  return people.length === 1 && people[0]!.id === authorId;
+}
+
 /**
  * What a super agent may ask for (spec §4 Agent members, 2026-11-02): an
  * agent Rowboat runs (no connection, one of MARITIME_AGENTS), or any pair in
@@ -1007,7 +1045,7 @@ export const Message = z.object({
   calendarEntry: CalendarEntry.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
-  /** A thread reply its author sent to people only (NewMessage.peopleOnly, 2026-10-27). Written once. */
+  /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */
   peopleOnly: z.literal(true).optional(),
   /**
    * A root whose thread is archived (archiveThread, 2026-11-03, "archive

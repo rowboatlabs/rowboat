@@ -139,7 +139,7 @@ export class HarborService {
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
-    this.spaceAgents = new SpaceAgents(this.k, this.spaces);
+    this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -515,8 +515,16 @@ export class HarborService {
   joinSpace(ctx: ActorCtx, spaceId: string): Promise<{ space: Space; membership: Membership }> {
     return this.spaces.joinSpace(ctx, spaceId);
   }
-  createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
-    return this.spaces.createSpace(ctx, name, visibility, opts);
+  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
+    const space = await this.spaces.createSpace(ctx, name, visibility, opts);
+    // Every new shared space starts with its agent, as its creator (2026-12-02,
+    // SpaceAgents.onNewSpace). Best effort: no model, no account to bill, or an
+    // agent creating the space, and the space starts without one.
+    if (ctx.agent || !this.spaceAgents.available) return space;
+    return this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
+      console.error(`[harbor] space ${space.id} starts without its agent:`, err instanceof Error ? err.message : err);
+      return space;
+    });
   }
   renameSpace(ctx: ActorCtx, spaceId: string, input: RenameSpaceInput): Promise<Space> {
     return this.spaces.renameSpace(ctx, spaceId, input);
