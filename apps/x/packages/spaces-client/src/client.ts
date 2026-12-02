@@ -1220,9 +1220,9 @@ export class SpacesClient {
     return this.request('GET', routes.myTasks.path, routes.myTasks.response);
   }
 
-  // --- the org chart (api.ts, 2026-12-01, "pods, org charts and tasks"; a pod points at its channel since 2026-12-02) ---
+  // --- the org chart (api.ts, 2026-12-01, "pods, org charts and tasks"; positions and named teams since 2026-12-02) ---
 
-  /** The org chart as this member may see it: the pods whose spaces they can read, and those pods' positions (api.ts getChart). Read it again on a `chart_changed` frame. */
+  /** The org chart as this member may see it: the positions and named teams whose channels they can read (api.ts getChart). Read it again on a `chart_changed` frame. */
   async getChart(): Promise<Chart> {
     return this.request('GET', routes.getChart.path, routes.getChart.response);
   }
@@ -1230,7 +1230,7 @@ export class SpacesClient {
   /**
    * Apply a batch of chart changes, in order, all or none (api.ts applyChart).
    * A person's direct act: Harbor refuses it from an agent, and from a member
-   * who manages none of the pods it changes, with why. `proposal` names the
+   * who manages none of the positions it changes, with why. `proposal` names the
    * proposal these changes came from, which is then marked applied.
    */
   async applyChart(ops: ChartOp[], proposal?: { spaceId: string; id: string }): Promise<ChartApplyResult> {

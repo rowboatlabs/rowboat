@@ -864,15 +864,15 @@ export const setAutonomy = tool({
 export const readChart = tool({
   name: 'read_chart',
   description:
-    'The org chart as you may see it. `pods` are the teams: each has an `id`, a `name`, and a channel, the ' +
-    'space its holders talk and work in (`spaceId`, `spaceName`); several pods may share one channel. A ' +
-    'channel may be autonomous (`autonomous`), run by its DRI (`dri`, a member id). A pod may sit under ' +
-    'another (`parent`, a pod id; `parentHidden` when it is under a pod you cannot see). ' +
-    '`positions` are the jobs in them (`podId`): a `title`, the `holder` (a member id, or absent when it is open), ' +
-    'whether it is its pod\'s `lead`, its `manual` (a file in the pod\'s channel saying what the job owns and ' +
-    'how to do it: read it with read_asset), and the work that follows it (`liveTasks`, `current`). A ' +
-    'position reports to its pod\'s lead, and a lead to the lead of the pod above. Find your own positions ' +
-    'by your member id in `holder`, and read their manuals before you work in those pods.',
+    'The org chart as you may see it: one tree of positions. Each position is a job: a `title`, the `holder` ' +
+    '(a member id, or absent when it is open), `reportsTo` (the position it reports to; absent at the top, and ' +
+    '`reportsToHidden` when you cannot see it), its `manual` (a file in its channel saying what the job owns and ' +
+    'how to do it: read it with read_asset), its channel (`spaceId`), and the work that follows it (`liveTasks`, ' +
+    '`current`). People and agents report alike. `teams` are names on a manager\'s position (`headId`), covering ' +
+    'it and everything under it down to the next named team; each has a channel (`spaceId`, `spaceName`), which may ' +
+    'be autonomous (`autonomous`) and run by its DRI (`dri`). Positions under no named team are the default team, ' +
+    'whose channel is `defaultSpace`. Find your own positions by your member id in `holder`, and read their manuals ' +
+    'before you work in their channels.',
   input: z.object({}),
   output: Chart,
 });
@@ -882,24 +882,23 @@ export const proposeChart = tool({
   description:
     'Propose changes to the org chart for a person to apply; nothing changes until they do. Pass `ops`, a ' +
     'list applied in order, all or none: ' +
-    '{op: "create_pod", ref: "new:<name>", name, visibility?: "open"|"private", purpose?, parent?, lead?: {ref?, title?, holder?, manual?}, space?, autonomous?: false} ' +
-    'makes a pod with its lead position; its channel is a new autonomous space named after it (its DRI is the lead ' +
-    'when the lead is a team agent), or a regular one with autonomous: false, or, with `space`, an existing space ' +
-    'id you are a member of or the ref of a pod made earlier in the list, to share that channel; ' +
-    '{op: "adopt_space", spaceId, purpose?, parent?, lead?} makes a pod in an existing space, named after it; ' +
-    '{op: "update_pod", pod, name?, purpose?, parent?, space?} renames a pod, moves it (parent: null makes it ' +
-    'top-level), or moves it to another channel; ' +
-    '{op: "remove_pod", pod} takes it off the chart and leaves its space; ' +
-    '{op: "create_position", pod, title, holder?, manual?, count?, ref?} adds positions to a pod; ' +
-    '{op: "update_position", position, title?, holder?, manual?, pod?, lead?: true} renames, fills (holder), ' +
-    'empties (holder: null), moves it, or makes it the lead; {op: "remove_position", position} deletes it. ' +
-    'A `parent`, `pod` or `position` is an id from read_chart (a pod\'s `id`, not its space), or the `ref` of ' +
-    'something made earlier in the same list. A `manual` is {assetId} for a file already in the pod\'s channel, ' +
-    'or {path, content} to write one. A holder is a person or a team agent, never a personal agent, and holds one ' +
-    'position per pod; the lead of a top-level pod must be a person. In place of `ops`, pass `template` ' +
-    '("startup") with `leads`, the member id of the person who will hold its top-level lead positions. The ' +
-    'proposal is posted as a card in `spaceId` (in `threadRoot` when you pass the thread you were asked in), with ' +
-    'your `note`. The card mentions no one: say in the thread who should review it.',
+    '{op: "create_position", ref?: "new:<name>", title, reportsTo?, holder?, manual?, count?} adds positions under ' +
+    '`reportsTo` (none: at the top, which a person must hold); ' +
+    '{op: "update_position", position, title?, holder?, manual?, reportsTo?} renames, fills (holder), empties ' +
+    '(holder: null) or moves it with everything under it (reportsTo; null puts it at the top); ' +
+    '{op: "remove_position", position} deletes it, and its reports then report to its manager; ' +
+    '{op: "name_team", position, ref?, name, purpose?, space?, visibility?, autonomous?: false} names a team on a ' +
+    'manager\'s position: its channel is a new autonomous space named after it (its DRI is the head when that is a ' +
+    'team agent), or a regular one with autonomous: false, or, with `space`, an existing space id you are a member of ' +
+    'or the ref of a team named earlier in the list; ' +
+    '{op: "update_team", team, name?, purpose?, space?} renames it, or moves it to another channel; ' +
+    '{op: "unname_team", team} takes the name off and leaves its space. ' +
+    'A `position` or `team` is an id from read_chart, or the `ref` of something made earlier in the same list. A ' +
+    '`manual` is {assetId} for a file already in the position\'s channel, or {path, content} to write one. A holder ' +
+    'is a person or a team agent, never a personal agent. In place of `ops`, pass `template` ("startup") with ' +
+    '`leads`, the member id of the person who will hold its top positions. The proposal is posted as a card in ' +
+    '`spaceId` (in `threadRoot` when you pass the thread you were asked in), with your `note`. The card mentions no ' +
+    'one: say in the thread who should review it.',
   input: z.object({
     spaceId: SpaceId,
     ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX).optional(),

@@ -52,8 +52,8 @@ import {
   type StoredPollVote,
   type StoredReaction,
   type StoredSpaceBlob,
-  type StoredPod,
   type StoredPosition,
+  type StoredTeam,
   type StoredOrgImage,
   type ThreadReadMark,
   type UnreadThreadRow,
@@ -366,15 +366,15 @@ function withSummary(body: string, summary: string | undefined): string {
   return summary ? `${summary}\n${body}` : body;
 }
 
-interface PodRow { id: string; space_id: string; parent: string | null; data: Omit<StoredPod, 'id' | 'spaceId' | 'parent'> }
-interface PositionRow { id: string; pod_id: string; holder: string | null; data: Omit<StoredPosition, 'podId' | 'id' | 'holder'> }
-
-function rowToPod(r: PodRow): StoredPod {
-  return { ...r.data, id: r.id, spaceId: r.space_id, ...(r.parent !== null ? { parent: r.parent } : {}) };
-}
+interface PositionRow { id: string; reports_to: string | null; holder: string | null; data: Omit<StoredPosition, 'id' | 'reportsTo' | 'holder'> }
+interface TeamRow { id: string; head_id: string; space_id: string; data: Omit<StoredTeam, 'id' | 'headId' | 'spaceId'> }
 
 function rowToPosition(r: PositionRow): StoredPosition {
-  return { ...r.data, id: r.id, podId: r.pod_id, ...(r.holder !== null ? { holder: r.holder } : {}) };
+  return { ...r.data, id: r.id, ...(r.reports_to !== null ? { reportsTo: r.reports_to } : {}), ...(r.holder !== null ? { holder: r.holder } : {}) };
+}
+
+function rowToTeam(r: TeamRow): StoredTeam {
+  return { ...r.data, id: r.id, headId: r.head_id, spaceId: r.space_id };
 }
 
 function rowToMessage(r: MessageRow): Message {
@@ -2529,71 +2529,48 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
-  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; pods point at spaces 2026-12-02) ---
-
-  async listPods(): Promise<StoredPod[]> {
-    // Org-scoped through the space, as getSpace is.
-    const rows = await this.sql.query<PodRow>('select p.id, p.space_id, p.parent, p.data from pods p join spaces s on s.id = p.space_id where s.org_id = $1 order by p.id', [this.orgId]);
-    return rows.map(rowToPod);
-  }
-
-  async listPodsIn(spaceId: string): Promise<StoredPod[]> {
-    const rows = await this.sql.query<PodRow>('select p.id, p.space_id, p.parent, p.data from pods p join spaces s on s.id = p.space_id where s.org_id = $1 and p.space_id = $2 order by p.id', [this.orgId, spaceId]);
-    return rows.map(rowToPod);
-  }
-
-  async putPod(pod: StoredPod): Promise<void> {
-    const { id, spaceId, parent, ...data } = pod;
-    await this.sql.query(
-      `insert into pods (id, space_id, parent, data) values ($1, $2, $3, $4::jsonb)
-       on conflict (id) do update set space_id = excluded.space_id, parent = excluded.parent, data = excluded.data`,
-      [id, spaceId, parent ?? null, JSON.stringify(data)],
-    );
-  }
-
-  async deletePod(id: string): Promise<void> {
-    await this.sql.query('delete from positions where pod_id = $1', [id]);
-    await this.sql.query('delete from pods where id = $1', [id]);
-  }
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
 
   async listPositions(): Promise<StoredPosition[]> {
-    const rows = await this.sql.query<PositionRow>(
-      'select q.id, q.pod_id, q.holder, q.data from positions q join pods p on p.id = q.pod_id join spaces s on s.id = p.space_id where s.org_id = $1 order by q.id',
-      [this.orgId],
-    );
+    const rows = await this.sql.query<PositionRow>('select id, reports_to, holder, data from positions where org_id = $1 order by id', [this.orgId]);
     return rows.map(rowToPosition);
   }
 
   async putPosition(position: StoredPosition): Promise<void> {
-    const { podId, id, holder, ...data } = position;
+    const { id, reportsTo, holder, ...data } = position;
     await this.sql.query(
-      `insert into positions (id, pod_id, holder, data) values ($1, $2, $3, $4::jsonb)
-       on conflict (id) do update set pod_id = excluded.pod_id, holder = excluded.holder, data = excluded.data`,
-      [id, podId, holder ?? null, JSON.stringify(data)],
+      `insert into positions (id, org_id, reports_to, holder, data) values ($1, $2, $3, $4, $5::jsonb)
+       on conflict (id) do update set reports_to = excluded.reports_to, holder = excluded.holder, data = excluded.data`,
+      [id, this.orgId, reportsTo ?? null, holder ?? null, JSON.stringify(data)],
     );
   }
 
   async deletePosition(id: string): Promise<void> {
-    await this.sql.query('delete from positions where id = $1', [id]);
+    await this.sql.query('delete from positions where org_id = $1 and id = $2', [this.orgId, id]);
   }
 
-  async listPositionsHeldBy(spaceId: string, memberId: string): Promise<StoredPosition[]> {
-    const rows = await this.sql.query<PositionRow>(
-      `select q.id, q.pod_id, q.holder, q.data from positions q join pods p on p.id = q.pod_id
-       where p.space_id = $1 and q.holder = $2 order by (q.data->>'lead')::boolean desc, q.id`,
-      [spaceId, memberId],
-    );
-    return rows.map(rowToPosition);
+  async listTeams(): Promise<StoredTeam[]> {
+    // Org-scoped through the space, as getSpace is.
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 order by t.id', [this.orgId]);
+    return rows.map(rowToTeam);
   }
 
-  async vacatePositions(spaceId: string, memberId: string): Promise<StoredPosition[]> {
-    const rows = await this.sql.query<PositionRow>(
-      `update positions q set holder = null from pods p
-       where p.id = q.pod_id and p.space_id = $1 and q.holder = $2
-       returning q.id, q.pod_id, q.holder, q.data`,
-      [spaceId, memberId],
+  async listTeamsIn(spaceId: string): Promise<StoredTeam[]> {
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 and t.space_id = $2 order by t.id', [this.orgId, spaceId]);
+    return rows.map(rowToTeam);
+  }
+
+  async putTeam(team: StoredTeam): Promise<void> {
+    const { id, headId, spaceId, ...data } = team;
+    await this.sql.query(
+      `insert into teams (id, head_id, space_id, data) values ($1, $2, $3, $4::jsonb)
+       on conflict (id) do update set space_id = excluded.space_id, data = excluded.data`,
+      [id, headId, spaceId, JSON.stringify(data)],
     );
-    return rows.map(rowToPosition);
+  }
+
+  async deleteTeam(id: string): Promise<void> {
+    await this.sql.query('delete from teams where id = $1', [id]);
   }
 
   async putChartProposal(proposal: ChartProposal): Promise<void> {

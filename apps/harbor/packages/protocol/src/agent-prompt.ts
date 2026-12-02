@@ -99,11 +99,11 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
   const where = invocation.where.spaceKind === 'direct' ? 'a direct message' : `the space "${invocation.where.spaceName}"`;
   // An autonomous space tells every agent asked for something there what it is for, and its DRI that it runs it (2026-12-02).
   const autonomy = invocation.where.autonomy;
-  // A pod tells its agents their job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
-  // It stands beside the channel's autonomy since 2026-12-02: a pod's channel is autonomous by default.
+  // A position tells its holder its job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
+  // It stands beside the channel's autonomy since 2026-12-02: a named team's channel is autonomous by default.
   const held = invocation.where.position;
   const job = held
-    ? `In this space you hold the position "${held.title}"${held.lead ? ', its lead' : ''}. ` +
+    ? `In this space you hold the position "${held.title}"${held.lead ? ', the head of its team' : ''}. ` +
       (held.manual ? `Its manual is the file ${held.manual} in this space: read it with read_asset before you work, and follow it. ` : '')
     : '';
   const position = job + (!autonomy

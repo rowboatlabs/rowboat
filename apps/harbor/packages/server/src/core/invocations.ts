@@ -1,3 +1,4 @@
+import { positionsHeldIn } from './positions.js';
 import {
   CHARTER_PATH,
   ConnectorCapabilities,
@@ -397,18 +398,19 @@ export class Invocations {
   }
 
   /**
-   * The position the agent holds in a pod whose channel is this space, for
-   * its connector to tell it (2026-12-01, "pods, org charts and tasks"): its
-   * title, and the path of its manual when that file is still there. Pods
-   * may share a channel since 2026-12-02; an agent holding positions in
-   * several is told the first, a lead first.
+   * The position the agent holds whose channel is this space, for its
+   * connector to tell it (2026-12-01, "pods, org charts and tasks"): its
+   * title, whether it heads a named team, and the path of its manual when
+   * that file is still there. Holding several there (2026-12-02), it is told
+   * of the one highest on the chart.
    */
   private async positionHeld(space: Space, agentId: string): Promise<{ position?: NonNullable<Invocation['where']['position']> }> {
     if (space.kind !== 'shared') return {};
-    const held = (await this.k.store.listPositionsHeldBy(space.id, agentId))[0];
+    const held = (await positionsHeldIn(this.k, space.id, agentId))[0];
     if (!held) return {};
+    const lead = (await this.k.store.listTeams()).some((t) => t.headId === held.id);
     const manual = held.manual ? await this.k.store.getAssetById(space.id, held.manual) : undefined;
-    return { position: { title: held.title, lead: held.lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
+    return { position: { title: held.title, lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
   }
 
   /**

@@ -506,32 +506,33 @@ export function canApplyChart(ctx: { agent?: boolean }, actingMode: string): Dec
 }
 
 /**
- * Managing a pod: an admin, or a person who leads it or a pod above it
- * (`leads`, worked out by the caller from the chart as it stood before the
- * change). It covers the pod's positions, what it is for, and the pods made
- * under it.
+ * Managing part of the chart (2026-12-02, positions and teams): an admin, or
+ * a person who holds a position above it (`above`, worked out by the caller
+ * from the chart as it stood before the change), as a manager edits their
+ * subtree. Adding under a position is managing that position's place: its
+ * holder may, as a manager asks for headcount.
  */
-export function canManagePod(actor: Member, leads: boolean, podName: string): Decision {
-  if (actor.role === 'admin' || leads) return null;
-  return { code: 'forbidden', message: `only an admin, or the person who leads ${podName} or a pod above it, can change it` };
+export function canManagePosition(actor: Member, above: boolean, what: string): Decision {
+  if (actor.role === 'admin' || above) return null;
+  return { code: 'forbidden', message: `only an admin, or a person who holds a position above ${what}, can change it` };
 }
 
 /**
- * Changing a pod is an act in its channel (spec §5 Pods and the org chart),
- * so whoever changes it is a member of that space, an admin included: the
- * same rule as `canAccessSpace`, said for the chart, where "join this space
- * to post" would tell an admin nothing. Putting a pod in a space that
- * already exists, to share it, is the same act (2026-12-02).
+ * A change to the chart is an act in the channel of what it changes (spec
+ * §5 The org chart and teams), so whoever makes it is a member of that
+ * space, an admin included: the same rule as `canAccessSpace`, said for the
+ * chart, where "join this space to post" would tell an admin nothing.
+ * Putting a team in a space that already exists, to share it, is the same act.
  */
-export function canChangePodIn(space: Space, membership: Membership | undefined): Decision {
+export function canChangeChartIn(space: Space, membership: Membership | undefined): Decision {
   if (membership) return null;
-  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: changing a pod is an act in its space` };
+  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: a change to the chart is an act in its channel` };
 }
 
-/** A top-level pod has no lead above it to answer for it, so making one, or making a pod top-level, is an admin's. */
+/** A root position has no one above it to answer for it, so making one, or moving a position to or from the top, is an admin's. */
 export function canPlaceAtTop(actor: Member): Decision {
   if (actor.role === 'admin') return null;
-  return { code: 'forbidden', message: 'only an admin can make a top-level pod' };
+  return { code: 'forbidden', message: 'only an admin can make or move a position at the top of the chart' };
 }
 
 /**

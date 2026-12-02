@@ -1,3 +1,4 @@
+import { positionsHeldIn } from './positions.js';
 import {
   TASK_LIST_MAX,
   taskIsLive,
@@ -380,12 +381,12 @@ export class Tasks {
   }
 
   /**
-   * The position a member holds in this space, as a task records it; nothing
-   * when the space is no pod's channel or they hold none. In a channel pods
-   * share (2026-12-02) it is the first they hold, a lead first.
+   * The position a member holds whose channel is this space, as a task
+   * records it; nothing when they hold none there. Holding several there
+   * (2026-12-02), it is the one highest on the chart.
    */
   private async positionOf(spaceId: string, memberId: string | undefined): Promise<{ position?: string }> {
-    const held = memberId ? (await this.k.store.listPositionsHeldBy(spaceId, memberId))[0] : undefined;
+    const held = memberId ? (await positionsHeldIn(this.k, spaceId, memberId))[0] : undefined;
     return held ? { position: held.id } : {};
   }
 

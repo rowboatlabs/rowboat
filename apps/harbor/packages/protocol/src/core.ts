@@ -949,36 +949,42 @@ export type Task = z.infer<typeof Task>;
 export const PositionId = Ulid;
 export type PositionId = z.infer<typeof PositionId>;
 
-/**
- * A pod's own id (2026-12-02, Arjun: "by default each pod is a separate
- * autonomous channel, but the user can change that so pods share the same
- * channel"). A pod was its space until then; now it is its own record that
- * points at one, so several pods can share a channel.
- */
-export const PodId = Ulid;
-export type PodId = z.infer<typeof PodId>;
+/** A named team's own id (2026-12-02). */
+export const TeamId = Ulid;
+export type TeamId = z.infer<typeof TeamId>;
 
 /**
- * A position in a pod (2026-12-01, "pods, org charts and tasks" in rowboat):
- * a job, kept apart from whoever does it. It has a title, at most one
- * holder, a person or a team agent, and a manual, a file in the pod's space
- * that says what the job owns and how to do it; several positions may share
- * one. Exactly one position in a pod is its `lead`. Who a position reports
- * to is not stored: it is its pod's lead, and a lead reports to the lead of
- * the pod above (chart.ts `reportsTo`).
+ * A position on the org chart (2026-12-01, "pods, org charts and tasks" in
+ * rowboat; one tree since 2026-12-02, Arjun: "a team is a named collection
+ * of positions … not every position is part of a named team"): a job, kept
+ * apart from whoever does it. It has a title, at most one holder, a person or
+ * a team agent, a manual, a file in its channel that says what the job owns
+ * and how to do it, and the position it reports to, which is stored. People
+ * and agents report alike, an agent to an agent too. A position that reports
+ * to no one is a root, and is held by a person.
  *
- * `liveTasks` and `current` are worked out when the chart is read: the tasks
- * in the pod's space that follow this position and are not done or
- * cancelled, and the one being worked on.
+ * Its channel (`spaceId`) is worked out, never stored: the space of the
+ * nearest named team at or above it (`teamId`), else the org's default
+ * space; absent when the org has none. `liveTasks` and `current` are worked
+ * out when the chart is read: the live tasks in its channel that follow it,
+ * and the one being worked on.
+ *
+ * A reader is told of a position when they can read its channel (one with
+ * no channel, everyone). `reportsTo` is present when they can see that
+ * position too; when they cannot, `reportsToHidden` says only that there is
+ * one.
  */
 export const Position = z.object({
   id: PositionId,
-  /** The pod it is in (a PodId since 2026-12-02; it was the pod's space before). */
-  podId: PodId,
   title: z.string().min(1).max(120),
-  lead: z.boolean(),
   holder: MemberId.optional(),
   manual: z.object({ assetId: AssetId, path: z.string() }).optional(),
+  reportsTo: PositionId.optional(),
+  reportsToHidden: z.boolean().optional(),
+  /** The nearest named team at or above it, absent in the default team. */
+  teamId: TeamId.optional(),
+  /** Its channel, absent when it is in the default team and the org has no default space. */
+  spaceId: SpaceId.optional(),
   liveTasks: z.number().int().nonnegative().default(0),
   current: z.object({ taskId: TaskId, title: z.string(), status: TaskStatus }).optional(),
   createdBy: Attribution,
@@ -989,105 +995,100 @@ export const Position = z.object({
 export type Position = z.infer<typeof Position>;
 
 /**
- * A pod (2026-12-01, "pods, org charts and tasks" in rowboat): a team on
- * the org chart, with what it is for, the pod it is under, and its
- * positions. Since 2026-12-02 it is its own record with its own name, and
- * points at a space, its channel (`spaceId`), where its holders talk, its
- * manuals live and its tasks are. A new pod gets a channel of its own, open
- * and autonomous; pods may share one. The channel's `visibility`,
- * `archived`, `autonomous` and `dri` are the space's own, read with it: the
- * DRI is a setting of the channel, never of the pod.
- *
- * A reader is told of a pod only when they can read its space. `parent` is
- * present when they can read the pod above too; when they cannot,
- * `parentHidden` says only that there is one.
+ * A named team (2026-12-02, Arjun: "a named team is a convenience, when a
+ * few positions are governed by a manager … a named team could default to a
+ * separate channel"): a name on a manager's position, its head, covering it
+ * and every position under it down to the next named team. Teams nest by
+ * definition. A team has a channel, a space (`spaceId`) whose name,
+ * visibility, archive state, autonomy and DRI are read with it; by default
+ * one of its own, open and autonomous, and several teams may share one.
+ * Positions under no named team are the org's default team, whose channel
+ * is the default space (Chart.defaultSpace).
  */
-export const Pod = z.object({
-  id: PodId,
+export const Team = z.object({
+  id: TeamId,
+  headId: PositionId,
   name: z.string().min(1).max(128),
+  purpose: z.string().min(1).max(1_000).optional(),
   spaceId: SpaceId,
-  /** Its channel's name, which is the pod's own unless the channel is shared or was renamed. */
   spaceName: z.string(),
   visibility: SpaceVisibility,
   archived: z.boolean(),
-  /** Whether its channel is autonomous, and the channel's DRI (spec §5 Autonomous spaces). */
   autonomous: z.boolean().default(false),
   dri: MemberId.optional(),
-  purpose: z.string().min(1).max(1_000).optional(),
-  parent: PodId.optional(),
-  parentHidden: z.boolean().optional(),
-  /** The tasks in the pod's channel that are not done or cancelled: a shared channel's, for each pod in it. */
+  /** The live tasks in its channel. */
   liveTasks: z.number().int().nonnegative().default(0),
   createdBy: Attribution,
   createdAt: z.iso.datetime(),
   updatedBy: Attribution.optional(),
   updatedAt: z.iso.datetime().optional(),
 });
-export type Pod = z.infer<typeof Pod>;
+export type Team = z.infer<typeof Team>;
 
-/** The org chart as one reader may see it: the pods whose spaces they can read, and those pods' positions. */
-export const Chart = z.object({ pods: z.array(Pod), positions: z.array(Position) });
+/** The org chart as one reader may see it: the positions and named teams whose channels they can read, and the default team's channel. */
+export const Chart = z.object({
+  positions: z.array(Position),
+  teams: z.array(Team),
+  defaultSpace: z.object({ spaceId: SpaceId, name: z.string() }).optional(),
+});
 export type Chart = z.infer<typeof Chart>;
 
 /**
- * A name for a pod or a position that one batch of chart changes creates,
- * so later changes in the batch can point at it before it has an id.
+ * A name for a position or a team that one batch of chart changes creates,
+ * so later changes in the batch can point at it before it has an id. One
+ * namespace for both.
  */
 export const ChartRef = z.string().regex(/^new:[A-Za-z0-9_-]{1,40}$/, 'expected new:<name>');
 export type ChartRef = z.infer<typeof ChartRef>;
 
-/** A position's manual: a file already in the pod's space, or one to write there (a file already at that path is used as it is). */
+/** A position's manual: a file already in its channel, or one to write there (a file already at that path is used as it is). */
 export const ManualSpec = z.union([
   z.object({ assetId: AssetId }),
   z.object({ path: AssetPath, content: z.string().max(20_000) }),
 ]);
 export type ManualSpec = z.infer<typeof ManualSpec>;
 
-const PodRef = z.union([PodId, ChartRef]);
-/** A pod's channel: an existing space, or the channel of a pod made earlier in the batch, by its ref. */
+const PositionRef = z.union([PositionId, ChartRef]);
+const TeamRef = z.union([TeamId, ChartRef]);
+/** A team's channel: an existing space, or the channel of a team named earlier in the batch, by its ref. */
 const ChannelRef = z.union([SpaceId, ChartRef]);
 const positionTitle = z.string().trim().min(1).max(120);
-const podPurpose = z.string().trim().min(1).max(1_000);
-/** A new pod's lead position. Its title is "Lead" when left out; `ref` names it for later changes in the batch. */
-const NewLead = z.object({ ref: ChartRef.optional(), title: positionTitle.optional(), holder: MemberId.optional(), manual: ManualSpec.optional() });
+const teamName = z.string().trim().min(1).max(128);
+const teamPurpose = z.string().trim().min(1).max(1_000);
 
 /**
- * One change to the org chart (2026-12-01, "pods, org charts and tasks" in
- * rowboat). Changes are applied as a batch, in order, all or none
- * (api.ts applyChart): a canvas draft, a form, an agent's proposal and a
+ * One change to the org chart (2026-12-01; positions and teams since
+ * 2026-12-02). Changes are applied as a batch, in order, all or none
+ * (api.ts applyChart): a canvas gesture, a draft, an agent's proposal and a
  * template are all a list of these.
  *
- * - `create_pod` makes a pod with its lead position. Its channel (2026-12-02)
- *   is, without `space`, a new space named after it, open (or `visibility`)
- *   and autonomous, whose DRI is the lead's holder when that is an agent
- *   that may be one, else none (`autonomous: false` makes it regular);
- *   with `space`, an existing space the caller is a member of, or the new
- *   channel of a pod made earlier in the batch.
- * - `adopt_space` makes a pod named after an existing shared space, in it.
- * - `update_pod` renames it (and its channel, when it is that channel's
- *   only pod), says what it is for, moves it under another pod (`parent:
- *   null` makes it top-level), or moves it to another channel (`space`).
- * - `remove_pod` takes it off the chart with its positions. The space stays.
- * - `create_position` adds `count` positions with one title; only one with
- *   no `count` may have a holder or a `ref`.
- * - `update_position` renames it, fills it (`holder`), empties it
- *   (`holder: null`), sets its manual, moves it to another pod, or makes it
- *   its pod's lead.
- * - `remove_position` deletes it.
- *
- * Every `pod` and `position` a change names is an id, or the `ref` of one an
- * earlier change in the batch made, a pod's lead included (`lead.ref`): a
- * draft can make a pod, move an existing position in as its lead, and remove
- * the lead the pod was made with, in one batch.
+ * - `create_position` adds `count` positions with one title, reporting to
+ *   `reportsTo` (none: a root); only one with no `count` may have a holder
+ *   or a `ref`.
+ * - `update_position` renames it, fills it (`holder`), empties it (`holder:
+ *   null`), sets its manual, or moves it under another (`reportsTo`; null
+ *   makes it a root), with everything under it.
+ * - `remove_position` deletes it; its direct reports then report to its
+ *   manager (a root's become roots), and a team it heads is unnamed.
+ * - `name_team` names a team on a position. Its channel is, without
+ *   `space`, a new space named after it, open (or `visibility`) and
+ *   autonomous, whose DRI is the head's holder when that is an agent that
+ *   may be one (`autonomous: false` makes it regular); with `space`, an
+ *   existing space the caller is a member of, or the channel of a team
+ *   named earlier in the batch, by its ref.
+ * - `update_team` renames it (and its channel, when it is that channel's
+ *   only team and not the default space), says what it is for, or moves it
+ *   to another channel (`space`).
+ * - `unname_team` takes the name off: its positions fall to the next team
+ *   up. The space stays.
  */
 export const ChartOp = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('create_pod'), ref: ChartRef, name: z.string().trim().min(1).max(128), visibility: SpaceVisibility.optional(), purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional(), space: ChannelRef.optional(), autonomous: z.literal(false).optional() }),
-  z.object({ op: z.literal('adopt_space'), spaceId: SpaceId, purpose: podPurpose.optional(), parent: PodRef.optional(), lead: NewLead.optional() }),
-  z.object({ op: z.literal('update_pod'), pod: PodRef, name: z.string().trim().min(1).max(128).optional(), purpose: podPurpose.nullable().optional(), parent: PodRef.nullable().optional(), space: ChannelRef.optional() }),
-  z.object({ op: z.literal('remove_pod'), pod: PodRef }),
-  z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), pod: PodRef, title: positionTitle, holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
-  z.object({ op: z.literal('update_position'), position: z.union([PositionId, ChartRef]), title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), pod: PodRef.optional(), lead: z.literal(true).optional() }),
-  z.object({ op: z.literal('remove_position'), position: z.union([PositionId, ChartRef]) }),
+  z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), title: positionTitle, reportsTo: PositionRef.optional(), holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
+  z.object({ op: z.literal('update_position'), position: PositionRef, title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), reportsTo: PositionRef.nullable().optional() }),
+  z.object({ op: z.literal('remove_position'), position: PositionRef }),
+  z.object({ op: z.literal('name_team'), position: PositionRef, ref: ChartRef.optional(), name: teamName, purpose: teamPurpose.optional(), space: ChannelRef.optional(), visibility: SpaceVisibility.optional(), autonomous: z.literal(false).optional() }),
+  z.object({ op: z.literal('update_team'), team: TeamRef, name: teamName.optional(), purpose: teamPurpose.nullable().optional(), space: ChannelRef.optional() }),
+  z.object({ op: z.literal('unname_team'), team: TeamRef }),
 ]);
 export type ChartOp = z.infer<typeof ChartOp>;
 

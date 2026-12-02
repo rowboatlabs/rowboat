@@ -11,9 +11,9 @@ export type { CalendarEntry, CalendarRecurrence, CalendarOccurrence, NewCalendar
 // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): the one computation of whether a task still waits, so the app and the server agree.
 export { taskWaitsOn, taskIsLive } from '@rowboat/spaces-protocol';
 export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskPatch } from '@rowboat/spaces-protocol';
-// The org chart (harbor spec §5 Pods and the org chart, 2026-12-01; a pod points at its channel since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
-export { positionsIn, leadOf, reportsTo, rootPods, podsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
-export type { Chart, Pod, PodId, Position, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
+// The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree of positions with named teams since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
+export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
+export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
 // Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';
@@ -291,10 +291,10 @@ export interface SpacesTaskList {
 }
 
 
-/** What applying chart changes answers (harbor applyChart, 2026-12-01): the chart afterwards, and the id each `new:<name>` in the batch was given. */
+/** What applying chart changes answers (harbor applyChart, 2026-12-01): the chart afterwards, and the id each `new:<name>` in the batch was given, positions' and teams' apart (2026-12-02). */
 export interface SpacesChartApplied {
   chart: Chart;
-  created: { pods: Record<string, string>; positions: Record<string, string> };
+  created: { positions: Record<string, string>; teams: Record<string, string> };
 }
 
 /** What proposing chart changes answers (harbor proposeChart, 2026-12-01): the proposal, and its card in the space. */

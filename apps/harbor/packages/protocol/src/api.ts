@@ -15,7 +15,7 @@ import {
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PodId, PositionId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -1967,13 +1967,14 @@ export const routes = {
     request: SetAutonomy,
     response: z.object({ space: Space }),
   },
-  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; pods point at spaces 2026-12-02) ---
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
   /**
-   * The org chart as the caller may see it: the pods whose spaces they can
-   * read, each with its channel's name, autonomy and DRI, and those pods'
-   * positions, each with the work that follows it. A pod under one the
-   * caller cannot read says only `parentHidden`. Any org member may ask.
-   * Read it again on a `chart_changed` frame.
+   * The org chart as the caller may see it: the positions whose channels
+   * they can read, each with whom it reports to and the work that follows
+   * it, the named teams whose channels they can read, each with its
+   * channel's name, autonomy and DRI, and the default team's channel. A
+   * position under one the caller cannot read says only `reportsToHidden`.
+   * Any org member may ask. Read it again on a `chart_changed` frame.
    */
   getChart: {
     method: 'GET',
@@ -1983,17 +1984,17 @@ export const routes = {
   /**
    * Apply a batch of chart changes, in order, all or none. A person's act,
    * made directly: an agent proposes instead (proposeChart). The caller must
-   * manage every pod the batch changes, as an admin or as the person who
-   * leads it or a pod above it, and be a member of its space; a top-level
-   * pod is an admin's to make. `created` maps each `ref` in the batch to the
-   * id it was given (a pod's is a PodId, not its space's), and `chart` is
-   * the chart afterwards.
+   * be an admin, or hold a position above every position the batch changes
+   * (at or above where it adds one), and be a member of the channel of what
+   * it changes; a root position is an admin's to make or move. `created`
+   * maps each `ref` in the batch to the id it was given, positions' and
+   * teams' apart, and `chart` is the chart afterwards.
    */
   applyChart: {
     method: 'POST',
     path: '/v1/chart',
     request: ApplyChart,
-    response: z.object({ chart: Chart, created: z.object({ pods: z.record(z.string(), PodId), positions: z.record(z.string(), PositionId) }) }),
+    response: z.object({ chart: Chart, created: z.object({ positions: z.record(z.string(), PositionId), teams: z.record(z.string(), TeamId) }) }),
   },
   /**
    * Propose chart changes for a person to apply: any member of the space,

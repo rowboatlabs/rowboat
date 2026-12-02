@@ -1893,37 +1893,44 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat),
-    // brought back beside autonomous spaces (2026-12-02, Arjun: "by default
-    // each pod is a separate autonomous channel, but the user can change that
-    // so pods share the same channel"). A pod is its own row with its own id
-    // and points at its space, its channel, so several pods can share one;
-    // deleting the space deletes its pods, and a pod's positions go with it.
-    // The pod above is a column, set null when that pod is deleted, so the
-    // pods under it become top-level instead of pointing at nothing. A
-    // position's holder is a column: a member holds at most one position in
-    // a pod. A task records the position it follows, and a proposal's card
-    // keeps the proposal as posted on its message row, as a task's card does.
+    // as one tree of positions with named teams (2026-12-02, Arjun: "a team
+    // is a named collection of positions … not every position is part of a
+    // named team"). Unreleased: it was pods for part of the day, and this
+    // entry replaced that one before any deployment ran it.
+    //
+    // A position is org-scoped and keyed by its own id; whom it reports to
+    // is a column, set null when that position is deleted (the chart moves
+    // its reports up first, so this is a backstop). Its holder is a column
+    // for the reads by member. A team is a name on one position, its head
+    // (unique, and gone with it), and points at its channel, which deletes
+    // it with the space: its positions then fall to the next team up. A
+    // position's channel is worked out from the teams, never stored, so the
+    // org's default space can change under it. A task records the position
+    // it follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
     id: '074-org-chart',
     statements: [
-      `create table if not exists pods (
-        id text primary key,
-        space_id text not null,
-        parent text,
-        data jsonb not null,
-        constraint pods_space_fk foreign key (space_id) references spaces(id) on delete cascade,
-        constraint pods_parent_fk foreign key (parent) references pods(id) on delete set null
-      )`,
-      `create index if not exists pods_space on pods (space_id)`,
-      `create index if not exists pods_parent on pods (parent) where parent is not null`,
       `create table if not exists positions (
         id text primary key,
-        pod_id text not null,
+        org_id text not null,
+        reports_to text,
         holder text,
         data jsonb not null,
-        constraint positions_pod_fk foreign key (pod_id) references pods(id) on delete cascade
+        constraint positions_reports_to_fk foreign key (reports_to) references positions(id) on delete set null
       )`,
-      `create index if not exists positions_pod on positions (pod_id)`,
-      `create unique index if not exists positions_holder on positions (pod_id, holder) where holder is not null`,
+      `create index if not exists positions_org on positions (org_id)`,
+      `create index if not exists positions_reports_to on positions (reports_to) where reports_to is not null`,
+      `create index if not exists positions_holder on positions (org_id, holder) where holder is not null`,
+      `create table if not exists teams (
+        id text primary key,
+        head_id text not null,
+        space_id text not null,
+        data jsonb not null,
+        constraint teams_head_fk foreign key (head_id) references positions(id) on delete cascade,
+        constraint teams_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists teams_head on teams (head_id)`,
+      `create index if not exists teams_space on teams (space_id)`,
       `create table if not exists chart_proposals (
         space_id text not null,
         id text not null,

@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
 import { autonomousSpaceChanged, driLeft } from './autonomy.js';
-import { podSpaceChanged, vacateOnLeave } from './positions.js';
+import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
@@ -204,7 +204,7 @@ export class Spaces {
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'space_renamed', space: updated, by });
       autonomousSpaceChanged(this.k, updated);
-      await podSpaceChanged(this.k, spaceId);
+      await chartSpaceChanged(this.k, spaceId);
       return updated;
     });
     // The space's own agent keeps the space's name (2026-12-02), unless someone named it otherwise:
@@ -245,7 +245,7 @@ export class Spaces {
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: archived ? 'space_archived' : 'space_unarchived', space: updated, by });
       autonomousSpaceChanged(this.k, updated);
-      await podSpaceChanged(this.k, spaceId);
+      await chartSpaceChanged(this.k, spaceId);
       return updated;
     }, { archived: 'allow' });
   }
@@ -277,7 +277,7 @@ export class Spaces {
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, at, { type: 'space_visibility_changed', space: updated, by });
       autonomousSpaceChanged(this.k, updated);
-      await podSpaceChanged(this.k, spaceId);
+      await chartSpaceChanged(this.k, spaceId);
       return { updated, changed: true, members: await this.k.store.listSpaceMembers(spaceId) };
     });
     if (changed) {
@@ -314,6 +314,8 @@ export class Spaces {
       const updated: Space = { ...current, isDefault: input.isDefault };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'space_default_changed', space: updated, by });
+      // The default space is the default team's channel (2026-12-02).
+      await defaultSpaceChanged(this.k);
       return updated;
     });
   }
@@ -347,8 +349,8 @@ export class Spaces {
       const hashes = await this.k.store.listSpaceBlobHashes(spaceId);
       // An autonomous space leaves the chart with it (2026-12-02).
       autonomousSpaceChanged(this.k, current);
-      // Its pods go with it, and the pods under them become top-level (migration 074).
-      await podSpaceChanged(this.k, spaceId);
+      // Its teams go with it, and their positions fall to the next team up (migration 074).
+      await chartSpaceChanged(this.k, spaceId);
       await this.k.store.deleteSpace(spaceId);
       return { hashes, told };
     }, { archived: 'allow' });

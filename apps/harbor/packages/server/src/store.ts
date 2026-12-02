@@ -344,30 +344,29 @@ export interface UnreadThreadRow {
 }
 
 /**
- * A pod as stored (2026-12-01; its own record since 2026-12-02): its name,
- * what it is for, the pod above, and its channel, a space whose visibility,
- * archive state and autonomy are read with it.
+ * A position as stored (2026-12-01; one tree since 2026-12-02): whom it
+ * reports to is stored, and `manual` is the file's id in its channel. Its
+ * channel and the work that follows it are worked out on read.
  */
-export interface StoredPod {
+export interface StoredPosition {
   id: string;
-  spaceId: string;
-  name: string;
-  parent?: string;
-  purpose?: string;
+  title: string;
+  reportsTo?: string;
+  holder?: string;
+  manual?: string;
   createdBy: Attribution;
   createdAt: string;
   updatedBy?: Attribution;
   updatedAt?: string;
 }
 
-/** A position as stored: `manual` is the file's id in its pod's space, and the work that follows it is worked out on read. */
-export interface StoredPosition {
+/** A named team as stored (2026-12-02): a name on its head position, and its channel. */
+export interface StoredTeam {
   id: string;
-  podId: string;
-  title: string;
-  lead: boolean;
-  holder?: string;
-  manual?: string;
+  headId: string;
+  name: string;
+  spaceId: string;
+  purpose?: string;
   createdBy: Attribution;
   createdAt: string;
   updatedBy?: Attribution;
@@ -797,22 +796,17 @@ export interface Store {
   /** The live tasks in these spaces that follow a position, newest first: what the chart shows as each position's work. */
   listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]>;
 
-  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; pods point at spaces 2026-12-02) ---
-  /** Every pod of the org. */
-  listPods(): Promise<StoredPod[]>;
-  /** The pods whose channel is this space. */
-  listPodsIn(spaceId: string): Promise<StoredPod[]>;
-  putPod(pod: StoredPod): Promise<void>;
-  /** Take a pod off the chart, with its positions. Its space is untouched. */
-  deletePod(id: string): Promise<void>;
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
   /** Every position of the org. */
   listPositions(): Promise<StoredPosition[]>;
   putPosition(position: StoredPosition): Promise<void>;
   deletePosition(id: string): Promise<void>;
-  /** The positions a member holds in the pods whose channel is this space: at most one per pod, leads first. */
-  listPositionsHeldBy(spaceId: string, memberId: string): Promise<StoredPosition[]>;
-  /** Empty every position a member holds in the pods whose channel is this space, and answer the ones emptied. */
-  vacatePositions(spaceId: string, memberId: string): Promise<StoredPosition[]>;
+  /** Every named team of the org. */
+  listTeams(): Promise<StoredTeam[]>;
+  /** The named teams whose channel is this space. */
+  listTeamsIn(spaceId: string): Promise<StoredTeam[]>;
+  putTeam(team: StoredTeam): Promise<void>;
+  deleteTeam(id: string): Promise<void>;
   putChartProposal(proposal: ChartProposal): Promise<void>;
   getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined>;
   /** These proposals as they stand: what their cards show. */

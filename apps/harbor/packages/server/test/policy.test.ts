@@ -29,11 +29,11 @@ import {
   canFinishTask,
   canSetTaskReviewer,
   canApplyChart,
-  canManagePod,
+  canManagePosition,
   canPlaceAtTop,
   canHoldPosition,
   canDismissChartProposal,
-  canChangePodIn,
+  canChangeChartIn,
   canBeDri,
   canBeAutonomous,
   canHandSecrets,
@@ -427,18 +427,18 @@ describe('the org chart (2026-12-01)', () => {
     expect(canApplyChart({}, 'scheduled')).toMatchObject({ code: 'forbidden' });
   });
 
-  it('a pod is managed by an admin, or the person who leads it or a pod above; the top is an admin’s', () => {
-    expect(canManagePod(admin, false, 'sales')).toBeNull();
-    expect(canManagePod(person, true, 'sales')).toBeNull();
-    expect(canManagePod(person, false, 'sales')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('leads sales') });
+  it('a position is managed by an admin, or a person above it; the top is an admin’s', () => {
+    expect(canManagePosition(admin, false, 'SDR')).toBeNull();
+    expect(canManagePosition(person, true, 'SDR')).toBeNull();
+    expect(canManagePosition(person, false, 'SDR')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('a position above SDR') });
     expect(canPlaceAtTop(admin)).toBeNull();
     expect(canPlaceAtTop(person)).toMatchObject({ code: 'forbidden' });
   });
 
-  it('a pod is changed by a member of its space, an admin included', () => {
+  it('the chart is changed by a member of the channel, an admin included', () => {
     const space = { id: 'S1', name: 'sales', createdAt: '2026-12-01T00:00:00.000Z', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false } as Space;
-    expect(canChangePodIn(space, { spaceId: 'S1', memberId: 'arjun', joinedAt: '2026-12-01T00:00:00.000Z' })).toBeNull();
-    expect(canChangePodIn(space, undefined)).toMatchObject({ code: 'forbidden', message: expect.stringContaining('join sales to change it') });
+    expect(canChangeChartIn(space, { spaceId: 'S1', memberId: 'arjun', joinedAt: '2026-12-01T00:00:00.000Z' })).toBeNull();
+    expect(canChangeChartIn(space, undefined)).toMatchObject({ code: 'forbidden', message: expect.stringContaining('join sales to change it') });
   });
 
   it('a person or a team agent holds a position; a personal agent, or no one of this org, does not', () => {
