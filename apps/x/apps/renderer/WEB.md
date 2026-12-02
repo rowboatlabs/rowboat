@@ -47,7 +47,7 @@ Against a deployment, with real sign-in: set `VITE_SPACES_APEX_URL` (default pro
 ## Ship it
 
 - **Vercel.** The project's Root Directory is `apps/x/apps/renderer`. `vercel.json` there carries:
-  - the install and build commands, as `scripts/vercel-install.sh` and `scripts/vercel-build.sh`, because Vercel caps a command at 256 characters (Harbor's protocol package first, then the renderer's workspace dependencies)
+  - the install and build commands, as `scripts/vercel-install.sh` and `scripts/vercel-build.sh`, because Vercel caps a command at 256 characters (Harbor's protocol and agent-runtime packages first, then the renderer's workspace dependencies)
   - the huddles' paths to Rowboat's API, for the two domains below; on any other they don't exist (2026-12-01)
   - the rewrite of every other path to `web.html`
   - the Content Security Policy. Tokens sit in page storage, so no inline or foreign script may run, and `components/streamdown.tsx` sanitizes every Markdown it renders.

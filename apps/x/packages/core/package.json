@@ -27,6 +27,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@openrouter/ai-sdk-provider": "^3.0.0",
     "@react-pdf/renderer": "^4.3.2",
+    "@rowboat/agent-runtime": "link:../../../harbor/packages/agent-runtime",
     "@rowboat/spaces-protocol": "link:../../../harbor/packages/protocol",
     "@types/react": "^19.2.7",
     "@x/shared": "workspace:*",
