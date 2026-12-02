@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Member, Pod, Position } from '@rowboat/spaces-protocol';
+import type { Member, Position, Team } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client';
 import { loadValue, peekValue, saveValue } from './cache';
 import { unknownHolders } from './chart';
@@ -51,11 +51,11 @@ export function useProfiles(client: SpacesClient, org: string, members: Map<stri
 const NO_MEMBERS = new Map<string, Member>();
 
 /**
- * The org's roster for the chart's screens (2026-12-01): holders, and the DRIs of pods' channels (2026-12-02), are
+ * The org's roster for the chart's screens (2026-12-01): holders, and the DRIs of teams' channels (2026-12-02), are
  * people and agents of the org, in any space, and the chart can name one made since the roster was read. Then the roster is read again, so the holder has
  * a name and counts as the agent it is, where it would stand as "Unknown member" until the screen was left.
  */
-export function useChartRoster(client: SpacesClient, org: string, chart: { positions: readonly Pick<Position, 'holder'>[]; pods?: readonly Pick<Pod, 'dri'>[] }): Map<string, Member> {
+export function useChartRoster(client: SpacesClient, org: string, chart: { positions: readonly Pick<Position, 'holder'>[]; teams?: readonly Pick<Team, 'dri'>[] }): Map<string, Member> {
   const [missing, setMissing] = useState('');
   const members = useProfiles(client, org, NO_MEMBERS, missing);
   const unknown = unknownHolders(chart, members);

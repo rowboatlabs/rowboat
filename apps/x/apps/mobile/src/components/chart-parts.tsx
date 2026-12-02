@@ -16,7 +16,7 @@ import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
 
 // The org chart's parts on the phone (2026-12-01, "pods, org charts and
-// tasks"; harbor spec §5 Pods and the org chart): who holds a position, a
+// tasks"; harbor spec §5 The org chart and teams): who holds a position, a
 // position's row in the outline, the sheet a position is named in, and the
 // card on the message a chart proposal rides on, with the sheet that applies
 // or dismisses it. Harbor decides every change; its refusal is shown as it
@@ -25,7 +25,7 @@ import { type } from '@/theme/type';
 const LINK_BLUE = '#0a84ff';
 const OFFLINE = "You're offline. Try again when you're back online.";
 
-/** A small outlined word beside a title: "Lead", "DRI", "Autonomous", "Archived". */
+/** A small outlined word beside a title: "DRI", "Autonomous", "Archived". */
 export function ChartTag({ children }: { children: string }) {
   const colors = useColors();
   return (
@@ -61,7 +61,7 @@ export function PositionRow({ position, members, me, filter, first, dri = false,
   me: string;
   filter: ChartFilter;
   first: boolean;
-  /** Its holder is the DRI of the pod's channel (2026-12-02), the agent that runs it: tagged "DRI". */
+  /** Its holder is the DRI of its team's channel (2026-12-02), the agent that runs it: tagged "DRI". */
   dri?: boolean;
   onOpen: () => void;
 }) {
@@ -70,7 +70,7 @@ export function PositionRow({ position, members, me, filter, first, dri = false,
   const kind = holderKind(position, members);
   return (
     <Pressable
-      accessibilityLabel={`${position.title}${position.lead ? ', lead' : ''}. ${kind === 'open' ? 'Open' : members.get(position.holder!)?.displayName ?? 'Held'}${dri ? ', DRI' : ''}. ${work.text}`}
+      accessibilityLabel={`${position.title}. ${kind === 'open' ? 'Open' : members.get(position.holder!)?.displayName ?? 'Held'}${dri ? ', DRI' : ''}. ${work.text}`}
       onPress={() => {
         if (process.env.EXPO_OS === 'ios') void Haptics.selectionAsync();
         onOpen();
@@ -81,7 +81,6 @@ export function PositionRow({ position, members, me, filter, first, dri = false,
       <View style={{ paddingVertical: 10, paddingRight: 14, gap: 5 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.label }}>{position.title}</Text>
-          {position.lead ? <ChartTag>Lead</ChartTag> : null}
           {dri ? <ChartTag>DRI</ChartTag> : null}
         </View>
         <Holder memberId={position.holder} members={members} me={me} />
@@ -181,7 +180,7 @@ export function ChartProposalCard({ client, org, proposal: posted, members }: {
             {state} by {nameOf(proposal.decidedBy.memberId)}{proposal.decidedAt ? ` on ${day(proposal.decidedAt)}` : ''}
           </Text>
         ) : (
-          <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Nothing on the chart changes until a person who manages these pods applies it.</Text>
+          <Text style={{ ...type.caption, color: colors.tertiaryLabel }}>Nothing on the chart changes until a person who manages these positions applies it.</Text>
         )}
         <Text style={{ fontSize: 13, fontWeight: '500', color: LINK_BLUE }}>{state ? 'See the changes' : 'Review the changes'}</Text>
       </Pressable>
@@ -229,7 +228,7 @@ function ChartProposalSheet({ visible, client, org, proposal, nameOf, onClose }:
   const { chart, loaded } = useChart(org);
   const [busy, setBusy] = useState<'apply' | 'dismiss' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The changes name pods and positions by id: the chart gives them their names.
+  // The changes name positions and teams by id: the chart gives them their names.
   useEffect(() => {
     if (visible && !loaded) void refreshChart(client, org).catch(() => {});
   }, [visible, loaded, client, org]);
@@ -248,7 +247,7 @@ function ChartProposalSheet({ visible, client, org, proposal, nameOf, onClose }:
         if (process.env.EXPO_OS === 'ios') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         close();
       },
-      // Harbor's own words: "only an admin, or the person who leads qa or a pod above it, can change it".
+      // Harbor's own words: "only an admin, or a person who holds a position above QA Tester, can change it".
       (err: unknown) => setError(friendlyError(err, OFFLINE)),
     ).finally(() => setBusy(null));
   };

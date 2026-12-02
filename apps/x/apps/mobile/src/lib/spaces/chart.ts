@@ -1,24 +1,25 @@
 import { useSyncExternalStore } from 'react';
 import {
+  directReports,
   isConnectionMember,
-  leadOf,
-  podsUnder,
-  positionsIn,
-  rootPods,
+  positionsAbove,
+  rootPositions,
   taskIsLive,
+  teamHeadedBy,
+  teamOf,
   type Chart,
   type ChartOp,
   type ChartProposal,
   type Member,
-  type Pod,
   type Position,
   type Task,
   type TaskStatus,
+  type Team,
 } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from '@x/spaces-client';
 
 // The org chart on the phone (2026-12-01, "pods, org charts and tasks";
-// harbor spec §5 Pods and the org chart; the desktop's lib/spaces-chart.ts).
+// harbor spec §5 The org chart and teams; the desktop's lib/spaces-chart.ts).
 // One chart per org, as this member may see it: the chart screen, a
 // position's screen, a task's position and a proposal's sheet read the same
 // store.
@@ -26,21 +27,22 @@ import type { SpacesClient } from '@x/spaces-client';
 // The chart is on no space's log, so there is nothing to fold: Harbor says
 // only that it changed (`chart_changed`, to every member) and the app reads
 // it again. A member's own chart also changes when they join or leave a
-// pod's channel (`space_added`, `space_removed`), and what a position is
-// working on moves with its pod's tasks, so the screens read again for
+// channel (`space_added`, `space_removed`), and what a position is working
+// on moves with the tasks in its channel, so the screens read again for
 // those too.
 //
-// A pod is its own record since 2026-12-02 (Arjun: "by default each pod is a
-// separate autonomous channel, but the user can change that so pods share
-// the same channel"): it is keyed by `pod.id`, and `pod.spaceId` is its
-// channel, which other pods may share. Positions name their pod by its id;
-// what lives in a space (tasks, manuals, the chat, membership) is read from
-// the pod's `spaceId`. Whether the channel is autonomous and who its DRI is
-// are the channel's, read with the pod.
+// One tree of positions since 2026-12-02 (Arjun: "a team is a named
+// collection of positions … not every position is part of a named team";
+// "an agent can report to another agent"): each position stores whom it
+// reports to, and a named team is a name on a manager's position, with a
+// channel of its own (autonomous by default) or one it shares. Positions
+// under no named team are the default team, whose channel is the org's
+// default space. A position's channel (`spaceId`) is worked out by Harbor
+// and read with it; tasks, manuals and the chat live there.
 //
-// Who a position reports to, a pod's lead, its positions in order and the
-// pods under a pod are never worked out here: they are the protocol's
-// `reportsTo`, `leadOf`, `positionsIn`, `rootPods` and `podsUnder`, the
+// Who a position reports to, its direct reports, the roots and a position's
+// team are never worked out here: they are the protocol's `reportsTo`,
+// `directReports`, `rootPositions`, `teamOf` and `positionsAbove`, the
 // functions Harbor uses. What is here is what the phone draws from them, and
 // the rules for what it offers, which follow Harbor's (CONTRACT.md, The org
 // chart) so a menu that is shown is one Harbor accepts. Harbor still
@@ -57,7 +59,7 @@ export interface ChartEntry {
   loaded: boolean;
 }
 
-export const EMPTY_CHART: Chart = { pods: [], positions: [] };
+export const EMPTY_CHART: Chart = { positions: [], teams: [] };
 const NONE: ChartEntry = { chart: EMPTY_CHART, loaded: false };
 
 const entries = new Map<string, ChartEntry>();
@@ -142,20 +144,21 @@ export function holderKind(position: Pick<Position, 'holder'>, members: Roster):
 }
 
 /**
- * The holders the roster does not know, as one string ('' when it knows them all): what a screen hands the roster
- * so that it is read again (2026-12-01). The chart can name a member made after the roster was read. A pod's
- * channel's DRI is named too (2026-12-02), and may hold no position: a space's own agent is made with its space.
+ * The members the chart names that the roster does not know, as one string ('' when it knows them all): what a
+ * screen hands the roster so that it is read again (2026-12-01). The chart can name a member made after the roster
+ * was read. A team's channel's DRI is named too (2026-12-02), and may hold no position: a space's own agent is
+ * made with its space.
  */
-export function unknownHolders(chart: { positions: readonly Pick<Position, 'holder'>[]; pods?: readonly Pick<Pod, 'dri'>[] }, members: Roster): string {
+export function unknownHolders(chart: { positions: readonly Pick<Position, 'holder'>[]; teams?: readonly Pick<Team, 'dri'>[] }, members: Roster): string {
   const unknown = new Set<string>();
   for (const position of chart.positions) if (position.holder && !members.has(position.holder)) unknown.add(position.holder);
-  for (const pod of chart.pods ?? []) if (pod.dri && !members.has(pod.dri)) unknown.add(pod.dri);
+  for (const team of chart.teams ?? []) if (team.dri && !members.has(team.dri)) unknown.add(team.dri);
   return [...unknown].sort().join(',');
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/** How many different people and agents hold the positions given, and how many stand open. A member in two pods is one. */
+/** How many different people and agents hold the positions given, and how many stand open. A member in two positions is one. */
 export function countHolders(positions: readonly Pick<Position, 'holder'>[], members: Roster): { people: number; agents: number; open: number } {
   const people = new Set<string>();
   const agents = new Set<string>();
@@ -168,54 +171,67 @@ export function countHolders(positions: readonly Pick<Position, 'holder'>[], mem
   return { people: people.size, agents: agents.size, open };
 }
 
-/** A pod's own line: "3 people · 10 agents", with "2 open" when positions stand open. */
+/** A team's own line: "3 people · 10 agents", with "2 open" when positions stand open. */
 export function holdersLine(counts: { people: number; agents: number; open: number }): string {
   return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), ...(counts.open > 0 ? [`${counts.open} open`] : [])].join(' · ');
 }
 
-/** The screen's own line: "3 people · 10 agents · 8 pods". */
+/** The screen's own line: "3 people · 10 agents · 2 teams". */
 export function chartLine(chart: Chart, members: Roster): string {
   const counts = countHolders(chart.positions, members);
-  return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), plural(chart.pods.length, 'pod', 'pods')].join(' · ');
+  return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), plural(chart.teams.length, 'team', 'teams')].join(' · ');
 }
 
-/** "4 live tasks", for a pod's line. */
-export function liveTasksLine(pod: Pick<Pod, 'liveTasks'>): string {
-  return pod.liveTasks === 0 ? 'No live tasks' : plural(pod.liveTasks, 'live task', 'live tasks');
+/** "4 live tasks", for a team's line. */
+export function liveTasksLine(team: Pick<Team, 'liveTasks'>): string {
+  return team.liveTasks === 0 ? 'No live tasks' : plural(team.liveTasks, 'live task', 'live tasks');
 }
 
-// A pod's channel (2026-12-02, Arjun: "by default each pod is a separate
-// autonomous channel, but the user can change that so pods share the same
-// channel"): the chart says when the channel is autonomous, names it when it
-// is not the pod's own name (shared, or renamed), and tags the holder who is
-// its DRI. The DRI is the channel's setting, so every pod in a shared channel
-// says the same.
+// A named team's channel (2026-12-02, Arjun: "a named team could default to
+// a separate channel"): the chart says when the channel is autonomous, names
+// it when it is not the team's own name (shared, or renamed), and tags the
+// holder who is its DRI. The DRI is the channel's setting, so every team in a
+// shared channel says the same.
 
-/** Whether a position's holder is the DRI of its pod's channel, the agent that runs it. */
-export function holdsDri(pod: Pick<Pod, 'autonomous' | 'dri'>, position: Pick<Position, 'holder'>): boolean {
-  return pod.autonomous && pod.dri !== undefined && position.holder === pod.dri;
+/** Whether a position's holder is the DRI of its team's channel, the agent that runs it. */
+export function holdsDri(team: Pick<Team, 'autonomous' | 'dri'> | undefined, position: Pick<Position, 'holder'>): boolean {
+  return !!team && team.autonomous && team.dri !== undefined && position.holder === team.dri;
 }
 
-/** The channel's name when it is not the pod's own, or undefined. */
-export function otherChannelName(pod: Pick<Pod, 'name' | 'spaceName'>): string | undefined {
-  return pod.spaceName !== pod.name ? pod.spaceName : undefined;
+/** The channel's name when it is not the team's own, or undefined. */
+export function otherChannelName(team: Pick<Team, 'name' | 'spaceName'>): string | undefined {
+  return team.spaceName !== team.name ? team.spaceName : undefined;
 }
 
 /**
- * A pod's line about its channel, or null when there is nothing to say (a
- * regular channel of the pod's own name): "In #ops" for a channel by another
- * name, and for an autonomous one who runs it, "DRI: Ada", when the DRI holds
- * none of the pod's positions (one who does is tagged on its row), or "No
- * DRI". That the channel is autonomous is the pod's tag.
+ * A team's line about its channel, or null when there is nothing to say (a
+ * regular channel of the team's own name): "In #ops" for a channel by
+ * another name, and for an autonomous one who runs it, "DRI: Ada", when the
+ * DRI holds none of the team's positions (one who does is tagged on its
+ * row), or "No DRI". That the channel is autonomous is the team's tag.
  */
-export function podChannelLine(pod: Pick<Pod, 'name' | 'spaceName' | 'autonomous' | 'dri'>, positions: readonly Pick<Position, 'holder'>[], nameOf: (memberId: string) => string): string | null {
-  const other = otherChannelName(pod);
+export function teamChannelLine(team: Pick<Team, 'name' | 'spaceName' | 'autonomous' | 'dri'>, positions: readonly Pick<Position, 'holder'>[], nameOf: (memberId: string) => string): string | null {
+  const other = otherChannelName(team);
   const parts = other !== undefined ? [`In #${other}`] : [];
-  if (pod.autonomous) {
-    if (!pod.dri) parts.push('No DRI');
-    else if (!positions.some((p) => p.holder === pod.dri)) parts.push(`DRI: ${nameOf(pod.dri)}`);
+  if (team.autonomous) {
+    if (!team.dri) parts.push('No DRI');
+    else if (!positions.some((p) => p.holder === team.dri)) parts.push(`DRI: ${nameOf(team.dri)}`);
   }
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * A position's channel and its name: its team's channel, or the org's
+ * default space for a position in the default team; undefined when it has
+ * none (the default team of an org with no default space).
+ */
+export function channelOf(chart: Chart, position: Pick<Position, 'id' | 'spaceId'>): { spaceId: string; name: string } | undefined {
+  if (!position.spaceId) return undefined;
+  const team = teamOf(chart, position.id);
+  if (team && team.spaceId === position.spaceId) return { spaceId: team.spaceId, name: team.spaceName };
+  if (chart.defaultSpace?.spaceId === position.spaceId) return chart.defaultSpace;
+  const named = chart.teams.find((t) => t.spaceId === position.spaceId);
+  return { spaceId: position.spaceId, name: named?.spaceName ?? 'its channel' };
 }
 
 /** What a position's row says it is doing. The dot is a task status, or none for a position with nothing live. */
@@ -243,41 +259,43 @@ export function dimmed(filter: ChartFilter, kind: HolderKind): boolean {
   return (filter === 'people' && kind === 'agent') || (filter === 'agents' && kind === 'person');
 }
 
-/** A pod with nothing above it. One under a pod this reader cannot see is drawn as a root, but is not top-level. */
-export function isTopLevel(pod: Pick<Pod, 'parent' | 'parentHidden'>): boolean {
-  return pod.parent === undefined && pod.parentHidden !== true;
+/** A position at the top of the chart: it reports to no one. One under a manager this reader cannot see is drawn at the top, but is not one. */
+export function isRoot(position: Pick<Position, 'reportsTo' | 'reportsToHidden'>): boolean {
+  return position.reportsTo === undefined && position.reportsToHidden !== true;
 }
 
 export interface OutlineRow {
-  pod: Pod;
+  position: Position;
   depth: number;
-  /** How many pods are directly under it. */
-  under: number;
+  /** The named team it heads, whose header it carries. */
+  team?: Team;
+  /** How many positions report to it directly. */
+  reports: number;
 }
 
-const byName = (a: Pick<Pod, 'name'>, b: Pick<Pod, 'name'>): number => a.name.localeCompare(b.name);
-
 /**
- * The chart as an outline: the pods this reader sees with nothing above them
- * (the protocol's `rootPods`, which includes a pod under one they cannot
- * see), each followed by the pods under it (`podsUnder`), by name. A pod in
- * `collapsed` keeps its own row and hides everything under it.
+ * The chart as an outline by reporting: the positions this reader sees at
+ * the top (the protocol's `rootPositions`, which includes one whose manager
+ * they cannot see), each followed by its direct reports (`directReports`),
+ * in the order they were made. A position in `collapsed` keeps its own row
+ * and hides everything under it.
  */
-export function chartOutline(chart: Pick<Chart, 'pods'>, collapsed: ReadonlySet<string> = new Set()): OutlineRow[] {
+export function chartOutline(chart: Pick<Chart, 'positions' | 'teams'>, collapsed: ReadonlySet<string> = new Set()): OutlineRow[] {
   const rows: OutlineRow[] = [];
-  const walk = (pods: Pod[], depth: number): void => {
-    for (const pod of [...pods].sort(byName)) {
-      const under = podsUnder(chart, pod.id);
-      rows.push({ pod, depth, under: under.length });
-      // A chart is a forest, so the depth is bounded; the guard is for an answer that is not one.
-      if (!collapsed.has(pod.id) && depth < 50) walk(under, depth + 1);
+  const walk = (positions: Position[], depth: number): void => {
+    for (const position of positions) {
+      const reports = directReports(chart, position.id);
+      const team = teamHeadedBy(chart, position.id);
+      rows.push({ position, depth, reports: reports.length, ...(team ? { team } : {}) });
+      // A chart is a tree, so the depth is bounded; the guard is for an answer that is not one.
+      if (!collapsed.has(position.id) && depth < 50) walk(reports, depth + 1);
     }
   };
-  walk(rootPods(chart), 0);
+  walk(rootPositions(chart), 0);
   return rows;
 }
 
-/** The live tasks of a pod that follow a position, the ones being worked on first. */
+/** The live tasks in a channel that follow a position, the ones being worked on first. */
 export function positionTasks(tasks: readonly Task[], positionId: string): Task[] {
   const rank: Record<TaskStatus, number> = { in_progress: 0, in_review: 1, blocked: 2, open: 3, done: 9, cancelled: 9 };
   return tasks.filter((task) => task.position === positionId && taskIsLive(task.status)).sort((a, b) => rank[a.status] - rank[b.status]);
@@ -293,28 +311,41 @@ export interface ChartSelf {
   memberOf: ReadonlySet<string>;
 }
 
-/** Does this member lead the pod, or one above it? Harbor's `leadsOrAbove`, over the chart this reader sees. */
-export function leadsPodOrAbove(chart: Chart, podId: string, memberId: string | undefined): boolean {
+/**
+ * Does this member hold a position above this one (or, with `self`, this
+ * one itself)? Harbor's `holdsAbove`, over the chart this reader sees.
+ */
+export function holdsAbove(chart: Pick<Chart, 'positions'>, positionId: string, memberId: string | undefined, self = false): boolean {
   if (!memberId) return false;
-  let at: string | undefined = podId;
-  for (let depth = 0; at !== undefined && depth < 100; depth++) {
-    if (leadOf(chart, at)?.holder === memberId) return true;
-    const here: string = at;
-    at = chart.pods.find((p) => p.id === here)?.parent;
-  }
-  return false;
+  if (self && chart.positions.find((p) => p.id === positionId)?.holder === memberId) return true;
+  return positionsAbove(chart, positionId).some((p) => p.holder === memberId);
 }
 
 /**
- * Whether the phone offers this member the changes to a pod: an admin, or
- * the person who leads it or a pod above it (harbor policy.ts
- * `canManagePod`), who is in the pod's channel, since changing a pod is an act
- * in its space, and the pod is not archived, since an archived pod is not
- * changed.
+ * Changing anything on the chart is an act in the channel of what it
+ * changes, so the member is in it, and nothing in an archived channel
+ * changes. A position with no channel (the default team of an org with no
+ * default space) asks neither.
  */
-export function canChangePod(chart: Chart, pod: Pick<Pod, 'id' | 'spaceId' | 'archived'>, self: ChartSelf): boolean {
-  if (pod.archived || !self.memberOf.has(pod.spaceId)) return false;
-  return self.admin || leadsPodOrAbove(chart, pod.id, self.memberId);
+function mayActAt(chart: Chart, position: Pick<Position, 'id' | 'spaceId'>, self: ChartSelf): boolean {
+  if (position.spaceId && !self.memberOf.has(position.spaceId)) return false;
+  return teamOf(chart, position.id)?.archived !== true;
+}
+
+/**
+ * Whether the phone offers this member the changes to a position (fill,
+ * empty, rename): an admin, or a person who holds a position above it
+ * (harbor policy.ts `canManagePosition`: a manager edits their subtree).
+ */
+export function canChangePosition(chart: Chart, position: Pick<Position, 'id' | 'spaceId'>, self: ChartSelf): boolean {
+  if (!mayActAt(chart, position, self)) return false;
+  return self.admin || holdsAbove(chart, position.id, self.memberId);
+}
+
+/** Whether the phone offers to add a report under a position: an admin, or the person who holds it or a position above it. */
+export function canAddReport(chart: Chart, position: Pick<Position, 'id' | 'spaceId'>, self: ChartSelf): boolean {
+  if (!mayActAt(chart, position, self)) return false;
+  return self.admin || holdsAbove(chart, position.id, self.memberId, true);
 }
 
 /**
@@ -331,38 +362,32 @@ export function canHoldPosition(member: Pick<Member, 'kind' | 'personal' | 'deac
 
 /**
  * The members a position can be given to, by name: whoever may hold one,
- * less its own holder, less anyone who already holds another position in
- * the pod (a member holds one position in a pod), and, for the lead of a
- * top-level pod, people only (nothing is above it to take what an agent
- * cannot settle).
+ * less its own holder, and, at the top of the chart, people only (a chain of
+ * who reports to whom ends at a person, who takes what an agent cannot
+ * settle). Below the top an agent may report to an agent.
  */
 export function holderCandidates<M extends Pick<Member, 'id' | 'displayName' | 'kind' | 'personal' | 'deactivatedAt' | 'removedAt' | 'agentKind'>>(
-  chart: Chart,
-  position: Pick<Position, 'id' | 'podId' | 'lead' | 'holder'>,
+  position: Pick<Position, 'holder' | 'reportsTo' | 'reportsToHidden'>,
   members: Iterable<M>,
 ): M[] {
-  const pod = chart.pods.find((p) => p.id === position.podId);
-  const peopleOnly = position.lead && pod !== undefined && isTopLevel(pod);
-  const taken = new Set(positionsIn(chart, position.podId).flatMap((p) => (p.holder && p.id !== position.id ? [p.holder] : [])));
+  const peopleOnly = isRoot(position);
   return [...members]
-    .filter((m) => canHoldPosition(m) && m.id !== position.holder && !taken.has(m.id) && (!peopleOnly || m.kind !== 'agent'))
+    .filter((m) => canHoldPosition(m) && m.id !== position.holder && (!peopleOnly || m.kind !== 'agent'))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
-/** Whether a position can stand open: any but the lead of a top-level pod, which a person must hold. */
-export function canEmptyPosition(chart: Chart, position: Pick<Position, 'podId' | 'lead' | 'holder'>): boolean {
-  if (!position.holder) return false;
-  const pod = chart.pods.find((p) => p.id === position.podId);
-  return !(position.lead && pod !== undefined && isTopLevel(pod));
+/** Whether a position can stand open: any but one at the top of the chart, which a person must hold. */
+export function canEmptyPosition(position: Pick<Position, 'holder' | 'reportsTo' | 'reportsToHidden'>): boolean {
+  return !!position.holder && !isRoot(position);
 }
 
-// The four changes the phone makes, each one change in a batch of one. New
-// pods, moves and removals are the desktop's.
+// The four changes the phone makes, each one change in a batch of one.
+// Moves, removals and naming teams are the desktop's.
 
 export const fillPosition = (positionId: string, holder: string): ChartOp[] => [{ op: 'update_position', position: positionId, holder }];
 export const emptyPosition = (positionId: string): ChartOp[] => [{ op: 'update_position', position: positionId, holder: null }];
 export const renamePosition = (positionId: string, title: string): ChartOp[] => [{ op: 'update_position', position: positionId, title: title.trim() }];
-export const addPosition = (podId: string, title: string): ChartOp[] => [{ op: 'create_position', pod: podId, title: title.trim() }];
+export const addReport = (managerId: string, title: string): ChartOp[] => [{ op: 'create_position', title: title.trim(), reportsTo: managerId }];
 
 // --- proposals ---------------------------------------------------------------------------
 
@@ -435,64 +460,32 @@ export interface OpWords {
 /**
  * A batch of chart changes in plain words, one line each, in order. Names
  * come from the chart for what exists and from the batch itself for what it
- * makes (`new:<name>`); a pod or position this reader cannot see is "a pod"
- * or "a position", never its id. A pod's channel (2026-12-02) is named from
- * the pods in it, so a channel no visible pod is in is "a channel".
+ * makes (`new:<name>`); a position, team or channel this reader cannot see
+ * is "a position", "a team" or "a channel", never its id.
  */
 export function describeOps(ops: readonly ChartOp[], chart: Chart, nameOf: (memberId: string) => string): OpWords[] {
-  const podNames = new Map(chart.pods.map((p) => [p.id, p.name]));
-  const channelNames = new Map(chart.pods.map((p) => [p.spaceId, p.spaceName]));
   const positionTitles = new Map(chart.positions.map((p) => [p.id, p.title]));
-  const pod = (ref: string): string => (podNames.has(ref) ? `#${podNames.get(ref)}` : 'a pod');
-  const channel = (ref: string): string => (channelNames.has(ref) ? `#${channelNames.get(ref)}` : 'a channel');
+  const teamNames = new Map(chart.teams.map((t) => [t.id, t.name]));
+  const channelNames = new Map<string, string>([...(chart.defaultSpace ? [[chart.defaultSpace.spaceId, chart.defaultSpace.name] as const] : []), ...chart.teams.map((t) => [t.spaceId, t.spaceName] as const)]);
   const position = (ref: string): string => positionTitles.get(ref) ?? 'a position';
-  const held = (holder: string | undefined): string => (holder ? `held by ${nameOf(holder)}` : 'open');
+  const team = (ref: string): string => (teamNames.has(ref) ? `#${teamNames.get(ref)}` : 'a team');
+  const channel = (ref: string): string => (channelNames.has(ref) ? `#${channelNames.get(ref)}` : 'a channel');
   const out: OpWords[] = [];
   for (const op of ops) {
     switch (op.op) {
-      case 'create_pod': {
-        podNames.set(op.ref, op.name);
-        // A pod with a channel of its own makes one named after it, which a later pod may share by the pod's ref.
-        if (op.space === undefined) channelNames.set(op.ref, op.name);
-        // A later change may name the new pod's lead by its own ref.
-        if (op.lead?.ref) positionTitles.set(op.lead.ref, op.lead.title ?? 'Lead');
-        const where = op.parent ? ` under ${pod(op.parent)}` : '';
-        const own = op.space !== undefined ? `shares ${channel(op.space)}` : op.autonomous === false ? 'its own regular channel' : 'its own autonomous channel';
-        out.push({ text: `New ${op.visibility === 'private' ? 'private ' : ''}pod #${op.name}${where}`, detail: `Lead: ${op.lead?.title ?? 'Lead'}, ${held(op.lead?.holder)} · ${own}` });
-        break;
-      }
-      case 'adopt_space': {
-        if (op.lead?.ref) positionTitles.set(op.lead.ref, op.lead.title ?? 'Lead');
-        const where = op.parent ? ` under ${pod(op.parent)}` : '';
-        out.push({ text: `Put ${channelNames.has(op.spaceId) ? channel(op.spaceId) : 'a space'} on the chart${where}`, detail: `Lead: ${op.lead?.title ?? 'Lead'}, ${held(op.lead?.holder)}` });
-        break;
-      }
-      case 'update_pod': {
-        const what = [
-          ...(op.name !== undefined ? [`rename it #${op.name}`] : []),
-          ...(op.parent === null ? ['make it top-level'] : op.parent !== undefined ? [`move it under ${pod(op.parent)}`] : []),
-          ...(op.space !== undefined ? [`move it to ${channel(op.space)}`] : []),
-          ...(op.purpose === null ? ['clear what it is for'] : op.purpose !== undefined ? ['say what it is for'] : []),
-        ];
-        out.push({ text: `Change ${pod(op.pod)}: ${what.join(', ') || 'nothing'}`, ...(typeof op.purpose === 'string' ? { detail: op.purpose } : {}) });
-        if (op.name !== undefined) podNames.set(op.pod, op.name);
-        break;
-      }
-      case 'remove_pod':
-        out.push({ text: `Take ${pod(op.pod)} off the chart`, detail: 'Its space stays as it is.' });
-        break;
       case 'create_position': {
         if (op.ref) positionTitles.set(op.ref, op.title);
         const count = op.count ?? 1;
-        out.push({ text: `${count > 1 ? `${count} new positions` : 'New position'} in ${pod(op.pod)}: ${op.title}`, detail: count > 1 ? 'All open' : op.holder ? `Held by ${nameOf(op.holder)}` : 'Open' });
+        const where = op.reportsTo ? `reports to ${position(op.reportsTo)}` : 'at the top of the chart';
+        const held = count > 1 ? 'All open' : op.holder ? `Held by ${nameOf(op.holder)}` : 'Open';
+        out.push({ text: `${count > 1 ? `${count} new positions` : 'New position'}: ${op.title}`, detail: `${held} · ${where}` });
         break;
       }
       case 'update_position': {
         const what = [
           ...(op.title !== undefined ? [`rename it ${op.title}`] : []),
           ...(op.holder === null ? ['empty it'] : op.holder !== undefined ? [`give it to ${nameOf(op.holder)}`] : []),
-          ...(op.pod !== undefined ? [`move it to ${pod(op.pod)}`] : []),
-          ...(op.lead ? ['make it its pod’s lead'] : []),
+          ...(op.reportsTo === null ? ['put it at the top of the chart'] : op.reportsTo !== undefined ? [`it reports to ${position(op.reportsTo)}`] : []),
           ...(op.manual === null ? ['clear its manual'] : op.manual !== undefined ? ['set its manual'] : []),
         ];
         out.push({ text: `Change ${position(op.position)}: ${what.join(', ') || 'nothing'}` });
@@ -500,7 +493,30 @@ export function describeOps(ops: readonly ChartOp[], chart: Chart, nameOf: (memb
         break;
       }
       case 'remove_position':
-        out.push({ text: `Remove the position ${position(op.position)}` });
+        out.push({ text: `Remove the position ${position(op.position)}`, detail: 'Its reports move up to whoever it reports to.' });
+        break;
+      case 'name_team': {
+        if (op.ref) {
+          teamNames.set(op.ref, op.name);
+          // A team with a channel of its own makes one named after it, which a later team may share by the team's ref.
+          if (op.space === undefined) channelNames.set(op.ref, op.name);
+        }
+        const own = op.space !== undefined ? `shares ${channel(op.space)}` : `its own ${op.visibility === 'private' ? 'private ' : ''}${op.autonomous === false ? 'regular' : 'autonomous'} channel`;
+        out.push({ text: `New team #${op.name}, headed by ${position(op.position)}`, detail: op.purpose ? `${own} · ${op.purpose}` : own });
+        break;
+      }
+      case 'update_team': {
+        const what = [
+          ...(op.name !== undefined ? [`rename it #${op.name}`] : []),
+          ...(op.space !== undefined ? [`move it to ${channel(op.space)}`] : []),
+          ...(op.purpose === null ? ['clear what it is for'] : op.purpose !== undefined ? ['say what it is for'] : []),
+        ];
+        out.push({ text: `Change ${team(op.team)}: ${what.join(', ') || 'nothing'}`, ...(typeof op.purpose === 'string' ? { detail: op.purpose } : {}) });
+        if (op.name !== undefined) teamNames.set(op.team, op.name);
+        break;
+      }
+      case 'unname_team':
+        out.push({ text: `Take the name ${team(op.team)} off`, detail: 'Its positions join the team above. Its channel stays as it is.' });
         break;
     }
   }

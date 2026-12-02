@@ -3,7 +3,7 @@ import { isConnectionMember, isSpaceAgent, type Member, type Space } from '@rowb
 // Autonomous spaces on the phone (2026-12-02, "autonomous spaces"; harbor
 // spec §5 Autonomous spaces): a space run by its DRI, a team agent, with a
 // charter in CHARTER.md. It sits beside the org chart (2026-12-02, Arjun:
-// "the concept of autonomous channels can coexist"): a pod's channel is a
+// "the concept of autonomous channels can coexist"): a named team's channel is a
 // space, autonomous by default, and what the chart says of it is in chart.ts.
 // What New space and a space's Members screen draw from a space is worked out
 // here; Harbor still decides, and its refusal is shown as it comes back.
