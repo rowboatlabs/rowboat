@@ -97,6 +97,7 @@ const say = (who: 'you' | 'agent', delta: string, start: number, end: number) =>
     emit({ type: who === 'you' ? 'session.input_transcript.delta' : 'session.output_transcript.delta', delta, start_ms: start, end_ms: end })
 const turns = () => invoke.mock.calls.filter((c) => c[0] === 'spaces:huddleTurn').map((c) => c[1] as Record<string, unknown>)
 const commentary = () => h.sent.filter((e) => e.type === 'session.commentary.append')
+const thinking = () => h.sent.filter((e) => e.type === 'session.thinking.append')
 
 async function open(onHangUp = vi.fn()) {
     render(<HuddleLiveCall orgId="org-1" spaceId="S1" agentId="A1" agentName="Atlas" briefing="Merged #1402." keyterms={['Priya']} onHangUp={onHangUp} />)
@@ -183,7 +184,7 @@ describe('HuddleLiveCall', () => {
         await waitFor(() => expect(commentary().map((c) => c.delegation_id)).toEqual(['del_1', 'del_2']))
     })
 
-    it('tells an answer from the agent at a pause, and keeps it in the transcript', async () => {
+    it('lets the voice know an answer from the agent at once, says it at a pause, and keeps it in the transcript once', async () => {
         const onHangUp = await open()
         let answer: (text: string) => void = () => {}
         h.answer = new Promise((resolve) => { answer = resolve })
@@ -192,13 +193,15 @@ describe('HuddleLiveCall', () => {
         emit({ type: 'session.delegation.created', offset_ms: 1100, delegation: { id: 'del_1', target: 'client' } })
         await waitFor(() => expect(h.asked).toEqual(['Is CI green?']))
         act(() => answer('Yes, all 14 checks passed.'))
-        const told = () => commentary().some((c) => c.delegation_id === null && /Answer from the coding agent to "Is CI green\?": Yes, all 14 checks passed\./.test(c.content ?? ''))
+        // Known to the voice at once, as context, so it can answer "is it back yet?" before the pause.
+        await waitFor(() => expect(thinking().some((c) => /has answered "Is CI green\?": Yes, all 14 checks passed\.\nIt is no longer working on it/.test(c.content ?? ''))).toBe(true))
+        const told = () => commentary().some((c) => c.delegation_id === null && /Answer from the full agent to "Is CI green\?": Yes, all 14 checks passed\./.test(c.content ?? ''))
         // Not straight away: they spoke a moment ago, and it waits for a pause.
         await new Promise((r) => setTimeout(r, 400))
         expect(told()).toBe(false)
         await waitFor(() => expect(told()).toBe(true), { timeout: 3000 })
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
-        expect(onHangUp.mock.calls[0]![0]).toContainEqual({ who: 'answer', text: 'Is CI green? — Yes, all 14 checks passed.' })
+        expect(onHangUp.mock.calls[0]![0].filter((l: { who: string }) => l.who === 'answer')).toEqual([{ who: 'answer', text: 'Is CI green? — Yes, all 14 checks passed.' }])
     })
 
     it('starts a dropped call again with the conversation so far, and tells it what came of a handover from before', async () => {

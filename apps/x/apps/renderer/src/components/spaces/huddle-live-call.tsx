@@ -138,9 +138,14 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         const now = Date.now()
         if (!check.doing || now - (doingSentRef.current.get(check.id) ?? 0) < DOING_EVERY_MS) return
         doingSentRef.current.set(check.id, now)
-        tell('thinking', `The coding agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far); right now: ${check.doing}.`)
+        tell('thinking', `The full agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far); right now: ${check.doing}.`)
     }, [tell])
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push({ ...a, at: Date.now() }) }, onDoing })
+    // An answer is known to the voice the moment it comes back, and kept in the transcript then, so a
+    // "has it got back yet?" before the pause gets the answer rather than "still working" (2026-12-03,
+    // the user: "the coding agent came back with an answer, but the voice agent couldn't pick it up").
+    // It is still said out loud at the next pause.
+    const answerArrivedRef = useRef<(a: HuddleAnswer) => void>(() => {})
+    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing })
     const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -325,8 +330,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             billed: billedBeforeRef.current + billedRef.current,
             reconnects: reconnectsRef.current,
         }))
-        // Answers that came back but weren't told yet still belong in the transcript.
-        onHangUp([...transcriptRef.current.final(), ...answersRef.current.map(answerLine)], named(tasksRef.current), droppedRef.current.map((d) => d.title))
+        // Answers are in the transcript from the moment they came back, told or not.
+        onHangUp(transcriptRef.current.final(), named(tasksRef.current), droppedRef.current.map((d) => d.title))
     }, [stopLive, onHangUp, stopAll, tasksRef, droppedRef])
     useEffect(() => {
         hangUpRef.current = hangUp
@@ -367,7 +372,19 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         return () => clearInterval(timer)
     }, [started, getMicLevel, getVoiceLevel])
 
-    // At a pause, tell an answer that came back; when a check runs long and the room is quiet, say it's still on it.
+    useEffect(() => {
+        answerArrivedRef.current = (a) => {
+            if (endedRef.current) return
+            transcriptRef.current.addAnswer(answerLine(a).text, timelineMsRef.current)
+            syncLines()
+            tell('thinking', a.state === 'failed'
+                ? `The full agent couldn't check "${a.question}": ${a.text}. It is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them.`
+                : `The full agent has answered "${a.question}": ${a.text}\nIt is no longer working on it. You'll be asked to tell them at a pause; if they ask before then, tell them this.`)
+            answersRef.current.push({ ...a, at: Date.now() })
+        }
+    }, [syncLines, tell])
+
+    // At a pause, say an answer that came back; when a check runs long and the room is quiet, say it's still on it.
     useEffect(() => {
         if (!started) return
         const timer = setInterval(() => {
@@ -378,23 +395,21 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             if (answersRef.current.length > 0) {
                 if (speakingRef.current || quiet < PAUSE_MS) return
                 for (const a of answersRef.current.splice(0)) {
-                    transcriptRef.current.addAnswer(answerLine(a).text, timelineMsRef.current)
                     tell('commentary', a.state === 'failed'
-                        ? `The coding agent couldn't check "${a.question}": ${a.text}. Tell them in a sentence.`
-                        : `Answer from the coding agent to "${a.question}": ${a.text}\nTell them the gist in a sentence or two.`)
+                        ? `The full agent couldn't check "${a.question}": ${a.text}. Tell them in a sentence, unless you just did.`
+                        : `Answer from the full agent to "${a.question}": ${a.text}\nTell them the gist in a sentence or two, unless you just did.`)
                     toldMsRef.current.push(now - a.at)
                 }
-                syncLines()
                 return
             }
             const check = checksRef.current[0]
             if (!check || speakingRef.current || quiet < NUDGE_QUIET_MS) return
             if (!dueNudge(check.askedAt, check.nudges, now)) return
             check.nudges++
-            tell('commentary', `The coding agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far)${check.doing ? `; right now: ${check.doing}` : ''}. Tell them in a few words that it's still on it.`)
+            tell('commentary', `The full agent is still checking "${check.question}" (${Math.round((now - check.askedAt) / 1000)}s so far)${check.doing ? `; right now: ${check.doing}` : ''}. Tell them in a few words that it's still on it.`)
         }, 250)
         return () => clearInterval(timer)
-    }, [started, tell, syncLines, checksRef])
+    }, [started, tell, checksRef])
 
     // The list and what is out, as they stand, so it can answer "what's on the list?" without a handover.
     const stateTold = useRef('')
