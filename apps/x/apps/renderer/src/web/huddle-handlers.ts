@@ -96,7 +96,7 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
         'huddle:liveVoices': async ({ agents }) => ((await liveGateway()) ? gatewayVoices(agents) : { voices: [], defaults: {} }),
         'huddle:liveSession': async (args) => {
             const websocketApiUrl = await liveGateway()
-            if (!websocketApiUrl) throw new Error('GPT-Live huddles need a Rowboat sign-in.')
+            if (!websocketApiUrl) throw new Error('Huddles need a Rowboat sign-in.')
             const voice = isBuiltInVoice(args.voice) ? args.voice : agentVoice(args.agent?.id)
             let sessionId = ''
             const call = await startGatewayCall({

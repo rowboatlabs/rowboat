@@ -176,7 +176,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             }
             const peer = pc
             peer.onconnectionstatechange = () => {
-                if (peer.connectionState === 'failed' && pcRef.current === peer) lost('the connection to GPT-Live was lost')
+                if (peer.connectionState === 'failed' && pcRef.current === peer) lost('the voice connection was lost')
             }
             for (const track of mic.getAudioTracks()) pc.addTrack(track, mic)
 

@@ -34,14 +34,12 @@ const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [
 
 type Step = 'start' | 'call' | 'extracting' | 'review' | 'posting'
 
-// Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live, offered
-// where Rowboat's gateway serves it or config/openai-live.json has a key, is the
-// default (the user, 2026-12-02: "gpt live is the default"); Classic stays one
-// click away and a pick is remembered. A new key, so picks made while GPT-Live
-// was an experiment don't hold the old default in place.
+// Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live wherever
+// it is offered (Rowboat's gateway serves it, or config/openai-live.json has a
+// key), else the classic speech loop. Nothing on screen names either or offers a
+// choice (the user, 2026-12-02: "we're not gonna tell anything to the user about
+// this. It's just huddle for now").
 type Voice = 'classic' | 'live'
-const VOICE_KEY = 'huddle:voiceEngine'
-const savedVoice = (): Voice => { try { return localStorage.getItem(VOICE_KEY) === 'classic' ? 'classic' : 'live' } catch { return 'live' } }
 
 // GPT-Live's voice, picked before the call and kept per agent (2026-12-02, the user: "the voice picker
 // should be available before starting the call … it should have a default voice … once a voice is
@@ -93,15 +91,12 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const droppedRef = useRef<string[]>([])
     const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
-    const [liveReady, setLiveReady] = useState(false)
-    const [chosen, setChosen] = useState<Voice>(savedVoice)
-    useEffect(() => { void window.ipc.invoke('huddle:liveAvailable', null).then((r) => setLiveReady(r.available)).catch(() => {}) }, [])
-    const engine: Voice = liveReady ? chosen : 'classic'
-    const choose = (next: Voice) => {
-        setChosen(next)
-        try { localStorage.setItem(VOICE_KEY, next) } catch { /* private mode: not remembered */ }
-    }
-    const canStart = engine === 'live' || voice
+    // null until known, so a quick Start doesn't begin on the classic voice where GPT-Live is offered.
+    const [liveOffered, setLiveOffered] = useState<boolean | null>(null)
+    useEffect(() => { void window.ipc.invoke('huddle:liveAvailable', null).then((r) => setLiveOffered(r.available)).catch(() => setLiveOffered(false)) }, [])
+    const liveReady = liveOffered === true
+    const engine: Voice = liveReady ? 'live' : 'classic'
+    const canStart = liveOffered !== null && (engine === 'live' || voice)
     const [voiceList, setVoiceList] = useState<VoiceList | null>(null)
     useEffect(() => {
         if (!liveReady) return
@@ -237,50 +232,32 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         </div>
                     </div>
                     <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-2', wide ? 'pb-[8vh]' : 'pb-7')}>
-                        {liveReady && (
-                            // Compact (2026-12-02, the user: "decrease the size of the voice section"): short labels on
-                            // the switch, and only the voice's name on the picker; its accent is in the list.
+                        {liveReady && voiceList && voiceList.voices.length > 0 && liveVoice && (
+                            // Compact (2026-12-02, the user: "decrease the size of the voice section"): only the
+                            // voice's name on the picker; its accent is in the list.
                             <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
-                                <div className="flex h-8 items-center rounded-full bg-[var(--huddle-pill)] p-0.5" role="radiogroup" aria-label="Voice engine">
-                                    {(['live', 'classic'] as const).map((v) => (
-                                        <button
-                                            key={v}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={engine === v}
-                                            aria-label={v === 'classic' ? 'Classic voice' : 'GPT-Live'}
-                                            title={v === 'classic' ? 'Classic voice' : 'GPT-Live'}
-                                            onClick={() => choose(v)}
-                                            className={cn('h-7 whitespace-nowrap rounded-full px-3 transition-colors', engine === v ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-                                        >
-                                            {v === 'classic' ? 'Classic' : 'GPT-Live'}
-                                        </button>
-                                    ))}
-                                </div>
-                                {engine === 'live' && voiceList && voiceList.voices.length > 0 && liveVoice && (
-                                    <label className="relative flex h-8 items-center gap-1.5 rounded-full bg-[var(--huddle-pill)] pl-3 pr-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
-                                        <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                                        <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
-                                        <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
-                                        {/* The system's menu, over the pill: the list says how each sounds. */}
-                                        <select
-                                            aria-label={`${agent.name}’s voice`}
-                                            value={liveVoice}
-                                            onChange={(e) => pickVoice(e.target.value)}
-                                            className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-                                        >
-                                            {voiceList.voices.map((v) => (
-                                                <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' · default' : ''}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                )}
+                                <label className="relative flex h-8 items-center gap-1.5 rounded-full bg-[var(--huddle-pill)] pl-3 pr-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
+                                    <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                                    <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
+                                    <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+                                    {/* The system's menu, over the pill: the list says how each sounds. */}
+                                    <select
+                                        aria-label={`${agent.name}’s voice`}
+                                        value={liveVoice}
+                                        onChange={(e) => pickVoice(e.target.value)}
+                                        className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+                                    >
+                                        {voiceList.voices.map((v) => (
+                                            <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' · default' : ''}</option>
+                                        ))}
+                                    </select>
+                                </label>
                             </div>
                         )}
                         <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
-                        {!canStart && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
+                        {!canStart && liveOffered !== null && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
                     </div>
                 </HuddleStep>
             )}

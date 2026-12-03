@@ -240,8 +240,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             case 'session.closed': {
                 // Not asked for by us (we were not hanging up): GPT-Live ended it.
                 const reason = String(event.reason ?? '')
-                if (reason === 'connection_lost') return reconnectRef.current('the connection to GPT-Live was lost')
-                toast(reason === 'expired' ? 'GPT-Live ended the call: it reached its time limit' : reason === 'content' ? 'GPT-Live ended the call: a safety filter stopped it' : 'GPT-Live ended the call', 'info')
+                if (reason === 'connection_lost') return reconnectRef.current('the voice connection was lost')
+                toast(reason === 'expired' ? 'The huddle reached its time limit' : reason === 'content' ? 'The huddle ended: a safety filter stopped it' : 'The huddle ended', 'info')
                 hangUpRef.current()
                 return
             }

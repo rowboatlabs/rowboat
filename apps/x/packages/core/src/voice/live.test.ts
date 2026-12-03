@@ -144,11 +144,11 @@ describe('startLiveSession', () => {
     });
 
     it("says what OpenAI said when it refuses, and never calls out without a key", async () => {
-        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/needs a Rowboat sign-in, or an OpenAI key/);
+        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow(/Huddles need a Rowboat sign-in, or an OpenAI key/);
         expect(calls).toHaveLength(0);
         await writeConfig({ apiKey: 'sk-test' });
         reply = () => new Response(JSON.stringify({ error: { message: 'No access to gpt-live-1.1' } }), { status: 403 });
-        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow('GPT-Live couldn’t start the call (403): No access to gpt-live-1.1');
+        await expect(live.startLiveSession({ sdp: 'offer', instructions: '' })).rejects.toThrow('The huddle’s voice couldn’t start (403): No access to gpt-live-1.1');
     });
 });
 

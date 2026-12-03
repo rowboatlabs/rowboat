@@ -81,9 +81,16 @@ beforeEach(() => {
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
+/** Start, once the window knows which voice it has (it waits for that). */
+const startHuddle = async () => {
+    const start = await screen.findByRole('button', { name: /Start huddle/ })
+    await waitFor(() => expect(start).toBeEnabled())
+    fireEvent.click(start)
+}
+
 /** A call that was only talk: no list was kept, so what is picked out is the list. */
 const talkAndRead = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Start huddle' }))
+    await startHuddle()
     await waitFor(() => expect(h.hangUp).not.toBeNull())
     await act(async () => h.hangUp!([{ who: 'you', text: 'I shipped the fix. It flickers.' }], [], []))
     await waitFor(() => expect(screen.getAllByTestId('huddle-task')).toHaveLength(2))
@@ -95,7 +102,7 @@ describe('HuddleWindow', () => {
         expect(await screen.findByRole('heading', { name: 'Huddle with Atlas' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('radio', { name: 'Scout' }))
         expect(screen.getByRole('heading', { name: 'Huddle with Scout' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled()
+        await waitFor(() => expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled())
     })
 
     // GPT-Live's voice (2026-12-02): picked before the call, with a default, kept per agent.
@@ -117,37 +124,36 @@ describe('HuddleWindow', () => {
         expect(screen.queryByRole('combobox')).toBeNull()
     })
 
-    it('remembers a picked voice for next time, and offers no picker for the classic voice', async () => {
+    it('remembers a picked voice for next time', async () => {
         h.live = true
         localStorage.setItem('huddle:liveVoicePicks', JSON.stringify({ AGENT1: 'stone' }))
         render(<HuddleWindow />)
         expect(await screen.findByRole('combobox', { name: 'Atlas’s voice' })).toHaveValue('stone')
-        fireEvent.click(screen.getByRole('radio', { name: 'Classic voice' }))
-        expect(screen.queryByRole('combobox')).toBeNull()
     })
 
-    // GPT-Live is the default where it is offered (2026-12-02); Classic is kept once picked, and is all there is without it.
-    it('starts on GPT-Live where it is offered, remembers Classic once picked, and is Classic where GPT-Live isn’t offered', async () => {
+    // Nothing on screen names the voice or offers a choice (2026-12-02): GPT-Live where it is offered, else the classic call.
+    it('offers no choice of voice engine, and uses the classic call, with no voice picker, where GPT-Live isn’t offered', async () => {
         h.live = true
         const { unmount } = render(<HuddleWindow />)
-        expect(await screen.findByRole('radio', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'true')
-        fireEvent.click(screen.getByRole('radio', { name: 'Classic voice' }))
+        expect(await screen.findByRole('combobox', { name: 'Atlas’s voice' })).toBeInTheDocument()
+        expect(screen.queryByRole('radiogroup', { name: /engine/i })).toBeNull()
+        expect(screen.queryByText(/GPT-Live|Classic/)).toBeNull()
         unmount()
-        render(<HuddleWindow />)
-        expect(await screen.findByRole('radio', { name: 'Classic voice' })).toHaveAttribute('aria-checked', 'true')
-        cleanup()
-        localStorage.clear()
         h.live = false
         render(<HuddleWindow />)
-        expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeInTheDocument()
-        expect(screen.queryByRole('radio', { name: 'GPT-Live' })).toBeNull()
+        expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeEnabled()
+        expect(screen.queryByRole('combobox')).toBeNull()
+        h.callSpace = ''
+        fireEvent.click(screen.getByRole('button', { name: /Start huddle/ }))
+        await waitFor(() => expect(h.callSpace).not.toBe(''))
+        expect(h.liveCall).toBeNull()
     })
 
     it('can’t start when voice isn’t set up', async () => {
         h.voice = false
         render(<HuddleWindow />)
         expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeDisabled()
-        expect(screen.getByText(/Voice needs a Rowboat sign-in/)).toBeInTheDocument()
+        expect(await screen.findByText(/Voice needs a Rowboat sign-in/)).toBeInTheDocument()
     })
 
     it('says so when the huddle is gone', async () => {
@@ -207,7 +213,7 @@ describe('a call’s own task list (2026-11-30)', () => {
     const lines = [{ who: 'you', text: 'Make the settings page scroll.' }]
     const callAndHangUp = async (tasks: unknown[], dropped: string[] = [], said: unknown[] = lines) => {
         render(<HuddleWindow />)
-        fireEvent.click(await screen.findByRole('button', { name: /Start huddle/ }))
+        await startHuddle()
         await waitFor(() => expect(h.hangUp).not.toBeNull())
         expect(h.callSpace).toBe('S1')
         await act(async () => h.hangUp!(said, tasks, dropped))

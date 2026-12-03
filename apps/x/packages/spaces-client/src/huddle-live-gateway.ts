@@ -65,10 +65,13 @@ type WebSocketCtor = new (url: string, protocols?: string | string[]) => WebSock
 // The gateway answers once the call is up and it has attached to it.
 const ANSWER_MS = 30_000;
 
-/** The person's words for a gateway error code, or for a socket that wouldn't open. */
-export function gatewayErrorText(code: string | undefined, message: string | undefined): string {
-    if (code === 'busy') return 'GPT-Live is busy right now; try again in a minute.';
-    if (message) return message;
+/**
+ * The person's words for a gateway error code, or for a socket that wouldn't open. Always the app's
+ * own: nothing on screen names the voice's model (2026-12-02), so the gateway's text isn't shown.
+ */
+export function gatewayErrorText(code: string | undefined): string {
+    if (code === 'busy') return 'Voice is busy right now; try again in a minute.';
+    if (code) return 'The huddle’s voice couldn’t start. Try again in a minute.';
     return 'Couldn’t reach Rowboat’s voice service. If you’re out of Rowboat credits, add some and try again.';
 }
 
@@ -120,7 +123,7 @@ export function startGatewayCall(input: {
                 clearTimeout(timer);
                 resolve({ sessionId: message.sessionId, sdp: message.sdp, close: () => { ended = true; ws.close(1000); } });
             } else if (message.type === 'error') {
-                fail(new Error(gatewayErrorText(message.code, message.message)));
+                fail(new Error(gatewayErrorText(message.code)));
             } else if (message.type === 'closing' && isReason(message.reason)) {
                 end({ reason: message.reason, final: false });
             } else if (message.type === 'closed') {
@@ -128,11 +131,11 @@ export function startGatewayCall(input: {
             }
         });
         ws.addEventListener('close', () => {
-            if (!answered) fail(new Error(gatewayErrorText(undefined, undefined)));
+            if (!answered) fail(new Error(gatewayErrorText(undefined)));
             else end({ reason: 'connection_lost', final: true });
         });
         ws.addEventListener('error', () => {
-            if (!answered) fail(new Error(gatewayErrorText(undefined, undefined)));
+            if (!answered) fail(new Error(gatewayErrorText(undefined)));
         });
     });
 }

@@ -45,7 +45,12 @@ describe('startGatewayCall', () => {
         const busy = start();
         FakeSocket.last.emit('open');
         FakeSocket.last.say({ type: 'error', code: 'busy', message: 'GPT-Live is busy right now; try again in a minute.' });
-        await expect(busy).rejects.toThrow('GPT-Live is busy right now');
+        // The app's own words: nothing on screen names the voice's model.
+        await expect(busy).rejects.toThrow('Voice is busy right now; try again in a minute.');
+        const refusedByOpenAI = start();
+        FakeSocket.last.emit('open');
+        FakeSocket.last.say({ type: 'error', code: 'upstream', message: 'GPT-Live couldn’t start the call (500).' });
+        await expect(refusedByOpenAI).rejects.toThrow('The huddle’s voice couldn’t start. Try again in a minute.');
         const refused = start();
         FakeSocket.last.emit('error');
         await expect(refused).rejects.toThrow(/out of Rowboat credits/);

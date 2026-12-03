@@ -176,10 +176,10 @@ async function viaOwnKey(config: LiveConfig, input: StartInput): Promise<Started
         }),
     });
     const body = await response.json().catch(() => null) as { session?: { id?: string }; transport?: { sdp?: string }; error?: { message?: string } } | null;
-    if (!response.ok) throw new Error(`GPT-Live couldn’t start the call (${response.status}): ${body?.error?.message ?? response.statusText}`);
+    if (!response.ok) throw new Error(`The huddle’s voice couldn’t start (${response.status}): ${body?.error?.message ?? response.statusText}`);
     const sessionId = body?.session?.id;
     const sdp = body?.transport?.sdp;
-    if (!sessionId || !sdp) throw new Error('GPT-Live started the call but sent no answer');
+    if (!sessionId || !sdp) throw new Error('The huddle’s voice started but sent no answer');
     return { sessionId, sdp, model: config.model, voice: typeof voice === 'string' ? voice : voice.id, via: 'local' };
 }
 
@@ -203,6 +203,6 @@ export async function startLiveSession(input: StartInput): Promise<Started> {
         }
     }
     const config = await readLiveConfig();
-    if (!config) throw new Error(`GPT-Live needs a Rowboat sign-in, or an OpenAI key in ${path.join(WorkDir, 'config', CONFIG_FILE)}`);
+    if (!config) throw new Error(`Huddles need a Rowboat sign-in, or an OpenAI key in ${path.join(WorkDir, 'config', CONFIG_FILE)}`);
     return viaOwnKey(config, input);
 }
