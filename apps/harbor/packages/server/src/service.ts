@@ -163,6 +163,11 @@ export class HarborService {
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
   }
 
+  /** One org member by id, for a face that already authenticated it (mcp.ts: which events an agent's address publishes, 2026-12-03). */
+  memberById(memberId: string): Promise<Member | undefined> {
+    return this.k.store.getMember(memberId);
+  }
+
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
   now(): string {
     return this.k.now();

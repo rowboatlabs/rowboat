@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { CREDENTIAL_LATER_CONNECTIONS, HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, KEYLESS_RUN_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
 import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
@@ -106,7 +106,11 @@ export class Agents {
     if (!isAgentPair(input.kind, input.connection)) {
       throw new HarborError('invalid_request', `${input.kind} through ${input.connection} is not a kind of agent this Harbor knows`);
     }
-    const platform = HARBOR_RUN_CONNECTIONS.includes(input.connection);
+    const runs = HARBOR_RUN_CONNECTIONS.includes(input.connection);
+    // A chat app's wake target comes after the agent (2026-12-03): ChatGPT's by its subscription, a webhook agent's once its owner makes it.
+    const keyless = KEYLESS_RUN_CONNECTIONS.includes(input.connection);
+    const later = CREDENTIAL_LATER_CONNECTIONS.includes(input.connection);
+    const platform = runs && !keyless && (input.credential !== undefined || !later);
     if (platform && input.credential === undefined) throw new HarborError('invalid_request', `a ${input.connection} agent needs its ${input.connection} key`);
     if (!platform && input.credential !== undefined) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform takes a credential');
     // An instance connection's agent is one instance on the platform (2026-10-05): named at Add, never after.
@@ -137,7 +141,7 @@ export class Agents {
     const agent = await this.agent(agentId);
     enforce(canCreateAgentKey(await this.actor(ctx), agent));
     const connection = agent.agentConnection ?? '';
-    if (!HARBOR_RUN_CONNECTIONS.includes(connection)) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform has a credential');
+    if (!HARBOR_RUN_CONNECTIONS.includes(connection) || KEYLESS_RUN_CONNECTIONS.includes(connection)) throw new HarborError('invalid_request', 'only an agent Harbor reaches through a platform has a credential');
     if (!this.hooks) throw new HarborError('invalid_request', `this Harbor runs no ${connection} connector`);
     this.k.guardWrite();
     // The new key must still reach the agent's own instance.

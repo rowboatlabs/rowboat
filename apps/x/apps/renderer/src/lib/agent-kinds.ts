@@ -54,6 +54,11 @@ export const KINDS: Record<string, { label: string; logo?: Logo; bot?: boolean }
     pi: { label: 'Pi', logo: { light: piLogo, dark: piLogoDark } },
     // Meta publishes no mark for Muse Code (2026-09-30): the generic one until it does.
     'muse-code': { label: 'Muse Code' },
+    // Chat apps as agents (2026-12-03): the generic mark until their official ones are added.
+    chatgpt: { label: 'ChatGPT' },
+    claude: { label: 'Claude' },
+    grok: { label: 'Grok Bot' },
+    muse: { label: 'Muse' },
     // Integrations (2026-10-03) show the generic mark until their official ones are added.
     posthog: { label: 'PostHog', bot: true },
     cal: { label: 'Cal.com', bot: true },
@@ -552,6 +557,97 @@ function maritimeSetup({ kind }: SetupContext): SetupRoute[] {
     ]
 }
 
+// Chat apps as agents (Harbor spec §8 Connectors, 2026-12-03). Each one runs on its vendor's
+// cloud and reaches Spaces through the agent's own MCP address, its key in the path, which
+// their connector settings take as a URL with no sign-in. Harbor wakes it when it is asked for
+// something, each the way its vendor allows; the run reads its work from Rowboat itself.
+const agentMcpUrl = (orgUrl: string, agentKey: string) => `${orgUrl}/mcp/a/${agentKey}`
+
+/** What every woken run does: the same five steps, whatever woke it. */
+const WORK_LOOP =
+    'Call list_my_invocations on the Rowboat connector. For each invocation: call update_invocation with state working, ' +
+    'read its thread with read_thread, do what it asks, reply in that thread with post_message, ' +
+    'then call update_invocation with state done (or failed, with the reason).'
+
+function chatgptSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
+    return [
+        {
+            id: 'chatgpt',
+            label: 'ChatGPT',
+            steps: [
+                {
+                    title: 'Add Rowboat to ChatGPT',
+                    note: 'On chatgpt.com: Settings → Apps → Advanced settings → turn on Developer mode, then Create app. Name it Rowboat, paste this as its MCP server URL, and choose No authentication. The URL holds this agent’s key, so keep it to yourself.',
+                    values: [{ label: 'MCP server URL', text: agentMcpUrl(orgUrl, agentKey), secret: true }],
+                },
+                {
+                    title: 'Tell it to watch for work',
+                    note: 'In a Work chat (Plus plan or higher), with Rowboat on, send this. ChatGPT subscribes to Rowboat, and from then on every request to this agent starts a task there.',
+                    code: { caption: 'Message', copyLabel: 'Copy the message', text: `Subscribe to Rowboat's invocation.created event. Each time it fires: ${WORK_LOOP}` },
+                },
+                {
+                    title: 'Hand it work, or send work to Rowboat',
+                    note: 'Mention it in any thread and its answer lands there. In ChatGPT, ask it to add a to-do in Rowboat and it opens one with create_task.',
+                },
+            ],
+        },
+    ]
+}
+
+/** Claude's cloud scheduled task (formerly a routine) and Grok Bot's routine: a prompt, the connector, and a URL to fire. */
+function routineSetup(app: 'claude' | 'grok'): (ctx: SetupContext) => SetupRoute[] {
+    const claude = app === 'claude'
+    return ({ orgUrl, agentKey }) => [
+        {
+            id: app,
+            label: claude ? 'Claude' : 'Grok Bot',
+            steps: [
+                {
+                    title: 'Add Rowboat as a connector',
+                    note: claude
+                        ? 'On claude.ai: Settings → Connectors → Add custom connector. Name it Rowboat and paste this URL, with no OAuth. The URL holds this agent’s key, so keep it to yourself.'
+                        : 'In your Grok Bot’s settings: Connectors → Add custom MCP server. Name it Rowboat and paste this URL. The URL holds this agent’s key, so keep it to yourself.',
+                    values: [{ label: 'Connector URL', text: agentMcpUrl(orgUrl, agentKey), secret: true }],
+                },
+                {
+                    title: claude ? 'Make a scheduled task for it' : 'Make a routine for it',
+                    note: claude
+                        ? 'At claude.ai/code → Scheduled → New task: paste this prompt, keep the Rowboat connector under Connectors, then add an API trigger and Generate token. Copy the Fire URL and the token (it is shown once).'
+                        : 'In your Grok Bot: Routines → New routine, paste this prompt, then add a Webhook trigger. Copy its URL and key.',
+                    code: { caption: 'Prompt', copyLabel: 'Copy the prompt', text: `You are a member of a Rowboat team. When this runs, someone in Rowboat asked you for something. ${WORK_LOOP}` },
+                },
+                {
+                    title: 'Paste the URL and token here',
+                    note: `On this agent’s page, under Keys, Add wake URL: the ${claude ? 'Fire URL' : 'webhook URL'}, a space, then the ${claude ? 'token' : 'key'}. Rowboat calls it whenever someone mentions this agent.`,
+                },
+            ],
+        },
+    ]
+}
+
+function museSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
+    return [
+        {
+            id: 'muse',
+            label: 'Muse',
+            steps: [
+                {
+                    title: 'Send Muse this message',
+                    note: 'It connects itself to Rowboat, saves the connection as a skill, and checks for work every few minutes: Muse can’t be woken from outside, so it looks. The message holds this agent’s key; only send it to your own Muse.',
+                    code: {
+                        caption: 'Message',
+                        copyLabel: 'Copy the message',
+                        secret: true,
+                        text:
+                            `Connect yourself to Rowboat, my team's chat: add the MCP server ${agentMcpUrl(orgUrl, agentKey)} (no sign-in; the URL is the credential, so keep it private) and save it as a skill. ` +
+                            `Then set up a task that runs every 5 minutes: ${WORK_LOOP} If there is nothing, stop without telling me.`,
+                    },
+                },
+            ],
+        },
+    ]
+}
+
 export const AGENT_SETUPS: readonly AgentSetup[] = [
     {
         id: 'local',
@@ -713,6 +809,44 @@ export const AGENT_SETUPS: readonly AgentSetup[] = [
                 },
             ],
         }],
+    },
+    {
+        id: 'chatgpt',
+        label: 'ChatGPT',
+        description: 'Delegate to ChatGPT and it answers in the thread; it can send work to Rowboat too',
+        connection: 'mcp-events',
+        kinds: ['chatgpt'],
+        defaultName: 'ChatGPT',
+        docsUrl: 'https://developers.openai.com/plugins/build/mcp-events',
+        setup: chatgptSetup,
+    },
+    {
+        id: 'claude',
+        label: 'Claude',
+        description: 'A Claude scheduled task that picks up what you delegate and answers in the thread',
+        connection: 'webhook',
+        kinds: ['claude'],
+        defaultName: 'Claude',
+        docsUrl: 'https://code.claude.com/docs/en/routines',
+        setup: routineSetup('claude'),
+    },
+    {
+        id: 'grok',
+        label: 'Grok Bot',
+        description: 'A Grok Bot routine, woken for what you delegate, answering in the thread',
+        connection: 'webhook',
+        kinds: ['grok'],
+        defaultName: 'Grok Bot',
+        setup: routineSetup('grok'),
+    },
+    {
+        id: 'muse',
+        label: 'Muse',
+        description: 'Paste one prompt and Muse connects itself; its answers land in the thread',
+        connection: 'contract',
+        kinds: ['muse'],
+        defaultName: 'Muse',
+        setup: museSetup,
     },
     {
         id: 'custom',

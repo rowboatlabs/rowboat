@@ -1943,6 +1943,26 @@ export const MIGRATIONS: Migration[] = [
       `alter table messages add column if not exists chart_proposal jsonb`,
     ],
   },
+  {
+    // A chat app's event subscriptions (2026-12-03, chat apps as agents):
+    // ChatGPT subscribes to an agent's MCP event (OpenAI's MCP Events) with a
+    // callback URL and a signing secret, and Harbor POSTs there when the agent
+    // is asked for something. Org-scoped and keyed by the subscription's own
+    // deterministic id; the secret is sealed like a platform credential.
+    id: '075-agent-event-subscriptions',
+    statements: [
+      `create table if not exists agent_event_subscriptions (
+        org_id text not null,
+        id text not null,
+        agent_id text not null,
+        data jsonb not null,
+        sealed_secret text not null,
+        updated_at text not null,
+        primary key (org_id, id)
+      )`,
+      `create index if not exists agent_event_subscriptions_agent on agent_event_subscriptions (org_id, agent_id)`,
+    ],
+  },
 ];
 
 /**

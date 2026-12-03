@@ -369,7 +369,7 @@ describe('AgentsDialog', () => {
         await screen.findByText('Hermes')
         await newAgent('connect')
         // On this computer is its own path on the chooser, not one of these.
-        expect(setupsOffered()).toEqual(['Hermes', 'Replicas', 'Agent37', 'Maritime', 'Conductor', 'Custom'])
+        expect(setupsOffered()).toEqual(['Hermes', 'Replicas', 'Agent37', 'Maritime', 'Conductor', 'ChatGPT', 'Claude', 'Grok Bot', 'Muse', 'Custom'])
         expect(screen.getByRole('radio', { name: 'Hermes' })).toHaveAttribute('aria-checked', 'true')
         // The name suggests the kind's own.
         expect(screen.getByLabelText('Agent name')).toHaveValue('Hermes')
