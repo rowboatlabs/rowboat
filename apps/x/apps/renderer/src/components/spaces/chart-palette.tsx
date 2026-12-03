@@ -45,7 +45,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
     onDragEnd: () => void
     /** A click on the Position block: a position at the top of the chart, with no drag. */
     onAddRoot: () => void
-    /** Loads a template's changes into the draft; absent on the chart itself, where a template is a plan (Plan changes). */
+    /** Opens a template as a draft, read before anything is made (on the chart itself as well as in a draft since 2026-12-03). */
     onTemplate?: (id: spaces.ChartTemplateId) => void
     /** The Agents page, where an agent is made; absent = no link. */
     onOpenAgents?: () => void

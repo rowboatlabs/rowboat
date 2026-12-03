@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
+import { ChartCanvas, ChartViewport, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { useChartEditing } from '@/components/spaces/chart-edit'
 import { ChartPalette } from '@/components/spaces/chart-palette'
 import { ChartReviewDialog } from '@/components/spaces/chart-review-dialog'
@@ -11,7 +11,7 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { applyChart, refreshChart } from '@/lib/spaces-chart'
 import {
-    applyBlockers, applyChartOps, diffChartOps, draftProblems, inverseChartOps, isBigChange, pendingIn, renamePosition, reviewDraft,
+    applyBlockers, applyChartOps, diffChartOps, draftProblems, inverseChartOps, isBigChange, pendingIn, renamePosition, reviewDraft, startDraft,
     type DraftChart, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -179,14 +179,17 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
     return (
         <div className="flex min-h-0 flex-1">
-            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddRoot={addRoot} onOpenAgents={onOpenAgents} />}
+            {/* A template is a plan, opened as a draft to read before anything is made (2026-12-03: offered beside the blocks, not as the empty chart's only way in). */}
+            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddRoot={addRoot} onOpenAgents={onOpenAgents}
+                onTemplate={(id) => { if (self.memberId) startDraft(org.id, spaces.chartTemplate(id, self.memberId)) }} />}
             {draft.positions.length === 0 ? (
-                // An empty chart: a position dropped here is the first, at the top.
-                <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
+                // An empty chart is the canvas itself (Arjun, 2026-12-03: "it should just show the canvas directly"): a person or the
+                // Position block dropped anywhere on it is the first position, at the top. What it says sits quietly in the middle.
+                <ChartViewport aria-label="Org chart canvas" role="group" className="flex"
                     onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                     onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
-                    {empty}
-                </div>
+                    <div data-chart-empty className="pointer-events-none flex w-[28rem] max-w-full flex-col items-center gap-1 p-10 text-center text-sm text-muted-foreground">{empty}</div>
+                </ChartViewport>
             ) : (
                 <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
                     onOpenPosition={onSelect} onOpenChannel={onOpenChannel} viewport={viewport} onZoom={onZoom} />

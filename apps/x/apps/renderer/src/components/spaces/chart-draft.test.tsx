@@ -89,7 +89,8 @@ describe('where a drag can land', () => {
         expect(accepts(null, { kind: 'canvas' })).toBe(false)
         expect(accepts({ kind: 'new-position' }, { kind: 'canvas' })).toBe(true)
         expect(accepts({ kind: 'position', id: 'a' }, { kind: 'canvas' })).toBe(true)
-        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'canvas' })).toBe(false)
+        // A member on the canvas is a position at the top that they hold (2026-12-03); an agent is turned away in words by the drop.
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'canvas' })).toBe(true)
         expect(accepts({ kind: 'member', id: 'm' }, { kind: 'position', id: 'p' })).toBe(true)
         expect(accepts({ kind: 'position', id: 'p' }, { kind: 'position', id: 'p' })).toBe(false)
         expect(accepts({ kind: 'position', id: 'p' }, { kind: 'position', id: 'q' })).toBe(true)
