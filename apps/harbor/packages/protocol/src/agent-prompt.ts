@@ -121,9 +121,10 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     position +
     'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
     'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
-    'While you work, think out loud in the thread with post_message. ' +
-    'Your final reply to this turn is posted here for you. Sending it with post_message too would duplicate it. Keep it to what the thread still needs to hear. ' +
-    `If background work will report after this turn ends, carry spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId} into that work and use post_message there when the result arrives. ` +
+    (invocation.options?.huddle === 'question'
+      ? 'This is a read-only voice huddle. Return your answer as plain text for the call. '
+      : `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId} for every chat reply, even a greeting or your final answer. ` +
+        'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. After your last post succeeds, end the turn with no further text. ') +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
