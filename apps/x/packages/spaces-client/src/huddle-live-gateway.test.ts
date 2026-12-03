@@ -103,7 +103,8 @@ describe('startGatewayCall', () => {
 describe('voices', () => {
     it('gives each agent its own built-in voice, always the same', () => {
         expect(agentVoice('A1')).toBe(agentVoice('A1'));
-        expect(agentVoice()).toBe('marin');
+        expect(agentVoice()).toBe('pearl');
+        expect(agentVoice('A2')).toBe('pearl');
         const { voices, defaults } = gatewayVoices([{ id: 'A1' }]);
         expect(voices).toHaveLength(9);
         expect(voices[3]).toEqual({ id: 'halo', label: 'Halo', note: 'British, feminine' });

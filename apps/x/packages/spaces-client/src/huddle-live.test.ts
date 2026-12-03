@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveHistory, liveInstructions, namesNote, withNames } from './huddle-live.js';
+import { liveHistory, liveInstructions, liveOpener, namesNote, withNames } from './huddle-live.js';
 
 // A huddle on GPT-Live (2026-12-02): what the voice is told, and the
 // conversation a call is started again with after the connection dropped.
@@ -55,5 +55,18 @@ describe('liveHistory', () => {
         expect(text).toContain("They ask for an app the briefing says you don't have: say plainly it isn't connected to you.");
         expect(text).toContain("it doesn't send, book or change anything during the call");
         expect(text).not.toContain('coding agent');
+    });
+    // The voice opens the standup (2026-12-03), with the last huddle in a sentence when there was one.
+    it('opens with a hello, and the last huddle in a sentence only when there was one', () => {
+        expect(liveOpener('Who you are: Atlas.\n\nYour last huddle (2026-12-02):\nShipped the login fix.')).toMatch(/hello, then in one short sentence what came of your last huddle/);
+        const fresh = liveOpener('Who you are: Atlas.');
+        expect(fresh).toMatch(/hello, then ask what's on today/);
+        expect(fresh).not.toMatch(/last huddle/);
+    });
+    // "see this convo is so dead" (2026-12-03): small talk gets a real answer, never a word or two.
+    it('answers small talk like a person, and never with just a word or two', () => {
+        const text = liveInstructions('Atlas', '');
+        expect(text).toContain('Small talk is part of the call');
+        expect(text).toContain('Never reply with just a word or two');
     });
 });

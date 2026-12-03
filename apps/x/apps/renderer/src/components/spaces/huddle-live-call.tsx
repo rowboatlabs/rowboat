@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
-import { liveHistory, liveInstructions, withNames } from '@x/spaces-client/dist/huddle-live.js'
+import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
@@ -107,6 +107,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     const triesRef = useRef(0)
     const reconnectsRef = useRef(0)
     const heldRef = useRef<Array<{ kind: 'thinking' | 'commentary'; content: string }>>([])
+    const openedRef = useRef(false)
     // Handovers being worked on, by turn: which handover, when it came, and whether a quick result was told (phase 2).
     const activeRef = useRef(new Map<string, { handover: { id: string; gen: number }; at: number; told: boolean }>())
     // Told once, at the start: GPT-Live's instructions can't change during a call.
@@ -219,6 +220,11 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         const at = (key: string) => (typeof event[key] === 'number' ? event[key] : 0) + baseMsRef.current
         switch (event.type) {
             case 'session.started': {
+                // The first call opens the standup (2026-12-03); one after a dropped connection goes on where it was.
+                if (!openedRef.current) {
+                    openedRef.current = true
+                    liveRef.current?.send({ type: 'session.commentary.append', delegation_id: null, content: liveOpener(briefing) })
+                }
                 setStarted(true)
                 setReconnecting(false)
                 triesRef.current = 0
@@ -256,7 +262,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 return
             }
         }
-    }, [syncLines])
+    }, [syncLines, briefing])
 
     // Read once: the voice is the one picked before the call, whatever changes after.
     const [voiceForCall] = useState(voice)
