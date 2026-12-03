@@ -1,10 +1,10 @@
-import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpdate, Message, ServerFrame } from '@rowboat/spaces-protocol';
+import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpdate, ServerFrame } from '@rowboat/spaces-protocol';
 import { HarborError } from '../../errors.js';
 import type { ConnectorEnv, RunningConnector } from '../platforms.js';
-import { CODING_AGENTS, ReplicasError, THINKING_LEVELS, type AgentEvent, type EngineEvent, type ReplicasApi, type ReplicasEnvironment, type ReplicasImage } from './api.js';
+import { CODING_AGENTS, ReplicasError, THINKING_LEVELS, type AgentEvent, type ReplicasApi, type ReplicasEnvironment, type ReplicasImage } from './api.js';
 import { attachmentLinks, environmentTag, requestMarker } from '../common/prompt.js';
 import { requestPrompt, sleep } from '../common/request.js';
-import { activityOf, answerOf, failureOf, readsAnswers } from '../common/agent-events.js';
+import { activityOf, failureOf } from '../common/agent-events.js';
 
 // The Replicas connector (spec §8 Connectors, 2026-09-30): one per agent whose
 // connection is `replicas`, run by Harbor (connectors/host.ts). A client of the
@@ -71,7 +71,7 @@ export interface ThreadRecord {
   environmentId?: string;
   /** The offset of the newest thread message the workspace has heard; its context starts after it. */
   deliveredOffset?: number;
-  /** The invocation in flight in this workspace. */
+  /** Most recent delivery. Recovery uses it only for the matching working invocation. */
   turn?: {
     invocationId: string;
     triggerMessageId: string;
@@ -79,7 +79,6 @@ export interface ThreadRecord {
     sending: boolean;
     /** Replicas's id for the message (a send returns it; a create's first turn has none). */
     replicasMessageId?: string;
-    prUrls: string[];
   };
 }
 
@@ -184,7 +183,7 @@ export class ReplicasConnector implements RunningConnector {
       ...(typeof invocation.options?.effort === 'string' ? { thinkingLevel: invocation.options.effort } : {}),
     };
 
-    record = { ...record, ...(environmentId ? { environmentId } : {}), turn: { invocationId: invocation.id, triggerMessageId: invocation.trigger.messageId, sending: true, prUrls: [] } };
+    record = { ...record, ...(environmentId ? { environmentId } : {}), turn: { invocationId: invocation.id, triggerMessageId: invocation.trigger.messageId, sending: true } };
     await this.save(spaceId, threadRootId, record);
     const sent = await this.withReplicas(invocation, async (api) => {
       if (record.workspaceId) {
@@ -321,10 +320,6 @@ export class ReplicasConnector implements RunningConnector {
           giveUpAt = deadline();
           const payload = event.payload ?? {};
           const chatId = typeof payload.chatId === 'string' ? payload.chatId : undefined;
-          if (event.type === 'repo.status.changed') {
-            record = await this.notePullRequests(invocation, record, payload);
-            continue;
-          }
           if (!chatId) continue;
           if (!record.chatId && (event.type === 'chat.turn.accepted' || event.type === 'chat.turn.started')) {
             // A new workspace's chat for this coding agent is this thread's (Replicas adds others, such as "Relay").
@@ -401,43 +396,15 @@ export class ReplicasConnector implements RunningConnector {
     return at < 0 ? undefined : history.slice(at + 1);
   }
 
-  private async notePullRequests(invocation: Invocation, record: ThreadRecord, payload: Record<string, unknown>): Promise<ThreadRecord> {
-    const repos = Array.isArray(payload.repos) ? payload.repos : [];
-    const urls = repos.flatMap((r) => (Array.isArray((r as { prUrls?: unknown }).prUrls) ? ((r as { prUrls: unknown[] }).prUrls.filter((u) => typeof u === 'string') as string[]) : []));
-    const known = new Set(record.turn?.prUrls ?? []);
-    const fresh = urls.filter((u) => !known.has(u));
-    if (fresh.length === 0 || !record.turn) return record;
-    const next = { ...record, turn: { ...record.turn, prUrls: [...record.turn.prUrls, ...fresh] } };
-    await this.save(invocation.conversation.spaceId, invocation.conversation.threadRootId, next);
-    return next;
-  }
-
   private async finish(invocation: Invocation, record: ThreadRecord, streamed: AgentEvent[], interrupted: boolean): Promise<void> {
     const kind = this.env.agent.agentKind ?? '';
     // The history is the whole turn; the stream may have gaps from a reconnect.
     const events = (await this.safe(async () => this.turnFromHistory(await this.api(), record, invocation.trigger.messageId), undefined)) ?? streamed;
-    const answer = readsAnswers(kind) ? answerOf(kind, events) : undefined;
     const failure = failureOf(kind, events) ?? (interrupted ? 'Replicas stopped before finishing this' : undefined);
-    const prs = (record.turn?.prUrls ?? []).filter((url) => !answer?.includes(url));
-    const links = prs.map((url) => `Pull request: ${url}`);
-    const { spaceId, threadRootId } = invocation.conversation;
-    let posted: Message | undefined;
-    if (failure) {
-      if (answer || links.length > 0) {
-        posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: [answer, ...links].filter(Boolean).join('\n\n'), threadRoot: threadRootId, actingMode: 'direct' })).message;
-      }
-      await this.fail(invocation, failure);
-    } else {
-      const body = answer
-        ? [answer, ...links].join('\n\n')
-        : ['Finished in Replicas.', ...links, `Workspace: ${workspaceLink(record.workspaceId!)}`].join('\n\n');
-      try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
-      } catch (err) {
-        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
-      }
-    }
-    await this.save(spaceId, threadRootId, { ...record, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
+    // Only post_message publishes agent speech (2026-12-03). Finishing can release the next
+    // invocation, which owns the next delivery record, so update only this invocation here.
+    if (failure) return this.fail(invocation, failure);
+    await this.env.service.updateInvocation(this.env.ctx, invocation.id, { state: 'done' });
   }
 
   // --- recovery -------------------------------------------------------------------------------
@@ -509,9 +476,6 @@ export class ReplicasConnector implements RunningConnector {
 
   private async fail(invocation: Invocation, error: string): Promise<void> {
     await this.report(invocation, { state: 'failed', error: error.slice(0, 1000) });
-    const { spaceId, threadRootId } = invocation.conversation;
-    const record = await this.record(spaceId, threadRootId);
-    if (record.turn?.invocationId === invocation.id) await this.save(spaceId, threadRootId, { ...record, turn: undefined });
   }
 
   private async react(invocation: Invocation, emoji: string): Promise<void> {
