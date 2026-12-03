@@ -20,15 +20,21 @@ export const SlackImportPreview = z.object({
 export type SlackImportPreview = z.infer<typeof SlackImportPreview>;
 
 export const SlackPeoplePreview = z.object({
+  canLinkByEmail: z.boolean().optional(),
   people: z.array(z.object({
     id: z.string(), name: z.string(),
     email: z.string().optional(),
+    linkOnJoin: z.boolean().optional(),
     reason: z.enum(['email', 'name', 'conflict', 'none']),
     candidates: z.array(z.object({ id: z.string(), name: z.string(), email: z.string().optional() })),
   })),
 });
 export type SlackPeoplePreview = z.infer<typeof SlackPeoplePreview>;
+export const SlackLinkNotice = z.object({ id: z.string(), spaceId: z.string() });
+export const DismissSlackLinkNotices = z.object({ ids: z.array(z.string().min(1)).min(1).max(100) });
 export const SlackImportSelection = z.object({
+  linkByEmail: z.boolean().optional(),
+  addLinkedMembers: z.boolean().optional(),
   links: z.array(z.object({ userId: z.string().min(1), memberId: z.string().min(1) })).max(10000).optional(),
   existingChannels: z.enum(['skip', 'append']).optional(),
   workspace: z.string().trim().toLowerCase().min(1).max(128).regex(/^[a-z0-9][a-z0-9.-]*$/, 'Use the Slack workspace domain, e.g. team.slack.com'),

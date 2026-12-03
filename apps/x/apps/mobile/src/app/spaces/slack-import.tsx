@@ -69,7 +69,7 @@ export default function SlackImportScreen() {
   const start = async () => {
     setOperation('start'); setError('');
     try {
-      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
+      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, addLinkedMembers: true, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
       setJobs(current => [job, ...current.filter(j => j.id !== job.id)]);
       setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
     } catch (e) { setError(friendlyError(e)); }
@@ -137,7 +137,7 @@ export default function SlackImportScreen() {
     </>}
     {step === 2 && <>
       <Text style={{...label, fontWeight:'600'}}>Who should appear on imported messages?</Text>
-      <Text style={{color:colors.secondaryLabel}}>Compare each Slack author with the Rowboat profile that will appear on their history.</Text>
+      <Text style={{color:colors.secondaryLabel}}>Confirm a profile to add that person to each imported space where they were a Slack participant. Their name will appear on their messages.</Text>
       {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <PrimaryButton label="Confirm all unique email matches" onPress={() => setLinks(current => ({...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id]))}))} />}
       {!people.length && <Text style={label}>No people found in these channels.</Text>}
       {people.slice(personPage * 50, (personPage + 1) * 50).map(person => {
@@ -166,7 +166,7 @@ export default function SlackImportScreen() {
       })}
       {people.length > 50 && <View><PrimaryButton label="Previous people" disabled={!personPage} onPress={() => setPersonPage(personPage-1)} /><PrimaryButton label="Next people" disabled={(personPage+1)*50 >= people.length} onPress={() => setPersonPage(personPage+1)} /></View>}
       <Text style={label}>{linkedCount} {linkedCount === 1 ? 'link' : 'links'} confirmed · {people.length - linkedCount} will keep their Slack author</Text>
-      <Text style={{color:colors.secondaryLabel}}>Only organization admins see emails here. Linking a profile grants no space access.</Text>
+      <Text style={{color:colors.secondaryLabel}}>Only organization admins see email addresses here.</Text>
       <PrimaryButton label="Start import" busy={busy} disabled={busy} onPress={() => void start()} />
       <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(1)} />
     </>}

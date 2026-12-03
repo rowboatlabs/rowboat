@@ -4,8 +4,8 @@ import { ServerSwitcher } from './server-switcher'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 const { servers } = vi.hoisted(() => ({ servers: [
-    { id: 'one', name: 'Rowboat', address: 'one.test', spaces: [{ id: 'main' }], directs: [] },
-    { id: 'two', name: 'Founders', address: 'two.test', spaces: [{ id: 'main' }], directs: [] },
+    { id: 'one', name: 'Rowboat', address: 'one.test', spaces: [{ id: 'main', name: 'Main' }], directs: [] },
+    { id: 'two', name: 'Founders', address: 'two.test', spaces: [{ id: 'main', name: 'Main' }], directs: [] },
     { id: 'empty', name: 'New server', address: 'new.test', spaces: [], directs: [] },
 ] }))
 vi.mock('@/hooks/use-spaces', () => ({
@@ -46,6 +46,16 @@ describe('ServerSwitcher', () => {
         const onOpenSpace = setup()
         fireEvent.click(screen.getByRole('menuitem', { name: /New server/ }))
         expect(onOpenSpace).toHaveBeenCalledWith('empty', '')
+    })
+    it('opens the Slack import directly below Create an organization', async () => {
+        setup()
+        const items = screen.getAllByRole('menuitem')
+        const create = screen.getByRole('menuitem', { name: 'Create an organization' })
+        const item = screen.getByRole('menuitem', { name: 'Import from Slack' })
+        expect(items[items.indexOf(create) + 1]).toBe(item)
+        fireEvent.click(item)
+        expect(await screen.findByRole('dialog', { name: 'Import from Slack' })).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible()
     })
     it.each(['create', 'join'] as const)('asks the app-level host for the %s dialog', (kind) => {
         setup()

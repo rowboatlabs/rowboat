@@ -62,6 +62,7 @@ describe('agent face (MCP)', () => {
       'delete_message',
       'delete_space',
       'diff',
+      'dismiss_slack_link_notices',
       'edit_message',
       'end_poll',
       'get_invocations',

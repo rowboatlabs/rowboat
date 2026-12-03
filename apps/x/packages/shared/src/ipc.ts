@@ -1,4 +1,4 @@
-import { SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput, Availability } from '@rowboat/spaces-protocol';
+import { SlackLinkNotice, DismissSlackLinkNotices, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput, Availability } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { UseCase } from './analytics.js';
 import { DeckOutline, DeckOutlineSlide, EditSlideRequest, GenerateDeckOutlineRequest, GenerateSlideRequest } from './deck.js';
@@ -3910,7 +3910,7 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), includeDirect: z.boolean().optional() }),
     // groupChat (2026-10-07): the org is one space and no DMs — a chat for
     // every member, DMs off. Absent from servers that predate it.
-    res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()), groupChat: z.boolean().optional() }),
+    res: z.object({ spaces: z.array(z.custom<SpacesTypes.Space>()), groupChat: z.boolean().optional(), slackLinkNotices: z.array(SlackLinkNotice).optional() }),
   },
   'spaces:browseSpaces': {
     req: z.object({ orgId: z.string() }),
@@ -3924,6 +3924,7 @@ export const ipcSchemas = {
   'spaces:getSlackProfile': { req: z.object({ orgId: z.string(), spaceId: z.string(), messageId: z.string() }), res: SlackProfileLink },
   'spaces:linkSlackProfile': { req: LinkSlackProfileInput.extend({ orgId: z.string(), spaceId: z.string(), messageId: z.string() }), res: SlackProfileLink },
   'spaces:previewSlackPeople': { req: StartSlackImportInput.extend({ orgId: z.string() }), res: SlackPeoplePreview },
+  'spaces:dismissSlackLinkNotices': { req: DismissSlackLinkNotices.extend({ orgId: z.string() }), res: z.object({ dismissed: z.literal(true) }) },
   'spaces:startSlackImport': { req: StartSlackImportInput.extend({ orgId: z.string() }), res: SlackImportJob },
   'spaces:listSlackImports': { req: z.object({ orgId: z.string() }), res: z.object({ jobs: z.array(SlackImportJob) }) },
   'spaces:getSlackImport': { req: z.object({ orgId: z.string(), jobId: z.string() }), res: SlackImportJob },

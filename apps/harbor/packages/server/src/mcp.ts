@@ -187,6 +187,7 @@ async function dispatch(
       return service.previewSlackPeople(ctx, args as import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string });
     case 'start_slack_import':
       return service.startSlackImport(ctx, args as import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string });
+    case 'dismiss_slack_link_notices': return service.dismissSlackLinkNotices(ctx, (args as { ids: string[] }).ids);
     case 'list_slack_imports': return service.listSlackImports(ctx);
     case 'get_slack_import': return service.getSlackImport(ctx, (args as { jobId: string }).jobId);
     case 'retry_slack_import': return service.retrySlackImport(ctx, (args as { jobId: string }).jobId);
@@ -258,6 +259,7 @@ async function dispatch(
     case 'list_spaces': {
       const a = args as { includeDirect?: boolean };
       const spaces = await service.listSpaces(ctx, { includeDirect: a.includeDirect ?? false });
+      const notices = await service.slackLinkNotices(ctx);
       return {
         spaces: await Promise.all(
           spaces.map(async (space) => ({
@@ -271,6 +273,7 @@ async function dispatch(
           })),
         ),
         groupChat: false,
+        ...(notices.length > 0 && { slackLinkNotices: notices }),
       };
     }
     case 'read_stream': {

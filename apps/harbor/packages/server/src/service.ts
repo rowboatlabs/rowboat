@@ -421,6 +421,8 @@ export class HarborService {
   listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     return this.spaces.listSpaces(ctx, opts);
   }
+  slackLinkNotices(ctx: ActorCtx) { return this.imports.notices(ctx); }
+  dismissSlackLinkNotices(ctx: ActorCtx, ids: string[]) { return this.imports.dismissNotices(ctx, ids); }
   startImports() { this.imports.startWorker(); }
   stopImports() { return this.imports.stopWorker(); }
   getSlackProfile(ctx: ActorCtx, spaceId: string, messageId: string) { return this.imports.getProfile(ctx, spaceId, messageId); }

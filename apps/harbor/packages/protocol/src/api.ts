@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
+import { SlackLinkNotice, DismissSlackLinkNotices, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
 import { BlobInfo } from './blob.js';
 import {
   Asset,
@@ -373,6 +373,7 @@ export const routes = {
        * that predate it.
        */
       groupChat: z.boolean().optional(),
+      slackLinkNotices: z.array(SlackLinkNotice).optional(),
     }),
   },
   /**
@@ -418,6 +419,7 @@ export const routes = {
   },
   getSlackProfile: { method: 'GET', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), response: SlackProfileLink },
   linkSlackProfile: { method: 'PUT', path: '/v1/spaces/:spaceId/messages/:messageId/slack-profile', params: z.object({ spaceId: z.string(), messageId: z.string() }), request: LinkSlackProfileInput, response: SlackProfileLink },
+  dismissSlackLinkNotices: { method: 'POST', path: '/v1/me/slack-link-notices/dismiss', request: DismissSlackLinkNotices, response: z.object({ dismissed: z.literal(true) }) },
   previewSlackPeople: { method: 'POST', path: '/v1/imports/slack/people', request: StartSlackImportInput, response: SlackPeoplePreview },
   startSlackImport: { method: 'POST', path: '/v1/imports/slack/jobs', request: StartSlackImportInput, response: SlackImportJob },
   listSlackImports: { method: 'GET', path: '/v1/imports/slack/jobs', response: z.object({ jobs: z.array(SlackImportJob) }) },

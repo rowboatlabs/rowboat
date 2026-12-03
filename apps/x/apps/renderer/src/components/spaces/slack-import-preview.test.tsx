@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SlackImportPreviewPanel } from './slack-import-preview'
-vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn() }))
+vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn(), useSpacesOrgs: () => ({ orgs: [{ id: 'server', spaces: [{ name: 'general' }] }] }) }))
 const invoke = vi.fn()
 const preview = {
     channels: [{ id: 'C1', name: 'general', private: false, archived: false, messages: 3, replies: 1, authors: 2 }, { id: 'C2', name: 'private', private: true, archived: true, messages: 2, replies: 0, authors: 1 }],
@@ -12,21 +12,65 @@ beforeEach(() => { invoke.mockReset().mockImplementation(async (channel: string)
 afterEach(cleanup)
 const upload = () => fireEvent.change(screen.getByLabelText(/Slack export ZIP/), { target: { files: [new File(['zip'], 'export.zip')] } })
 const chooseChannels = async () => {
-    fireEvent.change(screen.getByLabelText('Slack workspace domain'), { target: { value: 'team.slack.com' } })
-    await screen.findByText(/export.zip ·/)
+    await screen.findByText('export.zip')
     fireEvent.click(screen.getByRole('button', { name: 'Choose channels' }))
+    fireEvent.change(screen.getByLabelText('Slack workspace domain'), { target: { value: 'team.slack.com' } })
 }
 it('previews without writing, supports channel selection and warns about unsupported data', async () => {
     render(<SlackImportPreviewPanel orgId="server" />); upload(); await chooseChannels()
     await screen.findByLabelText('Select general')
     fireEvent.click(screen.getByLabelText('Select general'))
-    expect(screen.getByText('1 channels selected · 3 messages · 1 replies')).toBeTruthy()
+    expect(screen.getByText('1 channel selected').parentElement).toHaveTextContent('1 channel selected · 3 messages · 1 reply')
     expect(screen.getByText('Private · Archived')).toBeTruthy()
-    expect(screen.getByRole('button', {name:'Review people'})).toBeTruthy()
+    expect(screen.getByText(/Name already in use/)).toBeVisible()
+    expect(screen.getByRole('button', {name:'Start import'})).toBeEnabled()
     expect(invoke).toHaveBeenCalledWith('spaces:previewSlackImport', { orgId: 'server', bytes: 'emlw' })
     expect(invoke.mock.calls.filter(([channel]) => channel === 'spaces:startSlackImport')).toHaveLength(0)
     fireEvent.change(screen.getByLabelText('Search Slack channels'), { target: { value: 'private' } })
     expect(screen.queryByLabelText('Select general')).toBeNull()
+})
+it('groups repeated preview warnings and keeps their source details', async () => {
+    const warnings = ['one.json', 'two.json'].map(path => ({ code: 'unsupported_file', path, detail: 'Unsupported file' }))
+    invoke.mockImplementation(async channel => channel === 'spaces:listSlackImports' ? { jobs: [] } : { ...preview, warnings })
+    render(<SlackImportPreviewPanel orgId="server" />); upload()
+    fireEvent.click(await screen.findByText('Review import warnings (1 type)'))
+    const group = screen.getByText('unsupported file', { selector: 'summary span' }).closest('summary')!
+    expect(group).toHaveTextContent('2')
+    fireEvent.click(group)
+    expect(screen.getByText(/two.json/)).toBeVisible()
+})
+it('opens the guide and collapses it from the header or the end of the instructions', () => {
+    render(<SlackImportPreviewPanel orgId="server" />)
+    const header = screen.getByRole('button', { name: 'Slack import guide' })
+    const guide = document.getElementById(header.getAttribute('aria-controls')!)!
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(guide).toHaveAttribute('inert')
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(guide).not.toHaveAttribute('inert')
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(guide).toHaveAttribute('inert')
+    fireEvent.click(header)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse guide' }))
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(guide).toHaveAttribute('inert')
+    expect(header).toHaveFocus()
+})
+it('supports dropping a ZIP before entering the workspace domain', async () => {
+    render(<SlackImportPreviewPanel orgId="server" />)
+    expect(screen.queryByLabelText('Slack workspace domain')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible()
+    const zone = screen.getByRole('group', { name: 'ZIP drop area' })
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['text'], 'notes.txt')] } })
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose the original Slack export ZIP')
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['zip'], 'export.zip')] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose channels' }))
+    fireEvent.click(screen.getByLabelText('Select general'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Link Rowboat profiles' }))
+    expect(screen.getByRole('button', { name: 'Review people' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Slack workspace domain'), { target: { value: 'team.slack.com' } })
+    expect(screen.getByRole('button', { name: 'Review people' })).toBeEnabled()
 })
 it('clears stale selection and supports retry after a server refusal', async () => {
     let refused = false
@@ -35,7 +79,7 @@ it('clears stale selection and supports retry after a server refusal', async () 
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'ZIP is corrupt')
     upload(); await chooseChannels(); await screen.findByLabelText('Select general')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText('0 channels selected · 0 messages · 0 replies')).toBeTruthy()
+    expect(screen.getByText('0 channels selected').parentElement).toHaveTextContent('0 channels selected · 0 messages · 0 replies')
 })
 it('rejects oversized archives before sending data', async () => {
     render(<SlackImportPreviewPanel orgId="server" />)
@@ -48,25 +92,38 @@ it('rejects oversized archives before sending data', async () => {
 it('starts only selected channels after explicit confirmation and shows durable progress', async () => {
     invoke.mockImplementation(async (channel: string) => {
         if (channel === 'spaces:listSlackImports') return { jobs: [] }
-        if (channel === 'spaces:previewSlackPeople') return {people:[{id:'U1',name:'Alex C.',reason:'email',candidates:[{id:'alex',name:'Alex Chen'}]}]}
+        if (channel === 'spaces:previewSlackPeople') return {canLinkByEmail:true, people:[{id:'U3',name:'New person',reason:'none',linkOnJoin:true,candidates:[]},{id:'U1',name:'Alex C.',reason:'email',candidates:[{id:'alex',name:'Alex Chen'}]}, {id:'U2',name:'Sam',reason:'name',candidates:[{id:'sam',name:'Sam'}]}]}
         if (channel === 'spaces:startSlackImport') return { id: 'job', workspace: 'team.slack.com', status: 'queued', channels: [{ id: 'C1', name: 'general', status: 'pending' }] }
         return preview
     })
     render(<SlackImportPreviewPanel orgId="server" />); upload()
     await chooseChannels()
     fireEvent.click(await screen.findByLabelText('Select general'))
+    fireEvent.click(screen.getByRole('radio', {name:'Link Rowboat profiles'}))
     fireEvent.click(screen.getByRole('button', {name:'Review people'}))
-    fireEvent.click(await screen.findByRole('button', {name:'Confirm all unique email matches'}))
-    expect(screen.getByRole('columnheader', {name:'Slack · Original author'})).toBeTruthy()
-    expect(screen.getByText('Messages will show Alex Chen’s Rowboat profile.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', {name:'Undo link'}))
-    expect(screen.getByText('Messages will keep Alex C. as the Slack author.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', {name:'Confirm link'}))
-    expect(screen.getByText(/1 link confirmed/)).toBeTruthy()
+    expect(await screen.findByRole('list', {name:'Profile matches'})).toBeVisible()
+    expect(screen.getByText('New person').closest('li')).toHaveTextContent('Link when they join')
+    expect(screen.getByText('Alex Chen')).toBeVisible()
+    expect(screen.getByText('Keep Slack profile')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Confirm link' })).toBeNull()
     fireEvent.click(screen.getByRole('button', {name:'Start import'}))
     await screen.findByText('Import queued')
-    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', { orgId: 'server', bytes: 'emlw', workspace: 'team.slack.com', channelIds: ['C1'], links: [{userId:'U1',memberId:'alex'}], existingChannels: 'skip' })
+    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', { orgId: 'server', bytes: 'emlw', workspace: 'team.slack.com', channelIds: ['C1'], linkByEmail: true, existingChannels: 'skip' })
     expect(screen.queryByLabelText('Select general')).toBeNull()
+})
+
+it('keeps all Slack profiles and skips People when linking is off', async () => {
+    invoke.mockImplementation(async (channel: string) => {
+        if (channel === 'spaces:listSlackImports') return { jobs: [] }
+        if (channel === 'spaces:startSlackImport') return { id: 'job', workspace: 'team.slack.com', status: 'queued', channels: [] }
+        return preview
+    })
+    render(<SlackImportPreviewPanel orgId="server" />); upload(); await chooseChannels()
+    fireEvent.click(screen.getByLabelText('Select general'))
+    fireEvent.click(screen.getByRole('button', { name: 'Start import' }))
+    await screen.findByText('Import queued')
+    expect(invoke).not.toHaveBeenCalledWith('spaces:previewSlackPeople', expect.anything())
+    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', expect.not.objectContaining({ linkByEmail: true }))
 })
 
 it('shows live progress within a single channel before it commits', async () => {

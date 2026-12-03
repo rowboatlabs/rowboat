@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronsUpDown, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronsUpDown, FileInput, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
@@ -14,6 +14,7 @@ import { useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { openServerDialog } from '@/lib/server-dialog'
 import { AgentsDialog } from './agents-dialog'
+import { SlackImportDialog } from './slack-import-preview'
 import { RemoveServerDialog } from './remove-server-dialog'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
@@ -26,6 +27,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const { orgs, refresh } = useSpacesOrgs()
     const [menuOpen, setMenuOpen] = useState(false)
     const [confirmRemove, setConfirmRemove] = useState(false)
+    const [importOpen, setImportOpen] = useState(false)
     const [agentsOpen, setAgentsOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -58,7 +60,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -86,6 +88,12 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 <DropdownMenuSeparator />
                 {/* The dialogs are hosted once in App (lib/server-dialog.ts); a finished one lands in the new server itself. */}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'create' })}><Plus className="size-4" /> Create an organization</DropdownMenuItem>
+                <DropdownMenuItem onSelect={(event) => {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    setImportOpen(true)
+                    onMenuOpenChange?.(true)
+                }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
@@ -97,6 +105,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
             </DropdownMenuContent>
         </DropdownMenu>
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
+        <SlackImportDialog orgId={org.id} open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />
     </>
 }

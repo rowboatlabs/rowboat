@@ -19,7 +19,7 @@ const selection = {
       { id: 'bot', is_bot: true, profile: { email: 'avery@example.org' } },
       { id: 'unused', profile: { real_name: 'Avery Chen' } },
     ],
-    'design/2026-01-01.json': [{ ts: '1767225600.000001', type: 'message', user: 'email', text: 'Design review' }],
+    'design/2026-01-01.json': [{ ts: '1767225600.000001', type: 'message', user: 'email', bot_id: 'B1', bot_profile: { name: 'Design app' }, text: 'Design review' }],
   }).toString('base64'),
 };
 const people = async (memberId: string) => {
@@ -45,7 +45,7 @@ afterAll(async () => { await harbor?.close(); });
 it('scopes addresses to human organization admins, deduplicates selected humans, and prioritizes email then exact full name', async () => {
   const rows = await people('admin');
   expect(rows).toHaveLength(5);
-  expect(rows.find(p => p.id==='email')).toMatchObject({reason:'email',email:'avery@example.org',candidates:[{id:'avery',email:'avery@example.org'}]});
+  expect(rows.find(p => p.id==='email')).toMatchObject({name:'Different Person',reason:'email',email:'avery@example.org',candidates:[{id:'avery',email:'avery@example.org'}]});
   expect(rows.find(p => p.id==='name')).toMatchObject({name:'Harsh',reason:'name',candidates:[{id:'harsh'}]});
   expect(rows.find(p => p.id==='partial')).toMatchObject({reason:'none',candidates:[]});
   expect(rows.find(p => p.id==='collision')?.candidates).toHaveLength(2);
@@ -81,4 +81,48 @@ it('keeps confirmed links through a retry, with no email in jobs, profiles, even
   expect(JSON.stringify(profile)).not.toContain('@');
   expect(JSON.stringify(await harbor.store.listEventsAfter(spaceId,0))).not.toContain('@');
   expect(JSON.stringify(await harbor.service.listSlackImports(actor))).not.toContain('@');
+});
+
+it('adds confirmed participants per channel and announces each new membership only after commit', async () => {
+  const actor = { memberId: 'admin' };
+  const input = {
+    ...selection,
+    workspace: 'confirmed.slack.com',
+    channelIds: ['C', 'other'],
+    addLinkedMembers: true,
+    links: [{ userId: 'name', memberId: 'harsh' }, { userId: 'unused', memberId: 'avery' }],
+  };
+  const frames: string[] = [];
+  const unsubscribe = harbor.hub.subscribeMember('harsh', frame => {
+    if (frame.kind === 'space_added') frames.push(frame.spaceId);
+  });
+  try {
+    await harbor.service.stopImports();
+    const job = await harbor.service.startSlackImport(actor, input);
+    const design = job.channels.find(c => c.id === 'C')!.spaceId;
+    const other = job.channels.find(c => c.id === 'other')!.spaceId;
+    const failure = vi.spyOn(harbor.store, 'appendMessage').mockRejectedValueOnce(new Error('interrupted'));
+    harbor.service.startImports();
+    await vi.waitFor(async () => expect((await harbor.service.getSlackImport(actor, job.id)).status).toBe('failed'));
+    failure.mockRestore();
+    expect(await harbor.store.listMemberships(design)).toEqual([]);
+    expect(frames).toEqual([]);
+
+    await harbor.service.retrySlackImport(actor, job.id);
+    await vi.waitFor(async () => expect((await harbor.service.getSlackImport(actor, job.id)).status).toBe('completed'));
+    const roster = async (spaceId: string) => (await harbor.store.listMemberships(spaceId)).map(m => m.memberId).sort();
+    expect(await roster(design)).toEqual(['admin', 'harsh']);
+    expect(await roster(other)).toEqual(['admin', 'avery']);
+    expect(frames).toEqual([design]);
+
+    const append = await harbor.service.startSlackImport(actor, {
+      ...input, existingChannels: 'append', links: [...input.links, { userId: 'email', memberId: 'avery' }],
+    });
+    await vi.waitFor(async () => expect((await harbor.service.getSlackImport(actor, append.id)).status).toBe('completed'));
+    expect(await roster(design)).toEqual(['admin', 'avery', 'harsh']);
+    expect(await roster(other)).toEqual(['admin', 'avery']);
+    expect(frames).toEqual([design]);
+  } finally {
+    unsubscribe();
+  }
 });

@@ -1755,6 +1755,18 @@ export const MIGRATIONS: Migration[] = [
       primary key (org_id, member_id), foreign key (org_id, member_id) references members(org_id,id) on delete cascade
     )`],
   },
+  {
+    id: '070-slack-email-links',
+    statements: [
+      `create table slack_email_links (
+        org_id text not null, space_id text not null references spaces(id) on delete cascade,
+        workspace text not null, user_id text not null, approved_by text not null,
+        email_hash text, notify_on_match boolean not null, notice_id text unique, primary key(space_id,workspace,user_id),
+        foreign key(org_id,approved_by) references members(org_id,id) on delete cascade
+      )`,
+      `create index slack_email_links_pending on slack_email_links(org_id,email_hash) where email_hash is not null`,
+    ],
+  },
 ];
 
 /**

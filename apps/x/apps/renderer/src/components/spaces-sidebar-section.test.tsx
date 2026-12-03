@@ -86,6 +86,17 @@ const names = (section: string) => within(screen.getByRole('region', { name: sec
 
 
 describe('the chat list', () => {
+    it('opens imported history and acknowledges the notices shown to the new member', async () => {
+        const onOpenSpace = vi.fn()
+        nav({ org: { ...org, slackLinkNotices: [{ id: 'notice1', spaceId: 'main' }] } as unknown as OrgWithSpaces, onOpenSpace })
+        const notice = within(screen.getByRole('region', { name: 'Slack history' }))
+        expect(notice.getByRole('status')).toHaveTextContent('Your Slack history is linked')
+        fireEvent.click(notice.getByRole('button', { name: '#main' }))
+        expect(onOpenSpace).toHaveBeenCalledWith('server', 'main')
+        await act(async () => { fireEvent.click(notice.getByRole('button', { name: 'Got it' })) })
+        expect(window.ipc.invoke).toHaveBeenCalledWith('spaces:dismissSlackLinkNotices', { orgId: 'server', ids: ['notice1'] })
+    })
+
     it('splits chats into Agents, Groups and People, each newest activity first, the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'

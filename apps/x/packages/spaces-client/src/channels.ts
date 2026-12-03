@@ -18,7 +18,7 @@ type IPCChannels = ipc.IPCChannels;
 export type HarborChannel =
   | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
   | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
-  | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
+  | 'spaces:dismissSlackLinkNotices' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
   | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
@@ -67,6 +67,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:getSlackProfile': args => getClient(args.orgId).getSlackProfile(args.spaceId, args.messageId),
     'spaces:linkSlackProfile': args => getClient(args.orgId).linkSlackProfile(args.spaceId, args.messageId, args.memberId),
     'spaces:previewSlackPeople': args => getClient(args.orgId).previewSlackPeople(args),
+    'spaces:dismissSlackLinkNotices': args => getClient(args.orgId).dismissSlackLinkNotices(args.ids),
     'spaces:startSlackImport': args => getClient(args.orgId).startSlackImport(args),
     'spaces:listSlackImports': args => getClient(args.orgId).listSlackImports(),
     'spaces:getSlackImport': args => getClient(args.orgId).getSlackImport(args.jobId),
@@ -82,10 +83,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return { src: `data:${mime};base64,${btoa(binary)}` };
     },
-    'spaces:listSpaces': async (args) => {
-      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false });
-      return { spaces, ...(groupChat !== undefined ? { groupChat } : {}) };
-    },
+    'spaces:listSpaces': async args => getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false }),
 
     'spaces:browseSpaces': async (args) => getClient(args.orgId).browseSpaces(),
 

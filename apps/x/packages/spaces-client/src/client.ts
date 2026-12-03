@@ -356,7 +356,7 @@ export class SpacesClient {
   }
 
   /** The listing whole: the spaces, and whether the org is a group chat (absent from older servers). */
-  async listing(opts: { includeDirect?: boolean } = {}): Promise<{ spaces: Space[]; groupChat?: boolean }> {
+  async listing(opts: { includeDirect?: boolean } = {}) {
     const qs = opts.includeDirect ? '?includeDirect=true' : '';
     return this.request('GET', `${routes.listSpaces.path}${qs}`, routes.listSpaces.response);
   }
@@ -377,6 +377,9 @@ export class SpacesClient {
   }
   startSlackImport(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
     return this.request('POST', routes.startSlackImport.path, routes.startSlackImport.response, input);
+  }
+  dismissSlackLinkNotices(ids: string[]) {
+    return this.request('POST', routes.dismissSlackLinkNotices.path, routes.dismissSlackLinkNotices.response, { ids });
   }
   listSlackImports() { return this.request('GET', routes.listSlackImports.path, routes.listSlackImports.response); }
   getSlackImport(jobId: string) { return this.request('GET', routes.getSlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.getSlackImport.response); }

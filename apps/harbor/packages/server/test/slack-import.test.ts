@@ -50,6 +50,23 @@ describe('Slack ZIP preview', () => {
     expect(r.identities.find(u => u.id === 'MISSING')).toMatchObject({ kind: 'unknown' });
     expect(r.warnings.map(w => w.code)).toEqual(expect.arrayContaining(['invalid_message', 'unsupported_subtype', 'oversized_message', 'unknown_author']));
   });
+  it('accepts ordinary rich text quietly and warns about missing content', async () => {
+    const rich = [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'Original' }] }] }];
+    const rows = [
+      message({ blocks: rich, attachments: [] }),
+      message({ ts: '1767225600.000002', blocks: [], attachments: [] }),
+      message({ ts: '1767225600.000003', blocks: [...rich, { type: 'actions' }] }),
+      message({ ts: '1767225600.000004', blocks: rich, text: '  ' }),
+      message({ ts: '1767225600.000005', attachments: [{ text: 'Attachment body' }] }),
+      message({ ts: '1767225600.000006', blocks: rich, text: undefined }),
+    ];
+    const result = await previewSlackExport(zip(basic(rows)));
+    expect(result.warnings.map(w => [w.record, w.code])).toEqual([
+      [3, 'missing_text'], [5, 'missing_text'],
+    ]);
+    expect(result.records).toMatchObject({ accepted: 5, skipped: 1 });
+    expect(result.channels[0]!.messages[0]!.text).toBe('Original');
+  });
   it('keeps file links inert and rejects unsafe URL schemes', async () => {
     const r = await previewSlackExport(zip(basic([message({ files: [{ name: 'x', permalink: 'javascript:alert(1)' }], blocks: [] })])));
     expect(r.channels[0]!.messages[0]!.files).toEqual([{ name: 'x' }]);

@@ -293,7 +293,8 @@ export function buildHttpApp(deps: {
       ...(c.req.query('includeDirect') !== undefined ? { includeDirect: c.req.query('includeDirect') } : {}),
     });
     const spaces = await service.listSpaces(actor(c), { includeDirect: q.includeDirect ?? false });
-    return reply(c, routes.listSpaces.response, { spaces, groupChat: false });
+    const notices = await service.slackLinkNotices(actor(c));
+    return reply(c, routes.listSpaces.response, { spaces, groupChat: false, ...(notices.length > 0 && { slackLinkNotices: notices }) });
   });
 
   app.get(routes.browseSpaces.path, async (c) =>
@@ -322,6 +323,10 @@ export function buildHttpApp(deps: {
   app.post(routes.startSlackImport.path, async c => {
     c.header('Cache-Control', 'no-store');
     return reply(c, routes.startSlackImport.response, await service.startSlackImport(actor(c), await slackImportBody(c)));
+  });
+  app.post(routes.dismissSlackLinkNotices.path, async c => {
+    const { ids } = await body(c, routes.dismissSlackLinkNotices.request);
+    return reply(c, routes.dismissSlackLinkNotices.response, await service.dismissSlackLinkNotices(actor(c), ids));
   });
   app.get(routes.listSlackImports.path, async c => {
     c.header('Cache-Control', 'no-store');

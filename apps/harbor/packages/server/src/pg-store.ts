@@ -440,6 +440,46 @@ export class PgStore implements Store {
   async reviewEmails(): Promise<{ id: string; email: string }[]> {
     return this.sql.query('select member_id as id, email from verified_profile_emails where org_id=$1 and email is not null', [this.orgId]);
   }
+  async queueSlackEmailLinks(spaceId: string, workspace: string, approvedBy: string, links: import('./imports/slack.js').SlackEmailLink[]) {
+    await this.sql.query(`insert into slack_email_links(org_id,space_id,workspace,user_id,approved_by,email_hash,notify_on_match)
+      select $1,$2,$3,x."userId",$4,x.hash,x."notifyOnMatch" from jsonb_to_recordset($5::jsonb) as x("userId" text, hash text, "notifyOnMatch" boolean)
+      where not exists (select 1 from slack_profile_links l where l.space_id=$2 and l.workspace=$3 and l.user_id=x."userId")
+      on conflict do nothing`, [this.orgId, spaceId, workspace, approvedBy, JSON.stringify(links)]);
+  }
+  async matchedSlackEmailLinks(spaceId?: string) {
+    return this.sql.query<{spaceId: string; workspace: string; userId: string; memberId: string; approvedBy: string; notifyOnMatch: boolean}>(`
+      with pending as (select * from slack_email_links where org_id=$1 and email_hash is not null
+        ${spaceId === undefined ? '' : 'and space_id=$2'}),
+      eligible as (select e.email, min(m.id) member_id from verified_profile_emails e
+        join members m on m.org_id=e.org_id and m.id=e.member_id
+        where e.org_id=$1 and m.kind='human' and m.removed_at is null and m.deactivated_at is null
+        and e.email is not null group by e.email having count(*)=1),
+      digests as materialized (
+        select w.workspace, e.member_id, e.email,
+          encode(sha256(convert_to(w.workspace || chr(10) || e.email,'UTF8')),'hex') hash
+        from (select distinct workspace from pending) w cross join eligible e
+      )
+      select p.space_id as "spaceId",p.workspace,p.user_id as "userId",e.member_id as "memberId",p.approved_by as "approvedBy",p.notify_on_match as "notifyOnMatch"
+      from pending p join digests e on e.workspace=p.workspace and e.hash=p.email_hash
+      join verified_profile_emails v on v.org_id=p.org_id and v.member_id=e.member_id and v.email=e.email
+      join members m on m.org_id=v.org_id and m.id=v.member_id and m.deactivated_at is null and m.removed_at is null
+      order by p.space_id,p.workspace,p.user_id ${spaceId === undefined ? '' : 'for share of v,m'}`, spaceId === undefined ? [this.orgId] : [this.orgId,spaceId]);
+  }
+  async finishSlackEmailLink(spaceId: string, workspace: string, userId: string, noticeId: string | null) {
+    await this.sql.query(`update slack_email_links set email_hash=null, notice_id=$5
+      where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4`, [this.orgId,spaceId,workspace,userId,noticeId]);
+  }
+  async slackLinkNotices(memberId: string) {
+    return this.sql.query<{id: string; spaceId: string}>(`select e.notice_id as id,e.space_id as "spaceId" from slack_email_links e
+      join slack_profile_links l using(org_id,space_id,workspace,user_id)
+      join memberships m on m.space_id=l.space_id and m.member_id=l.member_id
+      where e.org_id=$1 and l.member_id=$2 and e.notice_id is not null order by e.notice_id limit 100`, [this.orgId,memberId]);
+  }
+  async dismissSlackLinkNotices(memberId: string, ids: string[]) {
+    await this.sql.query(`update slack_email_links e set notice_id=null from slack_profile_links l
+      where (e.org_id,e.space_id,e.workspace,e.user_id)=(l.org_id,l.space_id,l.workspace,l.user_id)
+      and e.org_id=$1 and l.member_id=$2 and e.notice_id=any($3::text[])`, [this.orgId,memberId,ids]);
+  }
   async getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined> {
     return (await this.sql.query<{member_id: string}>('select member_id from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]))[0]?.member_id;
   }

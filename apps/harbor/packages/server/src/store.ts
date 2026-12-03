@@ -282,6 +282,11 @@ export interface StoredSlackJob {
 export interface Store {
   getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined>;
   putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void>;
+  queueSlackEmailLinks(spaceId: string, workspace: string, approvedBy: string, links: import('./imports/slack.js').SlackEmailLink[]): Promise<void>;
+  matchedSlackEmailLinks(spaceId?: string): Promise<{ spaceId: string; workspace: string; userId: string; memberId: string; approvedBy: string; notifyOnMatch: boolean }[]>;
+  finishSlackEmailLink(spaceId: string, workspace: string, userId: string, noticeId: string | null): Promise<void>;
+  slackLinkNotices(memberId: string): Promise<{ id: string; spaceId: string }[]>;
+  dismissSlackLinkNotices(memberId: string, ids: string[]): Promise<void>;
   getSlackJobByKey(key: string): Promise<StoredSlackJob | undefined>;
   putSlackJob(record: StoredSlackJob): Promise<void>;
   getSlackJob(id: string): Promise<StoredSlackJob | undefined>;
@@ -298,9 +303,9 @@ export interface Store {
   setAgentSuper(id: string, superAgent: SuperAgent | null): Promise<void>;
   /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
-  /** The whole org roster — operator-side reads only (the mentions backfill). */
   recordVerifiedEmail(memberId: string, email: string | null, issuedAt: number): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
+  /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;

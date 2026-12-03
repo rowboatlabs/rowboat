@@ -3,7 +3,7 @@ import { crc32 } from 'node:zlib';
 import { fromBuffer, type ZipFile, type Entry } from 'yauzl';
 
 /** Internal preview contract: source identities are never Harbor members (2026-11-12). */
-export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean; fullName?: string; email?: string }
+export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean; fullName?: string; email?: string; ambiguousEmail?: boolean }
 export interface SlackReaction { name: string; count: number; users: string[] }
 export interface SlackMessage {
   id: string; timestamp: string; authorId: string; text: string;
@@ -17,7 +17,10 @@ export interface SlackChannel {
   preview: { messages: number; replies: number; authors: number; firstTimestamp?: string; lastTimestamp?: string };
 }
 export interface SlackWarning { code: string; path: string; record?: number; detail: string }
+export interface SlackEmailLink { userId: string; hash: string; notifyOnMatch: boolean }
 export interface SlackPreview {
+  emailLinks?: SlackEmailLink[];
+  addLinkedMembers?: boolean;
   links?: { userId: string; memberId: string }[];
   channels: SlackChannel[]; identities: SlackIdentity[]; warnings: SlackWarning[];
   records: { read: number; accepted: number; skipped: number; superseded: number };
@@ -123,9 +126,9 @@ export async function previewSlackExport(bytes: Buffer, overrides: Partial<Slack
     if (!existing) {
       identities.set(id, { id, name: name || id, kind: bot ? 'bot' : 'unknown', deleted: false });
       if (!bot) warn('unknown_author', path, `No user record for ${id}.`);
-    } else if (bot && existing.kind !== 'bot') {
+    } else if (bot && existing.kind === 'unknown') {
       existing.kind = 'bot'; existing.name = name || existing.name;
-    } else if (bot && existing.name === id && name) existing.name = name;
+    } else if (bot && existing.kind === 'bot' && existing.name === id && name) existing.name = name;
   };
   const consumed = new Set(['channels.json', 'groups.json', userPath]);
   const channelIds = new Set<string>(); const channelNames = new Set<string>();
@@ -186,7 +189,11 @@ export async function previewSlackExport(bytes: Buffer, overrides: Partial<Slack
             attachments.push({ ...(str(f.id) ? { id: str(f.id) } : {}), name: str(f.name) || str(f.title) || 'Unavailable file', ...(url ? { url } : {}) });
             if (!url) warn('unavailable_file', path, 'File has no usable permalink.', index);
           }
-          if (!deleted && (row.blocks || row.attachments)) warn('rich_content_fallback', path, 'Preview preserves text fallback; rich blocks/attachments are not converted.', index);
+          if (!deleted && !text.trim()) {
+            const hasBlocks = Array.isArray(row.blocks) && row.blocks.length > 0;
+            const hasAttachments = Array.isArray(row.attachments) && row.attachments.length > 0;
+            if (hasBlocks || hasAttachments) warn('missing_text', path, 'Slack provided no message text for this rich content.', index);
+          }
           const editedAt = timestamp(obj(row.edited).ts) ? obj(row.edited).ts as string : subtype === 'message_changed' && timestamp(outer.ts) ? outer.ts : undefined;
           const version = deleted && timestamp(outer.ts) ? outer.ts : editedAt ?? ts;
           const message: SlackMessage = { id: ts, timestamp: ts, authorId, text, textFormat: 'slack', deleted, files: attachments, reactions,
@@ -225,6 +232,13 @@ export async function previewSlackExport(bytes: Buffer, overrides: Partial<Slack
   const referenced = new Set(result.channels.flatMap(c => [
     ...c.memberIds, ...c.messages.flatMap(m => [m.authorId, ...m.reactions.flatMap(r => r.users)]),
   ]));
+  const emails = new Set<string>(), duplicates = new Set<string>();
+  for (const person of identities.values()) {
+    if (person.kind !== 'person' || !person.email) continue;
+    if (emails.has(person.email)) duplicates.add(person.email);
+    emails.add(person.email);
+  }
+  for (const person of identities.values()) if (person.email && duplicates.has(person.email)) person.ambiguousEmail = true;
   result.identities = [...referenced].map(id => identities.get(id)!);
   return result;
 }

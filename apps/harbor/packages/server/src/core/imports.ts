@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { Message, type SlackImportPreview, type SlackPeoplePreview, type SlackImportSelection, type SlackImportJob } from '@rowboat/spaces-protocol';
+import { Message, type Membership, type SlackImportPreview, type SlackPeoplePreview, type SlackImportSelection, type SlackImportJob } from '@rowboat/spaces-protocol';
 import { previewSlackExport, SlackExportError, type SlackPreview, type SlackChannel } from '../imports/slack.js';
 import { HarborError } from '../errors.js';
-import { canReviewSlackEmails, canAppendSlackImport, canLinkSlackProfile, canManageSlackImport, enforce } from '../policy.js';
+import { canWriteSpace, canReviewSlackEmails, canAppendSlackImport, canLinkSlackProfile, canManageSlackImport, enforce } from '../policy.js';
 import type { StoredSlackJob } from '../store.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 
@@ -46,6 +46,7 @@ export class Imports {
         const seat = await this.k.store.getMembership(spaceId, memberId);
         if (!seat || !member || member.kind !== 'human' || member.deactivatedAt || member.removedAt) throw new HarborError('invalid_request', 'Choose an active person who belongs to this space');
       }
+      await this.k.store.finishSlackEmailLink(spaceId, profile.workspace, profile.userId, null);
       if (profile.memberId === memberId) return profile;
       await this.k.store.putSlackProfileLink(spaceId, profile.workspace, profile.userId, memberId);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'slack_profile_linked', workspace: profile.workspace, userId: profile.userId, memberId, by: this.k.attributionOf(ctx, { actingMode: 'direct' }) });
@@ -83,12 +84,14 @@ export class Imports {
       if (email) add(byEmail, email, candidate);
     }
     const ids = new Set(payload.channels.flatMap(c => [...channelPeople(c)]));
-    return { people: payload.identities.filter(i => ids.has(i.id) && i.kind === 'person').map(i => {
+    return { canLinkByEmail: showEmails, people: payload.identities.filter(i => ids.has(i.id) && i.kind === 'person').map(i => {
+      if (showEmails && i.ambiguousEmail) return { id: i.id, name: i.name, email: i.email, candidates: [], reason: 'conflict' as const };
       const emailMatches = i.email && byEmail.get(i.email);
       const candidates = emailMatches || byName.get(normalizeName(i.fullName || '')) || [];
       const conflict = i.email && candidates.some(c => c.email && c.email !== i.email);
       return { id: i.id, name: i.name, candidates,
         ...(showEmails && i.email ? { email: i.email } : {}),
+        ...(showEmails && i.email && /^[^\s@]+@[^\s@]+$/.test(i.email) && !emailMatches ? { linkOnJoin: true } : {}),
         reason: emailMatches ? 'email' : conflict ? 'conflict' : candidates.length ? 'name' : 'none' };
     }) };
   }
@@ -107,13 +110,26 @@ export class Imports {
     const payload = await this.parse(ctx, bytes);
     this.selectChannels(payload, input.channelIds);
     const scope = [ctx.memberId, input.workspace, [...input.channelIds].sort(), input.existingChannels ?? 'skip'];
-    if (input.links?.length) {
+    if (input.linkByEmail) {
+      enforce(canLinkSlackProfile(await this.k.store.getMember(ctx.memberId)));
+      const review = await this.people(ctx, payload);
+      payload.emailLinks = review.people.flatMap(person => {
+        if (!person.email || !(person.linkOnJoin || (person.reason === 'email' && person.candidates.length === 1))) return [];
+        const hash = createHash('sha256').update(input.workspace + '\n' + person.email).digest('hex');
+        return [{ userId: person.id, hash, notifyOnMatch: person.linkOnJoin === true }];
+      });
+      scope.push('linkByEmail');
+    } else if (input.links?.length) {
       const choices = new Map((await this.people(ctx, payload)).people.map(p => [p.id, p.candidates]));
       for (const link of input.links) {
         if (!choices.get(link.userId)?.some(c => c.id === link.memberId)) throw new HarborError('invalid_request', 'Profile suggestions changed. Review People again.');
         choices.delete(link.userId);
       }
       payload.links = [...input.links].sort((a,b) => a.userId.localeCompare(b.userId));
+      if (input.addLinkedMembers) {
+        payload.addLinkedMembers = true;
+        scope.push('addLinkedMembers');
+      }
       scope.push(payload.links.map(l => JSON.stringify([l.userId, l.memberId])));
     }
     for (const identity of payload.identities) delete identity.email;
@@ -177,6 +193,7 @@ export class Imports {
             ? await this.k.store.getSlackSource(entry.ownerId, entry.job.workspace, channel.id)
             : undefined;
           const spaceId = destination ?? channel.spaceId;
+          let added: Membership[] = [];
           await this.k.locked(spaceId, async () => {
             const r = await this.k.store.getSlackJob(entry.job.id);
             if (!r || !['queued', 'running'].includes(r.job.status)) return;
@@ -198,7 +215,7 @@ export class Imports {
               }
               const progress = { jobId: r.job.id, id: target.id, processed: 0 };
               this.currentChannel = progress;
-              await this.importChannel(r, source, target.spaceId, !!existing, progress);
+              added = await this.importChannel(r, source, target.spaceId, !!existing, progress);
               if (!existing) await this.k.store.putSlackSource(r.ownerId, r.job.workspace, source.id, target.spaceId);
               target.status = 'imported';
             }
@@ -209,6 +226,9 @@ export class Imports {
             r.job.updatedAt = this.k.now();
             await this.k.store.putSlackJob(r);
           });
+          for (const membership of added) {
+            this.k.hub.publishToMember(membership.memberId, { kind: 'space_added', spaceId, spaceKind: 'shared', by: entry.ownerId, at: membership.joinedAt });
+          }
           this.currentChannel = undefined;
         }
       } catch (error) {
@@ -222,6 +242,41 @@ export class Imports {
         });
       }
     }
+    if (this.k.readOnly || this.stopped) return;
+    const matches = await this.k.store.matchedSlackEmailLinks();
+    for (const spaceId of new Set(matches.map(match => match.spaceId))) {
+      if (this.stopped || this.k.readOnly) return;
+      const added = await this.k.locked(spaceId, () => this.applyEmailMatches(spaceId, true));
+      for (const { membership, approvedBy } of added) {
+        this.k.hub.publishToMember(membership.memberId, { kind: 'space_added', spaceId, spaceKind: 'shared', by: approvedBy, at: membership.joinedAt });
+      }
+    }
+  }
+  private async applyEmailMatches(spaceId: string, afterImport: boolean) {
+    this.k.guardWrite();
+    const added: { membership: Membership; approvedBy: string }[] = [];
+    const now = this.k.now();
+    for (const match of await this.k.store.matchedSlackEmailLinks(spaceId)) {
+      const { workspace, userId, memberId, approvedBy } = match;
+      const by = this.k.attributionOf({ memberId: approvedBy }, { actingMode: 'direct' });
+      if (!await this.k.store.getMembership(spaceId, memberId)) {
+        added.push({ membership: await this.k.addMembershipLocked(spaceId, memberId, now, by), approvedBy });
+      }
+      await this.k.store.putSlackProfileLink(spaceId, workspace, userId, memberId);
+      await this.k.store.finishSlackEmailLink(spaceId, workspace, userId, (afterImport || match.notifyOnMatch) ? this.k.ulid() : null);
+      await this.k.appendNext(spaceId, now, { type: 'slack_profile_linked', workspace, userId, memberId, by });
+    }
+    return added;
+  }
+  async notices(ctx: ActorCtx) {
+    await this.k.requireOrgMember(ctx);
+    return this.k.store.slackLinkNotices(ctx.memberId);
+  }
+  async dismissNotices(ctx: ActorCtx, ids: string[]) {
+    this.k.guardWrite();
+    await this.k.requireOrgMember(ctx);
+    await this.k.store.dismissSlackLinkNotices(ctx.memberId, ids);
+    return { dismissed: true as const };
   }
   private async importChannel(r: StoredSlackJob, channel: SlackChannel, spaceId: string, append: boolean, progress: { processed: number }) {
     const now = this.k.now();
@@ -232,17 +287,33 @@ export class Imports {
       await this.k.store.putMembership(membership);
       await this.k.appendNext(spaceId, now, { type: 'membership', membership, action: 'joined' });
     }
+    const added: Membership[] = [];
+    if (r.payload?.emailLinks) {
+      enforce(canLinkSlackProfile(await this.k.store.getMember(r.ownerId)));
+      if (append) enforce(canWriteSpace(await this.k.requireSpace(spaceId)));
+      const participants = channelPeople(channel);
+      const links = r.payload.emailLinks.filter(link => participants.has(link.userId));
+      await this.k.store.queueSlackEmailLinks(spaceId, r.job.workspace, r.ownerId, links);
+      for (const { membership } of await this.applyEmailMatches(spaceId, false)) added.push(membership);
+    }
     if (r.payload?.links?.length) {
+      const by = this.k.attributionOf({ memberId: r.ownerId }, { actingMode: 'direct' });
+      const destination = append && r.payload.addLinkedMembers ? await this.k.requireSpace(spaceId) : undefined;
       const participants = channelPeople(channel);
       const visible = new Set((await this.k.store.listAllMembers()).filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt).map(m => m.id));
       for (const { userId, memberId } of r.payload.links) {
         if (!participants.has(userId)) continue;
         if (!visible.has(memberId)) throw new HarborError('invalid_request', 'A confirmed person is no longer available.');
+        if (r.payload.addLinkedMembers && !await this.k.store.getMembership(spaceId, memberId)) {
+          if (destination) enforce(canWriteSpace(destination));
+          added.push(await this.k.addMembershipLocked(spaceId, memberId, now, by));
+        }
         const existing = await this.k.store.getSlackProfileLink(spaceId, r.job.workspace, userId);
         if (existing === memberId) continue;
+        await this.k.store.finishSlackEmailLink(spaceId, r.job.workspace, userId, null);
         await this.k.store.putSlackProfileLink(spaceId, r.job.workspace, userId, memberId);
         await this.k.appendNext(spaceId, now, { type: 'slack_profile_linked', workspace: r.job.workspace, userId, memberId,
-          by: this.k.attributionOf({ memberId: r.ownerId }, { actingMode: 'direct' }) });
+          by });
       }
     }
     const previous = append ? (await this.k.store.listMessagesBySpace(spaceId)).filter(m => m.author.slack?.workspace === r.job.workspace && m.author.slack?.channelId === channel.id) : [];
@@ -279,5 +350,6 @@ export class Imports {
       progress.processed++;
     }
     for (const id of roots) await this.k.store.refreshReplyStats(spaceId, id);
+    return added;
   }
 }
