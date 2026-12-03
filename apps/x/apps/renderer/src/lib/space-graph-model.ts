@@ -225,9 +225,16 @@ export function projectGraph(model: GraphModel, settings: GraphSettings): DrawnG
         [...nodes.values()].filter((n) => n.type === type).sort((a, b) => b.weight - a.weight).slice(0, count).forEach((n) => { n.top = true })
     }
     const neighbours = new Map<string, string[]>()
+    // 2026-12-03: popular nodes can have thousands of neighbours. Append to
+    // these local lists so drawing a graph does not repeatedly copy them.
+    const addNeighbour = (id: string, neighbour: string) => {
+        const list = neighbours.get(id)
+        if (list) list.push(neighbour)
+        else neighbours.set(id, [neighbour])
+    }
     for (const l of links) {
-        neighbours.set(l.source, [...(neighbours.get(l.source) ?? []), l.target])
-        neighbours.set(l.target, [...(neighbours.get(l.target) ?? []), l.source])
+        addNeighbour(l.source, l.target)
+        addNeighbour(l.target, l.source)
     }
     const seen = new Set<string>()
     let largest: string[] = []
