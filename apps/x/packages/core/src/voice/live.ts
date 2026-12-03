@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { LIVE_MODEL } from '@x/spaces-client/dist/huddle-live.js';
-import { LIVE_VOICES, VOICE_NOTES, agentVoice, gatewayVoices, isBuiltInVoice, startGatewayCall, type GatewayCall, type GatewayEnd } from '@x/spaces-client/dist/huddle-live-gateway.js';
+import { LIVE_VOICES, VOICE_NOTES, DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall, type GatewayCall, type GatewayEnd } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { isSignedIn } from '../account/account.js';
 import { getAccessToken } from '../auth/tokens.js';
 import { WorkDir } from '../config/config.js';
@@ -39,11 +39,11 @@ type LiveVoice = string | { id: string };
 
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-/** The voice an agent speaks with: the config's, else its own from the list. */
+/** The voice an agent speaks with: the config's, else Pearl (2026-12-03). */
 export function voiceFor(config: Pick<LiveConfig, 'voice' | 'voices'>, agent?: { id: string; name: string }): LiveVoice {
     const named = (agent && (config.voices[agent.id] ?? config.voices[agent.name])) ?? config.voice;
     if (named) return named.startsWith('voice_') ? { id: named } : named;
-    return agentVoice(agent?.id);
+    return DEFAULT_VOICE;
 }
 
 async function readLiveConfig(): Promise<LiveConfig | null> {
@@ -141,7 +141,7 @@ export function endAllLiveSessions(): void {
 
 async function viaGateway(websocketApiUrl: string, input: StartInput): Promise<Started> {
     // The gateway takes only OpenAI's nine; a voice made with the person's own key is theirs alone.
-    const voice = isBuiltInVoice(input.voice) ? input.voice : agentVoice(input.agent?.id);
+    const voice = isBuiltInVoice(input.voice) ? input.voice : DEFAULT_VOICE;
     let sessionId = '';
     const call = await startGatewayCall({
         websocketApiUrl,

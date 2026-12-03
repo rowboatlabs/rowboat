@@ -8,7 +8,7 @@ import { huddlePayload, leaveHuddle, openInTab, setHuddleExpanded, setHuddleLayo
 import { listOrgs, loadOrgs, orgKey } from './orgs'
 import { ROWBOAT_API, isPage } from './rowboat-api'
 import { LIVE_MODEL } from '@x/spaces-client/dist/huddle-live.js'
-import { agentVoice, gatewayVoices, isBuiltInVoice, startGatewayCall } from '@x/spaces-client/dist/huddle-live-gateway.js'
+import { DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall } from '@x/spaces-client/dist/huddle-live-gateway.js'
 import { routePath } from './routes'
 
 // What the huddle's screens ask of the desktop, answered in the huddle's own
@@ -97,7 +97,7 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
         'huddle:liveSession': async (args) => {
             const websocketApiUrl = await liveGateway()
             if (!websocketApiUrl) throw new Error('Huddles need a Rowboat sign-in.')
-            const voice = isBuiltInVoice(args.voice) ? args.voice : agentVoice(args.agent?.id)
+            const voice = isBuiltInVoice(args.voice) ? args.voice : DEFAULT_VOICE
             let sessionId = ''
             const call = await startGatewayCall({
                 websocketApiUrl,
