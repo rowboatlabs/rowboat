@@ -23,16 +23,11 @@ export const isBuiltInVoice = (voice: string | undefined): voice is BuiltInVoice
 /** The voice a huddle starts on, for every agent: Pearl, Australian and feminine (2026-12-03, the user's choice). The picker still changes it. */
 export const DEFAULT_VOICE: BuiltInVoice = 'pearl';
 
-/** An agent's voice when none was picked. The same for every agent since 2026-12-03; it was a hash of the id before. */
-export function agentVoice(_agentId?: string): BuiltInVoice {
-    return DEFAULT_VOICE;
-}
-
 /** The voices to pick from on the start screen, with each agent's default, when the gateway runs the call. */
 export function gatewayVoices(agents: ReadonlyArray<{ id: string }>): { voices: Array<{ id: string; label: string; note: string }>; defaults: Record<string, string> } {
     return {
         voices: LIVE_VOICES.map((id) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1), note: VOICE_NOTES[id] })),
-        defaults: Object.fromEntries(agents.map((a) => [a.id, agentVoice(a.id)])),
+        defaults: Object.fromEntries(agents.map((a) => [a.id, DEFAULT_VOICE])),
     };
 }
 

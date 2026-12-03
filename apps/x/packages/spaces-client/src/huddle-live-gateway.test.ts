@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentVoice, gatewayVoices, startGatewayCall, type GatewayEnd } from './huddle-live-gateway.js';
+import { DEFAULT_VOICE, gatewayVoices, startGatewayCall, type GatewayEnd } from './huddle-live-gateway.js';
 
 // GPT-Live through Rowboat's gateway (2026-12-02): the client side of the
 // websocket service's /openai/live, against a fake socket.
@@ -101,13 +101,11 @@ describe('startGatewayCall', () => {
 });
 
 describe('voices', () => {
-    it('gives each agent its own built-in voice, always the same', () => {
-        expect(agentVoice('A1')).toBe(agentVoice('A1'));
-        expect(agentVoice()).toBe('pearl');
-        expect(agentVoice('A2')).toBe('pearl');
-        const { voices, defaults } = gatewayVoices([{ id: 'A1' }]);
+    it('starts every agent on Pearl, and lists the nine built-in voices', () => {
+        expect(DEFAULT_VOICE).toBe('pearl');
+        const { voices, defaults } = gatewayVoices([{ id: 'A1' }, { id: 'A2' }]);
         expect(voices).toHaveLength(9);
         expect(voices[3]).toEqual({ id: 'halo', label: 'Halo', note: 'British, feminine' });
-        expect(defaults).toEqual({ A1: agentVoice('A1') });
+        expect(defaults).toEqual({ A1: 'pearl', A2: 'pearl' });
     });
 });
