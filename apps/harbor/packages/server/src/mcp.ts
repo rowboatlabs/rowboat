@@ -457,7 +457,6 @@ async function dispatch(
     case 'post_message': {
       const a = args as {
         spaceId: string;
-        invocationId?: string;
         threadRoot?: string;
         calendarEntryId?: string;
         taskId?: string;
@@ -478,7 +477,7 @@ async function dispatch(
         ...(a.session ? { session: a.session } : {}),
         actingMode: actor.actingMode,
         ...(actor.agentName ? { agentName: actor.agentName } : {}),
-      }, a.invocationId);
+      });
       return {
         messageId: message.id,
         ...(message.threadRoot !== undefined ? { threadRoot: message.threadRoot } : {}),

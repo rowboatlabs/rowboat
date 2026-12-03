@@ -421,13 +421,21 @@ export class ReplicasConnector implements RunningConnector {
     const prs = (record.turn?.prUrls ?? []).filter((url) => !answer?.includes(url));
     const links = prs.map((url) => `Pull request: ${url}`);
     const { spaceId, threadRootId } = invocation.conversation;
-    const summary = [answer, ...links].filter(Boolean).join('\n\n');
-    const fallback = answer || failure ? summary : ['Finished in Replicas.', ...links, `Workspace: ${workspaceLink(record.workspaceId!)}`].join('\n\n');
     let posted: Message | undefined;
-    try {
-      posted = await this.env.service.finishConnectorTurn(this.env.ctx, invocation.id, fallback, failure);
-    } catch (err) {
-      if (!(err instanceof HarborError && err.code === 'invalid_request')) throw err;
+    if (failure) {
+      if (answer || links.length > 0) {
+        posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: [answer, ...links].filter(Boolean).join('\n\n'), threadRoot: threadRootId, actingMode: 'direct' })).message;
+      }
+      await this.fail(invocation, failure);
+    } else {
+      const body = answer
+        ? [answer, ...links].join('\n\n')
+        : ['Finished in Replicas.', ...links, `Workspace: ${workspaceLink(record.workspaceId!)}`].join('\n\n');
+      try {
+        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
+      } catch (err) {
+        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
+      }
     }
     await this.save(spaceId, threadRootId, { ...record, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
   }

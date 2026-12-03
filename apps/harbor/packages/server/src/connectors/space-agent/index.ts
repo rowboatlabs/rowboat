@@ -4,9 +4,11 @@ import { EmitterTurnLifecycleBus } from '@rowboat/agent-runtime/dist/runtime/bus
 import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
 import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
 import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
+import type { AssistantMessage } from '@rowboat/agent-runtime/dist/message.js';
 import { MODEL_CALL_LIMIT_ERROR_CODE } from '@rowboat/agent-runtime/dist/turns.js';
 import type { ConnectorCapabilities, Invocation, Message, ServerFrame } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
+import type { z } from 'zod';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
@@ -198,10 +200,7 @@ class SpaceAgentConnector implements RunningConnector {
       deliveredOffset: Math.max(record.deliveredOffset ?? 0, trigger?.offset ?? 0),
     } satisfies ThreadRecord);
 
-    if (outcome.status === 'completed') {
-      await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
-      return;
-    }
+    if (outcome.status === 'completed') return this.answer(invocation, textOf(outcome.output) || 'Done.');
     if (outcome.status === 'cancelled') {
       await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
       return;
@@ -227,6 +226,10 @@ class SpaceAgentConnector implements RunningConnector {
     await this.quietly(() => this.env.service.updateInvocation(this.env.ctx, invocation.id, { state: 'working', activity: activity.slice(0, 200) }), undefined);
   }
 
+  private async answer(invocation: Invocation, body: string): Promise<void> {
+    await this.quietly(() => this.env.service.answerInvocation(this.env.ctx, invocation.id, body.slice(0, 60_000)), undefined);
+  }
+
   private async fail(invocation: Invocation, error: string): Promise<void> {
     await this.quietly(() => this.env.service.updateInvocation(this.env.ctx, invocation.id, { state: 'failed', error: error.slice(0, 1000) }), undefined);
   }
@@ -239,6 +242,15 @@ class SpaceAgentConnector implements RunningConnector {
       return fallback;
     }
   }
+}
+
+function textOf(message: z.infer<typeof AssistantMessage>): string {
+  if (typeof message.content === 'string') return message.content.trim();
+  return message.content
+    .filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text')
+    .map((p) => p.text)
+    .join('')
+    .trim();
 }
 
 /** A failure in words for the thread: the gateway's refusal for credits says so. */

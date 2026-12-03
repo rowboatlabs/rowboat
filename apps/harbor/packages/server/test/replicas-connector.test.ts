@@ -158,37 +158,6 @@ describe('the Replicas connector', () => {
     reports.mockRestore();
   });
 
-  it('delivers a background result once in the original thread after the Replicas turn has ended', async () => {
-    fake.nextTurn = claudeTurn('', { hold: true });
-    const { message, invocations: [request] } = await org.post(`${mention(claude)} watch the build`);
-    const workspace = await until(async () => [...fake.workspaces.values()].find(w => w.name === `spaces-${message.id}`), 'the workspace');
-    const address = { spaceId: org.spaceId, invocationId: request!.id };
-    const { body: credentials } = await org.as('dev-ramnique').post(`/v1/agents/${claude.id}/keys`);
-    const client = await agentClient(org.harbor, credentials.key.secret);
-    const post = (body: string) => client.callTool({ name: 'post_message', arguments: { ...address, body } });
-    try {
-      expect((await post('Watching the build.')).structuredContent).toMatchObject({ threadRoot: message.id });
-      await fake.play(workspace, claudeTurn('Private transcript: still watching.'));
-      const done = await org.ended(request!.id);
-      expect(done).toMatchObject({ state: 'done', firstPostId: expect.any(String) });
-
-      const wrongThread = await client.callTool({ name: 'post_message', arguments: { ...address, threadRoot: 'somewhere-else', body: 'Wrong thread' } });
-      expect(wrongThread.isError).toBe(true);
-      const result = await post('The build finished.');
-      expect(result.structuredContent).toMatchObject({ threadRoot: message.id, messageId: expect.any(String) });
-      expect((await org.thread(message.id)).map(m => m.body)).toEqual(['Watching the build.', 'The build finished.']);
-      expect((await org.invocation(request!.id))?.updatedAt).toBe(done.updatedAt);
-
-      fake.nextTurn = claudeTurn('This stays in the workspace.');
-      const next = await org.post(`${mention(claude)} check again`, { threadRoot: message.id });
-      await org.ended(next.invocations[0]!.id);
-      expect((await org.thread(message.id)).filter(m => m.author.memberId === claude.id).map(m => m.body))
-        .toEqual(['Watching the build.', 'The build finished.']);
-    } finally {
-      await client.close();
-    }
-  });
-
   it('a follow-up goes into the same workspace and chat, with only what it has not heard', async () => {
     const { message, invocations: first } = await org.post(`${mention(claude)} fix checkout`);
     const root = message.id;
@@ -205,6 +174,24 @@ describe('the Replicas connector', () => {
     expect(prompt.startsWith(`${mention(claude)} also add a test`)).toBe(true);
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
+  });
+
+  it('gives background work the original thread address for posting after the turn ends', async () => {
+    const { message: root } = await org.post('Mac release');
+    fake.nextTurn = claudeTurn('Still watching.');
+    const { invocations: [request] } = await org.post(`${mention(claude)} monitor the build`, { threadRoot: root.id });
+    expect((await org.ended(request!.id)).state).toBe('done');
+    expect(fake.creates().at(-1)!.body!.message).toContain(`spaceId ${org.spaceId} and threadRoot ${root.id}`);
+    const { body } = await org.as('dev-ramnique').post(`/v1/agents/${claude.id}/keys`);
+    const client = await agentClient(org.harbor, body.key.secret);
+    try {
+      const result = await client.callTool({ name: 'post_message', arguments: { spaceId: org.spaceId, threadRoot: root.id, body: 'The build finished.' } });
+      expect(result.structuredContent).toMatchObject({ threadRoot: root.id, messageId: expect.any(String) });
+      expect((await org.thread(root.id)).filter(m => m.author.memberId === claude.id).map(m => m.body))
+        .toEqual(['Still watching.', 'The build finished.']);
+    } finally {
+      await client.close();
+    }
   });
 
   it('keeps mentions and writes authors as tokens, so the agent can mention anyone in the thread', async () => {

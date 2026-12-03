@@ -813,15 +813,7 @@ export class HarborService {
   getMessage(ctx: ActorCtx, spaceId: string, messageId: string): Promise<Message> {
     return this.feed.getMessage(ctx, spaceId, messageId);
   }
-  async postMessage(ctx: ActorCtx, spaceId: string, input: NewMessage, invocationId?: string): Promise<{ message: Message; invocations: Invocation[] }> {
-    if (invocationId) {
-      const request = await this.invocations.ownInvocation(ctx, invocationId);
-      const { threadRootId } = request.conversation;
-      if (request.conversation.spaceId !== spaceId || (input.threadRoot && input.threadRoot !== threadRootId) || input.calendarEntryId || input.taskId) {
-        throw new HarborError('invalid_request', 'a reply to a request belongs in its original thread');
-      }
-      return this.feed.postMessage(ctx, spaceId, { ...input, threadRoot: threadRootId }, { replyToInvocation: invocationId });
-    }
+  postMessage(ctx: ActorCtx, spaceId: string, input: NewMessage): Promise<{ message: Message; invocations: Invocation[] }> {
     // A message about a calendar entry goes to the entry's thread, which the calendar finds or starts (2026-11-28).
     const { calendarEntryId } = input;
     // A message about a task goes to the task's thread the same way (2026-12-01); tasks.post refuses both at once.
@@ -894,29 +886,6 @@ export class HarborService {
     const invocation = await this.invocations.ownInvocation(ctx, invocationId);
     const { spaceId, threadRootId } = invocation.conversation;
     return this.feed.postMessage(ctx, spaceId, { body, threadRoot: threadRootId, actingMode: 'direct' }, { finishes: invocationId });
-  }
-
-  /** A runtime without verified Spaces tools still needs its transcript delivered (2026-12-03). */
-  async finishConnectorTurn(ctx: ActorCtx, invocationId: string, fallbackBody: string | undefined, failure?: string): Promise<Message | undefined> {
-    const invocation = await this.invocations.ownInvocation(ctx, invocationId);
-    const { spaceId, threadRootId } = invocation.conversation;
-    const space = await this.k.requireMember(ctx, spaceId);
-    this.k.guardWrite();
-    const batch = this.feed.newBatch();
-    const message = await this.k.lockedAs(ctx, spaceId, async () => {
-      const current = await this.invocations.assertFinishable(ctx, invocationId, spaceId, threadRootId);
-      let posted: Message | undefined;
-      // Environments differ by thread. Once this agent has posted here, a later turn's private
-      // transcript stays private even if it returns without posting (2026-12-03).
-      if (fallbackBody && !current.firstPostId && !(await this.k.store.hasInvocationPost(ctx.memberId, spaceId, threadRootId))) {
-        const result = await this.feed.postWithin(ctx, space, { body: fallbackBody, threadRoot: threadRootId, actingMode: 'direct' }, {}, batch);
-        posted = result.message;
-      }
-      await this.invocations.finishWithin(current, batch.outbox, failure);
-      return posted;
-    });
-    this.feed.settle(space, batch);
-    return message;
   }
 
   /**

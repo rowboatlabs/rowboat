@@ -398,12 +398,17 @@ export class ConductorConnector implements RunningConnector {
     const answer = transcriptAnswer(turn);
     const failure = transcriptFailure(turn) ?? error;
     const { spaceId, threadRootId } = invocation.conversation;
-    const fallback = answer ?? (failure ? undefined : ['Finished in Conductor.', ...(record.link ? [`Workspace: ${record.link}`] : [])].join('\n\n'));
     let posted: Message | undefined;
-    try {
-      posted = await this.env.service.finishConnectorTurn(this.env.ctx, invocation.id, fallback, failure);
-    } catch (err) {
-      if (!(err instanceof HarborError && err.code === 'invalid_request')) throw err;
+    if (failure) {
+      if (answer) posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: answer, threadRoot: threadRootId, actingMode: 'direct' })).message;
+      await this.fail(invocation, failure);
+    } else {
+      const body = answer ?? ['Finished in Conductor.', ...(record.link ? [`Workspace: ${record.link}`] : [])].join('\n\n');
+      try {
+        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
+      } catch (err) {
+        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
+      }
     }
     await this.save(spaceId, threadRootId, { ...record, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
   }

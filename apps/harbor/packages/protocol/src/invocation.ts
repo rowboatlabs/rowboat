@@ -119,8 +119,6 @@ export const Invocation = z.object({
   steers: InvocationId.optional(),
   /** The connector confirmed that the running agent accepted this correction (2026-11-29). */
   foldedAt: z.iso.datetime().optional(),
-  /** First acknowledged post_message for this request (2026-12-03): the agent delivers its own replies. */
-  firstPostId: MessageId.optional(),
   state: InvocationState,
   /** One ephemeral line: what it is doing ("Running tests"), or what it waits for. */
   activity: z.string().max(200).optional(),

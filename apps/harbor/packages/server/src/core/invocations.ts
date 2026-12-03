@@ -365,8 +365,8 @@ export class Invocations {
   }
 
   /** The other half: done, in the same transaction as the answer. */
-  async finishWithin(current: Invocation, out: InvocationOutbox, failure?: string): Promise<Invocation> {
-    return this.apply(current, failure ? { state: 'failed', error: failure.slice(0, 1000) } : { state: 'done' }, out);
+  async finishWithin(current: Invocation, out: InvocationOutbox): Promise<Invocation> {
+    return this.apply(current, { state: 'done' }, out);
   }
 
   private async apply(current: Invocation, update: Exclude<InvocationUpdate, { state: 'queued' }>, out: InvocationOutbox): Promise<Invocation> {
