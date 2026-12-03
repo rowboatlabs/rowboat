@@ -1,4 +1,4 @@
-import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
+import { isManagedHermesPlugin, isSpaceAgent, MCP_EVENTS_CONNECTION, WEBHOOK_CONNECTION, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
@@ -10,6 +10,8 @@ import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
 import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type ConnectorPlatform, type RunningConnector } from './platforms.js';
 import type { SpaceAgentModels } from './space-agent/models.js';
 import { spaceAgentPlatform } from './space-agent/index.js';
+import type { AgentEventsDeps } from './wake/events.js';
+import { mcpEventsPlatform, webhookPlatform } from './wake/index.js';
 
 // Runs one org's connectors (spec §8 Connectors, 2026-09-30): one per agent
 // whose connection is a platform Harbor calls. Started at boot for every such
@@ -31,10 +33,35 @@ export class HostedConnectors {
       orgId: string;
       /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` for tests. */
       spaceAgent?: { models: SpaceAgentModels; pollMs?: number };
+      /** How often a chat app's connector sweeps its invocations (tests). */
+      wakeTickMs?: number;
     },
   ) {
     const sa = deps.spaceAgent;
     this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}) : undefined;
+    const tick = deps.wakeTickMs !== undefined ? { tickMs: deps.wakeTickMs } : {};
+    this.mcpEvents = mcpEventsPlatform(() => this.eventDeps(), tick);
+    this.webhook = webhookPlatform(tick);
+  }
+
+  /** ChatGPT's connector (2026-12-03): its subscriptions are the org's rows, their secrets sealed here. */
+  private readonly mcpEvents: ConnectorPlatform;
+  private readonly webhook: ConnectorPlatform;
+
+  /** What MCP Events needs, or undefined on a Harbor that can't seal (no HARBOR_INTEGRATION_KEY). */
+  eventDeps(): AgentEventsDeps | undefined {
+    try {
+      assertSealingConfigured();
+    } catch {
+      return undefined;
+    }
+    const { store, service, orgId } = this.deps;
+    return {
+      store,
+      now: () => service.now(),
+      seal: (secret, scope) => seal(secret, orgId, scope),
+      unseal: (sealed, scope) => unseal(sealed, orgId, scope),
+    };
   }
 
   /** A space's own agent runs on the built-in connection, as Harbor itself, and needs the org's store for its turns. */
@@ -73,7 +100,10 @@ export class HostedConnectors {
   ensure(agent: Member): void {
     if (agent.deactivatedAt || agent.removedAt || this.running.has(agent.id) || !agent.agentConnection) return;
     const platform = isSpaceAgent(agent) ? this.spaceAgent
-      : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
+      : isManagedHermesPlugin(agent) ? PLATFORMS.maritime
+      : agent.agentConnection === MCP_EVENTS_CONNECTION ? this.mcpEvents
+      : agent.agentConnection === WEBHOOK_CONNECTION ? this.webhook
+      : PLATFORMS[agent.agentConnection];
     if (!platform) return;
     this.running.set(agent.id, platform.start(this.env(agent)));
   }

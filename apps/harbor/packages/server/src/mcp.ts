@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { CALLBACK_ENDPOINT_ERROR, CallbackEndpointError, listEvents, subscribe, unsubscribe, type AgentEventsDeps } from './connectors/wake/events.js';
+import { agentOnlyMcpToolNames, MCP_EVENTS_CONNECTION, mcpTools, type Member, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -25,6 +26,19 @@ import type { CompleteSetupInput } from './core/super-agents.js';
 interface Deps {
   service: HarborService;
   auth: OrgAuth;
+  /** MCP Events' subscriptions (2026-12-03), when this Harbor can seal their secrets. */
+  events?: () => AgentEventsDeps | undefined;
+}
+
+/**
+ * An agent's own MCP address (2026-12-03, chat apps as agents): `/mcp/a/<key>`
+ * carries the agent's key in the path, for apps whose connectors take a URL
+ * and no header (ChatGPT, Claude, Muse), as Zapier's MCP URLs do. Only an
+ * agent key is accepted there, and a header, when one comes, wins.
+ */
+const KEYED_PATH = /^\/mcp\/a\/(rbk_[A-Za-z0-9_-]{20,})\/?(?:\?.*)?$/;
+export function isMcpPath(url: string | undefined): boolean {
+  return url === '/mcp' || !!url?.startsWith('/mcp?') || KEYED_PATH.test(url ?? '');
 }
 
 export interface McpActor {
@@ -35,10 +49,18 @@ export interface McpActor {
   agent?: boolean;
 }
 
+// MCP Events' three methods (2026-12-03): params pass through to events.ts, which checks them.
+const eventParams = z.object({ name: z.unknown().optional(), arguments: z.unknown().optional(), delivery: z.object({ mode: z.unknown().optional(), url: z.unknown().optional(), secret: z.unknown().optional() }).passthrough().optional() }).passthrough();
+const EventsList = z.object({ method: z.literal('events/list'), params: z.object({ cursor: z.unknown().optional() }).passthrough().optional() });
+const EventsSubscribe = z.object({ method: z.literal('events/subscribe'), params: eventParams.optional() });
+const EventsUnsubscribe = z.object({ method: z.literal('events/unsubscribe'), params: eventParams.optional() });
+
 export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<void> {
   let actor: McpActor;
   try {
-    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization });
+    const keyed = KEYED_PATH.exec(req.url ?? '')?.[1];
+    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization ?? (keyed ? `Bearer ${keyed}` : undefined) });
+    if (keyed && !req.headers.authorization && member.kind !== 'agent') throw new HarborError('unauthorized', 'only an agent key opens an agent’s address');
     actor = member.kind === 'agent'
       // An agent member on its own key is not a person's agent: no "via".
       ? { memberId: member.id, actingMode: 'direct', agent: true }
@@ -58,7 +80,8 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
     return;
   }
 
-  const server = buildMcpServer(deps.service, actor, publicOriginOf(req));
+  const agent = actor.agent ? await deps.service.memberById(actor.memberId) : undefined;
+  const server = buildMcpServer(deps.service, actor, publicOriginOf(req), agent?.agentConnection === MCP_EVENTS_CONNECTION ? { agent, deps: deps.events } : undefined);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -80,8 +103,28 @@ export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse
   }
 }
 
-function buildMcpServer(service: HarborService, actor: McpActor, origin: string): Server {
-  const server = new Server({ name: 'harbor-stub', version: '0.0.1' }, { capabilities: { tools: {} } });
+function buildMcpServer(service: HarborService, actor: McpActor, origin: string, events?: { agent: Member; deps: (() => AgentEventsDeps | undefined) | undefined }): Server {
+  // ChatGPT's agents publish their one event (2026-12-03, OpenAI's MCP Events): `events` beside `tools`.
+  const server = new Server({ name: 'harbor-stub', version: '0.0.1' }, { capabilities: { tools: {}, ...(events ? { events: {} } : {}) } as { tools: object } });
+  if (events) {
+    const deps = (): AgentEventsDeps => {
+      const d = events.deps?.();
+      if (!d) throw new McpError(ErrorCode.InternalError, 'this Harbor cannot keep event subscriptions');
+      return d;
+    };
+    const asMcp = async <T>(work: () => Promise<T>): Promise<T> => {
+      try {
+        return await work();
+      } catch (err) {
+        if (err instanceof CallbackEndpointError) throw new McpError(CALLBACK_ENDPOINT_ERROR, err.message, { reason: err.reason });
+        if (err instanceof HarborError) throw new McpError(ErrorCode.InvalidParams, err.message);
+        throw err;
+      }
+    };
+    server.setRequestHandler(EventsList, async () => listEvents(events.agent) as never);
+    server.setRequestHandler(EventsSubscribe, (request) => asMcp(() => subscribe(deps(), events.agent, request.params ?? {})) as never);
+    server.setRequestHandler(EventsUnsubscribe, (request) => asMcp(() => unsubscribe(deps(), events.agent, request.params ?? {})) as never);
+  }
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     // A person's assistant never acts as a super agent (2026-11-02): it isn't shown those tools.
@@ -490,6 +533,20 @@ async function dispatch(
     case 'get_invocations': {
       const a = args as { spaceId: string; threadRootId?: string };
       return { invocations: await service.listInvocations(ctx, a.spaceId, a.threadRootId) };
+    }
+    case 'list_my_invocations':
+      return { invocations: await service.listAgentInvocations(ctx) };
+    case 'update_invocation': {
+      const a = args as { invocationId: string; state: 'working' | 'waiting' | 'done' | 'failed'; activity?: string; error?: string };
+      // A chat app's run claims its work by saying it started (2026-12-03): pending is acknowledged first, so one call does both.
+      const claimed = await service.acknowledgeInvocation(ctx, a.invocationId);
+      if (a.state === 'working' && !a.activity) return { invocation: claimed };
+      if (a.state === 'waiting' && !a.activity) throw new HarborError('invalid_request', 'say what you are waiting for in activity');
+      const update: InvocationUpdate = a.state === 'working' ? { state: 'working', activity: a.activity! }
+        : a.state === 'waiting' ? { state: 'waiting', activity: a.activity! }
+        : a.state === 'failed' ? { state: 'failed', ...(a.error ? { error: a.error } : {}) }
+        : { state: 'done' };
+      return { invocation: await service.updateInvocation(ctx, a.invocationId, update) };
     }
     case 'stop_invocation':
       return { invocation: await service.cancelInvocation(ctx, (args as { invocationId: string }).invocationId) };
