@@ -394,7 +394,8 @@ class LocalAgentRunner {
       activity = `Starting ${label}`;
       await report(true);
 
-      const reply = new ReplyCollector();
+      const readOnly = isHuddleQuestion(invocation);
+      const reply = readOnly ? new ReplyCollector() : undefined;
       const manager = await resolveManager();
       // What the invoker picked in the composer, or its owner's default (2026-10-29); code mode applies each per turn.
       const picked = (key: string) => (typeof invocation.options?.[key] === 'string' ? (invocation.options[key] as string) : undefined);
@@ -403,7 +404,6 @@ class LocalAgentRunner {
       // A question sent from a voice huddle (docs/huddles.md, phase 3, 2026-11-24) is read-only: reads
       // run on their own, and anything that would change something is refused without asking, so
       // nothing happens that its owner didn't approve.
-      const readOnly = isHuddleQuestion(invocation);
       const result = await manager.runPrompt({
         runId: `spaces-local-${this.agentId}-${threadRootId}`,
         agent: ENGINE[record.kind],
@@ -414,7 +414,7 @@ class LocalAgentRunner {
         ...(effort ? { effort } : {}),
         ask: readOnly ? async () => 'reject' : (ask) => this.ask(invocation, ask, signal),
         onEvent: (event) => {
-          reply.add(event);
+          reply?.add(event);
           const next = activityOf(event);
           if (next && next !== activity) {
             activity = next;
@@ -430,9 +430,11 @@ class LocalAgentRunner {
         await this.client.updateInvocation(invocation.id, { state: 'cancelled' });
         return;
       }
-      const body = reply.reply() || `${label} finished without saying anything.`;
-      const posted = await this.client.postMessage(spaceId, { threadRoot: threadRootId, body: clip(body, MAX_BODY), actingMode: 'direct' });
-      this.markSeen(threadRootId, posted.message.offset);
+      if (reply) {
+        const body = reply.reply() || `${label} finished without saying anything.`;
+        const posted = await this.client.postMessage(spaceId, { threadRoot: threadRootId, body: clip(body, MAX_BODY), actingMode: 'direct' });
+        this.markSeen(threadRootId, posted.message.offset);
+      }
       await this.client.updateInvocation(invocation.id, { state: 'done' });
     } finally {
       clearInterval(heartbeat);
@@ -472,6 +474,7 @@ class LocalAgentRunner {
     const text = buildPrompt({
       invocation,
       instructionsInSystemPrompt,
+      readOnlyReply: isHuddleQuestion(invocation),
       agentId: this.agentId,
       context,
       names,

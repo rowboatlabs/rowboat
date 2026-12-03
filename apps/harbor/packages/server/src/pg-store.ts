@@ -2316,6 +2316,15 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  async hasInvocationPost(agentId: string, spaceId: string, threadRootId: string): Promise<boolean> {
+    const rows = await this.sql.query(
+      `select 1 from invocations where org_id = $1 and agent_id = $2 and space_id = $3 and thread_root_id = $4
+       and data ? 'firstPostId' limit 1`,
+      [this.orgId, agentId, spaceId, threadRootId],
+    );
+    return rows.length > 0;
+  }
+
   async listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]> {
     const rows = await this.sql.query<{ data: Invocation }>(
       `select data from invocations

@@ -743,6 +743,7 @@ export interface Store {
   listInvocationsForAgent(agentId: string, states: InvocationState[]): Promise<Invocation[]>;
   /** One agent's invocations in one conversation, in the order their messages were posted. */
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
+  hasInvocationPost(agentId: string, spaceId: string, threadRootId: string): Promise<boolean>;
   /** A space's invocations (one thread's, when given), newest message first. */
   listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]>;
   /** The hand-off depth an agent a message mentions is invoked at (spec §8 Jev, 2026-10-07); 0 when none was recorded. */

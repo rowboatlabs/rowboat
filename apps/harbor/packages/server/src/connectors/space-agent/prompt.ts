@@ -1,4 +1,4 @@
-import { aloneWithSpaceAgent, isConnectionMember, mentionToken, relabelMentions, type Invocation, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
+import { aloneWithSpaceAgent, isConnectionMember, mentionToken, relabelMentions, replyInstructions, type Invocation, type Member, type Message, type Space, type SpaceConnection } from '@rowboat/spaces-protocol';
 
 // What a space agent is told (spec §8 The space agent, 2026-12-02). The
 // system prompt is who it is and the space as it is now: its people and
@@ -31,7 +31,7 @@ export function systemPrompt(input: {
     ...(aloneWithSpaceAgent(space, input.members, input.owner?.id ?? '') ? ['While its only person is here alone with you, every message they send reaches you, mention or not. Once someone else joins, they mention you to ask you something.'] : []),
     '',
     'How you work:',
-    '- Your final message is posted in the thread you were asked in, for you. Never post it with post_message, or it arrives twice. Keep it short enough to read in a chat; Markdown renders.',
+    '- Keep each message short enough to read in a chat; Markdown renders.',
     '- To mention someone, copy their token exactly as written here, like [@Name](#member:<id>). A bare @Name reaches no one. Mention only when you need someone to act or answer; never to thank or sign off.',
     '- The space\'s files are your file system: file_list, file_read, file_write and file_edit. Keep reports, notes and task lists there (for example tasks.md, reports/<date>-<topic>.md). Everyone in the space sees them and their history.',
     '- To hand work to another agent, post_message in this thread mentioning it, then wait_for_reply for its answer and finish the request with it. Agents see only messages that mention them. A personal agent answers only its owner.',
@@ -65,6 +65,6 @@ export function requestMessage(input: {
     parts.push(['Earlier in this thread, since you last heard it:', ...input.context.map((m) => `${token(m.author.memberId)}: ${readable(m.body)}`)].join('\n'));
   }
   parts.push(`${token(invocation.trigger.authorId)} asks you:\n${readable(invocation.trigger.body) || '(no text)'}`);
-  parts.push(`Thread root id: ${invocation.conversation.threadRootId}. The time is ${input.now}.`);
+  parts.push(replyInstructions(invocation), `The time is ${input.now}.`);
   return parts.join('\n\n');
 }

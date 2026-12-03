@@ -80,6 +80,7 @@ export type EndPollInput = z.infer<Routes['endPoll']['request']>;
  */
 export interface PostOptions {
   finishes?: string;
+  replyToInvocation?: string;
   approval?: { invocationId: string; request: ApprovalRequest; action?: ApprovalAction };
   relayOf?: string;
   calendarEntry?: CalendarEntry;
@@ -443,6 +444,7 @@ export class Feed {
     // mention is never lost between the post and the queue (spec §8); their
     // frames leave with the rest, after the commit.
     const outbox = batch.outbox;
+    const replying = opts.replyToInvocation ? await this.invocations?.ownInvocation(ctx, opts.replyToInvocation) : undefined;
     let finishing: Invocation | undefined;
     let raising: Invocation | undefined;
     const invoke = async (message: Message): Promise<{ message: Message; invocations: Invocation[] }> => {
@@ -451,7 +453,8 @@ export class Feed {
       if (!this.invocations) return { message, invocations: [] };
       // Recorded before the answer below finishes its turn: Jev may tag
       // someone for this message later, at this depth (spec §8 Jev, 2026-10-07).
-      const depth = await this.invocations.handOffDepth(ctx, spaceId, opts.relayOf);
+      const liveDepth = await this.invocations.handOffDepth(ctx, spaceId, opts.relayOf);
+      const depth = replying ? Math.max(liveDepth, replying.depth + 1) : liveDepth;
       if (depth > 0) await this.k.store.putMessageHops(spaceId, message.id, depth);
       const invocations = await this.invocations.onMessage(ctx, space, message, input.agentOptions, depth, outbox);
       if (finishing && this.invocations) await this.invocations.finishWithin(finishing, outbox);
@@ -507,6 +510,10 @@ export class Feed {
           ...stampFields(stamps),
         };
         await this.k.store.appendMessage(message);
+        if (replying && !replying.firstPostId) {
+          // A late background post can arrive after completion. Keep the receipt without reopening the turn (2026-12-03).
+          await this.k.store.putInvocation({ ...replying, firstPostId: id });
+        }
         await this.sealSecrets(message, secrets);
         if (raising && message.approval) await this.invocations!.raiseWithin(raising, message.approval, outbox);
         await this.k.store.refreshReplyStats(spaceId, root.id);

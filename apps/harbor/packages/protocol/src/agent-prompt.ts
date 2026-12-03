@@ -88,11 +88,18 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
  */
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
+/** A background result needs the same address after the runtime turn ends (2026-12-03). */
+export function replyInstructions(invocation: Invocation): string {
+  const { spaceId, threadRootId } = invocation.conversation;
+  return `Speak to the team through post_message, including your final answer. For this thread pass spaceId ${spaceId} with threadRoot ${threadRootId} and invocationId ${invocation.id}. ` +
+    'Share progress while you work. If you start background work, carry that address with it and post the result there when it finishes. A returned messageId confirms delivery.';
+}
+
 /** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
 // The chat lines lead since 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent
 // while working. They say who is reading and that the conversation goes on, because "reply concisely" and a described
 // personality both left the replies the same length when tried against one question.
-export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
+export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string; readOnlyReply?: boolean }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
@@ -121,8 +128,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     position +
     'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
     'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
-    'While you work, think out loud in the thread with post_message. ' +
-    'Your final message is posted here for you as your last message: never send it with post_message, or it arrives twice, and do not recap what you already posted. ' +
+    (input.readOnlyReply ? 'This read-only turn uses your final text as the reply in the thread. ' : replyInstructions(invocation) + ' ') +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
@@ -178,6 +184,7 @@ export function buildPrompt(input: {
    * lead the message.
    */
   instructionsInSystemPrompt?: boolean;
+  readOnlyReply?: boolean;
   agentId: string;
   /** The connector's actual transport (2026-11-11), so a Maritime agent does not try plugin maintenance. */
   agentConnection?: string;

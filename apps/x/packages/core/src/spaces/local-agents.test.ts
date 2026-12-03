@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { PgStore, pgliteDb, startHarbor, type RunningHarbor } from '@rowboat/harbor';
 import { SpacesClient } from '@x/spaces-client';
 import type { Invocation } from '@rowboat/spaces-protocol';
@@ -100,6 +102,23 @@ beforeAll(async () => {
     args.onEvent({ type: 'message', role: 'agent', text: 'Let me look.' });
     args.onEvent({ type: 'tool_call', id: 't1', title: 'Read payments.ts', kind: 'read' });
     args.onEvent({ type: 'message', role: 'agent', text: 'The retry is missing.' });
+    if (!args.prompt.includes('read-only turn')) {
+      const address = /pass spaceId (\S+) with threadRoot (\S+) and invocationId (\S+)\./.exec(args.prompt)!;
+      const server = args.mcpServers?.[0];
+      if (!server || !('type' in server) || server.type !== 'http') throw new Error('Missing Spaces MCP');
+      const client = new Client({ name: 'local-test-engine', version: '1' });
+      try {
+        await client.connect(new StreamableHTTPClientTransport(new URL(server.url), {
+          requestInit: { headers: Object.fromEntries(server.headers.map(h => [h.name, h.value])) },
+        }));
+        const result = await client.callTool({ name: 'post_message', arguments: {
+          spaceId: address[1], threadRoot: address[2], invocationId: address[3], body: 'I checked the retry path.',
+        } });
+        expect(result.structuredContent).toMatchObject({ messageId: expect.any(String) });
+      } finally {
+        await client.close();
+      }
+    }
     return { stopReason: 'end_turn', sessionId: 's1' };
   });
   const { agent } = await addLocalAgent({ orgId: 'org-1', displayName: "Gagan's Claude Code", kind: 'claude-code', cwd: workDir, policy: 'yolo' });
@@ -146,7 +165,7 @@ describe('adding one', () => {
 });
 
 describe('a mention', () => {
-  it('runs the engine in its folder, as its own session for the thread, and posts what it said last', async () => {
+  it('runs the engine in its folder, as its own session for the thread, and keeps engine text private', async () => {
     const { message } = await gagan.postMessage(spaceId, { body: mention('why do payments fail?'), actingMode: 'direct' });
     await settled(message.id, 'done');
     expect(prompts).toHaveLength(1);
@@ -157,7 +176,8 @@ describe('a mention', () => {
     // The Spaces tools, on the agent's own key.
     expect(args.mcpServers).toEqual([{ type: 'http', name: 'rowboat-spaces', url: `${harbor.url}/mcp`, headers: [{ name: 'Authorization', value: expect.stringMatching(/^Bearer rbk_/) }] }]);
     const thread = await gagan.listThread(spaceId, message.id);
-    expect(thread.messages.map((m) => [m.author.memberId, m.body])).toEqual([[agentId, 'The retry is missing.']]);
+    expect(thread.messages.map(m => [m.author.memberId, m.body])).toEqual([[agentId, 'I checked the retry path.']]);
+    expect(args.prompt).toContain('including your final answer');
   });
 
   it('runs the model and effort picked in the composer', async () => {
@@ -185,6 +205,8 @@ describe('a mention', () => {
     await settled(message.id, 'done');
     const args = prompts[0]! as RunPromptArgs & { ask: (ask: unknown) => Promise<string> };
     expect(args.policy).toBe('auto-approve-reads');
+    expect(args.prompt).toContain('read-only turn');
+    expect((await gagan.listThread(spaceId, message.id)).messages.map(m => m.body)).toEqual(['The retry is missing.']);
     expect(await args.ask({ title: 'Edit file', kind: 'edit', isRead: false })).toBe('reject');
   });
 

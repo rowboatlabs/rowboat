@@ -375,7 +375,7 @@ export class Agent37Connector implements RunningConnector {
     } else {
       const body = answer.trim() || 'Finished in Agent37, with nothing to report.';
       try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
+        posted = await this.env.service.finishConnectorTurn(this.env.ctx, invocation.id, body);
       } catch (err) {
         if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
       }

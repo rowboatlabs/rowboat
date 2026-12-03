@@ -6,7 +6,7 @@ import { PLATFORMS } from '../src/connectors/platforms.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
-import { freshStore, restClient } from './helpers.js';
+import { agentClient, freshStore, restClient } from './helpers.js';
 
 // The Replicas connector (spec §8 Connectors, 2026-09-30), end to end: a real
 // Harbor running the connector against a stand-in Replicas built from its
@@ -156,6 +156,37 @@ describe('the Replicas connector', () => {
     const activities = reports.mock.calls.map(([, , update]) => ('activity' in update ? update.activity : undefined));
     expect(activities).toContain('is running `npm test`');
     reports.mockRestore();
+  });
+
+  it('delivers a background result once in the original thread after the Replicas turn has ended', async () => {
+    fake.nextTurn = claudeTurn('', { hold: true });
+    const { message, invocations: [request] } = await org.post(`${mention(claude)} watch the build`);
+    const workspace = await until(async () => [...fake.workspaces.values()].find(w => w.name === `spaces-${message.id}`), 'the workspace');
+    const address = { spaceId: org.spaceId, invocationId: request!.id };
+    const { body: credentials } = await org.as('dev-ramnique').post(`/v1/agents/${claude.id}/keys`);
+    const client = await agentClient(org.harbor, credentials.key.secret);
+    const post = (body: string) => client.callTool({ name: 'post_message', arguments: { ...address, body } });
+    try {
+      expect((await post('Watching the build.')).structuredContent).toMatchObject({ threadRoot: message.id });
+      await fake.play(workspace, claudeTurn('Private transcript: still watching.'));
+      const done = await org.ended(request!.id);
+      expect(done).toMatchObject({ state: 'done', firstPostId: expect.any(String) });
+
+      const wrongThread = await client.callTool({ name: 'post_message', arguments: { ...address, threadRoot: 'somewhere-else', body: 'Wrong thread' } });
+      expect(wrongThread.isError).toBe(true);
+      const result = await post('The build finished.');
+      expect(result.structuredContent).toMatchObject({ threadRoot: message.id, messageId: expect.any(String) });
+      expect((await org.thread(message.id)).map(m => m.body)).toEqual(['Watching the build.', 'The build finished.']);
+      expect((await org.invocation(request!.id))?.updatedAt).toBe(done.updatedAt);
+
+      fake.nextTurn = claudeTurn('This stays in the workspace.');
+      const next = await org.post(`${mention(claude)} check again`, { threadRoot: message.id });
+      await org.ended(next.invocations[0]!.id);
+      expect((await org.thread(message.id)).filter(m => m.author.memberId === claude.id).map(m => m.body))
+        .toEqual(['Watching the build.', 'The build finished.']);
+    } finally {
+      await client.close();
+    }
   });
 
   it('a follow-up goes into the same workspace and chat, with only what it has not heard', async () => {

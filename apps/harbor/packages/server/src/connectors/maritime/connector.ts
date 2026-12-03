@@ -400,18 +400,15 @@ export class MaritimeConnector implements RunningConnector {
     }
     const { spaceId, threadRootId } = invocation.conversation;
     const next: ThreadRecord = { ...record, ...(reading.session ? { session: reading.session } : {}) };
+    const failure = reading.failure;
+    const fallback = reading.answer ?? (failure ? undefined : 'Finished on Maritime.');
     let posted: Message | undefined;
-    if (reading.failure) {
-      if (reading.answer) posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: reading.answer, threadRoot: threadRootId, actingMode: 'direct' })).message;
-      await this.report(invocation, { state: 'failed', error: reading.failure.slice(0, 1000) });
-    } else {
-      const body = reading.answer ?? 'Finished on Maritime.';
-      try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
-        await this.react(invocation, '👀', 'remove');
-      } catch (err) {
-        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
-      }
+    try {
+      posted = await this.env.service.finishConnectorTurn(this.env.ctx, invocation.id, fallback, failure);
+      await this.react(invocation, '👀', 'remove');
+      if (failure) await this.react(invocation, '⚠️');
+    } catch (err) {
+      if (!(err instanceof HarborError && err.code === 'invalid_request')) throw err;
     }
     await this.save(spaceId, threadRootId, { ...next, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
     await this.refreshModels();

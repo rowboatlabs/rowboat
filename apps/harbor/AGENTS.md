@@ -155,6 +155,8 @@ DATABASE_URL="$REHEARSAL_URL" pnpm exec tsx scripts/split-orgs.ts
 
 Set `APEX_DOMAIN` and `AUTH_ISSUER` before running 067. The split restores org domains from the snapshot, repairs member references and prints a report after commit. A completed database returns `alreadyComplete` on retry. Check the report and open the Rowboat org before repeating with a fresh restore. For release, verify wildcard DNS and the Render certificate, stop writers, take a fresh backup, then run the same migration and split against the release database. Deploy Harbor before clients.
 
+For tool-delivered replies (2026-12-03), `Feed.postWithin` records the invocation's first delivery receipt with the message. Hosted coding connectors use `HarborService.finishConnectorTurn` to settle a run and any compatibility reply under one space lock.
+
 ## Before you open a PR
 
 1. Did a **product rule** change? → amend the SPEC.md section, dated.

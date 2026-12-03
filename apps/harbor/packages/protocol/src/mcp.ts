@@ -594,7 +594,8 @@ export const postMessage = tool({
   name: 'post_message',
   description:
     'Post a message: provide threadRoot (a root message id) to reply in that flat thread; omit it ' +
-    'to post a new root into the stream. Posting never creates a topic (use create_topic to give a ' +
+    'to post a new root into the stream. Agents replying to a Rowboat request can pass its invocationId ' +
+    'instead of threadRoot, including when background work finishes later. Posting never creates a topic (use create_topic to give a ' +
     'thread a goal). Replying to an archived topic revives it. Attach a `poll` to post a poll ' +
     '(question + 2–10 answers; the body must still carry a plain-text rendering of it for clients ' +
     'that cannot show the card). Works on a DM exactly as on a space. When the body is long (more than ' +
@@ -608,6 +609,7 @@ export const postMessage = tool({
   input: z.object({
     spaceId: SpaceId,
     threadRoot: MessageId.optional(),
+    invocationId: InvocationId.optional(),
     /** In place of threadRoot: reply in this calendar entry's thread, starting it if there is none (2026-11-28). */
     calendarEntryId: CalendarEntryId.optional(),
     /** In place of threadRoot: reply in this task's thread, starting it if there is none (2026-12-01). */
