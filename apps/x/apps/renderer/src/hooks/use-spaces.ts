@@ -553,7 +553,9 @@ function wireFeedBus(): void {
         // Archived or back (harbor #1186, 2026-10-14): the event carries the
         // row, so the sidebar and the space's write lock move before the refetch.
         // A default flag or a visibility change (2026-10-19) carries the row the same way, as does the space agent's switch (2026-12-02).
-        if (frame.event.type === 'space_archived' || frame.event.type === 'space_unarchived' || frame.event.type === 'space_default_changed' || frame.event.type === 'space_visibility_changed' || frame.event.type === 'space_agent_changed') {
+        if (frame.event.type === 'space_archived' || frame.event.type === 'space_unarchived' || frame.event.type === 'space_default_changed' || frame.event.type === 'space_visibility_changed' || frame.event.type === 'space_agent_changed'
+            // Made autonomous or regular, or given another DRI (2026-12-02): the same row, carried the same way.
+            || frame.event.type === 'space_autonomy_changed') {
             const updated = frame.event.space
             setSpaceArchived(event.orgId, updated.id, updated.archived === true)
             orgsState = { ...orgsState, orgs: orgsState.orgs.map(o => o.id !== event.orgId ? o : {

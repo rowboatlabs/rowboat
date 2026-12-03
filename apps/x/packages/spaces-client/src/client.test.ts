@@ -263,6 +263,59 @@ describe('SpacesClient', () => {
     expect((await gagan.listCalendarEntries(spaceId, '2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z')).entries).toEqual([]);
   });
 
+  it('the task round-trip: a task for someone posts its card, is taken, handed on with a note, reviewed, and is its reviewer\'s to finish', async () => {
+    // For no one: nothing is posted and it has no thread.
+    const open = await ramnique.createTask(spaceId, { title: 'Draft the launch note' });
+    expect(open.message).toBeUndefined();
+    expect(open.task).toMatchObject({ status: 'open', waitsOn: [], outputs: [] });
+
+    // For someone else: its card, mentioning them, is the task's thread.
+    const given = await ramnique.createTask(spaceId, { title: 'Ship the launch', assignee: 'gagan', reviewer: 'ramnique', due: '2026-12-10', waitsOn: [{ spaceId, taskId: open.task.id }] });
+    expect(given.message).toMatchObject({ mentions: ['gagan'], task: { id: given.task.id } });
+    expect(given.task.threadRoot).toBe(given.message?.id);
+
+    const listed = await gagan.listTasks(spaceId);
+    expect(listed.tasks.map((t) => t.id)).toEqual([given.task.id, open.task.id]);
+    expect(listed.refs).toEqual([{ spaceId, taskId: open.task.id, title: 'Draft the launch note', status: 'open' }]);
+    expect((await gagan.listTasks(spaceId, { status: ['open'], assignee: 'gagan' })).tasks.map((t) => t.id)).toEqual([given.task.id]);
+
+    // Taking: the first member gets it; the next is told who has it, with no error.
+    const took = await gagan.takeTask(spaceId, open.task.id);
+    expect(took).toMatchObject({ taken: true, task: { assignee: 'gagan', status: 'in_progress' } });
+    expect(await ramnique.takeTask(spaceId, open.task.id)).toMatchObject({ taken: false, task: { assignee: 'gagan' } });
+
+    // A hand-off carries its note into the task's thread, which starts with the card.
+    const handed = await gagan.updateTask(spaceId, open.task.id, { assignee: 'ramnique', note: 'Outline is done; the intro is left.' });
+    expect(handed.task.assignee).toBe('ramnique');
+    expect(handed.message?.body).toContain('Outline is done');
+    expect(handed.message?.threadRoot).toBe(handed.task.threadRoot);
+
+    // A message about the task is addressed to the task and lands in its thread.
+    const said = await ramnique.postMessage(spaceId, { taskId: open.task.id, body: 'on it', actingMode: 'direct' });
+    expect(said.message.threadRoot).toBe(handed.task.threadRoot);
+
+    // Blocked needs its reason; review needs the reviewer, who alone finishes it.
+    await expect(gagan.updateTask(spaceId, given.task.id, { status: 'blocked' })).rejects.toMatchObject({ code: 'invalid_request' });
+    expect((await gagan.updateTask(spaceId, given.task.id, { status: 'blocked', blocked: 'waiting on the draft' })).task.blocked).toBe('waiting on the draft');
+    const review = await gagan.updateTask(spaceId, given.task.id, { status: 'in_review', outputs: [{ title: 'PR', url: 'https://example.com/pr/1' }] });
+    expect(review.task).toMatchObject({ status: 'in_review', outputs: [{ title: 'PR' }] });
+    expect(review.task.blocked).toBeUndefined();
+    await expect(gagan.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' })).rejects.toMatchObject({ code: 'forbidden', message: 'this task has a reviewer: only they can mark it done' });
+
+    // Mine: what I have, and what waits for my review.
+    expect((await ramnique.myTasks()).tasks.map((t) => t.id).sort()).toEqual([given.task.id, open.task.id].sort());
+
+    const done = await ramnique.updateTask(spaceId, given.task.id, { status: 'done', result: 'shipped' });
+    expect(done.task).toMatchObject({ status: 'done', result: 'shipped' });
+
+    const read = await gagan.getTask(spaceId, open.task.id);
+    expect(read.task.id).toBe(open.task.id);
+    expect(read.children).toEqual([]);
+    const part = await ramnique.createTask(spaceId, { title: 'Write the intro', parent: { spaceId, taskId: open.task.id } });
+    expect((await gagan.getTask(spaceId, open.task.id)).children).toEqual([{ spaceId, taskId: part.task.id, title: 'Write the intro', status: 'open' }]);
+    expect((await gagan.updateTask(spaceId, part.task.id, { parent: null, description: null, due: null })).task.parent).toBeUndefined();
+  });
+
   it('deletion tombstones the message: author-only, body gone from reads', async () => {
     const started = await ramnique.postMessage(spaceId, { body: 'posted in the wrong space', actingMode: 'direct' });
     const messageId = started.message.id;
@@ -615,5 +668,110 @@ describe('open spaces through the desktop client', () => {
     expect(again.membership).toEqual(joined.membership);
     expect((await gagan.listSpaces()).some(s => s.id === open.id)).toBe(true);
     expect((await gagan.browseSpaces()).spaces).toContainEqual({ space: open, joined: true });
+  });
+});
+
+// The org chart (2026-12-01, "pods, org charts and tasks"; positions and named
+// teams since 2026-12-02) and autonomous spaces. Its own org: a root position
+// is an admin's to make, and the org above has no admin.
+describe('the org chart and autonomous spaces through the desktop client', () => {
+  let chartHarbor: RunningHarbor;
+  let asha: SpacesClient; // an admin: she made the seeded space
+  let gagan: SpacesClient;
+
+  beforeAll(async () => {
+    chartHarbor = await startTestHarbor({
+      orgName: 'Chart Test Org',
+      seedMembers: [
+        { id: 'asha', displayName: 'Asha' },
+        { id: 'gagan', displayName: 'Gagan' },
+      ],
+      seedSpaces: [{ name: 'Lobby', creator: 'asha' }],
+    });
+    asha = new SpacesClient({ baseUrl: chartHarbor.url, token: 'dev-asha' });
+    gagan = new SpacesClient({ baseUrl: chartHarbor.url, token: 'dev-gagan' });
+  });
+
+  afterAll(async () => {
+    await chartHarbor.close();
+  });
+
+  it('the chart round-trip: a batch makes positions and a team with its channel, a member who manages nothing proposes instead, and the proposal is applied adjusted or dismissed', async () => {
+    // One batch, all or none: a root, a team named on it, a position filled and two left open. `created` maps each new:<name> to its id.
+    const made = await asha.applyChart([
+      { op: 'create_position', ref: 'new:head', title: 'Head of Engineering', holder: 'asha' },
+      { op: 'name_team', position: 'new:head', ref: 'new:eng', name: 'client-eng', purpose: 'What we build' },
+      { op: 'create_position', ref: 'new:be', title: 'Backend Engineer', reportsTo: 'new:head', holder: 'gagan' },
+      { op: 'create_position', title: 'QA Tester', reportsTo: 'new:head', count: 2 },
+    ]);
+    const head = made.created.positions['new:head']!;
+    const eng = made.chart.teams.find((t) => t.id === made.created.teams['new:eng'])!;
+    // Its own channel, open and autonomous (2026-12-02).
+    expect(eng).toMatchObject({ headId: head, name: 'client-eng', spaceName: 'client-eng', visibility: 'open', autonomous: true, purpose: 'What we build' });
+    const space = eng.spaceId;
+    expect(made.chart.positions.filter((p) => p.spaceId === space).map((p) => [p.title, p.holder]).sort()).toEqual(
+      [['Backend Engineer', 'gagan'], ['Head of Engineering', 'asha'], ['QA Tester', undefined], ['QA Tester', undefined]].sort(),
+    );
+    expect(made.created.positions['new:be']).toBe(made.chart.positions.find((p) => p.title === 'Backend Engineer')?.id);
+    expect((await gagan.getChart()).teams.map((t) => t.id)).toContain(eng.id);
+
+    // Gagan holds a position but nothing above it: Harbor refuses with why, and he proposes instead.
+    await expect(gagan.applyChart([{ op: 'create_position', title: 'Designer', reportsTo: head }])).rejects.toMatchObject({ code: 'forbidden', message: expect.stringContaining('a position above') });
+    const proposed = await gagan.proposeChart(space, { ops: [{ op: 'create_position', title: 'Designer', reportsTo: head, count: 2 }], note: 'Two designers.' });
+    expect(proposed.proposal).toMatchObject({ spaceId: space, state: 'open', note: 'Two designers.', by: { memberId: 'gagan' }, messageId: proposed.message.id });
+    expect(proposed.message.chartProposal).toMatchObject({ id: proposed.proposal.id, state: 'open' });
+
+    const applied = await asha.applyChart([{ op: 'create_position', title: 'Designer', reportsTo: head }], { spaceId: space, id: proposed.proposal.id });
+    expect(applied.chart.positions.filter((p) => p.reportsTo === head && p.title === 'Designer')).toHaveLength(1);
+    expect((await asha.getMessage(space, proposed.message.id)).chartProposal).toMatchObject({ state: 'applied', decidedBy: { memberId: 'asha' } });
+
+    const other = await gagan.proposeChart(space, { ops: [{ op: 'create_position', title: 'Analyst', reportsTo: head }] });
+    expect(await asha.dismissChartProposal(space, other.proposal.id)).toMatchObject({ state: 'dismissed', decidedBy: { memberId: 'asha' } });
+    expect((await gagan.dismissChartProposal(space, other.proposal.id)).decidedBy?.memberId).toBe('asha');
+
+    // A second team shares the first one's channel.
+    const shared = await asha.applyChart([
+      { op: 'create_position', ref: 'new:qa', title: 'QA Lead', reportsTo: head, holder: 'gagan' },
+      { op: 'name_team', position: 'new:qa', ref: 'new:t', name: 'client-qa', space },
+    ]);
+    expect(shared.chart.teams.find((t) => t.id === shared.created.teams['new:t'])).toMatchObject({ spaceId: space, spaceName: 'client-eng' });
+  });
+
+  it('a batch names what it made, and what it made and removed was never there', async () => {
+    const top = await asha.applyChart([{ op: 'create_position', ref: 'new:t', title: 'Refs Top', holder: 'asha' }, { op: 'name_team', position: 'new:t', name: 'client-refs' }, { op: 'create_position', ref: 'new:e', title: 'Engineer', reportsTo: 'new:t', holder: 'gagan' }]);
+    const root = top.created.positions['new:t']!;
+    const engineer = top.created.positions['new:e']!;
+    const made = await asha.applyChart([
+      { op: 'create_position', ref: 'new:mid', title: 'Middle', reportsTo: root },
+      { op: 'update_position', position: engineer, reportsTo: 'new:mid' },
+      { op: 'create_position', ref: 'new:gone', title: 'Gone', reportsTo: root },
+      { op: 'remove_position', position: 'new:gone' },
+    ]);
+    expect(Object.keys(made.created.positions)).toEqual(['new:mid']);
+    expect(made.chart.positions.find((p) => p.id === engineer)).toMatchObject({ reportsTo: made.created.positions['new:mid'] });
+    expect(made.chart.positions.some((p) => p.title === 'Gone')).toBe(false);
+  });
+
+  it('a chart_changed frame reaches every member without any subscription', async () => {
+    const live = new SpacesLive({ baseUrl: chartHarbor.url, token: 'dev-gagan' });
+    const changed: string[] = [];
+    live.onMemberFrame((frame) => {
+      if (frame.kind === 'chart_changed') changed.push(frame.at);
+    });
+    await waitFor(() => live.status === 'open', 'gagan socket open');
+    await asha.applyChart([{ op: 'create_position', ref: 'new:r', title: 'Live Root', holder: 'asha' }, { op: 'name_team', position: 'new:r', name: 'client-live' }]);
+    await waitFor(() => changed.length >= 1, 'chart_changed frame');
+    live.close();
+  });
+
+  it('makes an autonomous space with a DRI and a charter, and hands it to another DRI or makes it regular', async () => {
+    const add = async (name: string) => (await asha.addAgent({ displayName: name })).agent.id;
+    const ada = await add('Ada');
+    const finn = await add('Finn');
+    const space = await asha.createSpace('growth', 'open', { dri: ada, charter: 'More of the right customers.' });
+    expect(space).toMatchObject({ autonomous: true, dri: ada });
+    expect((await asha.setAutonomy(space.id, finn)).dri).toBe(finn);
+    const regular = await asha.setAutonomy(space.id, null);
+    expect(regular.autonomous).toBe(false);
   });
 });

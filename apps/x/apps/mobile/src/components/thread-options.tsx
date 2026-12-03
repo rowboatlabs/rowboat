@@ -201,7 +201,7 @@ function SheetRow({ icon, label, disabled, onPress, trailing }: { icon: string; 
 }
 
 /** Lifts its page over the keyboard: the sheet is a modal, outside the screen's keyboard handling. */
-function useKeyboardHeight(): number {
+export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     const ios = process.env.EXPO_OS === 'ios';

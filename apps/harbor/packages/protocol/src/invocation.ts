@@ -80,7 +80,23 @@ export const Invocation = z.object({
     secrets: z.array(SecretName).optional(),
   }),
   /** Where it happened. A DM's name is a placeholder: label it by the other member. */
-  where: z.object({ spaceKind: SpaceKind, spaceName: z.string() }),
+  where: z.object({
+    spaceKind: SpaceKind,
+    spaceName: z.string(),
+    /**
+     * The position the agent holds whose channel is this space, when it
+     * holds one (2026-12-01): its title, whether it heads a named team
+     * (`lead`, 2026-12-02), and the path of its manual, a file in the space,
+     * which the agent reads before it works. Holding several there, it is
+     * the one highest on the chart.
+     */
+    position: z.object({ title: z.string(), lead: z.boolean(), manual: z.string().optional() }).optional(),
+    /**
+     * When the space is autonomous (2026-12-02): its DRI, and whether its
+     * charter, CHARTER.md, is there for the agent to read before it works.
+     */
+    autonomy: z.object({ dri: MemberId.optional(), charter: z.boolean() }).optional(),
+  }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),
   /** The values the invoker picked for the connector's declared options. */

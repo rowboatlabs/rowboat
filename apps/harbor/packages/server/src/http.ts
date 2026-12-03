@@ -290,7 +290,7 @@ export function buildHttpApp(deps: {
 
   app.post(routes.createSpace.path, async (c) => {
     const input = await body(c, routes.createSpace.request);
-    return reply(c, routes.createSpace.response, { space: await service.createSpace(actor(c), input.name, input.visibility) });
+    return reply(c, routes.createSpace.response, { space: await service.createSpace(actor(c), input.name, input.visibility, input.autonomous ? { autonomous: input.autonomous } : {}) });
   });
 
   app.post('/v1/spaces/:spaceId/rename', async (c) => {
@@ -1165,6 +1165,68 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.endPoll.request);
     const message = await service.endPoll(actor(c), spaceId, messageId, input);
     return reply(c, routes.endPoll.response, { message });
+  });
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  app.get(routes.myTasks.path, async (c) => reply(c, routes.myTasks.response, await service.myTasks(actor(c))));
+
+  app.get('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.listTasks.params, c.req.param());
+    const filter = parseWith(routes.listTasks.query, c.req.query());
+    return reply(c, routes.listTasks.response, await service.listTasks(actor(c), spaceId, { ...(filter.status ? { status: filter.status } : {}), ...(filter.assignee ? { assignee: filter.assignee } : {}) }));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks', async (c) => {
+    const { spaceId } = parseWith(routes.createTask.params, c.req.param());
+    const input = await body(c, routes.createTask.request);
+    return reply(c, routes.createTask.response, await service.createTask(actor(c), spaceId, input));
+  });
+
+  app.get('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.getTask.params, c.req.param());
+    return reply(c, routes.getTask.response, await service.getTask(actor(c), spaceId, taskId));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.updateTask.params, c.req.param());
+    const input = await body(c, routes.updateTask.request);
+    return reply(c, routes.updateTask.response, await service.updateTask(actor(c), spaceId, taskId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/tasks/:taskId/take', async (c) => {
+    const { spaceId, taskId } = parseWith(routes.takeTask.params, c.req.param());
+    const input = await body(c, routes.takeTask.request);
+    return reply(c, routes.takeTask.response, await service.takeTask(actor(c), spaceId, taskId, input));
+  });
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) --------
+
+  app.get(routes.getChart.path, async (c) => reply(c, routes.getChart.response, await service.getChart(actor(c))));
+
+  app.post(routes.applyChart.path, async (c) => {
+    const input = await body(c, routes.applyChart.request);
+    return reply(c, routes.applyChart.response, await service.applyChart(actor(c), input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals', async (c) => {
+    const { spaceId } = parseWith(routes.proposeChart.params, c.req.param());
+    const input = await body(c, routes.proposeChart.request);
+    return reply(c, routes.proposeChart.response, await service.proposeChart(actor(c), spaceId, input));
+  });
+
+  app.post('/v1/spaces/:spaceId/chart-proposals/:proposalId/dismiss', async (c) => {
+    const { spaceId, proposalId } = parseWith(routes.dismissChartProposal.params, c.req.param());
+    const input = await body(c, routes.dismissChartProposal.request);
+    return reply(c, routes.dismissChartProposal.response, { proposal: await service.dismissChartProposal(actor(c), spaceId, proposalId, input) });
+  });
+
+  // --- autonomous spaces (2026-12-02, "autonomous channels") ----------------------
+
+  app.put(routes.setAutonomy.path, async (c) => {
+    const { spaceId } = parseWith(routes.setAutonomy.params, c.req.param());
+    const input = await body(c, routes.setAutonomy.request);
+    return reply(c, routes.setAutonomy.response, { space: await service.setAutonomy(actor(c), spaceId, input) });
   });
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) -----------

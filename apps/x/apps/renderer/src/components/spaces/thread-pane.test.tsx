@@ -150,11 +150,11 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-function mount(visible = true) {
+function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
         members: [], memberNames: new Map([['alex', 'Alex']]), refreshTick: 0, showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
-        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(),
+        artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
     const list = document.querySelector<HTMLElement>('.spaces-message-list')!
@@ -375,6 +375,18 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
             await follow.composer!.onSend('one more')
         })
         expect(posted().at(-1)!.peopleOnly).toBeUndefined()
+    })
+
+    it('under a task, addresses a reply to the task and not to a thread root (2026-12-01)', async () => {
+        mount(true, { taskId: 'task-1', showBack: false })
+        await screen.findByText('reply 2')
+        await act(async () => {
+            await follow.composer!.onSend('on it')
+        })
+        expect(posted().at(-1)).toMatchObject({ body: 'on it', taskId: 'task-1' })
+        expect(posted().at(-1)).not.toHaveProperty('threadRoot')
+        // The thread is part of the task's view: there is nothing to close.
+        expect(screen.queryByRole('button', { name: 'Close thread' })).toBeNull()
     })
 
     it('names no one once someone else has replied after the conversation (2026-11-05)', async () => {

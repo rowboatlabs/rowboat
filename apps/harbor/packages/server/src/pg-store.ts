@@ -11,6 +11,9 @@ import type {
   ConnectorCapabilities,
   Approval,
   CalendarEntry,
+  ChartProposal,
+  Task,
+  TaskStatus,
   ApprovalState,
   Invocation,
   InvocationOptionValues,
@@ -49,6 +52,8 @@ import {
   type StoredPollVote,
   type StoredReaction,
   type StoredSpaceBlob,
+  type StoredPosition,
+  type StoredTeam,
   type StoredOrgImage,
   type ThreadReadMark,
   type UnreadThreadRow,
@@ -235,6 +240,8 @@ interface SpaceRow {
   archived: boolean;
   graph: boolean;
   is_default: boolean;
+  autonomous: boolean;
+  dri: string | null;
   agent_id: string | null;
 }
 
@@ -248,6 +255,8 @@ function rowToSpace(r: SpaceRow): Space {
     archived: r.archived,
     graph: r.graph,
     isDefault: r.is_default,
+    autonomous: r.autonomous,
+    ...(r.dri !== null ? { dri: r.dri } : {}),
     ...(r.agent_id !== null ? { agentId: r.agent_id } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
   };
@@ -333,6 +342,8 @@ interface MessageRow {
   poll: Poll | null;
   approval?: Approval | null;
   calendar_entry?: CalendarEntry | null;
+  task?: Task | null;
+  chart_proposal?: ChartProposal | null;
   stream_offset: number;
   mentions: string[] | null;
   mentions_here: boolean | null;
@@ -353,6 +364,17 @@ function tsqueryArgs(query: SearchQuery): [string[], string[]] {
 
 function withSummary(body: string, summary: string | undefined): string {
   return summary ? `${summary}\n${body}` : body;
+}
+
+interface PositionRow { id: string; reports_to: string | null; holder: string | null; data: Omit<StoredPosition, 'id' | 'reportsTo' | 'holder'> }
+interface TeamRow { id: string; head_id: string; space_id: string; data: Omit<StoredTeam, 'id' | 'headId' | 'spaceId'> }
+
+function rowToPosition(r: PositionRow): StoredPosition {
+  return { ...r.data, id: r.id, ...(r.reports_to !== null ? { reportsTo: r.reports_to } : {}), ...(r.holder !== null ? { holder: r.holder } : {}) };
+}
+
+function rowToTeam(r: TeamRow): StoredTeam {
+  return { ...r.data, id: r.id, headId: r.head_id, spaceId: r.space_id };
 }
 
 function rowToMessage(r: MessageRow): Message {
@@ -380,6 +402,10 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.approval !== null && r.approval !== undefined ? { approval: r.approval } : {}),
     // A calendar entry's card keeps the entry as posted; the current one folds in on reads (2026-11-28).
     ...(r.calendar_entry ? { calendarEntry: r.calendar_entry } : {}),
+    // A task's card keeps the task as posted; the current one folds in on reads (2026-12-01).
+    ...(r.task ? { task: r.task } : {}),
+    // A chart proposal's card keeps the proposal as posted; the current one folds in on reads (2026-12-01).
+    ...(r.chart_proposal ? { chartProposal: r.chart_proposal } : {}),
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
@@ -794,8 +820,9 @@ export class PgStore implements Store {
     // archive and visibility (2026-10-19) change; kind never does, and the
     // schema keeps a DM private.
     await this.sql.query(
-      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, agent_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility, agent_id = excluded.agent_id`,
+      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility,
+         autonomous = excluded.autonomous, dri = excluded.dri, agent_id = excluded.agent_id`,
       [
         this.orgId,
         space.id,
@@ -806,7 +833,7 @@ export class PgStore implements Store {
         space.kind === 'direct' ? directKeyFor(space.participants ?? []) : null,
         space.archived,
         space.isDefault === true, space.graph === true,
-        space.agentId ?? null,
+        space.autonomous === true, space.dri ?? null, space.agentId ?? null,
       ],
     );
   }
@@ -815,7 +842,7 @@ export class PgStore implements Store {
     // Org-scoped on purpose: this is what makes a foreign org's space ids
     // (and invite tokens, which resolve through here) not_found.
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, agent_id from spaces where org_id = $1 and id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -823,7 +850,7 @@ export class PgStore implements Store {
 
   async browseSpaces(memberId: string): Promise<Array<{ space: Space; joined: boolean }>> {
     const rows = await this.sql.query<SpaceRow & { joined: boolean }>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.agent_id,
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id,
         exists (select 1 from memberships m where m.space_id = s.id and m.member_id = $2) as joined
        from spaces s where s.org_id = $1 and s.kind = 'shared' and s.visibility = 'open'
        order by lower(s.name), s.id`,
@@ -834,7 +861,7 @@ export class PgStore implements Store {
 
   async listSpacesFor(memberId: string, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.agent_id from spaces s
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id from spaces s
        join memberships m on m.space_id = s.id
        where s.org_id = $1 and m.member_id = $2 and ($3::boolean or s.kind <> 'direct')
        order by s.created_at, s.id`,
@@ -845,7 +872,7 @@ export class PgStore implements Store {
 
   async listAllSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, agent_id from spaces where org_id = $1 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -853,7 +880,7 @@ export class PgStore implements Store {
 
   async listDefaultSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, agent_id from spaces where org_id = $1 and is_default order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 and is_default order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -870,7 +897,7 @@ export class PgStore implements Store {
 
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, agent_id from spaces
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces
        where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
     );
@@ -1580,8 +1607,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1604,6 +1631,8 @@ export class PgStore implements Store {
         message.secrets ? JSON.stringify(message.secrets) : null,
         message.session?.title ?? null,
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
+        message.task ? JSON.stringify(message.task) : null,
+        message.chartProposal ? JSON.stringify(message.chartProposal) : null,
       ],
     );
   }
@@ -1715,7 +1744,7 @@ export class PgStore implements Store {
 
   async markMessageDeleted(spaceId: string, messageId: string, deletedAt: string): Promise<void> {
     await this.sql.query(
-      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
+      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, chart_proposal = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
        where space_id = $1 and id = $2`,
       [spaceId, messageId, deletedAt],
     );
@@ -1726,7 +1755,7 @@ export class PgStore implements Store {
     // Redact the stored message event too — replay must never resurrect the
     // body (nor a poll, which is content the same way).
     await this.sql.query(
-      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
+      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{chartProposal}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
          'body', '', 'deletedAt', $3::text, 'mentions', '[]'::jsonb, 'mentionsHere', false, 'mentionsRowboat', false))
        where space_id = $1 and event->>'type' = 'message' and event->'message'->>'id' = $2`,
       [spaceId, messageId, deletedAt],
@@ -2413,6 +2442,166 @@ export class PgStore implements Store {
     if (ids.length === 0) return [];
     const rows = await this.sql.query<{ data: CalendarEntry }>('select data from calendar_entries where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
     return rows.map((r) => r.data);
+  }
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  async putTask(task: Task): Promise<void> {
+    await this.sql.query(
+      `insert into tasks (space_id, id, status, assignee, reviewer, parent_space, parent_id, position, data)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+       on conflict (space_id, id) do update set
+         status = excluded.status, assignee = excluded.assignee, reviewer = excluded.reviewer,
+         parent_space = excluded.parent_space, parent_id = excluded.parent_id, position = excluded.position, data = excluded.data`,
+      [task.spaceId, task.id, task.status, task.assignee ?? null, task.reviewer ?? null, task.parent?.spaceId ?? null, task.parent?.taskId ?? null, task.position ?? null, JSON.stringify(task)],
+    );
+  }
+
+  async getTask(spaceId: string, id: string): Promise<Task | undefined> {
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]> {
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = $1 and ($2::text[] is null or status = any($2::text[])) and ($3::text is null or assignee = $3)
+       order by id desc limit $4`,
+      [spaceId, filter.statuses ? [...filter.statuses] : null, filter.assignee ?? null, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]> {
+    // Org-scoped through the space, as getSpace is: another org's task can never name this one into view.
+    const rows = await this.sql.query<{ data: Task }>(
+      `select t.data from tasks t join spaces s on s.id = t.space_id
+       where s.org_id = $1 and t.parent_space = $2 and t.parent_id = $3
+       order by t.id limit $4`,
+      [this.orgId, parentSpaceId, parentTaskId, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = any($2::text[])
+         and ((assignee = $1 and status not in ('done', 'cancelled')) or (reviewer = $1 and status = 'in_review'))
+       order by id desc limit $3`,
+      [memberId, spaceIds, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksByPositions(spaceId: string, positionIds: string[]): Promise<Task[]> {
+    if (positionIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and position = any($2::text[]) order by id', [spaceId, positionIds]);
+    return rows.map((r) => r.data);
+  }
+
+  async countLiveTasks(spaceIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (spaceIds.length === 0) return out;
+    const rows = await this.sql.query<{ space_id: string; n: string | number }>(
+      `select space_id, count(*) as n from tasks where space_id = any($1::text[]) and status not in ('done', 'cancelled') group by space_id`,
+      [spaceIds],
+    );
+    for (const r of rows) out.set(r.space_id, Number(r.n));
+    return out;
+  }
+
+  async listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = any($1::text[]) and position is not null and status not in ('done', 'cancelled')
+       order by id desc limit $2`,
+      [spaceIds, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
+
+  async listPositions(): Promise<StoredPosition[]> {
+    const rows = await this.sql.query<PositionRow>('select id, reports_to, holder, data from positions where org_id = $1 order by id', [this.orgId]);
+    return rows.map(rowToPosition);
+  }
+
+  async putPosition(position: StoredPosition): Promise<void> {
+    const { id, reportsTo, holder, ...data } = position;
+    await this.sql.query(
+      `insert into positions (id, org_id, reports_to, holder, data) values ($1, $2, $3, $4, $5::jsonb)
+       on conflict (id) do update set reports_to = excluded.reports_to, holder = excluded.holder, data = excluded.data`,
+      [id, this.orgId, reportsTo ?? null, holder ?? null, JSON.stringify(data)],
+    );
+  }
+
+  async deletePosition(id: string): Promise<void> {
+    await this.sql.query('delete from positions where org_id = $1 and id = $2', [this.orgId, id]);
+  }
+
+  async listTeams(): Promise<StoredTeam[]> {
+    // Org-scoped through the space, as getSpace is.
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 order by t.id', [this.orgId]);
+    return rows.map(rowToTeam);
+  }
+
+  async listTeamsIn(spaceId: string): Promise<StoredTeam[]> {
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 and t.space_id = $2 order by t.id', [this.orgId, spaceId]);
+    return rows.map(rowToTeam);
+  }
+
+  async putTeam(team: StoredTeam): Promise<void> {
+    const { id, headId, spaceId, ...data } = team;
+    await this.sql.query(
+      `insert into teams (id, head_id, space_id, data) values ($1, $2, $3, $4::jsonb)
+       on conflict (id) do update set space_id = excluded.space_id, data = excluded.data`,
+      [id, headId, spaceId, JSON.stringify(data)],
+    );
+  }
+
+  async deleteTeam(id: string): Promise<void> {
+    await this.sql.query('delete from teams where id = $1', [id]);
+  }
+
+  async putChartProposal(proposal: ChartProposal): Promise<void> {
+    await this.sql.query(
+      `insert into chart_proposals (space_id, id, data) values ($1, $2, $3::jsonb)
+       on conflict (space_id, id) do update set data = excluded.data`,
+      [proposal.spaceId, proposal.id, JSON.stringify(proposal)],
+    );
+  }
+
+  async getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined> {
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listChartProposalsByIds(spaceId: string, ids: string[]): Promise<ChartProposal[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async withChartLock<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.withTransaction(async (tx) => {
+      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`chart:${this.orgId}`]);
+      return this.als.run(tx, fn);
+    });
+  }
+
+  async lockSpaces(spaceIds: string[]): Promise<void> {
+    // The same lock withSpaceLock takes, in one order for every chart change.
+    for (const spaceId of [...new Set(spaceIds)].sort()) await this.sql.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
   }
 
   async getMessageHops(spaceId: string, messageId: string): Promise<number> {

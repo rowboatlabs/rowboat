@@ -1,7 +1,7 @@
 import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
-import { AssetId, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
+import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
 // (spec §2, principle 4); attribution carries the acting mode. An agent that
@@ -682,6 +682,24 @@ export const Space = z.object({
    */
   isDefault: z.boolean().default(false),
   /**
+   * An autonomous space (2026-12-02, Arjun: "autonomous channels"): one its
+   * DRI, an agent, runs without anyone having to step in. People may still
+   * post and change tasks; nothing waits on them. What it is for is its
+   * charter, the file CHARTER.md in the space. Absent or false: a regular
+   * space, as every space before it is. Optional, not defaulted, so the
+   * many places that write a space whole need not name it.
+   */
+  autonomous: z.boolean().optional(),
+  /**
+   * The agent that runs an autonomous space, a member of it (spec §5
+   * Autonomous spaces). It hears what no one else is asked: a person's
+   * message that mentions no one, a task opened for no one, and every task
+   * that is finished, blocked or ready for review. Absent on a regular
+   * space, and on an autonomous one whose DRI has left, until a member names
+   * another.
+   */
+  dri: MemberId.optional(),
+  /**
    * The space's own agent (spec §8 The space agent, 2026-12-02): the member
    * Harbor runs for this space while an admin has it turned on. Absent = the
    * space has none, as every space before it and every DM.
@@ -909,6 +927,256 @@ export const CalendarEntry = z.object({
 });
 export type CalendarEntry = z.infer<typeof CalendarEntry>;
 
+export const TaskId = Ulid;
+export type TaskId = z.infer<typeof TaskId>;
+
+/**
+ * Where a task stands (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * `blocked` is a member saying it cannot move without someone, with a reason;
+ * a task that waits on another task is not blocked, it waits (task.ts
+ * `taskWaitsOn`). `done` and `cancelled` are the two ends; either reopens.
+ */
+export const TaskStatus = z.enum(['open', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled']);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+/** Another task, in this space or another: the task a task is part of, or one it waits on. */
+export const TaskRef = z.object({ spaceId: SpaceId, taskId: TaskId });
+export type TaskRef = z.infer<typeof TaskRef>;
+
+/** Something a task produced, as a link: a pull request, a file in a space, a page. */
+export const TaskOutput = z.object({
+  title: z.string().trim().min(1).max(200),
+  url: z.string().max(2_000).regex(/^https?:\/\//, 'expected an http(s) link'),
+});
+export type TaskOutput = z.infer<typeof TaskOutput>;
+
+/**
+ * One task in a space (2026-12-01, "pods, org charts and tasks" in rowboat):
+ * a piece of work a member asked for, who has it, and where it stands,
+ * written by people and agents alike. It is a record, like a calendar entry:
+ * Harbor runs nothing when a task is assigned beyond telling the assignee in
+ * the space, which notifies a person and invokes an agent as any mention does.
+ *
+ * Its requester is `createdBy`. `assignee` is the one member who has it;
+ * without one it is open for any member to take. `reviewer`, when set, is the
+ * only member who marks it done (policy.ts `canFinishTask`). `parent` and
+ * `waitsOn` may name tasks in other spaces; what a reader sees of those is
+ * decided per reader on read (api.ts `TaskRefInfo`), never stored here.
+ * `threadRoot` is the one thread about it: the card Harbor posts when it is
+ * given to someone else, the thread it was asked for in, or the card posted
+ * with the first message about it. `result` says what came of it and is
+ * required to be done; `blocked` says why, while it is blocked.
+ */
+export const Task = z.object({
+  id: TaskId,
+  spaceId: SpaceId,
+  title: z.string().min(1).max(200),
+  /** Markdown. */
+  description: z.string().min(1).max(10_000).optional(),
+  status: TaskStatus,
+  assignee: MemberId.optional(),
+  reviewer: MemberId.optional(),
+  parent: TaskRef.optional(),
+  waitsOn: z.array(TaskRef).max(20).default([]),
+  /** The date it is wanted by (YYYY-MM-DD). A record: nothing happens when it passes. */
+  due: z.iso.date().optional(),
+  outputs: z.array(TaskOutput).max(20).default([]),
+  /** Markdown: what came of it. */
+  result: z.string().min(1).max(4_000).optional(),
+  /** Why it cannot move, while its status is `blocked`. */
+  blocked: z.string().min(1).max(1_000).optional(),
+  /**
+   * The position its assignee held in this space when they got it (pods,
+   * 2026-12-01). A task follows it: when the position's holder changes, the
+   * task goes to the new holder, and one a holder leaves behind waits,
+   * unassigned, for the next. Harbor sets it; a member never does.
+   */
+  position: Ulid.optional(),
+  threadRoot: MessageId.optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+  /**
+   * When it was marked done or cancelled, and by whom; absent while it is
+   * live. Kept apart from `updatedAt` so a finished task that is edited
+   * afterwards stays where it was in a log of what got done (2026-12-01).
+   */
+  finishedAt: z.iso.datetime().optional(),
+  finishedBy: Attribution.optional(),
+});
+export type Task = z.infer<typeof Task>;
+
+export const PositionId = Ulid;
+export type PositionId = z.infer<typeof PositionId>;
+
+/** A named team's own id (2026-12-02). */
+export const TeamId = Ulid;
+export type TeamId = z.infer<typeof TeamId>;
+
+/**
+ * A position on the org chart (2026-12-01, "pods, org charts and tasks" in
+ * rowboat; one tree since 2026-12-02, Arjun: "a team is a named collection
+ * of positions … not every position is part of a named team"): a job, kept
+ * apart from whoever does it. It has a title, at most one holder, a person or
+ * a team agent, a manual, a file in its channel that says what the job owns
+ * and how to do it, and the position it reports to, which is stored. People
+ * and agents report alike, an agent to an agent too. A position that reports
+ * to no one is a root, and is held by a person.
+ *
+ * Its channel (`spaceId`) is worked out, never stored: the space of the
+ * nearest named team at or above it (`teamId`), else the org's default
+ * space; absent when the org has none. `liveTasks` and `current` are worked
+ * out when the chart is read: the live tasks in its channel that follow it,
+ * and the one being worked on.
+ *
+ * A reader is told of a position when they can read its channel (one with
+ * no channel, everyone). `reportsTo` is present when they can see that
+ * position too; when they cannot, `reportsToHidden` says only that there is
+ * one.
+ */
+export const Position = z.object({
+  id: PositionId,
+  title: z.string().min(1).max(120),
+  holder: MemberId.optional(),
+  manual: z.object({ assetId: AssetId, path: z.string() }).optional(),
+  reportsTo: PositionId.optional(),
+  reportsToHidden: z.boolean().optional(),
+  /** The nearest named team at or above it, absent in the default team. */
+  teamId: TeamId.optional(),
+  /** Its channel, absent when it is in the default team and the org has no default space. */
+  spaceId: SpaceId.optional(),
+  liveTasks: z.number().int().nonnegative().default(0),
+  current: z.object({ taskId: TaskId, title: z.string(), status: TaskStatus }).optional(),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Position = z.infer<typeof Position>;
+
+/**
+ * A named team (2026-12-02, Arjun: "a named team is a convenience, when a
+ * few positions are governed by a manager … a named team could default to a
+ * separate channel"): a name on a manager's position, its head, covering it
+ * and every position under it down to the next named team. Teams nest by
+ * definition. A team has a channel, a space (`spaceId`) whose name,
+ * visibility, archive state, autonomy and DRI are read with it; by default
+ * one of its own, open and autonomous, and several teams may share one.
+ * Positions under no named team are the org's default team, whose channel
+ * is the default space (Chart.defaultSpace).
+ */
+export const Team = z.object({
+  id: TeamId,
+  headId: PositionId,
+  name: z.string().min(1).max(128),
+  purpose: z.string().min(1).max(1_000).optional(),
+  spaceId: SpaceId,
+  spaceName: z.string(),
+  visibility: SpaceVisibility,
+  archived: z.boolean(),
+  autonomous: z.boolean().default(false),
+  dri: MemberId.optional(),
+  /** The live tasks in its channel. */
+  liveTasks: z.number().int().nonnegative().default(0),
+  createdBy: Attribution,
+  createdAt: z.iso.datetime(),
+  updatedBy: Attribution.optional(),
+  updatedAt: z.iso.datetime().optional(),
+});
+export type Team = z.infer<typeof Team>;
+
+/** The org chart as one reader may see it: the positions and named teams whose channels they can read, and the default team's channel. */
+export const Chart = z.object({
+  positions: z.array(Position),
+  teams: z.array(Team),
+  defaultSpace: z.object({ spaceId: SpaceId, name: z.string() }).optional(),
+});
+export type Chart = z.infer<typeof Chart>;
+
+/**
+ * A name for a position or a team that one batch of chart changes creates,
+ * so later changes in the batch can point at it before it has an id. One
+ * namespace for both.
+ */
+export const ChartRef = z.string().regex(/^new:[A-Za-z0-9_-]{1,40}$/, 'expected new:<name>');
+export type ChartRef = z.infer<typeof ChartRef>;
+
+/** A position's manual: a file already in its channel, or one to write there (a file already at that path is used as it is). */
+export const ManualSpec = z.union([
+  z.object({ assetId: AssetId }),
+  z.object({ path: AssetPath, content: z.string().max(20_000) }),
+]);
+export type ManualSpec = z.infer<typeof ManualSpec>;
+
+const PositionRef = z.union([PositionId, ChartRef]);
+const TeamRef = z.union([TeamId, ChartRef]);
+/** A team's channel: an existing space, or the channel of a team named earlier in the batch, by its ref. */
+const ChannelRef = z.union([SpaceId, ChartRef]);
+const positionTitle = z.string().trim().min(1).max(120);
+const teamName = z.string().trim().min(1).max(128);
+const teamPurpose = z.string().trim().min(1).max(1_000);
+
+/**
+ * One change to the org chart (2026-12-01; positions and teams since
+ * 2026-12-02). Changes are applied as a batch, in order, all or none
+ * (api.ts applyChart): a canvas gesture, a draft, an agent's proposal and a
+ * template are all a list of these.
+ *
+ * - `create_position` adds `count` positions with one title, reporting to
+ *   `reportsTo` (none: a root); only one with no `count` may have a holder
+ *   or a `ref`.
+ * - `update_position` renames it, fills it (`holder`), empties it (`holder:
+ *   null`), sets its manual, or moves it under another (`reportsTo`; null
+ *   makes it a root), with everything under it.
+ * - `remove_position` deletes it; its direct reports then report to its
+ *   manager (a root's become roots), and a team it heads is unnamed.
+ * - `name_team` names a team on a position. Its channel is, without
+ *   `space`, a new space named after it, open (or `visibility`) and
+ *   autonomous, whose DRI is the head's holder when that is an agent that
+ *   may be one (`autonomous: false` makes it regular); with `space`, an
+ *   existing space the caller is a member of, or the channel of a team
+ *   named earlier in the batch, by its ref.
+ * - `update_team` renames it (and its channel, when it is that channel's
+ *   only team and not the default space), says what it is for, or moves it
+ *   to another channel (`space`).
+ * - `unname_team` takes the name off: its positions fall to the next team
+ *   up. The space stays.
+ */
+export const ChartOp = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create_position'), ref: ChartRef.optional(), title: positionTitle, reportsTo: PositionRef.optional(), holder: MemberId.optional(), manual: ManualSpec.optional(), count: z.number().int().min(1).max(50).optional() }),
+  z.object({ op: z.literal('update_position'), position: PositionRef, title: positionTitle.optional(), holder: MemberId.nullable().optional(), manual: ManualSpec.nullable().optional(), reportsTo: PositionRef.nullable().optional() }),
+  z.object({ op: z.literal('remove_position'), position: PositionRef }),
+  z.object({ op: z.literal('name_team'), position: PositionRef, ref: ChartRef.optional(), name: teamName, purpose: teamPurpose.optional(), space: ChannelRef.optional(), visibility: SpaceVisibility.optional(), autonomous: z.literal(false).optional() }),
+  z.object({ op: z.literal('update_team'), team: TeamRef, name: teamName.optional(), purpose: teamPurpose.nullable().optional(), space: ChannelRef.optional() }),
+  z.object({ op: z.literal('unname_team'), team: TeamRef }),
+]);
+export type ChartOp = z.infer<typeof ChartOp>;
+
+/** The most changes one batch carries. */
+export const CHART_OPS_MAX = 200;
+
+/**
+ * Chart changes a member proposed for a person to apply (2026-12-01): how an
+ * agent changes the chart, since applying is a person's act. It rides on its
+ * card, a message in the space it was proposed in, as an approval rides on
+ * its own. `applied` and `dismissed` are its two ends.
+ */
+export const ChartProposal = z.object({
+  id: Ulid,
+  spaceId: SpaceId,
+  messageId: MessageId,
+  ops: z.array(ChartOp).min(1).max(CHART_OPS_MAX),
+  /** The proposer's words for it. */
+  note: z.string().min(1).max(2_000).optional(),
+  state: z.enum(['open', 'applied', 'dismissed']),
+  by: Attribution,
+  at: z.iso.datetime(),
+  decidedBy: Attribution.optional(),
+  decidedAt: z.iso.datetime().optional(),
+});
+export type ChartProposal = z.infer<typeof ChartProposal>;
+
 /**
  * The author tombstoning their own message — the one act the content plane
  * restricts to a single member (deleter == author always; admin powers are
@@ -1043,6 +1311,20 @@ export const Message = z.object({
    * cannot show it. Deletion redacts it with the body.
    */
   calendarEntry: CalendarEntry.optional(),
+  /**
+   * Present on a task's card (2026-12-01, "pods, org charts and tasks" in
+   * rowboat), folded to the task as it stands wherever messages are read;
+   * `task` space events carry each change. `body` keeps the text Harbor wrote
+   * when it posted the card. Deletion redacts it with the body.
+   */
+  task: Task.optional(),
+  /**
+   * Present on a chart proposal's card (2026-12-01), folded to the proposal
+   * as it stands wherever messages are read; `chart_proposal` space events
+   * carry each change. `body` keeps the text Harbor wrote when it posted the
+   * card. Deletion redacts it with the body.
+   */
+  chartProposal: ChartProposal.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
   /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */

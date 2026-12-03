@@ -1,13 +1,17 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { CommonActions } from 'expo-router/react-navigation';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, ScrollView, Text, TextInput } from 'react-native';
 import type { Member, MemberRole, Space } from '@rowboat/spaces-protocol';
+import { SpacesLive } from '@x/spaces-client';
 
 import { Avatar } from '@/components/avatar';
+import { DriPicker } from '@/components/dri-picker';
 import { Chevron, Glyph, Group, Row } from '@/components/grouped';
 import { StatusBanner } from '@/components/status-banner';
+import { useSpacesAccount } from '@/lib/spaces/account';
+import { autonomyLine } from '@/lib/spaces/autonomy';
 import { peekRoster, peekValue, saveRoster, saveValue } from '@/lib/spaces/cache';
 import { friendlyError, isNetworkError } from '@/lib/spaces/errors';
 import { markSpacesChanged, canInvite, useOrg, useOrgClient, useOrgSettings } from '@/lib/spaces/invites';
@@ -23,6 +27,11 @@ type RosterMember = Member & { role?: MemberRole };
 // on top, Invite (a link, for people not in the org yet) and Add people (org
 // members, people or agents). A DM's membership is fixed and an archived
 // space takes no one new, so neither shows there.
+//
+// Who runs it (2026-12-02, autonomous spaces; harbor spec §5): a shared space
+// is regular or autonomous, run by its DRI, a team agent. Any member may name
+// another DRI or make it regular again, as any member renames it; there is no
+// owner. The charter is CHARTER.md in Files, edited as any file.
 export default function MembersScreen() {
   const colors = useColors();
   const navigation = useNavigation();
@@ -42,6 +51,10 @@ export default function MembersScreen() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const account = useSpacesAccount();
+  // The org's roster, for the team agents that may be named DRI (any in the org, not only this space's).
+  const [orgMembers, setOrgMembers] = useState<Member[]>([]);
+  const [choosingDri, setChoosingDri] = useState(false);
 
   const reloadMembers = useCallback(
     () =>
@@ -58,7 +71,9 @@ export default function MembersScreen() {
     useCallback(() => {
       let cancelled = false;
       void client.orgRoster().then(({ members }) => {
-        if (!cancelled) setOrgAdminCount(members.filter(m => m.role === 'admin' && !isDeparted(m)).length);
+        if (cancelled) return;
+        setOrgAdminCount(members.filter(m => m.role === 'admin' && !isDeparted(m)).length);
+        setOrgMembers(members);
       }).catch(() => {});
       client
         .listMembers(params.space)
@@ -107,6 +122,26 @@ export default function MembersScreen() {
     }
   };
 
+  // Live (2026-12-02, autonomous spaces): who runs the space can change while this screen is open, from the
+  // desktop, another member, or the DRI leaving. `space_autonomy_changed` carries the whole space, as
+  // `space_renamed` does, so either is applied as it stands. The ref keeps the socket from following applySpace.
+  const applyRef = useRef(applySpace);
+  useEffect(() => {
+    applyRef.current = applySpace;
+  });
+  useEffect(() => {
+    const live = new SpacesLive({ baseUrl: `https://${params.org}`, token: () => account.getAccessToken() });
+    const off = live.subscribe(params.space, (frame) => {
+      if (frame.kind !== 'event') return;
+      const event = frame.event;
+      if (event.type === 'space_autonomy_changed' || event.type === 'space_renamed') applyRef.current(event.space);
+    });
+    return () => {
+      off();
+      live.close();
+    };
+  }, [params.org, params.space, account]);
+
   // Gone from the space (left or deleted): Home drops it and the stack unwinds to it.
   const goneFromSpace = () => {
     const saved = peekValue<Space[]>(`spaces:${params.org}`);
@@ -133,6 +168,45 @@ export default function MembersScreen() {
     setDraft(null);
     if (!next || !space || space.isDefault || next === space.name) return;
     void run(async () => applySpace(await client.renameSpace(params.space, next)), "Couldn't rename the space");
+  };
+
+  // --- who runs the space (2026-12-02, autonomous spaces) -------------------
+
+  const nameOf = (id: string) => {
+    const m = members?.find((x) => x.id === id) ?? orgMembers.find((x) => x.id === id);
+    return m ? memberLabel(m) : 'Unknown member';
+  };
+
+  // Naming a DRI starts no agent's turn (spec §5): the agent joins if it is not here, and that is all.
+  const nameDri = (dri: string) => {
+    setChoosingDri(false);
+    if (!space || (space.autonomous && space.dri === dri)) return;
+    void run(async () => {
+      applySpace(await client.setAutonomy(params.space, dri));
+      await reloadMembers();
+    }, "Couldn't change who runs the space");
+  };
+
+  const confirmRegular = () =>
+    Alert.alert(`Make #${name} regular?`, 'It no longer has a DRI: work asked of no one waits for someone to take it. The charter stays as a file.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Make regular', onPress: () => void run(async () => applySpace(await client.setAutonomy(params.space, null)), "Couldn't change who runs the space") },
+    ]);
+
+  const autonomyMenu = () => {
+    if (!space?.autonomous) {
+      setChoosingDri((v) => !v);
+      return;
+    }
+    const acts = [
+      { label: space.dri ? 'Change DRI' : 'Name a DRI', run: () => setChoosingDri(true) },
+      { label: 'Make regular', run: confirmRegular },
+    ];
+    if (process.env.EXPO_OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ options: [...acts.map((a) => a.label), 'Cancel'], cancelButtonIndex: acts.length }, (i) => acts[i]?.run());
+      return;
+    }
+    Alert.alert('Who runs it', undefined, [{ text: 'Cancel', style: 'cancel' }, ...acts.map((a) => ({ text: a.label, onPress: a.run }))], { cancelable: true });
   };
 
   // --- an admin's acts on one member (desktop member-admin.tsx) -------------
@@ -317,6 +391,34 @@ export default function MembersScreen() {
             />
           </Row>
         </Group>
+      ) : null}
+
+      {shared ? (
+        <Group
+          label="Who runs it"
+          footer={space.autonomous
+            ? space.dri
+              ? 'Its DRI runs it: work asked of no one goes to them. Its charter is CHARTER.md in Files. Any member can change this.'
+              : 'Its DRI left, so no one runs it until a member names another.'
+            : 'The people and agents in it, as in any space. Make it autonomous to have a team agent run it.'}
+        >
+          <Row first disabled={busy} {...(open && fresh && members?.some((m) => m.id === params.me) ? { onPress: autonomyMenu } : {})}>
+            <Glyph icon={space.autonomous ? 'sf:sparkles' : 'sf:person.2'} />
+            <Text numberOfLines={1} style={{ flex: 1, ...type.body, color: colors.label }}>{autonomyLine(space, nameOf)}</Text>
+            {open ? <Chevron /> : null}
+          </Row>
+        </Group>
+      ) : null}
+      {shared && choosingDri ? (
+        <DriPicker
+          members={orgMembers}
+          space={space}
+          value={space.autonomous ? space.dri : undefined}
+          onChange={nameDri}
+          disabled={busy}
+          label={space.autonomous ? 'Choose a DRI' : 'Make autonomous with'}
+          footer="A team agent. It joins the space if it isn't in it; nothing starts until someone asks."
+        />
       ) : null}
 
       {members === null && !error ? <ActivityIndicator /> : null}

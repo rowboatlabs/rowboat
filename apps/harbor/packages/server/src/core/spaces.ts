@@ -15,6 +15,8 @@ import {
 import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { BlobStore } from '../blobs.js';
+import { autonomousSpaceChanged, driLeft } from './autonomy.js';
+import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
@@ -168,7 +170,7 @@ export class Spaces {
     const now = this.k.now();
     const isDefault = opts.isDefault === true;
     if (isDefault && visibility !== 'open') throw new HarborError('invalid_request', 'only an open space can be a default space');
-    const space: Space = { id: this.k.ulid(), name, createdAt: now, kind: 'shared', visibility, archived: false, graph: false, isDefault };
+    const space: Space = { id: this.k.ulid(), name, createdAt: now, kind: 'shared', visibility, archived: false, graph: false, isDefault, autonomous: false };
     await this.k.store.putSpace(space);
     const created = await this.k.locked(space.id, async () => {
       const membership: Membership = { spaceId: space.id, memberId: ctx.memberId, joinedAt: now };
@@ -201,6 +203,8 @@ export class Spaces {
       const updated: Space = { ...current, name: input.name };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'space_renamed', space: updated, by });
+      autonomousSpaceChanged(this.k, updated);
+      await chartSpaceChanged(this.k, spaceId);
       return updated;
     });
     // The space's own agent keeps the space's name (2026-12-02), unless someone named it otherwise:
@@ -240,6 +244,8 @@ export class Spaces {
       const updated: Space = { ...current, archived };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: archived ? 'space_archived' : 'space_unarchived', space: updated, by });
+      autonomousSpaceChanged(this.k, updated);
+      await chartSpaceChanged(this.k, spaceId);
       return updated;
     }, { archived: 'allow' });
   }
@@ -270,6 +276,8 @@ export class Spaces {
       const updated: Space = { ...current, visibility: input.visibility };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, at, { type: 'space_visibility_changed', space: updated, by });
+      autonomousSpaceChanged(this.k, updated);
+      await chartSpaceChanged(this.k, spaceId);
       return { updated, changed: true, members: await this.k.store.listSpaceMembers(spaceId) };
     });
     if (changed) {
@@ -306,6 +314,8 @@ export class Spaces {
       const updated: Space = { ...current, isDefault: input.isDefault };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, this.k.now(), { type: 'space_default_changed', space: updated, by });
+      // The default space is the default team's channel (2026-12-02).
+      await defaultSpaceChanged(this.k);
       return updated;
     });
   }
@@ -337,6 +347,10 @@ export class Spaces {
         ? await this.k.store.listAllMembers()
         : await this.k.store.listSpaceMembers(spaceId);
       const hashes = await this.k.store.listSpaceBlobHashes(spaceId);
+      // An autonomous space leaves the chart with it (2026-12-02).
+      autonomousSpaceChanged(this.k, current);
+      // Its teams go with it, and their positions fall to the next team up (migration 074).
+      await chartSpaceChanged(this.k, spaceId);
       await this.k.store.deleteSpace(spaceId);
       return { hashes, told };
     }, { archived: 'allow' });
@@ -385,7 +399,7 @@ export class Spaces {
 
     this.k.guardWrite();
     const now = this.k.now();
-    const space: Space = { id: this.k.ulid(), name: DIRECT_SPACE_NAME, createdAt: now, kind: 'direct', visibility: 'private', participants, archived: false, graph: false, isDefault: false };
+    const space: Space = { id: this.k.ulid(), name: DIRECT_SPACE_NAME, createdAt: now, kind: 'direct', visibility: 'private', participants, archived: false, graph: false, isDefault: false, autonomous: false };
     try {
       await this.k.store.putSpace(space);
     } catch (err) {
@@ -506,6 +520,10 @@ export class Spaces {
     await this.k.store.deleteMembership(spaceId, memberId);
     await this.k.store.deleteReadMarks(spaceId, memberId);
     await this.k.appendNext(spaceId, at, { type: 'membership', membership, action: 'removed', by });
+    // Out of a pod's space, out of its positions (2026-12-01, core/positions.ts).
+    await vacateOnLeave(this.k, spaceId, memberId, by, at);
+    // A DRI out of its space no longer runs it (2026-12-02, core/autonomy.ts).
+    await driLeft(this.k, spaceId, memberId, by, at);
     return true;
   }
 
@@ -518,6 +536,8 @@ export class Spaces {
       await this.k.store.deleteMembership(spaceId, ctx.memberId);
       await this.k.store.deleteReadMarks(spaceId, ctx.memberId);
       await this.k.appendNext(spaceId, at, { type: 'membership', membership, action: 'left' });
+      await vacateOnLeave(this.k, spaceId, ctx.memberId, { memberId: ctx.memberId, actingMode: 'direct' }, at);
+      await driLeft(this.k, spaceId, ctx.memberId, { memberId: ctx.memberId, actingMode: 'direct' }, at);
     }, { archived: 'allow' }); // anyone may leave an archived space (2026-10-13)
     // Every connection the member holds ends its subscription to the space
     // (2026-09-22) — leave on the laptop, the phone stops receiving too.

@@ -1,4 +1,4 @@
-import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space } from '@rowboat/spaces-protocol';
+import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space, Task } from '@rowboat/spaces-protocol';
 import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
@@ -494,6 +494,114 @@ export function agentsManagedBy(actor: Member): 'all' | 'owned' {
 }
 
 // --- invoking agent members (spec §8 Invoking agent members, 2026-09-30) -----
+
+/**
+ * Marking a task done (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * The content plane is role-flat and any member changes any task, with this
+ * exception: a task that has a reviewer is finished by that reviewer alone,
+ * or the member doing the work could approve it themselves. On the member
+ * id, never the acting mode: a member's agent counts as the member.
+ */
+export function canFinishTask(actor: { memberId: string }, task: Pick<Task, 'reviewer'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.memberId) return null;
+  return { code: 'forbidden', message: 'this task has a reviewer: only they can mark it done' };
+}
+
+/**
+ * Changing or removing a task's reviewer, once it has one: the reviewer, the
+ * member who opened the task, or an admin. Otherwise `canFinishTask` would
+ * fall to anyone who first took the reviewer off. Naming the first reviewer
+ * is any member's.
+ */
+export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 'createdBy'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.id || task.createdBy.memberId === actor.id || actor.role === 'admin') return null;
+  return { code: 'forbidden', message: "only a task's reviewer, the member who opened it, or an admin can change its reviewer" };
+}
+
+/**
+ * Applying a change to the org chart (2026-12-01, "pods, org charts and
+ * tasks" in rowboat): a person, acting directly. Filling a position puts a
+ * member in a space, and an agent that could do that could put itself, or
+ * another agent, anywhere (spec §4 Agent members: never an admin). An agent,
+ * and a person's Rowboat assistant, propose instead.
+ */
+export function canApplyChart(ctx: { agent?: boolean }, actingMode: string): Decision {
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can change the org chart: propose the change instead' };
+  return null;
+}
+
+/**
+ * Managing part of the chart (2026-12-02, positions and teams): an admin, or
+ * a person who holds a position above it (`above`, worked out by the caller
+ * from the chart as it stood before the change), as a manager edits their
+ * subtree. Adding under a position is managing that position's place: its
+ * holder may, as a manager asks for headcount.
+ */
+export function canManagePosition(actor: Member, above: boolean, what: string): Decision {
+  if (actor.role === 'admin' || above) return null;
+  return { code: 'forbidden', message: `only an admin, or a person who holds a position above ${what}, can change it` };
+}
+
+/**
+ * A change to the chart is an act in the channel of what it changes (spec
+ * §5 The org chart and teams), so whoever makes it is a member of that
+ * space, an admin included: the same rule as `canAccessSpace`, said for the
+ * chart, where "join this space to post" would tell an admin nothing.
+ * Putting a team in a space that already exists, to share it, is the same act.
+ */
+export function canChangeChartIn(space: Space, membership: Membership | undefined): Decision {
+  if (membership) return null;
+  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: a change to the chart is an act in its channel` };
+}
+
+/** A root position has no one above it to answer for it, so making one, or moving a position to or from the top, is an admin's. */
+export function canPlaceAtTop(actor: Member): Decision {
+  if (actor.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an admin can make or move a position at the top of the chart' };
+}
+
+/**
+ * Who may hold a position: a person or a team agent of the org. A personal
+ * agent answers only its owner (spec §4 Agent members, 2026-10-26), so it
+ * could not be given the position's work by anyone else.
+ */
+export function canHoldPosition(member: Member | undefined, memberId: string): Decision {
+  if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
+  if (member.kind === 'agent' && member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot hold a position` };
+  // A space connection only posts its app's updates (spec §8 Space connections): no one can give it work.
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot hold a position` };
+  return null;
+}
+
+/** Dismissing a chart proposal: a person in its space, acting directly, or whoever proposed it. */
+export function canDismissChartProposal(ctx: { memberId: string; agent?: boolean }, actingMode: string, proposal: { by: { memberId: string } }): Decision {
+  if (proposal.by.memberId === ctx.memberId) return null;
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, or its proposer can dismiss a chart proposal' };
+  return null;
+}
+
+/**
+ * Who may be an autonomous space's DRI (2026-12-02, "autonomous channels"):
+ * a team agent of the org. The DRI runs the space with no one stepping in, so
+ * it is an agent; a personal agent answers only its owner (spec §4 Agent
+ * members, 2026-10-26), so nothing in a shared space could reach it; and a
+ * space connection only posts its app's updates (spec §8 Space connections).
+ */
+export function canBeDri(member: Member | undefined, memberId: string, space?: Pick<Space, 'agentId'>): Decision {
+  if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
+  if (member.kind !== 'agent') return { code: 'invalid_request', message: `${member.displayName} is a person: the DRI of an autonomous space is an agent` };
+  if (member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot run a space` };
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot run a space` };
+  // A space's own agent works only in its space (spec §8 The space agent), so it runs that space and no other.
+  if (isSpaceAgent(member) && space?.agentId !== member.id) return { code: 'invalid_request', message: `${member.displayName} is another space’s own agent: it works only in its space` };
+  return null;
+}
+
+/** Only a shared space can be autonomous: a DM is two members talking, and has no one to run it for. */
+export function canBeAutonomous(space: Space): Decision {
+  if (space.kind === 'shared') return null;
+  return { code: 'invalid_request', message: 'a direct message cannot be an autonomous space' };
+}
 
 /**
  * How many agent hand-offs may lead to an invocation. A person's mention is

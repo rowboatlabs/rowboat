@@ -1850,6 +1850,99 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
+    // task, the task itself in `data`. The columns beside it are what the
+    // reads filter on: a space's tasks by status and assignee, a member's own
+    // across spaces, and the tasks that name one as their parent, which may
+    // sit in another space. A task's card keeps the task as posted on its
+    // message row, as a calendar entry's card does.
+    id: '072-tasks',
+    statements: [
+      `create table if not exists tasks (
+        space_id text not null,
+        id text not null,
+        status text not null,
+        assignee text,
+        reviewer text,
+        parent_space text,
+        parent_id text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint tasks_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists tasks_assignee on tasks (assignee) where assignee is not null and status not in ('done', 'cancelled')`,
+      `create index if not exists tasks_reviewer on tasks (reviewer) where reviewer is not null and status = 'in_review'`,
+      `create index if not exists tasks_parent on tasks (parent_space, parent_id) where parent_id is not null`,
+      `alter table messages add column if not exists task jsonb`,
+    ],
+  },
+  {
+    // Autonomous spaces (2026-12-02, "autonomous channels" in rowboat): a
+    // space its DRI, an agent, runs. Two columns on the space: whether it is
+    // autonomous, and its DRI, which is empty while the space has none (the
+    // DRI left). The charter is a file in the space, CHARTER.md, so nothing
+    // is stored for it. This replaced an org chart of pods and positions
+    // built the day before and never released.
+    id: '073-autonomous-spaces',
+    statements: [
+      `alter table spaces add column if not exists autonomous boolean not null default false`,
+      `alter table spaces add column if not exists dri text`,
+      `alter table spaces add constraint spaces_autonomous_shared_check check (not autonomous or kind = 'shared')`,
+    ],
+  },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat),
+    // as one tree of positions with named teams (2026-12-02, Arjun: "a team
+    // is a named collection of positions … not every position is part of a
+    // named team"). Unreleased: it was pods for part of the day, and this
+    // entry replaced that one before any deployment ran it.
+    //
+    // A position is org-scoped and keyed by its own id; whom it reports to
+    // is a column, set null when that position is deleted (the chart moves
+    // its reports up first, so this is a backstop). Its holder is a column
+    // for the reads by member. A team is a name on one position, its head
+    // (unique, and gone with it), and points at its channel, which deletes
+    // it with the space: its positions then fall to the next team up. A
+    // position's channel is worked out from the teams, never stored, so the
+    // org's default space can change under it. A task records the position
+    // it follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
+    id: '074-org-chart',
+    statements: [
+      `create table if not exists positions (
+        id text primary key,
+        org_id text not null,
+        reports_to text,
+        holder text,
+        data jsonb not null,
+        constraint positions_reports_to_fk foreign key (reports_to) references positions(id) on delete set null
+      )`,
+      `create index if not exists positions_org on positions (org_id)`,
+      `create index if not exists positions_reports_to on positions (reports_to) where reports_to is not null`,
+      `create index if not exists positions_holder on positions (org_id, holder) where holder is not null`,
+      `create table if not exists teams (
+        id text primary key,
+        head_id text not null,
+        space_id text not null,
+        data jsonb not null,
+        constraint teams_head_fk foreign key (head_id) references positions(id) on delete cascade,
+        constraint teams_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists teams_head on teams (head_id)`,
+      `create index if not exists teams_space on teams (space_id)`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
 ];
 
 /**

@@ -122,13 +122,52 @@ export class Kernel {
    * outbox is empty and frames go straight out.
    */
   private readonly outbox = new AsyncLocalStorage<Array<{ spaceId: string; frame: ServerFrame }>>();
+  /** Set inside a lock when the write changed the org chart: the nudge leaves with the frames, after the commit. */
+  private readonly chartTouched = new AsyncLocalStorage<{ changed: boolean }>();
 
   /** The space lock, with the hub held back until the commit is durable; a thrown lock publishes nothing. */
   async locked<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
     const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
-    const result = await this.store.withSpaceLock(spaceId, () => this.outbox.run(pending, fn));
+    const chart = { changed: false };
+    const result = await this.store.withSpaceLock(spaceId, () => this.chartTouched.run(chart, () => this.outbox.run(pending, fn)));
     for (const { spaceId: target, frame } of pending) this.hub.publish(target, frame);
+    if (chart.changed) await this.publishChartChanged();
     return result;
+  }
+
+  /**
+   * The chart lock (2026-12-01, "pods, org charts and tasks" in rowboat): one
+   * transaction for a change to the org chart, which may write to several
+   * spaces at once (a new pod's space, the spaces its holders join, the tasks
+   * that follow a position). Chart changes run one at a time. Inside, `fn`
+   * reads, then calls `lockSpaces` with every space it will write to before
+   * its first write, then writes: the space locks are taken in one order, and
+   * a writer holding a single space's lock never waits on a row this
+   * transaction wrote. Frames are held until the commit, as in `locked`, and
+   * every member is then told the chart changed.
+   */
+  async lockedChart<T>(fn: (lockSpaces: (spaceIds: string[]) => Promise<void>) => Promise<T>): Promise<T> {
+    const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
+    const chart = { changed: false };
+    const result = await this.store.withChartLock(() => this.chartTouched.run(chart, () => this.outbox.run(pending, () => fn((ids) => this.store.lockSpaces(ids)))));
+    for (const { spaceId: target, frame } of pending) this.hub.publish(target, frame);
+    if (chart.changed) await this.publishChartChanged();
+    return result;
+  }
+
+  /** Inside a lock: the write changed the org chart, so every member is told once it commits. */
+  chartChanged(): void {
+    const chart = this.chartTouched.getStore();
+    if (chart) chart.changed = true;
+    else void this.publishChartChanged();
+  }
+
+  // The chart is an org fact, as profiles are: it says nothing of what changed, because what a member may see of it differs (2026-12-01).
+  private async publishChartChanged(): Promise<void> {
+    const frame: ServerFrame = { kind: 'chart_changed', at: this.now() };
+    for (const recipient of await this.store.listAllMembers()) {
+      if (!recipient.removedAt && !recipient.deactivatedAt) this.hub.publishToMember(recipient.id, frame);
+    }
   }
 
   /**

@@ -1,0 +1,128 @@
+/* The org chart (2026-12-01, "pods, org charts and tasks"; positions with named
+   teams since 2026-12-02). A tree drawn top down, of positions: every box is a
+   person, an agent or an open position, a line is whom a position reports to,
+   and a named team is the label on its head's box (Arjun, 2026-12-01: "tree of
+   ppl and a pod as label"). The lines are borders on the list items, so the tree
+   lays itself out with no measuring and follows whatever its boxes hold.
+   Colours are the theme's; a status is the Tasks tab's dot (spaces.css). */
+
+.space-chart {
+  --chart-line: color-mix(in srgb, var(--foreground) 24%, transparent);
+  --chart-drop: 16px;
+  /* One width for every node, so a column of positions sits squarely under its lead. */
+  --chart-card: 212px;
+  /* How far a box's reports with none of their own stand in from the rail they hang on. */
+  --chart-rail: 14px;
+  --chart-row-gap: 8px;
+  --chart-pending: var(--stream-you-ink, #97620f);
+}
+
+/* --- the canvas: one layer that pans and zooms ---------------------------------- */
+.space-chart-viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  /* Boxes are clicked and dragged, never read as running text: a pan must not select what it passes over. */
+  user-select: none;
+  /* A quiet dot grid, so an empty stretch still reads as a canvas that moves. */
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 9%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.space-chart-viewport[data-panning='true'] { cursor: grabbing; }
+.space-chart-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; padding: 40px; width: max-content; }
+.space-chart-layer[data-settling='true'] { transition: transform 180ms cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .space-chart-layer[data-settling='true'] { transition: none; } }
+
+/* --- the tree ---------------------------------------------------------------------- */
+.space-chart-forest, .space-chart-children { display: flex; align-items: flex-start; list-style: none; margin: 0; }
+.space-chart-forest { gap: 48px; padding: 0; }
+.space-chart-node { position: relative; display: flex; flex-direction: column; align-items: center; }
+/* The trunk from a box down to the bar its reports hang from. */
+.space-chart-children { position: relative; padding: var(--chart-drop) 0 0; }
+.space-chart-children::before { content: ''; position: absolute; top: 0; left: calc(50% - 0.75px); height: var(--chart-drop); border-left: 1.5px solid var(--chart-line); }
+/* Each report under it: half the bar to either side, and the drop to its own panel.
+   Siblings touch (padding, not a gap), so their halves join into one bar. */
+.space-chart-children > .space-chart-node { padding: var(--chart-drop) 14px 0; }
+.space-chart-children > .space-chart-node::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 1.5px solid var(--chart-line); }
+.space-chart-children > .space-chart-node:first-child::before { left: 50%; }
+.space-chart-children > .space-chart-node:last-child::before { right: 50%; }
+.space-chart-children > .space-chart-node:only-child::before { display: none; }
+.space-chart-children > .space-chart-node::after { content: ''; position: absolute; top: 0; left: calc(50% - 0.75px); height: var(--chart-drop); border-left: 1.5px solid var(--chart-line); }
+
+/* --- a node ------------------------------------------------------------------------
+   A box, with its team's label when it heads one: a quiet strip over the box, the one
+   place the team's name, its lock, its channel and its open tasks are. */
+.space-chart-head { width: var(--chart-card); cursor: default; }
+.space-chart-team-label {
+  min-height: 26px;
+  padding: 2px 4px 2px 2px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--foreground) 6%, var(--background));
+}
+/* A private channel: the same label with a dashed outline, beside its lock. */
+.space-chart-team-label[data-private='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.space-chart-head[data-archived='true'] { opacity: 0.6; }
+/* The place under a box for a new report, while the chart can be changed: quiet until it is wanted. */
+.space-chart-add-report { border: 1px dashed transparent; opacity: 0.55; }
+.space-chart-head:hover .space-chart-add-report, .space-chart-add-report:focus-visible { opacity: 1; border-color: color-mix(in srgb, var(--foreground) 20%, transparent); }
+
+/* A box's reports with none of their own: a column under the bar, on a rail down its left. The line from
+   the lead arrives at the middle of the column's top and is carried across to the rail. */
+.space-chart-staff { position: relative; width: var(--chart-card); padding: var(--chart-row-gap) 0 0 var(--chart-rail); gap: var(--chart-row-gap); border-radius: 10px; }
+.space-chart-staff::before { content: ''; position: absolute; top: 0; left: 0; width: 50%; border-top: 1.5px solid var(--chart-line); }
+.space-chart-staff > * { position: relative; }
+/* Each row: the rail from the row above down to its own elbow, and on past it while there is a row below. */
+.space-chart-staff > *::before {
+  content: ''; position: absolute; left: calc(-1 * var(--chart-rail)); top: calc(-1 * var(--chart-row-gap)); width: var(--chart-rail); height: calc(var(--chart-row-gap) + 20px);
+  border-left: 1.5px solid var(--chart-line); border-bottom: 1.5px solid var(--chart-line);
+}
+.space-chart-staff > *:not(:last-child)::after { content: ''; position: absolute; left: calc(-1 * var(--chart-rail)); top: 20px; bottom: 0; border-left: 1.5px solid var(--chart-line); }
+
+/* --- a position ---------------------------------------------------------------------- */
+.space-chart-position {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  background: var(--background);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.03);
+  transition: border-color 120ms, box-shadow 120ms, opacity 160ms;
+}
+.space-chart-position:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
+/* No holder: the box itself is dashed, as an empty seat. */
+.space-chart-position[data-open='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 28%, transparent); background: transparent; box-shadow: none; }
+.space-chart-position[data-selected='true'] { border-style: solid; border-color: var(--stream-link, #1264a3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stream-link, #1264a3) 16%, transparent); }
+.space-chart-position:has(.space-chart-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
+/* The filter dims the other kind; it never hides it, so the shape of the chart stays. */
+.space-chart [data-dim='true'] { opacity: 0.32; }
+
+/* A manual in the position's panel: the message Markdown, a size down, since it is read beside the chart and not as a page. */
+.spaces-message-prose.space-chart-manual { font-size: 13px; line-height: 1.55; }
+.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4) { font-size: 13.5px; line-height: 1.4; margin-top: 0.9em; }
+.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+
+/* The work a position has in hand: no dot is drawn for one with nothing live. */
+.space-chart-idle { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+
+/* --- a draft ----------------------------------------------------------------------------
+   What the draft made or changed carries the "you" amber down its left edge; what is wrong
+   with it, the alert red. Neither is told by colour alone: the bar counts the changes and
+   the review lists each problem in words. */
+.space-chart-viewport input { user-select: text; }
+.space-chart-position[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
+.space-chart-team-label[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
+.space-chart-position[data-problem='true'], .space-chart-team-label[data-problem='true'] { border-style: solid; border-color: var(--stream-alert, #e01e5a); }
+/* Where what is being dragged would land: a box, or the place under one for a new report. */
+.space-chart [data-drop='true'].space-chart-position, .space-chart [data-drop='true'].space-chart-add-report {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--stream-link, #1264a3);
+  background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, var(--background));
+}
+.space-chart [data-drop='true'].space-chart-staff { background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 45%, transparent); }
+.space-chart-viewport[data-drop='true'] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stream-link, #1264a3) 45%, transparent); }
+/* A block or a member in the palette: picked up, not clicked. */
+.space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 8px; background: var(--background); }
+.space-chart-tile:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
+.space-chart-tile:active { cursor: grabbing; }

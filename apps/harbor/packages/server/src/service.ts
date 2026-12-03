@@ -16,6 +16,11 @@ import { Assets } from './core/assets.js';
 import { Images } from './core/images.js';
 import { Feed } from './core/feed.js';
 import { Calendar, type CalendarWrite, type DeleteCalendarEntryInput } from './core/calendar.js';
+import { Tasks, type TakeTaskInput, type TaskWrite } from './core/tasks.js';
+import { Autonomy, checkDri } from './core/autonomy.js';
+import { OrgChart, type ApplyChartResult, type DismissChartProposalInput } from './core/chart.js';
+import { HarborError } from './errors.js';
+import { canSetSpaceAgent, enforce } from './policy.js';
 import { approvalCardBody } from './core/approval-card.js';
 import { Invocations } from './core/invocations.js';
 import { Kernel, type ActorCtx, type BindIdentity, type OrgInfo } from './core/kernel.js';
@@ -38,6 +43,16 @@ import type {
   CalendarEntryPatch,
   CalendarOccurrence,
   NewCalendarEntry,
+  ApplyChart,
+  Chart,
+  ChartProposal,
+  ProposeChart,
+  SetAutonomy,
+  NewTask,
+  Task,
+  TaskPatch,
+  TaskRefInfo,
+  TaskStatus,
   BlobInfo,
   ChangeSet,
   CreateAsset,
@@ -102,6 +117,9 @@ export class HarborService {
   private readonly images: Images;
   private readonly feed: Feed;
   private readonly calendar: Calendar;
+  private readonly tasks: Tasks;
+  private readonly autonomy: Autonomy;
+  private readonly chart: OrgChart;
   private readonly readState: ReadState;
   private readonly agents: Agents;
   private readonly hosting: Hosting;
@@ -131,6 +149,9 @@ export class HarborService {
     this.invocations = new Invocations(this.k);
     this.feed = new Feed(this.k, this.assets, notifier, this.invocations);
     this.calendar = new Calendar(this.k, this.feed);
+    this.tasks = new Tasks(this.k, this.feed);
+    this.autonomy = new Autonomy(this.k, this.assets);
+    this.chart = new OrgChart(this.k, this.feed, this.assets);
     this.readState = new ReadState(this.k, this.spaces, this.feed);
     this.agents = new Agents(this.k, this.spaces);
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
@@ -515,16 +536,48 @@ export class HarborService {
   joinSpace(ctx: ActorCtx, spaceId: string): Promise<{ space: Space; membership: Membership }> {
     return this.spaces.joinSpace(ctx, spaceId);
   }
-  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
-    const space = await this.spaces.createSpace(ctx, name, visibility, opts);
-    // Every new shared space starts with its agent, as its creator (2026-12-02,
-    // SpaceAgents.onNewSpace). Best effort: no model, no account to bill, or an
-    // agent creating the space, and the space starts without one.
-    if (ctx.agent || !this.spaceAgents.available) return space;
-    return this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
-      console.error(`[harbor] space ${space.id} starts without its agent:`, err instanceof Error ? err.message : err);
-      return space;
-    });
+  /**
+   * Every new shared space starts with its agent, as its creator (2026-12-02,
+   * SpaceAgents.onNewSpace). Best effort: no model, no account to bill, or an
+   * agent creating the space, and the space starts without one.
+   *
+   * `autonomous` makes it an autonomous space (2026-12-02): its DRI is checked
+   * before the space is made, then named, with its charter, as the creator.
+   * With no DRI named, the space's own agent runs it (Arjun, 2026-12-02: "use
+   * that as the default DRI"): who may and whether this server can are asked
+   * first, so a refusal makes no space. A failure after that (billing) leaves
+   * a regular space, which the error says.
+   */
+  async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean; autonomous?: { dri?: string; charter?: string }; acting?: { actingMode: ActingMode; agentName?: string } } = {}): Promise<Space> {
+    const acting = opts.acting ?? { actingMode: 'direct' as const };
+    const own = opts.autonomous !== undefined && opts.autonomous.dri === undefined;
+    if (opts.autonomous?.dri !== undefined) await checkDri(this.k, opts.autonomous.dri);
+    if (own) {
+      enforce(canSetSpaceAgent(await this.k.store.getMember(ctx.memberId), { kind: 'shared', archived: false } as Space, true));
+      if (!this.spaceAgents.available) throw new HarborError('invalid_request', 'the space agent is not available on this server: pick an agent to run it');
+    }
+    let space = await this.spaces.createSpace(ctx, name, visibility, opts.isDefault ? { isDefault: true } : {});
+    if (!ctx.agent && this.spaceAgents.available) {
+      space = await this.spaceAgents.onNewSpace(ctx, space).catch((err) => {
+        console.error(`[harbor] space ${space.id} starts without its agent:`, err instanceof Error ? err.message : err);
+        return space;
+      });
+    }
+    if (!opts.autonomous) return space;
+    let dri = opts.autonomous.dri;
+    if (own) {
+      dri = space.agentId;
+      if (!dri) {
+        try {
+          dri = (await this.spaceAgents.setEnabled(ctx, space.id, { enabled: true, ...acting })).agentId;
+        } catch (err) {
+          const why = err instanceof Error ? err.message : String(err);
+          throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on (${why})`);
+        }
+      }
+      if (!dri) throw new HarborError('invalid_request', `#${space.name} was made as a regular space: its agent could not be turned on`);
+    }
+    return this.autonomy.setAutonomy(ctx, space.id, { dri: dri!, ...(opts.autonomous.charter ? { charter: opts.autonomous.charter } : {}), ...acting });
   }
   renameSpace(ctx: ActorCtx, spaceId: string, input: RenameSpaceInput): Promise<Space> {
     return this.spaces.renameSpace(ctx, spaceId, input);
@@ -763,6 +816,8 @@ export class HarborService {
   postMessage(ctx: ActorCtx, spaceId: string, input: NewMessage): Promise<{ message: Message; invocations: Invocation[] }> {
     // A message about a calendar entry goes to the entry's thread, which the calendar finds or starts (2026-11-28).
     const { calendarEntryId } = input;
+    // A message about a task goes to the task's thread the same way (2026-12-01); tasks.post refuses both at once.
+    if (input.taskId) return this.tasks.post(ctx, spaceId, { ...input, taskId: input.taskId });
     if (calendarEntryId) return this.calendar.post(ctx, spaceId, { ...input, calendarEntryId });
     return this.feed.postMessage(ctx, spaceId, input);
   }
@@ -780,6 +835,44 @@ export class HarborService {
   deleteCalendarEntry(ctx: ActorCtx, spaceId: string, entryId: string, input: DeleteCalendarEntryInput): Promise<CalendarWrite> {
     return this.calendar.delete(ctx, spaceId, entryId, input);
   }
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  listTasks(ctx: ActorCtx, spaceId: string, filter: { status?: TaskStatus[]; assignee?: string } = {}): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.tasks.list(ctx, spaceId, filter);
+  }
+  getTask(ctx: ActorCtx, spaceId: string, taskId: string): Promise<{ task: Task; refs: TaskRefInfo[]; children: TaskRefInfo[] }> {
+    return this.tasks.get(ctx, spaceId, taskId);
+  }
+  myTasks(ctx: ActorCtx): Promise<{ tasks: Task[]; refs: TaskRefInfo[] }> {
+    return this.tasks.mine(ctx);
+  }
+  createTask(ctx: ActorCtx, spaceId: string, input: NewTask): Promise<TaskWrite> {
+    return this.tasks.create(ctx, spaceId, input);
+  }
+  updateTask(ctx: ActorCtx, spaceId: string, taskId: string, input: TaskPatch): Promise<TaskWrite> {
+    return this.tasks.update(ctx, spaceId, taskId, input);
+  }
+  takeTask(ctx: ActorCtx, spaceId: string, taskId: string, input: TakeTaskInput): Promise<TaskWrite & { taken: boolean }> {
+    return this.tasks.take(ctx, spaceId, taskId, input);
+  }
+  // --- autonomous spaces and the chart (2026-12-02, "autonomous channels") ---
+  setAutonomy(ctx: ActorCtx, spaceId: string, input: SetAutonomy): Promise<Space> {
+    return this.autonomy.setAutonomy(ctx, spaceId, input);
+  }
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  getChart(ctx: ActorCtx): Promise<Chart> {
+    return this.chart.read(ctx);
+  }
+  applyChart(ctx: ActorCtx, input: ApplyChart): Promise<ApplyChartResult> {
+    return this.chart.apply(ctx, input);
+  }
+  proposeChart(ctx: ActorCtx, spaceId: string, input: ProposeChart): Promise<{ proposal: ChartProposal; message: Message; invocations: Invocation[] }> {
+    return this.chart.propose(ctx, spaceId, input);
+  }
+  dismissChartProposal(ctx: ActorCtx, spaceId: string, proposalId: string, input: DismissChartProposalInput): Promise<ChartProposal> {
+    return this.chart.dismiss(ctx, spaceId, proposalId, input);
+  }
+
   readMessageSecret(ctx: ActorCtx, spaceId: string, messageId: string, name: string): Promise<string> {
     return this.feed.readMessageSecret(ctx, spaceId, messageId, name);
   }

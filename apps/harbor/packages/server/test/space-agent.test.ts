@@ -266,6 +266,29 @@ describe('off', () => {
   });
 });
 
+describe('the space agent as an autonomous space’s DRI (2026-12-02)', () => {
+  it('is the DRI when an admin makes an autonomous space and names none; others name an agent', async () => {
+    const made = await admin().post('/v1/spaces', { name: 'Growth', autonomous: { charter: 'More of the right customers.' } });
+    expect(made.body).toMatchObject({ space: { name: 'Growth' } });
+    const space = (made.body as { space: Space }).space;
+    expect(space.agentId).toBeDefined();
+    expect(space).toMatchObject({ autonomous: true, dri: space.agentId });
+    // A member who is no admin cannot turn a space's agent on, so names no DRI in vain: no space is made.
+    const before = ((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length;
+    const refused = await gagan().post('/v1/spaces', { name: 'Ops', autonomous: {} });
+    expect(refused.status).toBe(403);
+    expect(((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length).toBe(before);
+  });
+
+  it('never runs another space: a space agent is the DRI of its own space only', async () => {
+    const first = (await spaceOf()).agentId ?? ((await turn(true)).body as { space: Space }).space.agentId!;
+    const r = await admin().put(`/v1/spaces/${otherSpaceId}/autonomy`, { dri: first, actingMode: 'direct' });
+    expect(r.status).toBe(400);
+    expect((r.body as { message: string }).message).toContain('works only in its space');
+    expect((await admin().put(`/v1/spaces/${spaceId}/autonomy`, { dri: first, actingMode: 'direct' })).status).toBe(200);
+  });
+});
+
 // Meeting it without a mention (2026-12-02, "agent onboarding" in rowboat):
 // alone in a space with its own agent, a person's every message reaches it;
 // a second person ends that. And a reply in a thread an agent started goes to

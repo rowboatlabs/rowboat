@@ -16,6 +16,8 @@ import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
+import { MemberPicker } from './task-pickers'
+import { driChoices, setAutonomy } from '@/lib/spaces-chart'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
 
 type Tab = 'general' | 'people' | 'agents' | 'connections' | 'actions'
@@ -76,7 +78,19 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 <p className="my-2 text-sm text-muted-foreground">{space.isDefault ? 'Everyone joins general when they join the organization.' : space.visibility === 'open' ? 'Anyone in the organization can browse and join.' : 'Only space members can read this space.'}</p>
                 {!space.isDefault && <Button variant="outline" disabled={!writable || busy} onClick={() => setEditingVisibility(true)}>Make {space.visibility === 'open' ? 'private' : 'open'}</Button>}
                 <SpaceVisibilityDialog orgId={org.id} orgName={org.name} space={space} open={editingVisibility} onOpenChange={setEditingVisibility} />
-            </section><section className="border-t border-border pt-7"><h2 className="text-base font-medium">Space link</h2><p className="mt-1 mb-4 text-sm text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
+            </section>
+            {/* Autonomous spaces (2026-12-02, "autonomous channels"; harbor spec §5): an agent, the DRI, runs the space. Any member may change it. */}
+            {space.kind === 'shared' && <section className="border-t border-border pt-7">
+                <h2 className="text-base font-medium">Who runs it</h2>
+                <p className="my-2 text-sm text-muted-foreground">{space.autonomous
+                    ? (space.dri ? `Autonomous: ${names.get(space.dri) ?? 'an agent'} is its DRI. It hears whatever is asked of no one here and turns it into tasks for the members. Its charter is ${spaces.CHARTER_PATH} in Files.` : 'Autonomous, but its DRI left: pick an agent to run it.')
+                    : 'Regular: agents here work when they are asked. Make it autonomous to have an agent run it.'}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <MemberPicker orgId={org.id} members={driChoices(orgRoster, space)} value={space.dri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" disabled={!writable || busy}
+                        onChange={(id) => { if (id && id !== space.dri) void perform(() => setAutonomy(org.id, space.id, id), space.autonomous ? 'DRI changed' : 'Space is now autonomous') }} />
+                    {space.autonomous && <Button variant="outline" disabled={!writable || busy} onClick={() => setConfirmation({ title: 'Make this a regular space?', description: 'No agent will run it: messages that mention no one, and tasks for no one, will reach no one. The charter file stays.', run: () => setAutonomy(org.id, space.id, null) })}>Make regular</Button>}
+                </div>
+            </section>}<section className="border-t border-border pt-7"><h2 className="text-base font-medium">Space link</h2><p className="mt-1 mb-4 text-sm text-muted-foreground">A direct link for people who already have access.</p><Button variant="outline" onClick={() => void copySpacesLink(spaces.spaceUrl(org.address,space.id))}>Copy space link</Button></section>
             {/* The space's own agent (2026-12-02, harbor spec §8 The space agent): an org admin's switch; it bills to whoever turns it on, so it says so. */}
             <section className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-7"><div className="max-w-xl"><h2 className="text-base font-medium" id="space-agent-setting">Space agent</h2><p className="mt-1 text-sm text-muted-foreground">An agent for this space that anyone here can mention. It reads the space’s threads, files and connected apps, keeps notes and task lists in its files, works with the other agents here and can set up new ones. Rowboat runs it, on your account: you own it and its use bills to you. Turning it off deletes it.</p>{space.agentId ? <p className="mt-2 text-sm">{members.find(m => m.id === space.agentId)?.displayName ?? 'The space agent'} is on. Rename it from Agent settings.</p>
                     : <><label htmlFor="space-agent-name" className="mt-4 mb-2 block text-sm">Name</label><Input id="space-agent-name" className="max-w-sm" value={agentName} onChange={e => setAgentName(e.target.value)} placeholder={defaultSpaceAgentName(space.name)} maxLength={128} disabled={busy || !writable} /><p className="mt-1 text-xs text-muted-foreground">Left blank, it is named after the space and follows its renames.</p></>}</div>

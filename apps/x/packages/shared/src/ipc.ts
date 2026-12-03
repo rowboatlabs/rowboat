@@ -44,6 +44,10 @@ import {
     type SpacesBusEvent,
     type SpacesManageTopicAction,
     type SpacesCalendarWrite,
+    type SpacesTaskList,
+    type SpacesTaskWrite,
+    type SpacesChartApplied,
+    type SpacesChartProposed,
     type SpacesPostResult,
   SpacesCreateInput,
   SpacesProposeInput,
@@ -3925,7 +3929,8 @@ export const ipcSchemas = {
     res: z.object({ space: z.custom<SpacesTypes.Space>(), membership: z.custom<SpacesTypes.Membership>() }),
   },
   'spaces:createSpace': {
-    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional() }),
+    // `autonomous` (2026-12-02): its DRI agent and the charter written to CHARTER.md.
+    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string().optional(), charter: z.string().optional() }).optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   'spaces:renameSpace': {
@@ -4547,6 +4552,8 @@ export const ipcSchemas = {
       threadRoot: z.string().optional(),
       /** In place of threadRoot: a reply in this calendar entry's thread, started with its card when there is none (2026-11-28). */
       calendarEntryId: z.string().optional(),
+      /** In place of threadRoot: a reply in this task's thread, started with its card when there is none (2026-12-01). */
+      taskId: z.string().optional(),
       anchorChangeSetId: z.string().optional(),
       body: z.string(),
       /** Present = the message carries a poll; body must be its markdown fallback. */
@@ -4608,6 +4615,106 @@ export const ipcSchemas = {
   'spaces:deleteCalendarEntry': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), entryId: z.string() }),
     res: z.custom<SpacesCalendarWrite>(),
+  },
+  // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): a
+  // space's tasks, one task with the tasks that are part of it, the three
+  // writes, and the member's own across the org. A write answers with the
+  // message Harbor posted to tell the members it concerns, when there was
+  // anyone to tell. null clears a field. actingMode is main's, as for
+  // postMessage.
+  'spaces:listTasks': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), status: z.array(z.custom<SpacesTypes.TaskStatus>()).optional(), assignee: z.string().optional() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  'spaces:getTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.object({ task: z.custom<SpacesTypes.Task>(), refs: z.array(z.custom<SpacesTypes.TaskRefInfo>()), children: z.array(z.custom<SpacesTypes.TaskRefInfo>()) }),
+  },
+  'spaces:createTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      assignee: z.string().optional(),
+      reviewer: z.string().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  'spaces:updateTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      taskId: z.string(),
+      title: z.string().optional(),
+      description: z.string().nullable().optional(),
+      status: z.custom<SpacesTypes.TaskStatus>().optional(),
+      assignee: z.string().nullable().optional(),
+      reviewer: z.string().nullable().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().nullable().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().nullable().optional(),
+      outputs: z.array(z.custom<SpacesTypes.TaskOutput>()).optional(),
+      result: z.string().optional(),
+      blocked: z.string().optional(),
+      /** What the member says with the change; written into the task's thread and kept nowhere else. */
+      note: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  // `taken` false is an outcome, not an error: another member has it.
+  'spaces:takeTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.custom<SpacesTaskWrite & { taken: boolean }>(),
+  },
+  'spaces:myTasks': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the
+  // positions and named teams this member may see, each team with its
+  // channel's autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
+  // Autonomous spaces (spec §5 Autonomous spaces, 2026-12-02): a space its
+  // DRI agent runs, made so, given another DRI or made regular again by any
+  // member (`spaces:setAutonomy`).
+  'spaces:getChart': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.Chart>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree
+  // of positions with named teams since 2026-12-02): a batch of changes applied all
+  // or none, and a proposal of changes, which is a card in a space until a
+  // person applies or dismisses it. Applying is a person's direct act, so
+  // actingMode is main's, as everywhere here.
+  // `proposal` names the proposal these changes came from, which Harbor then marks applied.
+  'spaces:applyChart': {
+    req: z.object({ orgId: z.string(), ops: z.array(z.custom<SpacesTypes.ChartOp>()), proposal: z.object({ spaceId: z.string(), id: z.string() }).optional() }),
+    res: z.custom<SpacesChartApplied>(),
+  },
+  // `ops`, or a `template` with `leads`, the person who holds its top-level lead positions.
+  'spaces:proposeChart': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      ops: z.array(z.custom<SpacesTypes.ChartOp>()).optional(),
+      template: z.custom<SpacesTypes.ChartTemplateId>().optional(),
+      leads: z.string().optional(),
+      note: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesChartProposed>(),
+  },
+  'spaces:dismissChartProposal': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), proposalId: z.string() }),
+    res: z.object({ proposal: z.custom<SpacesTypes.ChartProposal>() }),
+  },
+  'spaces:setAutonomy': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
   // for the lines under the messages that invoked an agent; cancel a queued
