@@ -199,6 +199,26 @@ describe('huddleTurn', () => {
     expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toEqual({ reply: '' });
     expect(h.talks).toHaveLength(1);
   });
+
+  // GPT-Live (2026-12-02): the voice is OpenAI's; this turn only does what it handed over and returns the result.
+  it('works behind a GPT-Live voice: told it was handed over, not told how to talk', async () => {
+    h.talkReply = 'Added the flicker fix as a PR.';
+    const reply = await huddleTurn({
+      agentName: 'Atlas',
+      briefing: 'Merged #1402 yesterday.',
+      backend: true,
+      expect: 'reply',
+      lines: [{ who: 'you', text: 'Add a fix for the flicker.' }, { who: 'agent', text: 'Sure, adding it.' }],
+    });
+    expect(reply).toEqual({ reply: 'Added the flicker fix as a PR.' });
+    expect(h.talks[0]!.system).toMatch(/You work behind the voice of Atlas/);
+    expect(h.talks[0]!.system).toContain('Merged #1402 yesterday.');
+    expect(h.talks[0]!.system).not.toContain('SILENT');
+    const last = h.talks[0]!.messages.at(-1) as { role: string; content: string };
+    expect(last).toEqual({ role: 'user', content: expect.stringContaining('The voice handed this over to you just now') });
+    // The classic call's nudge to reply is for a voice of its own; the backend never gets it.
+    expect(JSON.stringify(h.talks[0]!.messages)).not.toContain('Call note');
+  });
 });
 
 describe('streamed replies (2026-11-30)', () => {

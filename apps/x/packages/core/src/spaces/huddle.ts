@@ -67,6 +67,15 @@ export async function extractHuddle(input: { agentName: string; transcript: stri
 
 const talkerModel = () => gatewayModel(pickFlash);
 
+/**
+ * Gets the talker's model ready before the first turn needs it (2026-12-02,
+ * GPT-Live phase 2): the gateway's model list is fetched once per run, and the
+ * first handover otherwise waits for it. Errors are the first turn's to report.
+ */
+export async function warmHuddle(): Promise<void> {
+    await talkerModel().catch(() => {});
+}
+
 /** The org's client, or none: a huddle talks on without lookups. */
 function clientOf(orgId: string): ReturnType<typeof getClient> | undefined {
     try {

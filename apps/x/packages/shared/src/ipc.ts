@@ -4334,9 +4334,52 @@ export const ipcSchemas = {
     req: z.object({ turnId: z.string() }),
     res: z.object({}),
   },
+  // GPT-Live phase 2 (2026-12-02): the talker's model made ready when a call starts, not on its first turn.
+  'huddle:warm': {
+    req: z.null(),
+    res: z.object({}),
+  },
   'huddle:clip': {
     req: z.object({ text: z.string().min(1).max(200) }),
     res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
+  },
+  // Huddles on GPT-Live (2026-12-02, exp/huddles-gpt-live): whether this desktop has an OpenAI key
+  // for it, and starting a call. The key stays in main: only the WebRTC offer and answer cross.
+  'huddle:liveAvailable': {
+    req: z.null(),
+    // `via`: Rowboat's gateway (signed in, it serves GPT-Live) or the local key (2026-12-02).
+    res: z.object({ available: z.boolean(), via: z.enum(['rowboat', 'local']).optional(), model: z.string().optional(), voice: z.string().optional() }),
+  },
+  // Rowboat's gateway is ending a GPT-Live call it runs, or has (2026-12-02): out of credits, the time
+  // limit, shutting down for a deploy (`restart`), or its socket went (`connection_lost`). On the last
+  // two the window starts the call again.
+  'huddle:liveClosed': {
+    req: z.object({ sessionId: z.string(), reason: z.enum(['credits', 'time_limit', 'restart', 'connection_lost']), final: z.boolean() }),
+    res: z.null(),
+  },
+  // Hanging up a GPT-Live call (2026-12-02): through the gateway, its socket is closed, and the gateway
+  // ends the call at OpenAI and bills it. Nothing to do for a call on the local key.
+  'huddle:liveEnd': {
+    req: z.object({ sessionId: z.string() }),
+    res: z.object({}),
+  },
+  // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
+  'huddle:liveVoices': {
+    req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
+    res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
+  },
+  'huddle:liveSession': {
+    req: z.object({
+      sdp: z.string().min(1).max(65536),
+      instructions: z.string().max(200_000),
+      // The conversation so far, when a dropped call is started again (spaces-client's liveHistory).
+      history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
+      // Which agent is talking, for its own voice (2026-12-02).
+      agent: z.object({ id: z.string(), name: z.string() }).optional(),
+      // The voice picked on the start screen, for the whole call; absent, the agent's default.
+      voice: z.string().max(200).optional(),
+    }),
+    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string(), via: z.enum(['rowboat', 'local']).optional() }),
   },
   // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
   // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the

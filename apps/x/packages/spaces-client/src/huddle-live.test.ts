@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { liveHistory, liveInstructions, namesNote, withNames } from './huddle-live.js';
+
+// A huddle on GPT-Live (2026-12-02): what the voice is told, and the
+// conversation a call is started again with after the connection dropped.
+
+describe('liveInstructions', () => {
+    it('keeps the headings GPT-Live is tuned to read, and the briefing and names after them', () => {
+        const text = liveInstructions('Atlas', 'Merged #1402 yesterday.', ['Priya', 'rowboat-x']);
+        expect(text).toMatch(/^You are Atlas, an agent/);
+        for (const heading of ['Backchannel policy:', 'Interruption policy:', 'Delegation policy:', 'Delegate to the backend when:', 'Do not delegate when:']) expect(text).toContain(heading);
+        expect(text).toContain('Merged #1402 yesterday.');
+        expect(text).toContain('Priya, rowboat-x');
+        expect(text.indexOf('Briefing:')).toBeLessThan(text.indexOf('Priya'));
+    });
+
+    it('says so when there is no briefing yet', () => {
+        expect(liveInstructions('', '')).toMatch(/You are the agent[\s\S]*Briefing:\n\(nothing yet\)$/);
+    });
+});
+
+describe('names', () => {
+    it('lists each name once, and adds nothing when there are none', () => {
+        expect(namesNote(['Priya', ' Priya ', '', 'Atlas'])).toContain(': Priya, Atlas.');
+        expect(namesNote([])).toBe('');
+        expect(withNames('Brief.', [])).toBe('Brief.');
+        expect(withNames('Brief.', ['Priya'])).toMatch(/^Brief\.\n\nNames that come up/);
+    });
+});
+
+describe('liveHistory', () => {
+    it('gives each line its role, ending on a note that it is the same call', () => {
+        const items = liveHistory([
+            { who: 'you', text: 'Is CI green?' },
+            { who: 'agent', text: 'Let me check.' },
+            { who: 'answer', text: 'Is CI green? — Yes.' },
+        ], 'Task list now: t1 (PR) Fix login.');
+        expect(items.map((i) => i.role)).toEqual(['user', 'assistant', 'developer', 'developer']);
+        expect(items[2]!.text).toBe('Answer from the full agent, already told: Is CI green? — Yes.');
+        expect(items[3]!.text).toMatch(/same call going on[\s\S]*Call state now: Task list now: t1/);
+    });
+
+    it('keeps the newest of a long call, within what GPT-Live takes', () => {
+        const lines = Array.from({ length: 400 }, (_, i) => ({ who: 'you' as const, text: `Line ${i} ${'x'.repeat(100)}` }));
+        const items = liveHistory(lines);
+        expect(items.length).toBeLessThanOrEqual(128);
+        expect(items.at(-2)!.text).toMatch(/^Line 399 /);
+        expect(items.slice(0, -1).reduce((n, i) => n + i.text.length, 0)).toBeLessThanOrEqual(20_000);
+    });
+    // What the agent can reach (2026-12-03): app requests go to the full agent, and an app it lacks is said plainly.
+    it('sends app lookups to the full agent, read-only, and says plainly when an app isn’t connected', () => {
+        const text = liveInstructions('Atlas', 'What you can reach: You are Hermes, hosted by Rowboat.');
+        expect(text).toContain('anything in the apps it can reach ("What you can reach" in the briefing)');
+        expect(text).toContain('"check my Gmail"');
+        expect(text).toContain("They ask for an app the briefing says you don't have: say plainly it isn't connected to you.");
+        expect(text).toContain("it doesn't send, book or change anything during the call");
+        expect(text).not.toContain('coding agent');
+    });
+});

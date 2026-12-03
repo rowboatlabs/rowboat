@@ -26,6 +26,8 @@ export const RowboatApiConfig = z.object({
   // Rowboat Spaces managed apex (org creation) — null/absent until a spaces
   // fleet exists for the environment behind API_URL
   spacesApexUrl: z.string().nullable().optional(),
+  // GPT-Live huddle calls through the websocket service's /openai/live (2026-12-02).
+  liveVoice: z.boolean().optional(),
   billing: BillingCatalogSchema,
   // first-time-action reward catalog (non-archived entries); optional so the
   // app keeps working against API deployments that predate it — the rewards

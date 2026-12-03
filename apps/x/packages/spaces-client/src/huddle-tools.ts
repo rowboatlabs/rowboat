@@ -113,7 +113,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         ask_agent: tool({
-            description: 'Ask about the code, the repo, a PR or an issue. It is checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never ask for changes.',
+            description: 'Ask the full agent about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. It is checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never ask for changes, or for an app the briefing says it doesn\'t have.',
             inputSchema: z.object({ question: z.string().min(1).describe('Specific and self-contained') }),
             execute: async ({ question }) => {
                 if (asked++ >= 2) return 'Enough questions for one turn.';

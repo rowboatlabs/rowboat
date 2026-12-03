@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HuddleWindowPayload } from "@x/shared/dist/huddle.js";
 import { dispatchUrl } from "./deeplink.js";
+import { endAllLiveSessions } from "@x/core/dist/voice/live.js";
 
 /**
  * The huddle window (2026-11-25, the user: "i want huddle to be a separate
@@ -74,6 +75,9 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
             huddleWin = null;
             currentPayload = null;
         }
+        // A window that closes mid-call never hangs up itself, and OpenAI keeps a call going
+        // after its WebRTC peer vanishes (checked 2026-12-02): hang up what the gateway runs.
+        endAllLiveSessions();
     });
     huddleWin = win;
 

@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
+import { AudioLines, ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
+import { HuddleLiveCall } from '@/components/spaces/huddle-live-call'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStep, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleReview, type HuddleDraft } from '@/components/spaces/huddle-review'
@@ -31,6 +33,28 @@ import { cn } from '@/lib/utils'
 const EMPTY_SUMMARY: HuddleExtract['summary'] = { done: [], broken: [], asked: [] }
 
 type Step = 'start' | 'call' | 'extracting' | 'review' | 'posting'
+
+// Which voice a huddle uses (2026-12-02, exp/huddles-gpt-live): GPT-Live wherever
+// it is offered (Rowboat's gateway serves it, or config/openai-live.json has a
+// key), else the classic speech loop. Nothing on screen names either or offers a
+// choice (the user, 2026-12-02: "we're not gonna tell anything to the user about
+// this. It's just huddle for now").
+type Voice = 'classic' | 'live'
+
+// GPT-Live's voice, picked before the call and kept per agent (2026-12-02, the user: "the voice picker
+// should be available before starting the call … it should have a default voice … once a voice is
+// picked, it cannot be changed in the middle of the call"). Only a pick that isn't the default is kept,
+// so the default follows openai-live.json.
+const PICKS_KEY = 'huddle:liveVoicePicks'
+type VoiceList = { voices: Array<{ id: string; label: string; note: string }>; defaults: Record<string, string> }
+const savedPicks = (): Record<string, string> => {
+    try {
+        const raw = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as unknown
+        return raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {}
+    } catch {
+        return {}
+    }
+}
 
 export function HuddleWindow() {
     const [payload, setPayload] = useState<HuddleWindowPayload | null | undefined>(undefined)
@@ -67,6 +91,28 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const droppedRef = useRef<string[]>([])
     const [drafts, setDrafts] = useState<HuddleDraft[]>([])
     const voice = useVoiceInputAvailable()
+    // null until known, so a quick Start doesn't begin on the classic voice where GPT-Live is offered.
+    const [liveOffered, setLiveOffered] = useState<boolean | null>(null)
+    useEffect(() => { void window.ipc.invoke('huddle:liveAvailable', null).then((r) => setLiveOffered(r.available)).catch(() => setLiveOffered(false)) }, [])
+    const liveReady = liveOffered === true
+    const engine: Voice = liveReady ? 'live' : 'classic'
+    const canStart = liveOffered !== null && (engine === 'live' || voice)
+    const [voiceList, setVoiceList] = useState<VoiceList | null>(null)
+    useEffect(() => {
+        if (!liveReady) return
+        void window.ipc.invoke('huddle:liveVoices', { agents: agents.map(({ id, name }) => ({ id, name })) }).then(setVoiceList).catch(() => {})
+    }, [liveReady, agents])
+    const [picks, setPicks] = useState<Record<string, string>>(savedPicks)
+    const defaultVoice = voiceList?.defaults[agentId]
+    const picked = picks[agentId]
+    const liveVoice = picked && voiceList?.voices.some((v) => v.id === picked) ? picked : defaultVoice
+    const pickVoice = (id: string) => {
+        const next = { ...picks }
+        if (id === defaultVoice) delete next[agentId]
+        else next[agentId] = id
+        setPicks(next)
+        try { localStorage.setItem(PICKS_KEY, JSON.stringify(next)) } catch { /* private mode: not remembered */ }
+    }
     const wide = useHuddleWide()
     const callAtRef = useRef(0)
     const [minutes, setMinutes] = useState(0)
@@ -155,45 +201,72 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'start' && (
                 <HuddleStep id="start">
                     <HuddleTitleBar />
-                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 text-center">
-                        <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,48vh)]' : 'w-[min(304px,42vh)]'} />
-                        <h1 className={cn('font-semibold', wide ? 'mt-1 text-[44px] leading-[50px] tracking-[-0.035em]' : '-mt-3 text-[26px] leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
-                        <p className={cn('text-muted-foreground', wide ? 'mt-3 text-[17px] leading-[25px]' : 'mt-2 max-w-[260px] text-sm leading-5')}>
-                            Talk through your day. Nothing starts until you approve it.
-                        </p>
-                        {agents.length > 1 && (
-                            <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
-                                {agents.map((a) => (
-                                    <button
-                                        key={a.id}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={a.id === agent.id}
-                                        onClick={() => setAgentId(a.id)}
-                                        className={cn(
-                                            'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-sm transition-colors',
-                                            a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
-                                        )}
+                    {/* Too short a window scrolls this, rather than letting it run into the controls under it (2026-12-02). */}
+                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
+                        <div className="my-auto flex flex-col items-center py-4 text-center">
+                            <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
+                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-[44px] leading-[50px] tracking-[-0.035em]' : '-mt-3 text-[26px] leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
+                            <p className={cn('text-muted-foreground', wide ? 'mt-3 text-[17px] leading-[25px]' : 'mt-2 max-w-[260px] text-sm leading-5')}>
+                                Talk through your day. Nothing starts until you approve it.
+                            </p>
+                            {agents.length > 1 && (
+                                <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
+                                    {agents.map((a) => (
+                                        <button
+                                            key={a.id}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={a.id === agent.id}
+                                            onClick={() => setAgentId(a.id)}
+                                            className={cn(
+                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-sm transition-colors',
+                                                a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span className={cn('grid size-7 place-items-center rounded-full text-[11px] font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            {a.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    <div className={cn('flex shrink-0 flex-col items-center gap-3 px-7 pt-2', wide ? 'pb-[8vh]' : 'pb-7')}>
+                        {liveReady && voiceList && voiceList.voices.length > 0 && liveVoice && (
+                            // Compact (2026-12-02, the user: "decrease the size of the voice section"): only the
+                            // voice's name on the picker; its accent is in the list.
+                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                                <label className="relative flex h-8 items-center gap-1.5 rounded-full bg-[var(--huddle-pill)] pl-3 pr-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
+                                    <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                                    <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
+                                    <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+                                    {/* The system's menu, over the pill: the list says how each sounds. */}
+                                    <select
+                                        aria-label={`${agent.name}’s voice`}
+                                        value={liveVoice}
+                                        onChange={(e) => pickVoice(e.target.value)}
+                                        className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
                                     >
-                                        <span className={cn('grid size-7 place-items-center rounded-full text-[11px] font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
-                                        {a.name}
-                                    </button>
-                                ))}
+                                        {voiceList.voices.map((v) => (
+                                            <option key={v.id} value={v.id}>{v.label} · {v.note}{v.id === defaultVoice ? ' · default' : ''}</option>
+                                        ))}
+                                    </select>
+                                </label>
                             </div>
                         )}
-                    </div>
-                    <div className={cn('flex shrink-0 flex-col items-center gap-1 px-7', wide ? 'pb-[12vh]' : 'pb-9')}>
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!voice}>
+                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
                             Start huddle
                         </Button>
-                        {!voice && <p className="pt-2 text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
+                        {!canStart && liveOffered !== null && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
                     </div>
                 </HuddleStep>
             )}
 
             {step === 'call' && (
                 <HuddleStep id="call">
-                    <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />
+                    {engine === 'live'
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 

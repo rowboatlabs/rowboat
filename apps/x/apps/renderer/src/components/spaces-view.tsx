@@ -25,7 +25,8 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { huddleKeyterms, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { huddleKeyterms, huddleSpaceApps, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { loadSpaceConnections } from '@/hooks/use-space-connections'
 import { cleanKeyterms } from '@/lib/huddle-stt'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
 import { MemberAdminProvider } from '@/components/spaces/member-admin'
@@ -506,8 +507,17 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Huddles (2026-11-24, docs/huddles.md): the desktop, and the browsers that can hold one (2026-12-01).
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
-    const openHuddle = () => {
-        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted })
+    const openHuddle = async () => {
+        if (!members.some((m) => m.kind === 'agent' && m.ownerId === org.memberId && !isDeparted(m))) {
+            toast('Add one of your agents to this space to huddle with it', 'info')
+            return
+        }
+        // The Space's apps its agents may use go in each briefing (2026-12-03); a slow or failed read leaves them out.
+        const listed = await Promise.race([
+            loadSpaceConnections(org.id, space.id).catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+        ])
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
             toast('Add one of your agents to this space to huddle with it', 'info')
             return
@@ -1245,7 +1255,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         aria-label="Huddle"
                         title="Huddle with one of your agents"
-                        onClick={openHuddle}
+                        onClick={() => void openHuddle()}
                         className={cn('spaces-header-button', !LOCAL_RUNTIME && 'font-medium text-foreground')}
                     >
                         <Headphones className="size-4" />
