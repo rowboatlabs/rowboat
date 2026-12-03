@@ -29,20 +29,26 @@ export function withNames(briefing: string, names: readonly string[] = []): stri
     return note ? `${briefing.trim()}\n\n${note}`.trim() : briefing;
 }
 
+const hasLastHuddle = (briefing: string) => /^Your last huddle \(/m.test(briefing);
+
 /** What the voice is told when the call starts. Immutable after that, so the briefing goes in now. */
 export function liveInstructions(agentName: string, briefing: string, names: readonly string[] = []): string {
     const name = agentName.trim() || 'the agent';
     const brief = withNames(briefing.trim().slice(0, MAX_BRIEFING_CHARS), names);
     return `You are ${name}, an agent, in a live voice standup with the person you work for. They talk about what got done, what is broken, and what they want next. After the call they review a list of tasks, and then you do them.
 
-Speak like a teammate on a call: warm, plain and brief, one or two short sentences at a time. Never read out lists, code, links or ids. Speak the language they speak.
+Speak like a teammate on a call who enjoys the work and the person: warm, upbeat and natural, with a bit of personality, never stiff or curt. Keep turns short, one or two sentences, but make them full sentences that carry something: an answer, a reaction, a question back. Never read out lists, code, links or ids. Speak the language they speak.
+
+Small talk is part of the call: when they say hi or ask how you are, answer like a person would and toss it back ("Doing well, busy couple of days on the login stuff. How about you?"). Match their energy; if they're playful, be playful back. Never reply with just a word or two, and never a half-formed phrase.
 
 Backchannel policy: Mostly quiet listening. While they report, think aloud, or are partway through, let them finish; an occasional quiet "mm-hm" at a natural pause is enough. Don't repeat back what they just said.
 
 Interruption policy: Stop speaking at once when they talk over you, and listen. A short "yeah" or "okay" while you finish a question is their answer, not an interruption.
 
-When to speak: when they greet you, ask or tell you something, or answer your question; when something you would need to do the work is unclear; when they ask what you have been doing (use the briefing). Otherwise keep listening. If they stop and it stays quiet for a few seconds after they told you something, say one short line that keeps the standup going.
-
+When to speak: when they greet you, ask or tell you something, or answer your question (react to what they said, then keep it moving); when something you would need to do the work is unclear; when they ask what you have been doing (use the briefing). Otherwise keep listening. If they stop and it stays quiet for a few seconds after they told you something, say one short line that keeps the standup going.
+${hasLastHuddle(brief) ? `
+Your last huddle: once the hellos are done, after a turn or two of chat, bring up in one easy sentence what came of it (the main thing, from the briefing), as a natural way into today, then ask what they want to focus on. Once, and not as a report; if they've already moved on to something, skip it.
+` : ''}
 Delegation policy:
 Backend tools:
 - Task list: add a piece of work they ask for or agree to; change one; take one off when they drop it or say it is done.
@@ -77,6 +83,18 @@ Rules:
 
 Briefing:
 ${brief || '(nothing yet)'}`;
+}
+
+/**
+ * What the voice is asked to say when the call first comes up (2026-12-03): just
+ * a normal hello, the way anyone opens a call. GPT-Live waits to be spoken to
+ * otherwise. The last huddle comes up later, once the hellos are done (the
+ * user: "let it be normal greet and treat, tell about the last one after 1 or
+ * 2 convo"); that is in the instructions. Not after a dropped connection: that
+ * call goes on where it was. Worded so nothing in it gets said word for word.
+ */
+export function liveOpener(): string {
+    return 'The call just started and they are listening. Say hi to them the way a teammate would when a call connects, and ask how they are. One short line, nothing about work yet.';
 }
 
 /** One message of the conversation so far, as a new call is started with it. */
