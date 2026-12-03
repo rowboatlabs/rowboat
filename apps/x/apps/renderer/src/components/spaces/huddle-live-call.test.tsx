@@ -96,7 +96,9 @@ const emit = (event: Record<string, unknown> & { type: string }) => act(() => h.
 const say = (who: 'you' | 'agent', delta: string, start: number, end: number) =>
     emit({ type: who === 'you' ? 'session.input_transcript.delta' : 'session.output_transcript.delta', delta, start_ms: start, end_ms: end })
 const turns = () => invoke.mock.calls.filter((c) => c[0] === 'spaces:huddleTurn').map((c) => c[1] as Record<string, unknown>)
-const commentary = () => h.sent.filter((e) => e.type === 'session.commentary.append')
+// The opener is said once at the start (2026-12-03); the rest of the tests are about what follows it.
+const isOpener = (e: { content?: unknown }) => String(e.content ?? '').startsWith('The call just started')
+const commentary = () => h.sent.filter((e) => e.type === 'session.commentary.append' && !isOpener(e))
 const thinking = () => h.sent.filter((e) => e.type === 'session.thinking.append')
 
 async function open(onHangUp = vi.fn()) {
@@ -226,6 +228,8 @@ describe('HuddleLiveCall', () => {
 
         h.connected = true
         emit({ type: 'session.started', session: { id: 'live_2' } })
+        // The standup was opened on the first call only: the new one goes on where it was.
+        expect(h.sent.filter(isOpener)).toHaveLength(1)
         expect(commentary()).toEqual([{ type: 'session.commentary.append', delegation_id: null, content: 'Before the connection dropped they asked for something; here is what came of it: Added the login fix.' }])
         // The new call's timeline starts after the old one, so its words come after.
         say('you', 'Thanks.', 0, 400)
