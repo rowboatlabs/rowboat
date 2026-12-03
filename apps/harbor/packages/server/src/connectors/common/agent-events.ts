@@ -2,24 +2,14 @@
 // interpret). Replicas streams each agent's raw events, and its OpenAPI
 // documents the shapes of two: Claude Code (claude-assistant/-user/-result/
 // -system around Claude SDK messages) and Codex (event_msg / response_item).
-// For those two the connector shows what the agent is doing and posts its
-// final answer. Cursor, OpenCode, Pi and Muse Code are documented only as
-// "type + payload", so for them nothing here guesses (2026-09-30, Ramnique:
-// offer all six, with fallbacks): the connector shows "Working in Replicas"
-// and posts the links it knows when the turn ends. When Replicas documents
-// their events, their readers go here. Shared with the Conductor connector
-// (2026-10-06), which brings its transcript to the same Claude Code shape.
+// Replicas uses these for activity and failures. Native answer text stays in the
+// workspace (2026-12-03, spec §8). Conductor and Maritime also use the answer reader.
 
 /** One raw event from the coding agent: the shape of `payload` depends on the agent. */
 export interface AgentEvent {
   timestamp?: string;
   type: string;
   payload?: unknown;
-}
-
-/** Whether the connector can read this coding agent's answers (the rest get the fallback). */
-export function readsAnswers(kind: string): boolean {
-  return kind === 'claude-code' || kind === 'codex';
 }
 
 type Json = Record<string, unknown>;

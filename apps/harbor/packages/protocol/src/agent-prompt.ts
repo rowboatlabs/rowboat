@@ -116,15 +116,25 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
           ? `Its DRI is ${token(autonomy.dri)}: take your work from the tasks given to you, and tell the DRI on the task when you are blocked. `
           : 'It has no DRI at the moment. '));
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
+  const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
+  const replicas = input.agentConnection === 'replicas';
+  let replyInstructions: string;
+  if (invocation.options?.huddle === 'question') {
+    replyInstructions = replicas
+      ? `This is a read-only voice huddle. ${postHere} once with the answer for the call. `
+      : 'This is a read-only voice huddle. Return your answer as plain text for the call. ';
+  } else {
+    replyInstructions = `${postHere} for every chat reply, even a greeting or your final answer. ` +
+      'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
+    if (!replicas) replyInstructions += 'After your last post succeeds, end the turn with no further text. ';
+  }
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
     position +
     'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
     'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
-    (invocation.options?.huddle === 'question'
-      ? 'This is a read-only voice huddle. Return your answer as plain text for the call. '
-      : `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId} for every chat reply, even a greeting or your final answer. ` +
-        'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. After your last post succeeds, end the turn with no further text. ') +
+    (replicas ? 'Only post_message sends your words to Rowboat chat. Ordinary assistant text stays in this Replicas session. ' : '') +
+    replyInstructions +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
