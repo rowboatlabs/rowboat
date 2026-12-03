@@ -141,7 +141,8 @@ describe('HuddleWindow', () => {
         unmount()
         h.live = false
         render(<HuddleWindow />)
-        expect(await screen.findByRole('button', { name: /Start huddle/ })).toBeEnabled()
+        // Start is enabled once the check for GPT-Live answers; found before that, it is still disabled.
+        await waitFor(() => expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled())
         expect(screen.queryByRole('combobox')).toBeNull()
         h.callSpace = ''
         fireEvent.click(screen.getByRole('button', { name: /Start huddle/ }))
