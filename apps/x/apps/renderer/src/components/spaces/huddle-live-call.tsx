@@ -223,7 +223,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 // The first call opens the standup (2026-12-03); one after a dropped connection goes on where it was.
                 if (!openedRef.current) {
                     openedRef.current = true
-                    liveRef.current?.send({ type: 'session.commentary.append', delegation_id: null, content: liveOpener(briefing) })
+                    liveRef.current?.send({ type: 'session.commentary.append', delegation_id: null, content: liveOpener() })
                 }
                 setStarted(true)
                 setReconnecting(false)
@@ -262,7 +262,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
                 return
             }
         }
-    }, [syncLines, briefing])
+    }, [syncLines])
 
     // Read once: the voice is the one picked before the call, whatever changes after.
     const [voiceForCall] = useState(voice)

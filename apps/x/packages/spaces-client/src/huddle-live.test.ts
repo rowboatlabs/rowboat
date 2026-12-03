@@ -56,13 +56,13 @@ describe('liveHistory', () => {
         expect(text).toContain("it doesn't send, book or change anything during the call");
         expect(text).not.toContain('coding agent');
     });
-    // The voice opens the standup (2026-12-03), with the last huddle in a sentence when there was one.
-    it('opens with a hello, and the last huddle in a sentence only when there was one', () => {
-        expect(liveOpener('Who you are: Atlas.\n\nYour last huddle (2026-12-02):\nShipped the login fix.')).toMatch(/hello, then in one short sentence what came of your last huddle/);
-        const fresh = liveOpener('Who you are: Atlas.');
-        expect(fresh).toMatch(/hello, then ask what's on today/);
-        expect(fresh).not.toMatch(/last huddle/);
+    // "let it be normal greet and treat, tell about the last one after 1 or 2 convo" (2026-12-03).
+    it('opens with a plain hello, and brings up the last huddle a turn or two later, only when there was one', () => {
+        expect(liveOpener()).toMatch(/Say hi .* nothing about work yet/);
+        expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nYour last huddle (2026-12-02):\nShipped the login fix.')).toContain('Your last huddle: once the hellos are done, after a turn or two of chat');
+        expect(liveInstructions('Atlas', 'Who you are: Atlas.')).not.toContain('once the hellos are done');
     });
+
     // "see this convo is so dead" (2026-12-03): small talk gets a real answer, never a word or two.
     it('answers small talk like a person, and never with just a word or two', () => {
         const text = liveInstructions('Atlas', '');
