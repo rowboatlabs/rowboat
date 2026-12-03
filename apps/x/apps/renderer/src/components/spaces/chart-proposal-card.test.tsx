@@ -54,13 +54,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('a chart proposal’s card', () => {
-    it('says what is proposed in the protocol’s own count, the proposer’s note, and that nothing has changed yet', () => {
+    it('says what is proposed in the chart’s own words, the proposer’s note, and that nothing has changed yet', () => {
         mount()
         expect(card()).toHaveAttribute('data-state', 'open')
-        expect(card().querySelector('[data-proposal-summary]')).toHaveTextContent('3 positions and 1 team')
+        expect(card().querySelector('[data-proposal-summary]')).toHaveTextContent('3 boxes added and 1 team')
         expect(screen.getByText('A lead and two testers.')).toBeInTheDocument()
         expect(card().querySelector('[data-proposal-state]')).toHaveTextContent('Open')
-        expect(screen.getByText('Nothing on the chart changes until a person above these positions applies it.')).toBeInTheDocument()
+        expect(screen.getByText('Nothing on the chart changes until a person above them on the chart applies it.')).toBeInTheDocument()
     })
 
     it('Review opens the chart as a draft loaded with the proposal’s changes, and sends nothing', () => {

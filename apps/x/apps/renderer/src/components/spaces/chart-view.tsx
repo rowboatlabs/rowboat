@@ -128,7 +128,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             </div>
                             {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                                    <FilterTabs label="Whose boxes stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
@@ -154,9 +154,9 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                     : mayChange
                                         ? <>
                                             <p className="font-medium text-foreground">An empty chart</p>
-                                            <p>Drag a person, or the Position block, anywhere here for the first position. People and agents go under it. A template is in the panel on the left.</p>
+                                            <p>Drag a person or an agent here to start. Drag one onto another to make it report to them.</p>
                                         </>
-                                        : <p>No positions you can see yet. Positions whose channels you can read show up here.</p>}
+                                        : <p>No one you can see on the chart yet. Those in channels you can read show up here.</p>}
                                 panel={position && (
                                     <ChartPositionPanel key={position.id} orgId={org.id} chart={chart} position={position} members={members} selfId={org.memberId}
                                         onClose={() => setSelected(undefined)} onOpenPosition={setSelected} onOpenSpace={openChannel}

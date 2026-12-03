@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { getDraftSession, startDraft } from '@/lib/spaces-chart-draft'
+import { chartOpsWords, getDraftSession, startDraft } from '@/lib/spaces-chart-draft'
 import { dismissChartProposal, useChartProposal } from '@/lib/spaces-chart-proposals'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -63,11 +63,11 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
                     {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
                 </span>
             </div>
-            <div data-proposal-summary className={cn('mt-1 text-[15px] font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
+            <div data-proposal-summary className={cn('mt-1 text-[15px] font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{chartOpsWords(proposal.ops)}</div>
             {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
             {open ? (
                 <>
-                    <p className="mt-2 text-xs text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>
+                    <p className="mt-2 text-xs text-muted-foreground">Nothing on the chart changes until a person above them on the chart applies it.</p>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         {nav?.onOpenChart && <Button type="button" size="sm" onClick={review}>Review</Button>}
                         {writable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void dismiss()}>Dismiss</Button>}

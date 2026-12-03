@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
-import { Bot, ChevronDown, ChevronRight, Hash, ListTodo, Lock, Plus } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Hash, ListTodo, Lock } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { memberLabel } from '@/lib/spaces-direct'
-import { countHolders, holderKind, holdersLine, positionRows, positionsBelow, positionWork, runLabel, type PositionRow } from '@/lib/spaces-chart'
+import { countHolders, holderKind, holdersLine, positionsBelow, positionWork } from '@/lib/spaces-chart'
 import { cn } from '@/lib/utils'
 import '@/styles/spaces-chart.css'
 
@@ -24,10 +24,15 @@ import '@/styles/spaces-chart.css'
 // Everything asked of the chart is asked of the protocol (`directReports`,
 // `rootPositions`, `teamHeadedBy`), so a draft, which is the same shape,
 // draws through here too. While the chart can be changed (`edit`: edited in
-// place, or a draft in Plan changes) the same boxes are dragged, dropped on,
-// renamed where they stand, carry a menu, and take a new report on the
-// "Add a report" place under each; what a drop or a menu does is the
-// editor's business, not the canvas's.
+// place, or a draft in Plan changes) the connections are made on the canvas
+// itself (Arjun, 2026-12-03: "make it drag and drop and connection
+// throughout"): a box, or the handle under it, is dragged onto whom it
+// reports to; a line is clicked to select it, and Delete or Backspace
+// disconnects it; a box dropped from the palette with no one to report to
+// yet (an agent) is drawn loose, marked "Not connected". There are no
+// seats: a box Harbor still holds with no one in it is drawn quietly, never
+// as a vacancy. What a drop, a line or a menu does is the editor's business,
+// not the canvas's.
 
 type Chart = spaces.Chart
 type Team = spaces.Team
@@ -37,10 +42,13 @@ type Member = spaces.Member
 /** Whose positions stand out: everyone's, or one kind with the other dimmed. */
 export type ChartFilter = 'everyone' | 'people' | 'agents'
 
-/** What is being dragged: the Position block or a member from the palette, or a box already on the canvas. */
-export type ChartDrag = { kind: 'new-position' } | { kind: 'member'; id: string } | { kind: 'position'; id: string }
-/** Where it can land: the empty canvas, a box, the place under a box for a new report, or a folded row of reports. */
-export type ChartDropTarget = { kind: 'canvas' } | { kind: 'position'; id: string } | { kind: 'report'; id: string } | { kind: 'run'; reportsTo: string; title: string }
+/** What is being dragged: a person or an agent from the palette, or a box on the canvas (by itself or by its handle). */
+export type ChartDrag = { kind: 'member'; id: string } | { kind: 'position'; id: string }
+/** Where it can land: the empty canvas, or a box. */
+export type ChartDropTarget = { kind: 'canvas' } | { kind: 'position'; id: string }
+
+/** A box in the page only, not yet sent (2026-12-03): an agent dropped on the canvas, until it is connected. */
+export const isLoose = (id: string): boolean => id.startsWith('loose:')
 
 /** What the canvas needs while the chart can be changed. Everything here is the editor's: the canvas only says what was dropped where. */
 export interface ChartEdit {
@@ -59,8 +67,10 @@ export interface ChartEdit {
     onStartRename: (positionId: string) => void
     /** null: the typing was abandoned. */
     onRename: (positionId: string, value: string | null) => void
-    /** A click on the place under a box: a new report, its title to type. */
-    onAddReport: (positionId: string) => void
+    /** The boxes in the page only, not connected yet. */
+    loose: ReadonlySet<string>
+    /** A line deleted: the box below it goes to the top of the chart, which an agent's cannot. */
+    onDisconnect: (positionId: string) => void
     /** The menu on a box, so nothing needs a drag. */
     positionMenu: (position: Position) => ReactNode
     /** The chart itself is being edited, not a draft of it (2026-12-02, Arjun: "editable in place"): a team's name opens its channel. */
@@ -327,7 +337,8 @@ export function ChartTag({ children, className, ...rest }: { children: ReactNode
 
 /** Who holds a position: their face and name, with "Agent" for an agent, or "Open". */
 export function PositionHolder({ position, member, orgId }: { position: Pick<Position, 'holder'>; member: Member | undefined; orgId: string }) {
-    if (!position.holder) return <span className="text-[12.5px] text-muted-foreground">Open</span>
+    // There are no seats (2026-12-03): a box Harbor holds with no one in it says nothing of who is missing.
+    if (!position.holder) return null
     const name = member ? memberLabel(member) : position.holder
     const agent = member?.kind === 'agent'
     return (
@@ -360,7 +371,25 @@ export function runsChannel(position: Pick<Position, 'holder' | 'teamId'>, teams
 /** Whether a position is in an archived channel: nothing in it is changed until it is unarchived. */
 const lockedOf = (position: Pick<Position, 'teamId'>, view: CanvasView): boolean => (position.teamId ? view.teams.get(position.teamId)?.archived === true : false)
 
-function PositionBox({ position, view, folding }: { position: Position; view: CanvasView; /** The fold toggle, for a box with reports. */ folding?: ReactNode }) {
+/**
+ * The line above a box, as something to click (2026-12-03): selected, Delete or Backspace disconnects it. It lies over
+ * the line the stylesheet draws: the drop from the bar to a box beside a column, or the elbow into a box in one.
+ */
+function LineButton({ child, view, kind }: { child: Position; view: CanvasView; kind: 'drop' | 'elbow' }) {
+    const edit = lockedOf(child, view) ? undefined : view.edit
+    if (!edit || child.reportsTo === undefined) return null
+    const above = view.chart.positions.find((p) => p.id === child.reportsTo)
+    const selected = view.selectedLine === child.id
+    return (
+        <button type="button" data-line={child.id} data-selected={selected || undefined} aria-pressed={selected}
+            aria-label={`Line from ${child.title} to ${above?.title ?? 'whom it reports to'}`}
+            title={selected ? 'Delete or Backspace disconnects it' : 'Select the line'}
+            onClick={(event) => { event.stopPropagation(); view.onSelectLine(selected ? undefined : child.id) }}
+            className={cn('space-chart-line', kind === 'drop' ? 'space-chart-line-drop' : 'space-chart-line-elbow')} />
+    )
+}
+
+function PositionBox({ position, view, folding, elbow = false }: { position: Position; view: CanvasView; /** The fold toggle, for a box with reports. */ folding?: ReactNode; /** It hangs in a column: its line is the elbow into it. */ elbow?: boolean }) {
     const member = position.holder ? view.members.get(position.holder) : undefined
     const kind = holderKind(position, view.members)
     const dim = (view.filter === 'people' && kind === 'agent') || (view.filter === 'agents' && kind === 'person')
@@ -369,21 +398,24 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
     const renaming = edit?.renaming === position.id
     const team = position.teamId ? view.teams.get(position.teamId) : undefined
     const dri = runsChannel(position, view.teams)
+    const loose = edit?.loose.has(position.id) === true
+    const connect = (event: React.DragEvent): void => { event.stopPropagation(); edit?.onDragStart({ kind: 'position', id: position.id }, event) }
     return (
-        <div data-position={position.id} data-open={kind === 'open'} data-dim={dim} data-selected={view.selected === position.id}
-            data-pending={edit?.pending.positions.has(position.id) || undefined} data-problem={edit?.problems.positions.has(position.id) || undefined} data-drop={over || undefined}
+        <div data-position={position.id} data-empty={kind === 'open' || undefined} data-loose={loose || undefined} data-dim={dim} data-selected={view.selected === position.id}
+            data-pending={(!loose && edit?.pending.positions.has(position.id)) || undefined} data-problem={edit?.problems.positions.has(position.id) || undefined} data-drop={over || undefined}
             draggable={!!edit && !renaming}
-            onDragStart={edit ? (event) => { event.stopPropagation(); edit.onDragStart({ kind: 'position', id: position.id }, event) } : undefined}
+            onDragStart={edit ? connect : undefined}
             onDragEnd={edit?.onDragEnd}
-            // A member dropped here fills it; a position dropped here reports to it; the Position block, a new report.
+            // A person or an agent dropped here reports to it; a box dropped here, or its handle, too, with everything under it.
             {...dropProps(edit, { kind: 'position', id: position.id }, over, setOver)}
             className={cn('space-chart-position flex flex-col gap-1 px-2.5 py-2', edit && 'cursor-grab active:cursor-grabbing')}>
+            {elbow && <LineButton child={position} view={view} kind="elbow" />}
             <div className="flex min-w-0 items-center gap-1.5">
                 {folding}
                 {renaming ? (
-                    <RenameInput value={position.title} label="Position title" className="text-[13px] font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
+                    <RenameInput value={position.title} label="Role" className="text-[13px] font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
                 ) : (
-                    <button type="button" onClick={() => view.onOpenPosition(position.id)} onDoubleClick={edit ? () => edit.onStartRename(position.id) : undefined}
+                    <button type="button" onClick={() => { if (!loose) view.onOpenPosition(position.id) }} onDoubleClick={edit ? () => edit.onStartRename(position.id) : undefined}
                         className="space-chart-open min-w-0 truncate text-left text-[13px] font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-[10px]">
                         {position.title}
                     </button>
@@ -392,42 +424,14 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
                 {edit && <span className="relative z-10 ml-auto flex shrink-0 items-center">{edit.positionMenu(position)}</span>}
             </div>
             <PositionHolder position={position} member={member} orgId={view.orgId} />
-            <PositionWorkLine position={position} />
-        </div>
-    )
-}
-
-/** Several reports with one title and none of their own, as one row that opens: "SDR × 5, 2 open". */
-function PositionRun({ run, view }: { run: Extract<PositionRow, { kind: 'run' }>; view: CanvasView }) {
-    const reportsTo = run.positions[0]!.reportsTo ?? ''
-    const key = `${reportsTo}/${run.title}`
-    const edit = lockedOf(run.positions[0]!, view) ? undefined : view.edit
-    const [over, setOver] = useState(false)
-    // A row stays open while one of its positions is the one selected, or the one being named.
-    const open = view.openRuns.has(key) || run.positions.some((p) => p.id === view.selected || edit?.renaming === p.id)
-    const marked = (set: ReadonlySet<string> | undefined): true | undefined => (!open && run.positions.some((p) => set?.has(p.id)) ? true : undefined)
-    const held = run.positions.filter((p) => p.holder)
-    const kinds = run.positions.map((p) => holderKind(p, view.members))
-    const dim = (view.filter === 'people' && !kinds.includes('person') && !kinds.includes('open')) || (view.filter === 'agents' && !kinds.includes('agent') && !kinds.includes('open'))
-    return (
-        <div className="flex flex-col gap-1.5">
-            <button type="button" aria-expanded={open} data-run={run.title} data-dim={!open && dim} onClick={() => view.onToggleRun(key)}
-                data-pending={marked(edit?.pending.positions)} data-problem={marked(edit?.problems.positions)} data-drop={over || undefined}
-                // Folded, the row takes a member for its first open position.
-                {...(open ? {} : dropProps(edit, { kind: 'run', reportsTo, title: run.title }, over, setOver, false))}
-                className="space-chart-position flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
-                <span className="min-w-0 flex-1 text-[13px] font-semibold leading-snug [overflow-wrap:anywhere]">{runLabel(run)}</span>
-                {!open && held.length > 0 && (
-                    <span aria-hidden="true" className="flex shrink-0 -space-x-1">
-                        {held.slice(0, 4).map((p) => {
-                            const m = view.members.get(p.holder!)
-                            return <MemberAvatar key={p.id} orgId={view.orgId} avatarUrl={m?.avatarUrl} id={p.holder!} name={m ? memberLabel(m) : p.holder!} size="sm" agent={m?.kind === 'agent'} agentKind={m?.agentKind} className="ring-1 ring-background" />
-                        })}
-                    </span>
-                )}
-                {open ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
-            </button>
-            {open && run.positions.map((position) => <PositionBox key={position.id} position={position} view={view} />)}
+            {loose
+                ? <p data-loose-note className="text-[11.5px] leading-snug text-[var(--stream-you-ink)]">Not connected — drag it onto whom it reports to</p>
+                : position.holder && <PositionWorkLine position={position} />}
+            {/* The handle: dragged onto another box, this one reports to it; onto the canvas, it goes to the top. */}
+            {edit && !renaming && (
+                <span draggable data-connect={position.id} role="img" aria-label={`Connect ${position.title}`} title="Drag onto whom it reports to"
+                    onDragStart={connect} onDragEnd={edit.onDragEnd} className="space-chart-handle" />
+            )}
         </div>
     )
 }
@@ -478,12 +482,10 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
 
 // --- the tree ------------------------------------------------------------------------------
 
-/** A box with its label when it heads a team, and in an editor the place under it for a new report: the node of the tree. */
-function PositionHead({ position, view, below }: { position: Position; view: CanvasView; /** How many positions are under it. */ below: number }) {
+/** A box with its label when it heads a team: the node of the tree. */
+function PositionHead({ position, view, below }: { position: Position; view: CanvasView; /** How many boxes are under it. */ below: number }) {
     const team = spaces.teamHeadedBy(view.chart, position.id)
     const collapsed = view.collapsed.has(position.id)
-    const edit = lockedOf(position, view) ? undefined : view.edit
-    const [over, setOver] = useState(false)
     // Boxes are drawn in the order they were made, so one renamed does not move; a team's label can change its width, so the view follows a rename.
     const reveal = useContext(RevealContext)
     const panel = useRef<HTMLElement | null>(null)
@@ -503,27 +505,18 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
     return (
         <section ref={panel} {...(team ? { 'aria-label': `Team ${team.name}` } : {})} data-head={position.id} data-archived={team?.archived || undefined} className="space-chart-head flex flex-col gap-1">
             {team && <TeamLabel team={team} view={view} />}
-            {position.reportsToHidden && <p className="px-1 text-[11px] italic text-muted-foreground">reports to a position you can’t see</p>}
+            {position.reportsToHidden && <p className="px-1 text-[11px] italic text-muted-foreground">reports to someone you can’t see</p>}
             <PositionBox position={position} view={view} folding={folding} />
-            {collapsed && below > 0 && <p data-folded className="px-1 text-[11px] text-muted-foreground">{below} {below === 1 ? 'position' : 'positions'} folded</p>}
-            {edit && (
-                <button type="button" data-add-report={position.id} aria-label={`Add a report to ${position.title}`} data-drop={over || undefined} onClick={() => edit.onAddReport(position.id)}
-                    {...dropProps(edit, { kind: 'report', id: position.id }, over, setOver)}
-                    className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
-                    <Plus aria-hidden="true" className="size-3" />Add a report
-                </button>
-            )}
+            {collapsed && below > 0 && <p data-folded className="px-1 text-[11px] text-muted-foreground">{below} more folded</p>}
         </section>
     )
 }
 
-/** The reports of a position with none of their own: one column that hangs from it, runs of one title folded. */
-function ReportColumn({ position, rows, view }: { position: Position; rows: readonly PositionRow[]; view: CanvasView }) {
+/** The reports of a box with none of their own: one column that hangs from it, each on the column's rail. */
+function ReportColumn({ position, leaves, view }: { position: Position; leaves: readonly Position[]; view: CanvasView }) {
     return (
         <div role="group" aria-label={`Reports to ${position.title}`} data-reports={position.id} className="space-chart-staff flex flex-col">
-            {rows.map((row) => (row.kind === 'one'
-                ? <PositionBox key={row.position.id} position={row.position} view={view} />
-                : <PositionRun key={`run:${row.positions[0]!.id}`} run={row} view={view} />))}
+            {leaves.map((leaf) => <PositionBox key={leaf.id} position={leaf} view={view} elbow />)}
         </div>
     )
 }
@@ -535,14 +528,14 @@ function PositionNode({ position, view, depth }: { position: Position; view: Can
     // Reports with none of their own hang in one column; those with reports, or heading a team, are nodes beside it.
     const leaves = reports.filter((r) => !view.chart.positions.some((p) => p.reportsTo === r.id) && !view.chart.teams.some((t) => t.headId === r.id))
     const branches = reports.filter((r) => !leaves.includes(r))
-    const rows = positionRows(leaves)
-    const open = !collapsed && (rows.length > 0 || branches.length > 0)
+    const open = !collapsed && (leaves.length > 0 || branches.length > 0)
     return (
         <li className="space-chart-node">
+            {depth > 0 && <LineButton child={position} view={view} kind="drop" />}
             <PositionHead position={position} view={view} below={below} />
             {open && (
                 <ul className="space-chart-children">
-                    {rows.length > 0 && <li className="space-chart-node"><ReportColumn position={position} rows={rows} view={view} /></li>}
+                    {leaves.length > 0 && <li className="space-chart-node"><ReportColumn position={position} leaves={leaves} view={view} /></li>}
                     {branches.map((child) => <PositionNode key={child.id} position={child} view={view} depth={depth + 1} />)}
                 </ul>
             )}
@@ -578,11 +571,12 @@ interface CanvasView {
     filter: ChartFilter
     selected: string | undefined
     collapsed: ReadonlySet<string>
-    openRuns: ReadonlySet<string>
+    /** The line clicked, by the box below it. */
+    selectedLine: string | undefined
+    onSelectLine: (positionId: string | undefined) => void
     onOpenPosition: (positionId: string) => void
     onOpenChannel: (spaceId: string) => void
     onToggleCollapsed: (positionId: string) => void
-    onToggleRun: (key: string) => void
     /** Present while the chart can be changed. */
     edit?: ChartEdit
 }
@@ -604,22 +598,36 @@ export function ChartCanvas({ orgId, chart, members, filter, selected, onOpenPos
 }) {
     const [over, setOver] = useState(false)
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-    const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set())
+    const [selectedLine, setSelectedLine] = useState<string | undefined>(undefined)
+    // A selected line is disconnected with Delete or Backspace, as anything selected on a canvas is deleted; Escape lets it go.
+    useEffect(() => {
+        if (!selectedLine || !edit) return
+        const onKey = (event: KeyboardEvent): void => {
+            if ((event.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+            if (event.key === 'Escape') setSelectedLine(undefined)
+            if (event.key !== 'Delete' && event.key !== 'Backspace') return
+            event.preventDefault()
+            setSelectedLine(undefined)
+            edit.onDisconnect(selectedLine)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [selectedLine, edit])
     const toggle = (set: ReadonlySet<string>, key: string): Set<string> => {
         const next = new Set(set)
         if (!next.delete(key)) next.add(key)
         return next
     }
     const view = useMemo<CanvasView>(() => ({
-        orgId, chart, members, filter, selected, collapsed, openRuns, onOpenPosition, onOpenChannel, edit,
+        orgId, chart, members, filter, selected, collapsed, selectedLine, onOpenPosition, onOpenChannel, edit,
         teams: new Map(chart.teams.map((t) => [t.id, t])),
+        onSelectLine: setSelectedLine,
         onToggleCollapsed: (id) => setCollapsed((set) => toggle(set, id)),
-        onToggleRun: (key) => setOpenRuns((set) => toggle(set, key)),
-    }), [orgId, chart, members, filter, selected, collapsed, openRuns, onOpenPosition, onOpenChannel, edit])
+    }), [orgId, chart, members, filter, selected, collapsed, selectedLine, onOpenPosition, onOpenChannel, edit])
     const roots = spaces.rootPositions(chart)
     return (
         <ChartViewport handle={viewport} onZoom={onZoom} aria-label="Org chart canvas" role="group" data-drop={over || undefined}
-            // The empty canvas: a position dropped here is at the top of the chart.
+            // The empty canvas: a person dropped here is at the top of the chart; an agent, a loose box.
             {...dropProps(edit, { kind: 'canvas' }, over, setOver)}>
             <ul className="space-chart-forest">
                 {roots.map((p) => <PositionNode key={p.id} position={p} view={view} depth={0} />)}
