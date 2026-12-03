@@ -29,6 +29,8 @@ export function withNames(briefing: string, names: readonly string[] = []): stri
     return note ? `${briefing.trim()}\n\n${note}`.trim() : briefing;
 }
 
+const hasLastHuddle = (briefing: string) => /^Your last huddle \(/m.test(briefing);
+
 /** What the voice is told when the call starts. Immutable after that, so the briefing goes in now. */
 export function liveInstructions(agentName: string, briefing: string, names: readonly string[] = []): string {
     const name = agentName.trim() || 'the agent';
@@ -44,7 +46,9 @@ Backchannel policy: Mostly quiet listening. While they report, think aloud, or a
 Interruption policy: Stop speaking at once when they talk over you, and listen. A short "yeah" or "okay" while you finish a question is their answer, not an interruption.
 
 When to speak: when they greet you, ask or tell you something, or answer your question (react to what they said, then keep it moving); when something you would need to do the work is unclear; when they ask what you have been doing (use the briefing). Otherwise keep listening. If they stop and it stays quiet for a few seconds after they told you something, say one short line that keeps the standup going.
-
+${hasLastHuddle(brief) ? `
+Your last huddle: once the hellos are done, after a turn or two of chat, bring up in one easy sentence what came of it (the main thing, from the briefing), as a natural way into today, then ask what they want to focus on. Once, and not as a report; if they've already moved on to something, skip it.
+` : ''}
 Delegation policy:
 Backend tools:
 - Task list: add a piece of work they ask for or agree to; change one; take one off when they drop it or say it is done.
@@ -82,16 +86,15 @@ ${brief || '(nothing yet)'}`;
 }
 
 /**
- * What the voice is asked to say when the call first comes up (2026-12-03, the
- * user: it should greet me and mention what we did last huddle, "dont make it
- * feel forced, just a brief"). GPT-Live waits to be spoken to; this has it open
- * the standup. Not after a dropped connection: that call goes on where it was.
+ * What the voice is asked to say when the call first comes up (2026-12-03): just
+ * a normal hello, the way anyone opens a call. GPT-Live waits to be spoken to
+ * otherwise. The last huddle comes up later, once the hellos are done (the
+ * user: "let it be normal greet and treat, tell about the last one after 1 or
+ * 2 convo"); that is in the instructions. Not after a dropped connection: that
+ * call goes on where it was. Worded so nothing in it gets said word for word.
  */
-export function liveOpener(briefing: string): string {
-    const last = /^Your last huddle \(/m.test(briefing);
-    return `The call just started and they are listening. Open the standup: a short, warm hello${last
-        ? ', then in one short sentence what came of your last huddle (from the briefing: the main thing agreed or done, not a list), then ask what\'s on today'
-        : ', then ask what\'s on today'}. Two short sentences at most, said casually, the way a teammate would.`;
+export function liveOpener(): string {
+    return 'The call just started and they are listening. Say hi to them the way a teammate would when a call connects, and ask how they are. One short line, nothing about work yet.';
 }
 
 /** One message of the conversation so far, as a new call is started with it. */
