@@ -6,7 +6,7 @@ import { PLATFORMS } from '../src/connectors/platforms.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
-import { freshStore, restClient } from './helpers.js';
+import { agentClient, freshStore, restClient } from './helpers.js';
 
 // The Replicas connector (spec §8 Connectors, 2026-09-30), end to end: a real
 // Harbor running the connector against a stand-in Replicas built from its
@@ -174,6 +174,24 @@ describe('the Replicas connector', () => {
     expect(prompt.startsWith(`${mention(claude)} also add a test`)).toBe(true);
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
+  });
+
+  it('gives background work the original thread address for posting after the turn ends', async () => {
+    const { message: root } = await org.post('Mac release');
+    fake.nextTurn = claudeTurn('Still watching.');
+    const { invocations: [request] } = await org.post(`${mention(claude)} monitor the build`, { threadRoot: root.id });
+    expect((await org.ended(request!.id)).state).toBe('done');
+    expect(fake.creates().at(-1)!.body!.message).toContain(`spaceId ${org.spaceId} and threadRoot ${root.id}`);
+    const { body } = await org.as('dev-ramnique').post(`/v1/agents/${claude.id}/keys`);
+    const client = await agentClient(org.harbor, body.key.secret);
+    try {
+      const result = await client.callTool({ name: 'post_message', arguments: { spaceId: org.spaceId, threadRoot: root.id, body: 'The build finished.' } });
+      expect(result.structuredContent).toMatchObject({ threadRoot: root.id, messageId: expect.any(String) });
+      expect((await org.thread(root.id)).filter(m => m.author.memberId === claude.id).map(m => m.body))
+        .toEqual(['Still watching.', 'The build finished.']);
+    } finally {
+      await client.close();
+    }
   });
 
   it('keeps mentions and writes authors as tokens, so the agent can mention anyone in the thread', async () => {
