@@ -21,6 +21,8 @@ import { MemberAvatar } from '@/components/spaces/atoms'
 import { openServerDialog } from '@/lib/server-dialog'
 import { type OrgView } from '@/lib/spaces-navigation'
 import { AgentsView } from '@/components/spaces/agents-view'
+import { AgentsDialog } from '@/components/spaces/agents-dialog'
+import { BUILT_IN_CONNECTION } from '@/lib/agent-kinds'
 import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
@@ -435,6 +437,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const isDirect = space.kind === 'direct'
     const isSelf = isSelfDirect(space, org.memberId)
     const directOtherId = directAvatarId(space, org.memberId)
+    const directBot = isDirect ? profiles.find((m) => m.id === directOtherId && m.kind === 'agent' && !m.removedAt && !m.deactivatedAt) : undefined
+    const canManageDirectBot = directBot && (directBot.ownerId === org.memberId || selfIsAdmin) && directBot.agentConnection !== BUILT_IN_CONNECTION
     const spaceTitle = isDirect ? directLabel(space, members, org.memberId) : space.name
 
     // The artifacts rail: open by default when a thread has artifacts, collapsed
@@ -1017,6 +1021,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
     const titleRef = useRef<HTMLButtonElement | null>(null)
     useTitlebarTabsClearance(titleRef)
+    const [manageBotOpen, setManageBotOpen] = useState(false)
     const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
     const [peopleOpen, setPeopleOpen] = useState(false)
     const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
@@ -1144,6 +1149,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             </div>
                             {canAdminSpace && <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</button>}
                             <div className="spaces-menu-sep" />
+                            {canManageDirectBot && (
+                                <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); setManageBotOpen(true) }}>
+                                    <Settings /> Manage bot
+                                </button>
+                            )}
                             <button type="button" className="spaces-menu-row" onClick={() => setTitleMenuView('bookmarks')}>
                                 <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
                             </button>
@@ -1495,6 +1505,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </div>
                 </div>
             </div>
+            {canManageDirectBot && manageBotOpen && (
+                <AgentsDialog org={org} open={manageBotOpen} onOpenChange={setManageBotOpen} start={{ name: 'agent', agentId: directBot.id }} />
+            )}
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
             {writable && !isDirect && (
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
