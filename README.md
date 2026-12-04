@@ -141,6 +141,8 @@ In the app, open the Spaces dialog, choose *Add a dev server*, and point it at `
 | `BLOBS_DIR` or `BLOBS_S3_BUCKET` | Where uploads go: local disk, or any S3-compatible bucket (`BLOBS_S3_ENDPOINT`, `BLOBS_S3_REGION`). |
 | `PORT` | Defaults to 4272. |
 
+The configured issuer must only issue verified email addresses. For Microsoft sign-in through Supabase, configure the `xms_edov` optional claim for ID and access tokens on the Microsoft app registration. [Supabase configuration](https://supabase.com/docs/guides/auth/social-login/auth-azure#guarding-against-unverified-email-domains)
+
 The wire contract between Harbor and everything that talks to it is the `@rowboat/spaces-protocol` package; [`apps/harbor/CONTRACT.md`](apps/harbor/CONTRACT.md) is its narrative, including the merge semantics, the invite ceremony, and what is deliberately still v0. Expect breaking changes while we dogfood.
 
 ---
