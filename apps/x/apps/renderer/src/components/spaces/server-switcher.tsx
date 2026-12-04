@@ -88,12 +88,12 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 <DropdownMenuSeparator />
                 {/* The dialogs are hosted once in App (lib/server-dialog.ts); a finished one lands in the new server itself. */}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'create' })}><Plus className="size-4" /> Create an organization</DropdownMenuItem>
-                <DropdownMenuItem onSelect={(event) => {
+                {isAdmin && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     setImportOpen(true)
                     onMenuOpenChange?.(true)
-                }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>
+                }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
@@ -105,7 +105,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
             </DropdownMenuContent>
         </DropdownMenu>
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
-        <SlackImportDialog orgId={org.id} open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />
+        {isAdmin && <SlackImportDialog orgId={org.id} open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />}
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />
     </>
 }

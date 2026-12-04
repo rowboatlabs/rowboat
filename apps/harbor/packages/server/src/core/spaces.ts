@@ -19,7 +19,7 @@ import type { BlobStore } from '../blobs.js';
 import { HarborError } from '../errors.js';
 import { canArchiveSpace, canBind, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
-import { rememberVerifiedEmail } from '../auth.js';
+import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
 
 // Spaces and membership: the org's containers and who is in them — spaces and
@@ -685,7 +685,7 @@ export class Spaces {
       await this.k.store.putIdentity(identity.iss, identity.sub, member.id);
     }
     const result = await this.acceptInvite({ memberId: member.id }, token);
-    await rememberVerifiedEmail(this.k.store, member, identity);
+    await rememberProfileEmail(this.k.store, member, identity);
     return result;
   }
 

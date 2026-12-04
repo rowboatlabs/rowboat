@@ -272,6 +272,9 @@ export interface UnreadThreadRow {
   unreadMentions: number;
 }
 
+type SlackSuggestion = import('@rowboat/spaces-protocol').SlackSuggestion;
+export type StoredSlackSuggestion = Omit<SlackSuggestion, 'destinations'> & SlackSuggestion['destinations'][number];
+
 export interface StoredSlackJob {
   ownerId: string;
   key: string;
@@ -282,11 +285,12 @@ export interface StoredSlackJob {
 export interface Store {
   getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined>;
   putSlackProfileLink(spaceId: string, workspace: string, userId: string, memberId: string | null): Promise<void>;
-  queueSlackEmailLinks(spaceId: string, workspace: string, approvedBy: string, links: import('./imports/slack.js').SlackEmailLink[]): Promise<void>;
-  matchedSlackEmailLinks(spaceId?: string): Promise<{ spaceId: string; workspace: string; userId: string; memberId: string; approvedBy: string; notifyOnMatch: boolean }[]>;
-  finishSlackEmailLink(spaceId: string, workspace: string, userId: string, noticeId: string | null): Promise<void>;
-  slackLinkNotices(memberId: string): Promise<{ id: string; spaceId: string }[]>;
-  dismissSlackLinkNotices(memberId: string, ids: string[]): Promise<void>;
+  saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]): Promise<void>;
+  slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion): Promise<StoredSlackSuggestion[]>;
+  setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: StoredSlackSuggestion | null): Promise<void>;
+  resolveSlackSuggestion(spaceId: string, workspace: string, userId: string): Promise<void>;
+  setSlackRoster(spaceId: string, memberIds: string[]): Promise<void>;
+  onSlackRoster(spaceId: string, workspace: string, userId: string): Promise<boolean>;
   getSlackJobByKey(key: string): Promise<StoredSlackJob | undefined>;
   putSlackJob(record: StoredSlackJob): Promise<void>;
   getSlackJob(id: string): Promise<StoredSlackJob | undefined>;
@@ -303,7 +307,7 @@ export interface Store {
   setAgentSuper(id: string, superAgent: SuperAgent | null): Promise<void>;
   /** An agent's description (its title) and instructions, both whole: null clears one (2026-10-29). */
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
-  recordVerifiedEmail(memberId: string, email: string | null, issuedAt: number): Promise<void>;
+  recordProfileEmail(memberId: string, email: string | null): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
@@ -701,5 +705,5 @@ export interface Store {
   clearGraph(spaceId: string): Promise<void>;
 
   // atomicity
-  withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T>;
+  withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T>;
 }

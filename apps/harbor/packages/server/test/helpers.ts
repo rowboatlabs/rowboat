@@ -43,7 +43,7 @@ export interface FakeAs {
   issuer: string;
   server: Server;
   privateKey: CryptoKey;
-  mint(claims: { sub?: string; iss?: string; exp?: string | number; iat?: number; email_verified?: boolean; email?: string; name?: string }): Promise<string>;
+  mint(claims: { sub?: string; iss?: string; exp?: string | number; email?: string; name?: string }): Promise<string>;
 }
 
 export async function startFakeAs(): Promise<FakeAs> {
@@ -71,7 +71,6 @@ export async function startFakeAs(): Promise<FakeAs> {
     privateKey,
     async mint(claims) {
       return new SignJWT({
-        ...(claims.email_verified !== undefined ? {email_verified: claims.email_verified} : {}),
         ...(claims.email ? { email: claims.email } : {}),
         // GoTrue's placement for social profile names.
         ...(claims.name ? { user_metadata: { full_name: claims.name } } : {}),
@@ -79,7 +78,7 @@ export async function startFakeAs(): Promise<FakeAs> {
         .setProtectedHeader({ alg: 'ES256', kid: KID })
         .setIssuer(claims.iss ?? issuer)
         .setSubject(claims.sub ?? 'sub-ramnique')
-        .setIssuedAt(claims.iat)
+        .setIssuedAt()
         .setExpirationTime(claims.exp ?? '5m')
         .sign(privateKey);
     },

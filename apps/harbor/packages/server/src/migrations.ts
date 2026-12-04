@@ -1767,6 +1767,22 @@ export const MIGRATIONS: Migration[] = [
       `create index slack_email_links_pending on slack_email_links(org_id,email_hash) where email_hash is not null`,
     ],
   },
+  {
+    id: '071-slack-suggestion-review',
+    statements: [
+      'alter table verified_profile_emails rename to profile_emails',
+      'alter table profile_emails drop column issued_at',
+      `alter table slack_import_sources add column member_ids jsonb not null default '[]'`,
+      `update slack_import_sources s set member_ids=coalesce((
+        select c->'source'->'memberIds' from slack_import_jobs j,
+          lateral jsonb_array_elements(j.job->'channels') c
+        where j.org_id=s.org_id and j.owner_id=s.owner_id and c->>'spaceId'=s.space_id and c->>'status'='imported'
+        order by j.job->>'updatedAt' desc limit 1), '[]'::jsonb)`,
+      'alter table slack_email_links rename to slack_suggestions',
+      `alter table slack_suggestions drop column approved_by, drop column notify_on_match, drop column notice_id,
+        add column name text, add column deactivated boolean, add column dismissed_match jsonb`,
+    ],
+  },
 ];
 
 /**

@@ -332,11 +332,12 @@ describe('secrets in a message (2026-11-04)', () => {
   });
 });
 
-import { canLinkSlackProfile, canAppendSlackImport } from '../src/policy.js';
-it('requires an organization admin for legacy profile links and appended history', () => {
-  for (const rule of [canLinkSlackProfile, canAppendSlackImport]) {
-    expect(rule(undefined)?.code).toBe('forbidden');
-    expect(rule({ id: 'm', displayName: 'Member', kind: 'human', role: 'member' })?.code).toBe('forbidden');
-    expect(rule({ id: 'm', displayName: 'Member', kind: 'human', role: 'admin' })).toBeNull();
+import { canUseSlackImports } from '../src/policy.js';
+it('requires an active human organization admin to manage Slack imports', () => {
+  const admin = { id: 'a', displayName: 'Admin', kind: 'human', role: 'admin' } as const;
+  expect(canUseSlackImports(admin)).toBeNull();
+  for (const actor of [undefined, { ...admin, role: 'member' as const }, { ...admin, kind: 'agent' as const },
+    { ...admin, deactivatedAt: '2026-12-04' }, { ...admin, removedAt: '2026-12-04' }]) {
+    expect(canUseSlackImports(actor)?.code).toBe('forbidden');
   }
 });

@@ -3,7 +3,7 @@ import { crc32 } from 'node:zlib';
 import { fromBuffer, type ZipFile, type Entry } from 'yauzl';
 
 /** Internal preview contract: source identities are never Harbor members (2026-11-12). */
-export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean; fullName?: string; email?: string; ambiguousEmail?: boolean }
+export interface SlackIdentity { id: string; name: string; kind: 'person' | 'bot' | 'unknown'; deleted: boolean; email?: string; ambiguousEmail?: boolean }
 export interface SlackReaction { name: string; count: number; users: string[] }
 export interface SlackMessage {
   id: string; timestamp: string; authorId: string; text: string;
@@ -17,10 +17,10 @@ export interface SlackChannel {
   preview: { messages: number; replies: number; authors: number; firstTimestamp?: string; lastTimestamp?: string };
 }
 export interface SlackWarning { code: string; path: string; record?: number; detail: string }
-export interface SlackEmailLink { userId: string; hash: string; notifyOnMatch: boolean }
+export interface SlackEmailCandidate { userId: string; hash: string | null; name?: string; deactivated?: boolean }
 export interface SlackPreview {
-  emailLinks?: SlackEmailLink[];
-  addLinkedMembers?: boolean;
+  // Jobs queued before the admin queue use this field with only the sender and digest (PR #1381, 2026-12-04).
+  emailLinks?: SlackEmailCandidate[];
   links?: { userId: string; memberId: string }[];
   channels: SlackChannel[]; identities: SlackIdentity[]; warnings: SlackWarning[];
   records: { read: number; accepted: number; skipped: number; superseded: number };
@@ -117,9 +117,8 @@ export async function previewSlackExport(bytes: Buffer, overrides: Partial<Slack
     if (!id) { warn('invalid_identity', userPath, 'User without an ID was skipped.'); continue; }
     if (identities.has(id)) fail('invalid_export', `Duplicate user ID in ${userPath}.`);
     const p = obj(u.profile);
-    const fullName = str(p.real_name) || str(u.real_name);
     const email = str(p.email).trim().toLowerCase();
-    identities.set(id, { id, fullName, email, name: str(p.display_name) || str(p.real_name) || str(u.real_name) || str(u.name) || id, kind: u.is_bot === true || u.is_app_user === true || id === 'USLACKBOT' ? 'bot' : 'person', deleted: u.deleted === true });
+    identities.set(id, { id, email, name: str(p.display_name) || str(p.real_name) || str(u.real_name) || str(u.name) || id, kind: u.is_bot === true || u.is_app_user === true || id === 'USLACKBOT' ? 'bot' : 'person', deleted: u.deleted === true });
   }
   const useIdentity = (id: string, path: string, bot = false, name = '') => {
     const existing = identities.get(id);

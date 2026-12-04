@@ -293,8 +293,7 @@ export function buildHttpApp(deps: {
       ...(c.req.query('includeDirect') !== undefined ? { includeDirect: c.req.query('includeDirect') } : {}),
     });
     const spaces = await service.listSpaces(actor(c), { includeDirect: q.includeDirect ?? false });
-    const notices = await service.slackLinkNotices(actor(c));
-    return reply(c, routes.listSpaces.response, { spaces, groupChat: false, ...(notices.length > 0 && { slackLinkNotices: notices }) });
+    return reply(c, routes.listSpaces.response, { spaces, groupChat: false });
   });
 
   app.get(routes.browseSpaces.path, async (c) =>
@@ -316,6 +315,10 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.linkSlackProfile.request);
     return reply(c, routes.linkSlackProfile.response, await service.linkSlackProfile(actor(c), p.spaceId, p.messageId, input.memberId));
   });
+  app.use('/v1/imports/slack/*', async (c, next) => {
+    await service.requireSlackImportAdmin(actor(c));
+    await next();
+  });
   app.post(routes.previewSlackPeople.path, async c => {
     c.header('Cache-Control', 'no-store');
     return reply(c, routes.previewSlackPeople.response, await service.previewSlackPeople(actor(c), await slackImportBody(c)));
@@ -324,9 +327,13 @@ export function buildHttpApp(deps: {
     c.header('Cache-Control', 'no-store');
     return reply(c, routes.startSlackImport.response, await service.startSlackImport(actor(c), await slackImportBody(c)));
   });
-  app.post(routes.dismissSlackLinkNotices.path, async c => {
-    const { ids } = await body(c, routes.dismissSlackLinkNotices.request);
-    return reply(c, routes.dismissSlackLinkNotices.response, await service.dismissSlackLinkNotices(actor(c), ids));
+  app.get(routes.listSlackSuggestions.path, async c => {
+    c.header('Cache-Control', 'no-store');
+    return reply(c, routes.listSlackSuggestions.response, await service.listSlackSuggestions(actor(c)));
+  });
+  app.post(routes.reviewSlackSuggestion.path, async c => {
+    const input = await body(c, routes.reviewSlackSuggestion.request);
+    return reply(c, routes.reviewSlackSuggestion.response, await service.reviewSlackSuggestion(actor(c), input));
   });
   app.get(routes.listSlackImports.path, async c => {
     c.header('Cache-Control', 'no-store');

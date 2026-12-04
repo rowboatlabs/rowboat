@@ -22,8 +22,6 @@ export interface AuthIdentity {
   sub: string;
   /** IdP-verified profile claims, used to seed displayName at invite binding. */
   email?: string;
-  emailVerified?: boolean;
-  issuedAt?: number;
   name?: string;
 }
 
@@ -55,10 +53,8 @@ export interface OrgAuth {
   metadata(): { authorizationServers: string[] } | undefined;
 }
 
-export async function rememberVerifiedEmail(store: Store, member: Member, identity: AuthIdentity) {
-  if (member.kind !== 'human' || identity.emailVerified === undefined || !Number.isSafeInteger(identity.issuedAt)) return;
-  const email = identity.emailVerified && identity.email?.trim().toLowerCase();
-  await store.recordVerifiedEmail(member.id, email || null, identity.issuedAt!);
+export async function rememberProfileEmail(store: Store, member: Member, identity: AuthIdentity) {
+  if (member.kind === 'human') await store.recordProfileEmail(member.id, identity.email?.trim().toLowerCase() || null);
 }
 
 export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true): OrgAuth {
@@ -80,7 +76,7 @@ export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true
       if (identity.iss === AGENT_KEY_ISSUER) return resolveAgentKey(store, identity.sub);
       const member = await driver.resolveMember(store, identity);
       enforce(canSignIn(member));
-      if (canWrite()) await rememberVerifiedEmail(store, member, identity);
+      if (canWrite()) await rememberProfileEmail(store, member, identity);
       return member;
     },
     metadata: () => driver.metadata?.(),

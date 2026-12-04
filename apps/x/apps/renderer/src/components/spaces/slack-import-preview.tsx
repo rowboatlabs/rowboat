@@ -107,12 +107,6 @@ function ImportJob({ job, retry, onOpenSpace }: {
     </article>
 }
 
-type ReviewedPerson = spaces.SlackPeoplePreview['people'][number]
-
-function emailMatch(person: ReviewedPerson) {
-    if (person.reason === 'email' && person.candidates.length === 1) return person.candidates[0]
-}
-
 function countLabel(count: number, singular: string, plural = singular + 's') {
     return `${count.toLocaleString()} ${count === 1 ? singular : plural}`
 }
@@ -135,6 +129,8 @@ export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace }: {
 export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string; onOpenSpace?: (spaceId: string) => void }) {
     const [step, setStep] = useState(0)
     const [people, setPeople] = useState<spaces.SlackPeoplePreview['people']>([])
+    const [links, setLinks] = useState<Record<string, string>>({})
+    const [roster, setRoster] = useState<spaces.Member[]>([])
     const [linkProfiles, setLinkProfiles] = useState(false)
     const { orgs } = useSpacesOrgs()
     const org = orgs.find(server => server.id === orgId)
@@ -143,11 +139,12 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const reviewPeople = async () => {
         setBusy(true); setError('')
         try {
-            const result = await window.ipc.invoke('spaces:previewSlackPeople', { orgId, bytes, workspace, channelIds: [...selected] })
-            if (!result.canLinkByEmail) {
-                setError(result.canLinkByEmail === false ? 'Only an organization admin can link profiles by email.' : 'Update Harbor to enable linking for people who join later.')
-                return
-            }
+            const [result, orgRoster] = await Promise.all([
+                window.ipc.invoke('spaces:previewSlackPeople', { orgId, bytes, workspace, channelIds: [...selected] }),
+                window.ipc.invoke('spaces:listOrgMembers', { orgId }),
+            ])
+            setRoster(orgRoster.members.filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt))
+            setLinks({})
             setPeople(result.people)
             setPersonPage(0); setStep(2)
         } catch (e) { setError(e instanceof Error ? e.message : 'Could not load people.') }
@@ -180,7 +177,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const start = async () => {
         setStarting(true); setError('')
         try {
-            const job = await window.ipc.invoke('spaces:startSlackImport', { orgId, bytes, workspace: workspace.trim().toLowerCase(), channelIds: [...selected], ...(linkProfiles ? { linkByEmail: true } : {}), existingChannels: append ? 'append' : 'skip' })
+            const job = await window.ipc.invoke('spaces:startSlackImport', { orgId, bytes, workspace: workspace.trim().toLowerCase(), channelIds: [...selected], links: linkProfiles ? Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })) : [], existingChannels: append ? 'append' : 'skip' })
             setJobs(current => [job, ...current.filter(j => j.id !== job.id)])
             setStep(3); setPeople([]); setBytes(''); setPreview(null); setSelected(new Set())
         } catch (err) { setError(err instanceof Error ? err.message : 'Could not start import.') }
@@ -225,8 +222,6 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
         }
     }
     const channels = preview?.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())) ?? []
-    const matched = people.filter(emailMatch).length
-    const waiting = people.filter(person => person.linkOnJoin).length
     const previousChannels = new Set(jobs.filter(job => job.workspace === workspace.trim().toLowerCase())
         .flatMap(job => job.channels.filter(channel => channel.status !== 'pending').map(channel => channel.id)))
     const steps = ['Upload', 'Channels', 'People', 'Progress']
@@ -340,7 +335,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                             </label>)}
                     </div>
                     <p className="text-xs text-muted-foreground">{linkProfiles
-                        ? 'People join their imported spaces when their verified Rowboat email matches, now or after they sign up.'
+                        ? 'Review email suggestions or choose a member for each sender.'
                         : 'This skips People and keeps the original Slack authors.'}</p>
                 </fieldset>
             </div>
@@ -353,22 +348,25 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
         {step === 2 && <>
             <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
                 <header className="shrink-0"><h3 className="text-xl font-semibold tracking-tight">Review people</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">People who join later can link their history by signing in with their Slack email.</p></header>
-                <div className="grid shrink-0 grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/20 py-2">
-                    <div className="px-4"><strong className="block text-xl tabular-nums">{matched}</strong><span className="text-xs text-muted-foreground">Will link to Rowboat</span></div>
-                    <div className="px-4"><strong className="block text-xl tabular-nums">{waiting}</strong><span className="text-xs text-muted-foreground">Link when they join</span></div>
-                    <div className="px-4"><strong className="block text-xl tabular-nums">{people.length - matched - waiting}</strong><span className="text-xs text-muted-foreground">Will keep Slack profiles</span></div>
-                </div>
+                    <p className="mt-1 text-sm text-muted-foreground">Choose the links to approve when you start the import. Linked members join only channels whose exported roster includes them. Later email matches appear in Space settings → Imports.</p></header>
                 {people.length > 0 && <div className="flex min-h-24 flex-col overflow-hidden rounded-xl border border-border">
                     <div aria-hidden className="flex justify-between border-b border-border bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground"><span>Slack author</span><span>After import</span></div>
                     <ul aria-label="Profile matches" className="min-h-0 max-h-80 divide-y divide-border overflow-y-auto overscroll-contain">
                     {people.slice(personPage * 50, (personPage + 1) * 50).map(person => {
-                        const match = emailMatch(person)
+                        const match = person.candidates[0]
                         return <li key={person.id} className="flex items-center gap-3 px-4 py-3">
                             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-sm font-medium">{person.name.trim().slice(0, 1).toUpperCase()}</span>
                             <div className="min-w-0 flex-1"><strong className="block break-words text-sm font-medium">{person.name}</strong>
+                                <span className="block text-xs text-muted-foreground">{person.id} · {spaces.slackAccountStatus(person.deactivated)}</span>
                                 {person.email && <span className="block break-all text-xs text-muted-foreground">{person.email}</span>}</div>
-                            <div className="min-w-0 max-w-[48%] text-right text-sm">{match ? <><span className="break-words font-medium">{match.name}</span><span className="block text-xs text-muted-foreground">Verified email match</span></> : <span className="text-muted-foreground">{person.linkOnJoin ? 'Link when they join' : 'Keep Slack profile'}</span>}</div>
+                            <div className="min-w-0 max-w-[48%] text-sm">
+                                {match && <p className="mb-1 break-words">Email match · {match.name}</p>}
+                                <select aria-label={`Rowboat profile for ${person.name}`} className="w-full rounded-md border bg-background p-2"
+                                    value={links[person.id] ?? ''} onChange={e => setLinks({ ...links, [person.id]: e.target.value })}>
+                                    <option value="">Keep Slack profile</option>
+                                    {roster.map(m => <option key={m.id} value={m.id}>{m.displayName} · {m.id}</option>)}
+                                </select>
+                            </div>
                         </li>
                     })}
                     </ul>

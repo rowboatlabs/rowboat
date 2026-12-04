@@ -8,7 +8,7 @@ const invoke = vi.fn()
 const message = { id: 'message', spaceId: 'space', author: { memberId: 'admin', slack: { name: 'Alex', userId: 'U1', workspace: 'team.slack.com', channelId: 'C1', timestamp: '1.000001' } } } as spaces.Message
 beforeEach(() => {
     invoke.mockReset().mockImplementation(async (channel: string, args: { memberId?: string | null }) => {
-        if (channel === 'spaces:listMembers') return { members: [{ id: 'admin', displayName: 'Admin', role: 'admin', kind: 'human' }, { id: 'person', displayName: 'Person', role: 'member', kind: 'human' }] }
+        if (channel === 'spaces:listOrgMembers') return { members: [{ id: 'admin', displayName: 'Admin', role: 'admin', kind: 'human' }, { id: 'person', displayName: 'Person', role: 'member', kind: 'human' }] }
         return { ...message.author.slack, memberId: channel === 'spaces:linkSlackProfile' ? args.memberId : null }
     })
     Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke, on: vi.fn(() => () => {}) } })
@@ -60,7 +60,7 @@ it('resolves saved mappings on mount without opening the legacy dialog', async (
     render(<Sender />)
     await screen.findByRole('button', { name: 'Person' })
     expect(screen.queryByRole('button', { name: /Alex/ })).toBeNull()
-    expect(invoke).not.toHaveBeenCalledWith('spaces:listMembers', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('spaces:listOrgMembers', expect.anything())
 })
 
 it('applies remote mapping events only to the matching space and source', async () => {

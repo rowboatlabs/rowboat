@@ -18,7 +18,7 @@ type IPCChannels = ipc.IPCChannels;
 export type HarborChannel =
   | 'spaces:getProfile' | 'spaces:updateProfile' | 'spaces:setAvatar' | 'spaces:clearAvatar' | 'spaces:getProfileImage'
   | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
-  | 'spaces:dismissSlackLinkNotices' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
+  | 'spaces:listSlackSuggestions' | 'spaces:reviewSlackSuggestion' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
   | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
@@ -67,7 +67,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:getSlackProfile': args => getClient(args.orgId).getSlackProfile(args.spaceId, args.messageId),
     'spaces:linkSlackProfile': args => getClient(args.orgId).linkSlackProfile(args.spaceId, args.messageId, args.memberId),
     'spaces:previewSlackPeople': args => getClient(args.orgId).previewSlackPeople(args),
-    'spaces:dismissSlackLinkNotices': args => getClient(args.orgId).dismissSlackLinkNotices(args.ids),
+    'spaces:listSlackSuggestions': args => getClient(args.orgId).listSlackSuggestions(),
+    'spaces:reviewSlackSuggestion': args => getClient(args.orgId).reviewSlackSuggestion(args),
     'spaces:startSlackImport': args => getClient(args.orgId).startSlackImport(args),
     'spaces:listSlackImports': args => getClient(args.orgId).listSlackImports(),
     'spaces:getSlackImport': args => getClient(args.orgId).getSlackImport(args.jobId),

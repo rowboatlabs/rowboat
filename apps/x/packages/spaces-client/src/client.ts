@@ -378,8 +378,9 @@ export class SpacesClient {
   startSlackImport(input: import('@rowboat/spaces-protocol').SlackImportSelection & { bytes: string }) {
     return this.request('POST', routes.startSlackImport.path, routes.startSlackImport.response, input);
   }
-  dismissSlackLinkNotices(ids: string[]) {
-    return this.request('POST', routes.dismissSlackLinkNotices.path, routes.dismissSlackLinkNotices.response, { ids });
+  listSlackSuggestions() { return this.request('GET', routes.listSlackSuggestions.path, routes.listSlackSuggestions.response); }
+  reviewSlackSuggestion(input: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    return this.request('POST', routes.reviewSlackSuggestion.path, routes.reviewSlackSuggestion.response, input);
   }
   listSlackImports() { return this.request('GET', routes.listSlackImports.path, routes.listSlackImports.response); }
   getSlackImport(jobId: string) { return this.request('GET', routes.getSlackImport.path.replace(':jobId', encodeURIComponent(jobId)), routes.getSlackImport.response); }

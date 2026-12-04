@@ -32,16 +32,16 @@ describe('oidc auth driver', () => {
     await new Promise<void>((resolve) => as.server.close(() => resolve()));
   });
 
-  it('retains the latest verified address for People review and clears it on a newer unverified claim', async () => {
-    const iat = Math.floor(Date.now() / 1000);
-    const signIn = async (email_verified: boolean, issuedAt: number) => {
-      const token = await as.mint({email: ' Avery@Example.org ', email_verified, iat: issuedAt});
+  it('refreshes the normalized token email for People review on every sign-in', async () => {
+    const signIn = async (email?: string) => {
+      const token = await as.mint({ email });
       expect((await restClient(harbor, token).get('/v1/me')).status).toBe(200);
     };
-    await signIn(true, iat);
+    await signIn(' Avery@Example.org ');
     expect(await harbor.store.reviewEmails()).toEqual([{id:'ramnique',email:'avery@example.org'}]);
-    await signIn(false, iat + 1);
-    await signIn(true, iat);
+    await signIn('new@example.org');
+    expect(await harbor.store.reviewEmails()).toEqual([{id:'ramnique',email:'new@example.org'}]);
+    await signIn();
     expect(await harbor.store.reviewEmails()).toEqual([]);
   });
 

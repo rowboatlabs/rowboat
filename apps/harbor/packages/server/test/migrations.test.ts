@@ -14,13 +14,44 @@ describe('schema migrations', () => {
     const db = await pgliteDb();
     await migrate(db);
     const applied = await db.query<{ id: string }>('select id from schema_migrations order by id');
-    expect(applied.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id));
+    expect(applied.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id).sort());
     // The 002 column exists.
     const cols = await db.query<{ column_name: string }>(
       `select column_name from information_schema.columns where table_name = 'members'`,
     );
     expect(cols.map((c) => c.column_name)).toContain('role');
     await db.close();
+  });
+
+  it('converts a pending email authorization into an unapproved suggestion and recovers its latest imported roster', async () => {
+    const db = await pgliteDb();
+    try {
+      await migrate(db, { upTo: '070-slack-email-links' });
+      const store = new PgStore(db);
+      await store.putMember({ id: 'admin', displayName: 'Admin', role: 'admin', kind: 'human' });
+      await store.putMember({ id: 'person', displayName: 'Person', role: 'member', kind: 'human' });
+      const createdAt = '2026-12-01T00:00:00Z';
+      await store.putSpace({ id: 'space', name: 'Space', kind: 'shared', visibility: 'private', archived: false, isDefault: false, graph: false, createdAt });
+      await store.putMembership({ spaceId: 'space', memberId: 'admin', joinedAt: createdAt });
+      await store.putSlackSource('admin', 'team.slack.com', 'C1', 'space');
+      const seedJob = (id: string, status: string, memberIds: string[]) => db.query(
+        'insert into slack_import_jobs (id,owner_id,dedupe_key,job) values ($1,$2,$1,$3::jsonb)',
+        [id, 'admin', JSON.stringify({ updatedAt: id, channels: [{ spaceId: 'space', status, source: { memberIds } }] })]);
+      await seedJob('1', 'imported', ['former']);
+      await seedJob('2', 'imported', ['rostered']);
+      await seedJob('3', 'skipped', ['former']);
+      await db.query("insert into verified_profile_emails values ('org-default','person','p@example.org',1)");
+      await db.query(`insert into slack_email_links(org_id,space_id,workspace,user_id,approved_by,email_hash,notify_on_match)
+        values ('org-default','space','team.slack.com','former','admin',
+          encode(sha256(convert_to('team.slack.com' || chr(10) || 'p@example.org','UTF8')),'hex'),true)`);
+      await migrate(db);
+      expect(await store.slackSuggestions('admin')).toMatchObject([{
+        userId: 'former', memberId: 'person', onRoster: false, deactivated: null, dismissed: false,
+      }]);
+      expect(await store.onSlackRoster('space', 'team.slack.com', 'rostered')).toBe(true);
+      expect(await store.getSlackProfileLink('space', 'team.slack.com', 'former')).toBeUndefined();
+      expect(await store.getMembership('space', 'person')).toBeUndefined();
+    } finally { await db.close(); }
   });
 
   it('backfills the latest add offset for existing reactions', async () => {
@@ -162,7 +193,7 @@ describe('schema migrations', () => {
     await migrate(db);
 
     const applied = await db.query<{ id: string }>('select id from schema_migrations order by id');
-    expect(applied.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id));
+    expect(applied.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id).sort());
     // The legacy row survived and picked up the role default via 002.
     const store = new PgStore(db);
     const member = await store.getMember('ramnique');

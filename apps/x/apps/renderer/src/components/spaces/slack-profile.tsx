@@ -23,7 +23,7 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
         try {
             const [profile, roster] = await Promise.all([
                 window.ipc.invoke('spaces:getSlackProfile', { orgId, spaceId: message.spaceId, messageId: message.id }),
-                window.ipc.invoke('spaces:listMembers', { orgId, spaceId: message.spaceId }),
+                window.ipc.invoke('spaces:listOrgMembers', { orgId }),
             ])
             updateSlackSender(orgId, message, profile.memberId)
             setLinked(profile.memberId); setSelected(profile.memberId ?? ''); setMembers(roster.members); setLoaded(true)
@@ -55,7 +55,7 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {loaded && <>
                 <p className="text-sm">{linked ? <>Linked to <MemberProfilePopover id={linked}><button className="font-medium underline">{members.find(m => m.id === linked)?.displayName ?? 'Rowboat profile'}</button></MemberProfilePopover></> : 'No Rowboat profile linked.'}</p>
-                <p className="text-sm text-muted-foreground">Messages from this Slack sender in this space display the selected Rowboat user’s name, avatar, and profile. The original Slack sender ID is preserved. It does not invite anyone or grant access.</p>
+                <p className="text-sm text-muted-foreground">Messages from this Slack sender in this space display the selected Rowboat user’s name, avatar, and profile. The original Slack sender ID is preserved. Linking adds the person to this space if the exported channel roster lists the sender.</p>
                 {admin && <div className="space-y-3">
                     <label className="block text-sm">Rowboat profile<select aria-label="Rowboat profile" className="mt-1 w-full rounded-md border border-input bg-background p-2" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
                         <option value="">No linked profile</option>

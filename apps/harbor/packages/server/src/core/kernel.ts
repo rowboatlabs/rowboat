@@ -118,7 +118,7 @@ export class Kernel {
   private readonly outbox = new AsyncLocalStorage<Array<{ spaceId: string; frame: ServerFrame }>>();
 
   /** The space lock, with the hub held back until the commit is durable; a thrown lock publishes nothing. */
-  async locked<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
+  async locked<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T> {
     const pending: Array<{ spaceId: string; frame: ServerFrame }> = [];
     const result = await this.store.withSpaceLock(spaceId, () => this.outbox.run(pending, fn));
     for (const { spaceId: target, frame } of pending) this.hub.publish(target, frame);

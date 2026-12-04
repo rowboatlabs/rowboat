@@ -467,14 +467,7 @@ export function canManageSlackImport(memberId: string, ownerId: string | undefin
   return memberId === ownerId ? null : { code: 'not_found', message: 'No such Slack import' };
 }
 
-export function canReviewSlackEmails(actor: Member | undefined): boolean {
-  return actor?.kind === 'human' && actor.role === 'admin' && !actor.deactivatedAt && !actor.removedAt;
-}
-
-export function canLinkSlackProfile(actor: Member | undefined): Decision {
-  return canReviewSlackEmails(actor) ? null : { code: 'forbidden', message: 'Only organization admins can link Slack profiles here' };
-}
-
-export function canAppendSlackImport(actor: Member | undefined): Decision {
-  return actor?.role === 'admin' ? null : { code: 'forbidden', message: 'Only organization admins can append imported history' };
+export function canUseSlackImports(actor: Member | undefined): Decision {
+  return actor?.kind === 'human' && actor.role === 'admin' && !actor.deactivatedAt && !actor.removedAt
+    ? null : { code: 'forbidden', message: 'Only organization admins can manage Slack imports' };
 }

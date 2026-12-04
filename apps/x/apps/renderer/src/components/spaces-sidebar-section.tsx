@@ -306,27 +306,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const notices = org.slackLinkNotices ?? []
-    const [dismissingLinks, setDismissingLinks] = useState(false)
-    const dismissLinks = async () => {
-        setDismissingLinks(true)
-        try {
-            await window.ipc.invoke('spaces:dismissSlackLinkNotices', { orgId: org.id, ids: notices.map(n => n.id) })
-            onChanged()
-        } catch { toast('Could not dismiss the Slack history notice. Try again.', 'error') }
-        finally { setDismissingLinks(false) }
-    }
     const navRows = !!(onOpenActivity || onOpenThreads || needsSignIn || org.error)
     return (
         <>
-            {notices.length > 0 && <section aria-label="Slack history" className="mb-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">
-                <p role="status" className="font-medium">Your Slack history is linked</p>
-                <p className="mt-1 text-xs text-muted-foreground">Your imported messages now show your Rowboat profile in these spaces.</p>
-                <ul className="my-2 max-h-28 overflow-y-auto">{[...new Set(notices.map(n => n.spaceId))].map(id =>
-                    <li key={id}><button className="max-w-full truncate text-left underline" onClick={() => onOpenSpace(org.id, id)}>#{org.spaces.find(s => s.id === id)?.name ?? 'Imported space'}</button></li>
-                )}</ul>
-                <Button size="sm" variant="outline" disabled={dismissingLinks} onClick={() => void dismissLinks()}>Got it</Button>
-            </section>}
             {/* The one primary action (2026-11-09): a space is where people and agents meet. */}
             <div className="mb-1.5 flex items-center gap-1 px-0.5">
                 <Button size="sm" className="h-8 flex-1 justify-center gap-1.5 font-semibold" onClick={() => setCreating(true)}>
@@ -448,7 +430,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             <Dialog open={creating} onOpenChange={(open) => { if (!submitting) { setCreating(open); if (!open) { setNewName(''); setVisibility('private') } } }}>
                 <DialogContent>
                     <DialogHeader><DialogTitle>Create a space</DialogTitle><DialogDescription>Choose who can discover and read this space.</DialogDescription></DialogHeader>
-                    <Button variant="outline" onClick={() => { setCreating(false); setImporting(true) }}>Import from Slack</Button>
+                    {selfIsAdmin && <Button variant="outline" onClick={() => { setCreating(false); setImporting(true) }}>Import from Slack</Button>}
                     <form className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); void createSpace() }}>
                         <label className="text-sm">Name<Input autoFocus maxLength={128} value={newName} onChange={event => setNewName(event.target.value)} placeholder="Space name" /></label>
                         <fieldset className="space-y-3" disabled={submitting}><legend className="mb-2 text-sm font-medium">Visibility</legend>
@@ -461,7 +443,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </form>
                 </DialogContent>
             </Dialog>
-            <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />
+            {selfIsAdmin && <SlackImportDialog orgId={org.id} open={importing} onOpenChange={setImporting} onOpenSpace={onOpenSpace} />}
             <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
             <InviteDialog org={org} open={inviteOpen} onOpenChange={setInviteOpen} />
         </>

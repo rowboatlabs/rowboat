@@ -36,7 +36,7 @@ export function SlackImportGuide() {
                             <li>Open <strong>New space → Import from Slack</strong>, or <strong>Space settings → Imports</strong> to import later.</li>
                             <li>Drop the ZIP into the upload area or select Browse files to preview it.</li>
                             <li>Read any preview warnings, then select Choose channels. Enter your Slack workspace domain and select the channels you want. Each selected channel becomes its own space, even when you start from an existing space’s settings.</li>
-                            <li>Choose Keep Slack profiles or Link Rowboat profiles for the whole import. If you choose to link, review the email matches, then select Start import. You can leave this screen while it runs.</li>
+                            <li>Choose Keep Slack profiles or Link Rowboat profiles to review senders. Choose the Rowboat member for each link you approve, then select Start import. You can leave this screen while it runs.</li>
                             <li>Return to Recent imports to check progress, open imported spaces, or retry unfinished channels after a failure.</li>
                         </ol>
                     </section>
@@ -68,8 +68,8 @@ export function SlackImportGuide() {
                     </section>
                     <section className="space-y-2">
                         <h3 className="font-semibold">3. Review people and map senders</h3>
-                        <p>Link Rowboat profiles adds people with a unique verified email match to the spaces for their Slack channels. People who join later with a matching verified email receive their imported spaces and a notice linking to their history. Messages without a unique email match keep their original Slack author. As an organization admin in the space, click an imported Slack sender and choose an existing Rowboat member. Their imported messages then show that member’s name, avatar, and profile. This is optional and can be changed or removed using Sender mapping.</p>
-                        <p className="text-muted-foreground">The original Slack sender ID stays saved. Changing a sender mapping after import preserves space membership. Historical mentions and reactions do not send new notifications.</p>
+                        <p>Rowboat suggests an active organization member when their email matches the Slack export. Check the Slack account status and choose which links to approve. You can also select a member manually. A linked person joins the space only if the exported channel roster includes them. Later email matches appear in Space settings → Imports for an admin to approve or dismiss.</p>
+                        <p className="text-muted-foreground">The original Slack sender ID stays saved. Use Sender mapping on an imported message to change or remove its profile link. Unlinking leaves existing memberships in place. Historical mentions and reactions do not send new notifications.</p>
                     </section>
                     <section className="space-y-2">
                         <h3 className="font-semibold">Importing more history later</h3>

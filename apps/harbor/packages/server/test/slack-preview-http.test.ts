@@ -7,13 +7,23 @@ import { zip } from './slack-zip-fixture.js';
 
 let harbor: RunningHarbor;
 const archive = zip(JSON.parse(readFileSync(new URL('./fixtures/slack/public.json', import.meta.url), 'utf8')));
-beforeAll(async () => { harbor = await startTestHarbor({ seedMembers: [{ id: 'previewer', displayName: 'Previewer' }] }); });
+beforeAll(async () => { harbor = await startTestHarbor({ seedMembers: [{ id: 'previewer', displayName: 'Previewer' }], seedSpaces: [{ name: 'Home', creator: 'previewer' }] }); });
 afterAll(async () => { await harbor?.close(); });
 const upload = (bytes: Uint8Array, token = 'dev-previewer') => fetch(`${harbor.url}/v1/imports/slack/preview`, {
   method: 'PUT', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/zip' }, body: bytes as unknown as BodyInit,
 });
 it('requires authentication before previewing bytes', async () => {
   expect((await upload(archive, '')).status).toBe(401);
+  expect((await upload(archive, 'dev-member')).status).toBe(403);
+});
+it('rejects members on every import endpoint before reading the archive or job', async () => {
+  const client = restClient(harbor, 'dev-member');
+  for (const path of ['jobs', 'jobs/missing', 'suggestions']) {
+    expect((await client.get('/v1/imports/slack/' + path)).status).toBe(403);
+  }
+  for (const path of ['people', 'jobs', 'jobs/missing/retry', 'suggestions/review']) {
+    expect((await client.post('/v1/imports/slack/' + path, {})).status).toBe(403);
+  }
 });
 it('returns summaries only and creates no spaces; MCP has the same result', async () => {
   const before = await restClient(harbor, 'dev-previewer').get('/v1/spaces');

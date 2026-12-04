@@ -70,8 +70,6 @@ export class OidcAuthDriver implements AuthDriver {
     return {
       iss: this.options.issuer,
       sub: payload.sub,
-      emailVerified: payload.email_verified === true,
-      issuedAt: typeof payload.iat === 'number' ? payload.iat : undefined,
       ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
       ...(name ? { name } : {}),
     };

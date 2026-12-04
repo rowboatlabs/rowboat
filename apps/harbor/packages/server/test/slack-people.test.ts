@@ -38,27 +38,19 @@ beforeAll(async () => {
     seedSpaces:[{name:'Design team',creator:'admin'}],
   });
   shared = (await harbor.service.listSpaces({memberId:'admin'})).find(s => s.name==='Design team')!.id;
-  await harbor.store.recordVerifiedEmail('avery','avery@example.org',10);
-  await harbor.store.recordVerifiedEmail('avery',null,9);
+  await harbor.store.recordProfileEmail('avery','avery@example.org');
 });
 afterAll(async () => { await harbor?.close(); });
-it('scopes addresses to human organization admins, deduplicates selected humans, and prioritizes email then exact full name', async () => {
+it('suggests only unique emails and restricts review to active organization admins', async () => {
   const rows = await people('admin');
-  expect(rows).toHaveLength(5);
-  expect(rows.find(p => p.id==='email')).toMatchObject({name:'Different Person',reason:'email',email:'avery@example.org',candidates:[{id:'avery',email:'avery@example.org'}]});
-  expect(rows.find(p => p.id==='name')).toMatchObject({name:'Harsh',reason:'name',candidates:[{id:'harsh'}]});
-  expect(rows.find(p => p.id==='partial')).toMatchObject({reason:'none',candidates:[]});
-  expect(rows.find(p => p.id==='collision')?.candidates).toHaveLength(2);
-  expect(rows.find(p => p.id==='conflict')).toMatchObject({reason:'conflict',email:'wrong@example.org'});
-  expect(JSON.stringify(await people('harsh'))).not.toContain('@');
-  const admin = (await harbor.store.getMember('admin'))!;
-  await harbor.store.putMember({ ...admin, role: 'member' });
-  expect(JSON.stringify(await people('admin'))).not.toContain('@');
-  await harbor.store.putMember(admin);
-  await harbor.service.createSpace({memberId:'harsh'},'Unrelated space');
-  expect(JSON.stringify(await people('harsh'))).not.toContain('@');
+  expect(rows.find(p => p.id === 'email')).toMatchObject({ reason: 'email', email: 'avery@example.org', candidates: [{ id: 'avery' }] });
+  for (const id of ['name', 'partial', 'collision', 'conflict']) {
+    expect(rows.find(p => p.id === id)).toMatchObject({ reason: 'none', candidates: [] });
+  }
+  expect(rows.some(p => p.id === 'unused' || p.id === 'bot')).toBe(false);
+  await expect(harbor.service.previewSlackPeople({ memberId: 'harsh' }, selection)).rejects.toThrow(/admins/);
 });
-it('keeps confirmed links through a retry, with no email in jobs, profiles, events or channel previews and no new membership', async () => {
+it('keeps confirmed links through a retry, with no email in jobs, profiles, events or channel previews and honors the exported roster', async () => {
   const actor = {memberId:'admin'};
   const links = [{userId:'email',memberId:'avery'}];
   await expect(harbor.service.startSlackImport(actor,{...selection,links:[{userId:'unused',memberId:'avery'}]})).rejects.toThrow();
@@ -74,7 +66,7 @@ it('keeps confirmed links through a retry, with no email in jobs, profiles, even
   await vi.waitFor(async () => expect((await harbor.service.getSlackImport(actor,job.id)).status).toBe('completed'),{ timeout:15000 });
   const spaceId=job.channels[0]!.spaceId;
   expect(spaceId).not.toBe(shared);
-  expect((await harbor.store.listMemberships(spaceId)).map(m=>m.memberId)).toEqual(['admin']);
+  expect((await harbor.store.listMemberships(spaceId)).map(m=>m.memberId)).toEqual(['admin', 'avery']);
   const [message]=await harbor.store.listMessagesBySpace(spaceId);
   const profile=await harbor.service.getSlackProfile(actor,spaceId,message!.id);
   expect(profile.memberId).toBe('avery');
@@ -89,7 +81,6 @@ it('adds confirmed participants per channel and announces each new membership on
     ...selection,
     workspace: 'confirmed.slack.com',
     channelIds: ['C', 'other'],
-    addLinkedMembers: true,
     links: [{ userId: 'name', memberId: 'harsh' }, { userId: 'unused', memberId: 'avery' }],
   };
   const frames: string[] = [];

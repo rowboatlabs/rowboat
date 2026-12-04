@@ -86,15 +86,11 @@ const names = (section: string) => within(screen.getByRole('region', { name: sec
 
 
 describe('the chat list', () => {
-    it('opens imported history and acknowledges the notices shown to the new member', async () => {
-        const onOpenSpace = vi.fn()
-        nav({ org: { ...org, slackLinkNotices: [{ id: 'notice1', spaceId: 'main' }] } as unknown as OrgWithSpaces, onOpenSpace })
-        const notice = within(screen.getByRole('region', { name: 'Slack history' }))
-        expect(notice.getByRole('status')).toHaveTextContent('Your Slack history is linked')
-        fireEvent.click(notice.getByRole('button', { name: '#main' }))
-        expect(onOpenSpace).toHaveBeenCalledWith('server', 'main')
-        await act(async () => { fireEvent.click(notice.getByRole('button', { name: 'Got it' })) })
-        expect(window.ipc.invoke).toHaveBeenCalledWith('spaces:dismissSlackLinkNotices', { orgId: 'server', ids: ['notice1'] })
+    it('hides Slack import from ordinary members creating a space', () => {
+        permissions.role = 'member'
+        nav()
+        fireEvent.click(screen.getAllByRole('button', { name: 'New space' })[0])
+        expect(screen.queryByRole('button', { name: 'Import from Slack' })).toBeNull()
     })
 
     it('splits chats into Agents, Groups and People, each newest activity first, the self row last among people', () => {

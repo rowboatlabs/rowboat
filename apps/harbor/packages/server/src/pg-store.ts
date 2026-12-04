@@ -430,55 +430,75 @@ interface AssetRow {
 export const DEFAULT_ORG_ID = 'org-default';
 
 export class PgStore implements Store {
-  async recordVerifiedEmail(memberId: string, email: string | null, issuedAt: number) {
-    await this.sql.query(`insert into verified_profile_emails(org_id,member_id,email,issued_at)
-      select org_id,id,$3,$4 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
-      on conflict (org_id,member_id) do update set email=excluded.email, issued_at=excluded.issued_at
-      where verified_profile_emails.issued_at < excluded.issued_at or
-        (verified_profile_emails.issued_at = excluded.issued_at and excluded.email is null and verified_profile_emails.email is not null)`, [this.orgId, memberId, email, issuedAt]);
+  async recordProfileEmail(memberId: string, email: string | null) {
+    if (email === null) {
+      await this.sql.query('delete from profile_emails where org_id=$1 and member_id=$2', [this.orgId, memberId]);
+      return;
+    }
+    await this.sql.query(`insert into profile_emails(org_id,member_id,email)
+      select org_id,id,$3 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
+      on conflict (org_id,member_id) do update set email=excluded.email
+      where profile_emails.email is distinct from excluded.email`, [this.orgId, memberId, email]);
   }
   async reviewEmails(): Promise<{ id: string; email: string }[]> {
-    return this.sql.query('select member_id as id, email from verified_profile_emails where org_id=$1 and email is not null', [this.orgId]);
+    return this.sql.query('select member_id as id, email from profile_emails where org_id=$1 and email is not null', [this.orgId]);
   }
-  async queueSlackEmailLinks(spaceId: string, workspace: string, approvedBy: string, links: import('./imports/slack.js').SlackEmailLink[]) {
-    await this.sql.query(`insert into slack_email_links(org_id,space_id,workspace,user_id,approved_by,email_hash,notify_on_match)
-      select $1,$2,$3,x."userId",$4,x.hash,x."notifyOnMatch" from jsonb_to_recordset($5::jsonb) as x("userId" text, hash text, "notifyOnMatch" boolean)
-      where not exists (select 1 from slack_profile_links l where l.space_id=$2 and l.workspace=$3 and l.user_id=x."userId")
-      on conflict do nothing`, [this.orgId, spaceId, workspace, approvedBy, JSON.stringify(links)]);
+  async saveSlackCandidates(spaceId: string, workspace: string, people: import('./imports/slack.js').SlackEmailCandidate[]) {
+    await this.sql.query(`insert into slack_suggestions(org_id,space_id,workspace,user_id,email_hash,name,deactivated)
+      select $1,$2,$3,x."userId",x.hash,x.name,x.deactivated from jsonb_to_recordset($4::jsonb)
+        as x("userId" text, hash text, name text, deactivated boolean)
+      where x.hash is not null or exists (select 1 from slack_suggestions p
+        where p.space_id=$2 and p.workspace=$3 and p.user_id=x."userId")
+      on conflict(space_id,workspace,user_id) do update set
+        email_hash=excluded.email_hash, name=excluded.name, deactivated=excluded.deactivated`,
+      [this.orgId, spaceId, workspace, JSON.stringify(people)]);
   }
-  async matchedSlackEmailLinks(spaceId?: string) {
-    return this.sql.query<{spaceId: string; workspace: string; userId: string; memberId: string; approvedBy: string; notifyOnMatch: boolean}>(`
-      with pending as (select * from slack_email_links where org_id=$1 and email_hash is not null
-        ${spaceId === undefined ? '' : 'and space_id=$2'}),
-      eligible as (select e.email, min(m.id) member_id from verified_profile_emails e
+  async setSlackRoster(spaceId: string, memberIds: string[]) {
+    await this.sql.query('update slack_import_sources set member_ids=$3::jsonb where org_id=$1 and space_id=$2',
+      [this.orgId, spaceId, JSON.stringify(memberIds)]);
+  }
+  async onSlackRoster(spaceId: string, workspace: string, userId: string) {
+    const rows = await this.sql.query('select 1 from slack_import_sources where org_id=$1 and space_id=$2 and workspace=$3 and member_ids ? $4',
+      [this.orgId, spaceId, workspace, userId]);
+    return rows.length > 0;
+  }
+  async slackSuggestions(actorId: string, key?: import('@rowboat/spaces-protocol').ReviewSlackSuggestion) {
+    type Suggestion = import('./store.js').StoredSlackSuggestion;
+    const args = key ? [this.orgId, actorId, key.destinations.map(d => d.spaceId), key.workspace, key.userId] : [this.orgId, actorId];
+    const target = key ? 'and p.space_id=any($3::text[]) and p.workspace=$4 and p.user_id=$5' : '';
+    const dismissed = await this.sql.query<{ match: Suggestion }>(`
+      select p.dismissed_match as match from slack_suggestions p join memberships a on a.space_id=p.space_id and a.member_id=$2
+      where p.org_id=$1 and p.dismissed_match is not null ${target}
+      order by p.dismissed_match->>'spaceName',p.space_id,p.workspace,p.user_id`, args);
+    const current = await this.sql.query<Suggestion>(`
+      with pending as (select p.* from slack_suggestions p
+        join memberships a on a.space_id=p.space_id and a.member_id=$2
+        where p.org_id=$1 and p.email_hash is not null and p.dismissed_match is null ${target}
+          and not exists (select 1 from slack_profile_links l where (l.space_id,l.workspace,l.user_id)=(p.space_id,p.workspace,p.user_id))),
+      eligible as (select e.email,min(e.member_id) member_id from profile_emails e
         join members m on m.org_id=e.org_id and m.id=e.member_id
-        where e.org_id=$1 and m.kind='human' and m.removed_at is null and m.deactivated_at is null
+        where e.org_id=$1 and m.kind='human' and m.deactivated_at is null and m.removed_at is null
         and e.email is not null group by e.email having count(*)=1),
-      digests as materialized (
-        select w.workspace, e.member_id, e.email,
-          encode(sha256(convert_to(w.workspace || chr(10) || e.email,'UTF8')),'hex') hash
-        from (select distinct workspace from pending) w cross join eligible e
-      )
-      select p.space_id as "spaceId",p.workspace,p.user_id as "userId",e.member_id as "memberId",p.approved_by as "approvedBy",p.notify_on_match as "notifyOnMatch"
+      digests as materialized (select w.workspace,e.*,encode(sha256(convert_to(w.workspace || chr(10) || e.email,'UTF8')),'hex') hash
+        from (select distinct workspace from pending) w cross join eligible e)
+      select p.space_id as "spaceId",p.workspace,p.user_id as "userId",coalesce(p.name,p.user_id) as name,p.deactivated,
+        e.email,e.member_id as "memberId",m.display_name as "memberName",s.name as "spaceName",s.archived,false as dismissed,
+        src.member_ids ? p.user_id as "onRoster"
       from pending p join digests e on e.workspace=p.workspace and e.hash=p.email_hash
-      join verified_profile_emails v on v.org_id=p.org_id and v.member_id=e.member_id and v.email=e.email
-      join members m on m.org_id=v.org_id and m.id=v.member_id and m.deactivated_at is null and m.removed_at is null
-      order by p.space_id,p.workspace,p.user_id ${spaceId === undefined ? '' : 'for share of v,m'}`, spaceId === undefined ? [this.orgId] : [this.orgId,spaceId]);
+      join members m on m.org_id=p.org_id and m.id=e.member_id
+      join profile_emails v on v.org_id=m.org_id and v.member_id=m.id and v.email=e.email
+      join spaces s on s.id=p.space_id join slack_import_sources src on src.space_id=s.id and src.workspace=p.workspace
+      order by s.name,p.space_id,p.workspace,p.user_id ${key ? 'for share of m,v' : ''}`,
+      args);
+    return [...current, ...dismissed.map(row => row.match)];
   }
-  async finishSlackEmailLink(spaceId: string, workspace: string, userId: string, noticeId: string | null) {
-    await this.sql.query(`update slack_email_links set email_hash=null, notice_id=$5
-      where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4`, [this.orgId,spaceId,workspace,userId,noticeId]);
+  async setSlackSuggestionDismissed(spaceId: string, workspace: string, userId: string, match: import('./store.js').StoredSlackSuggestion | null) {
+    await this.sql.query('update slack_suggestions set dismissed_match=$5::jsonb where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId, match ? JSON.stringify({ ...match, dismissed: true }) : null]);
   }
-  async slackLinkNotices(memberId: string) {
-    return this.sql.query<{id: string; spaceId: string}>(`select e.notice_id as id,e.space_id as "spaceId" from slack_email_links e
-      join slack_profile_links l using(org_id,space_id,workspace,user_id)
-      join memberships m on m.space_id=l.space_id and m.member_id=l.member_id
-      where e.org_id=$1 and l.member_id=$2 and e.notice_id is not null order by e.notice_id limit 100`, [this.orgId,memberId]);
-  }
-  async dismissSlackLinkNotices(memberId: string, ids: string[]) {
-    await this.sql.query(`update slack_email_links e set notice_id=null from slack_profile_links l
-      where (e.org_id,e.space_id,e.workspace,e.user_id)=(l.org_id,l.space_id,l.workspace,l.user_id)
-      and e.org_id=$1 and l.member_id=$2 and e.notice_id=any($3::text[])`, [this.orgId,memberId,ids]);
+  async resolveSlackSuggestion(spaceId: string, workspace: string, userId: string) {
+    await this.sql.query('update slack_suggestions set email_hash=null,dismissed_match=null where org_id=$1 and space_id=$2 and workspace=$3 and user_id=$4',
+      [this.orgId, spaceId, workspace, userId]);
   }
   async getSlackProfileLink(spaceId: string, workspace: string, userId: string): Promise<string | undefined> {
     return (await this.sql.query<{member_id: string}>('select member_id from slack_profile_links where space_id=$1 and workspace=$2 and user_id=$3', [spaceId, workspace, userId]))[0]?.member_id;
@@ -570,9 +590,12 @@ export class PgStore implements Store {
     return this.als.getStore() ?? this.db;
   }
 
-  async withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T> {
+  async withSpaceLock<T>(spaceId: string | string[], fn: () => Promise<T>): Promise<T> {
     return this.db.withTransaction(async (tx) => {
-      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
+      // A sender approval can cover several channels. Consistent ordering avoids competing approvals deadlocking (PR #1381, 2026-12-04).
+      for (const id of Array.isArray(spaceId) ? [...new Set(spaceId)].sort() : [spaceId]) {
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [id]);
+      }
       return this.als.run(tx, fn);
     });
   }
@@ -677,7 +700,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
-      await tx.query('delete from verified_profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)
@@ -694,7 +717,7 @@ export class PgStore implements Store {
          where org_id = $1 and id = $2`,
         [this.orgId, memberId, at],
       );
-      await tx.query('delete from verified_profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
+      await tx.query('delete from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query('delete from push_tokens where org_id = $1 and member_id = $2', [this.orgId, memberId]);
       await tx.query(
         `update agent_keys set revoked_at = coalesce(revoked_at, $3)

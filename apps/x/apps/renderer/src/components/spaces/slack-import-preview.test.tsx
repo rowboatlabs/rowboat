@@ -92,7 +92,11 @@ it('rejects oversized archives before sending data', async () => {
 it('starts only selected channels after explicit confirmation and shows durable progress', async () => {
     invoke.mockImplementation(async (channel: string) => {
         if (channel === 'spaces:listSlackImports') return { jobs: [] }
-        if (channel === 'spaces:previewSlackPeople') return {canLinkByEmail:true, people:[{id:'U3',name:'New person',reason:'none',linkOnJoin:true,candidates:[]},{id:'U1',name:'Alex C.',reason:'email',candidates:[{id:'alex',name:'Alex Chen'}]}, {id:'U2',name:'Sam',reason:'name',candidates:[{id:'sam',name:'Sam'}]}]}
+        if (channel === 'spaces:listOrgMembers') return { members: [{ id: 'alex', kind: 'human', displayName: 'Alex Chen' }] }
+        if (channel === 'spaces:previewSlackPeople') return { people: [
+            { id:'U3',name:'New person',reason:'none',deactivated:false,candidates:[] },
+            { id:'U1',name:'Alex C.',reason:'email',deactivated:true,candidates:[{id:'alex',name:'Alex Chen'}] },
+        ] }
         if (channel === 'spaces:startSlackImport') return { id: 'job', workspace: 'team.slack.com', status: 'queued', channels: [{ id: 'C1', name: 'general', status: 'pending' }] }
         return preview
     })
@@ -102,13 +106,14 @@ it('starts only selected channels after explicit confirmation and shows durable 
     fireEvent.click(screen.getByRole('radio', {name:'Link Rowboat profiles'}))
     fireEvent.click(screen.getByRole('button', {name:'Review people'}))
     expect(await screen.findByRole('list', {name:'Profile matches'})).toBeVisible()
-    expect(screen.getByText('New person').closest('li')).toHaveTextContent('Link when they join')
-    expect(screen.getByText('Alex Chen')).toBeVisible()
-    expect(screen.getByText('Keep Slack profile')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Confirm link' })).toBeNull()
+    expect(screen.getByLabelText('Rowboat profile for New person')).toHaveValue('')
+    const select = screen.getByLabelText('Rowboat profile for Alex C.')
+    expect(select).toHaveValue('')
+    expect(screen.getByText(/Deactivated in Slack/)).toBeVisible()
+    fireEvent.change(select, { target: { value: 'alex' } })
     fireEvent.click(screen.getByRole('button', {name:'Start import'}))
     await screen.findByText('Import queued')
-    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', { orgId: 'server', bytes: 'emlw', workspace: 'team.slack.com', channelIds: ['C1'], linkByEmail: true, existingChannels: 'skip' })
+    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', { orgId: 'server', bytes: 'emlw', workspace: 'team.slack.com', channelIds: ['C1'], links: [{ userId: 'U1', memberId: 'alex' }], existingChannels: 'skip' })
     expect(screen.queryByLabelText('Select general')).toBeNull()
 })
 
@@ -123,7 +128,7 @@ it('keeps all Slack profiles and skips People when linking is off', async () => 
     fireEvent.click(screen.getByRole('button', { name: 'Start import' }))
     await screen.findByText('Import queued')
     expect(invoke).not.toHaveBeenCalledWith('spaces:previewSlackPeople', expect.anything())
-    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', expect.not.objectContaining({ linkByEmail: true }))
+    expect(invoke).toHaveBeenCalledWith('spaces:startSlackImport', expect.objectContaining({ links: [] }))
 })
 
 it('shows live progress within a single channel before it commits', async () => {

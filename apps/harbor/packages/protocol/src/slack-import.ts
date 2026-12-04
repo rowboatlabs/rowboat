@@ -20,21 +20,26 @@ export const SlackImportPreview = z.object({
 export type SlackImportPreview = z.infer<typeof SlackImportPreview>;
 
 export const SlackPeoplePreview = z.object({
-  canLinkByEmail: z.boolean().optional(),
   people: z.array(z.object({
-    id: z.string(), name: z.string(),
+    id: z.string(), name: z.string(), deactivated: z.boolean().nullable(),
     email: z.string().optional(),
-    linkOnJoin: z.boolean().optional(),
-    reason: z.enum(['email', 'name', 'conflict', 'none']),
-    candidates: z.array(z.object({ id: z.string(), name: z.string(), email: z.string().optional() })),
+    reason: z.enum(['email', 'conflict', 'none']),
+    candidates: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })),
   })),
 });
 export type SlackPeoplePreview = z.infer<typeof SlackPeoplePreview>;
-export const SlackLinkNotice = z.object({ id: z.string(), spaceId: z.string() });
-export const DismissSlackLinkNotices = z.object({ ids: z.array(z.string().min(1)).min(1).max(100) });
+const SlackDestination = z.object({
+  spaceId: z.string(), spaceName: z.string(), onRoster: z.boolean(), archived: z.boolean(),
+});
+export const SlackSuggestion = z.object({
+  workspace: z.string(), userId: z.string(), memberId: z.string(), email: z.string(),
+  name: z.string(), deactivated: z.boolean().nullable(), memberName: z.string(), dismissed: z.boolean(),
+  destinations: z.array(SlackDestination).min(1),
+});
+export type SlackSuggestion = z.infer<typeof SlackSuggestion>;
+export const ReviewSlackSuggestion = SlackSuggestion.extend({ action: z.enum(['approve', 'dismiss', 'reopen']) });
+export type ReviewSlackSuggestion = z.infer<typeof ReviewSlackSuggestion>;
 export const SlackImportSelection = z.object({
-  linkByEmail: z.boolean().optional(),
-  addLinkedMembers: z.boolean().optional(),
   links: z.array(z.object({ userId: z.string().min(1), memberId: z.string().min(1) })).max(10000).optional(),
   existingChannels: z.enum(['skip', 'append']).optional(),
   workspace: z.string().trim().toLowerCase().min(1).max(128).regex(/^[a-z0-9][a-z0-9.-]*$/, 'Use the Slack workspace domain, e.g. team.slack.com'),
@@ -53,7 +58,6 @@ export const SlackImportJob = z.object({
 });
 export type SlackImportJob = z.infer<typeof SlackImportJob>;
 
-// 2026-11-17: links describe historical authors in one space, never access rights.
 export const SlackProfileLink = z.object({
   workspace: z.string(), userId: z.string(), name: z.string(), memberId: z.string().nullable(),
 });

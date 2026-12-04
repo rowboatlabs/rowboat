@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SlackLinkNotice, DismissSlackLinkNotices, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
+import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import {
@@ -127,7 +127,6 @@ export const listSpaces = tool({
     ),
     /** The org is a group chat (spec §4, 2026-10-07): one space, DMs off until a second space. */
     groupChat: z.boolean(),
-    slackLinkNotices: z.array(SlackLinkNotice).optional(),
   }),
 });
 
@@ -152,10 +151,11 @@ export const listAssets = tool({
 });
 
 export const getSlackProfile = tool({ name: 'get_slack_profile', description: 'Read the legacy Slack author and optional Rowboat profile link for an imported message. Requires space membership.', input: z.object({ spaceId: z.string(), messageId: z.string() }), output: SlackProfileLink });
-export const linkSlackProfile = tool({ name: 'link_slack_profile', description: 'As a space admin, link a legacy Slack author to an existing human member of this space, or unlink with memberId null. Applies only within this space, grants no access, and preserves historical attribution.', input: z.object({ spaceId: z.string(), messageId: z.string() }).extend(LinkSlackProfileInput.shape), output: SlackProfileLink });
-export const previewSlackPeople = tool({ name: 'preview_slack_people', description: 'Review historical people in selected Slack channels and possible profile links in your organization. Only human organization admins receive email fields. Confirm choices when starting the import.', input: StartSlackImportInput, output: SlackPeoplePreview });
-export const startSlackImport = tool({ name: 'start_slack_import', description: 'Import selected channels from a Slack ZIP as new private spaces, with you as the initial member. Supply the same workspace domain on repeat imports. An organization admin can set linkByEmail to link participants with unique verified email addresses now and when they join later. Set addLinkedMembers to true with confirmed links to add those people to each channel in which they appear. Returns a durable job; poll get_slack_import. Already imported channels are skipped by default; existingChannels append adds unseen messages to your previous destinations (requires space admin). Existing message edits and deletions are not synchronized.', input: StartSlackImportInput, output: SlackImportJob });
-export const dismissSlackLinkNotices = tool({ name: 'dismiss_slack_link_notices', description: 'Dismiss your Slack history notices by ID from list_spaces.', input: DismissSlackLinkNotices, output: z.object({ dismissed: z.literal(true) }) });
+export const linkSlackProfile = tool({ name: 'link_slack_profile', description: 'As an organization admin, link a Slack sender to an active organization member or unlink with memberId null. A linked member joins this space if listed on the exported channel roster.', input: z.object({ spaceId: z.string(), messageId: z.string() }).extend(LinkSlackProfileInput.shape), output: SlackProfileLink });
+export const previewSlackPeople = tool({ name: 'preview_slack_people', description: 'As an organization admin, review Slack senders and email suggestions before confirming individual member links.', input: StartSlackImportInput, output: SlackPeoplePreview });
+export const startSlackImport = tool({ name: 'start_slack_import', description: 'As an organization admin, import selected Slack channels as private spaces. Each explicitly confirmed link adds the member where the Slack roster includes them. Poll get_slack_import for progress. Supply the same workspace domain and existingChannels append to add unseen messages to your previous destinations.', input: StartSlackImportInput, output: SlackImportJob });
+export const listSlackSuggestions = tool({ name: 'list_slack_suggestions', description: 'As an organization admin, review pending and dismissed email matches for imported spaces you belong to.', input: z.object({}), output: z.object({ suggestions: z.array(SlackSuggestion) }) });
+export const reviewSlackSuggestion = tool({ name: 'review_slack_suggestion', description: 'As an organization admin, approve, dismiss or reopen an individual Slack sender suggestion.', input: ReviewSlackSuggestion, output: z.object({ reviewed: z.literal(true) }) });
 export const listSlackImports = tool({ name: 'list_slack_imports', description: 'List your most recent Slack import jobs.', input: z.object({}), output: z.object({ jobs: z.array(SlackImportJob) }) });
 export const getSlackImport = tool({ name: 'get_slack_import', description: 'Read progress and destinations of your Slack import job.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
 export const retrySlackImport = tool({ name: 'retry_slack_import', description: 'Retry a failed Slack import job, retaining already completed channels.', input: z.object({ jobId: z.string() }), output: SlackImportJob });
@@ -915,7 +915,7 @@ export const deleteAgent = tool({
 
 export const mcpTools = [
   getSlackProfile, linkSlackProfile,
-  previewSlackPeople, startSlackImport, dismissSlackLinkNotices, listSlackImports, getSlackImport, retrySlackImport,
+  previewSlackPeople, startSlackImport, listSlackSuggestions, reviewSlackSuggestion, listSlackImports, getSlackImport, retrySlackImport,
   previewSlackImport,
   whoami,
   updateProfile,
@@ -983,7 +983,7 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
 
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
-  getSlackProfile.name, listSlackImports.name, getSlackImport.name,
+  getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,
   previewSlackPeople.name, previewSlackImport.name,
   whoami.name,
   listMembers.name,

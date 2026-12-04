@@ -7,16 +7,23 @@ import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View
 import { MAX_SLACK_ZIP_BYTES, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 import { PrimaryButton } from '@/components/grouped';
-import { markSpacesChanged, useOrgClient } from '@/lib/spaces/invites';
+import { markSpacesChanged, useOrg, useOrgClient } from '@/lib/spaces/invites';
 import { friendlyError } from '@/lib/spaces/errors';
 import { useColors } from '@/theme/colors';
 
 export default function SlackImportScreen() {
   const { org, me } = useLocalSearchParams<{ org: string; me: string }>();
+  const admin = useOrg(org)?.role === 'admin';
+  return admin ? <SlackImport key={org} org={org} me={me} /> : <Text>Only organization admins can manage Slack imports.</Text>;
+}
+
+function SlackImport({ org, me }: { org: string; me: string }) {
   const client = useOrgClient(org);
   const colors = useColors();
   const [step, setStep] = useState(0);
   const [people, setPeople] = useState<SlackPeoplePreview['people']>([]);
+  const [members, setMembers] = useState<spaces.Member[]>([]);
+  const [choosing, setChoosing] = useState<string | null>(null);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [personPage, setPersonPage] = useState(0);
   const [preview, setPreview] = useState<SlackImportPreview | null>(null);
@@ -59,9 +66,11 @@ export default function SlackImportScreen() {
   const review = async () => {
     setOperation('preview'); setError('');
     try {
-      const result = await client.previewSlackPeople({ bytes, workspace, channelIds: selected });
+      const [result, roster] = await Promise.all([client.previewSlackPeople({ bytes, workspace, channelIds: selected }), client.listOrgMembers()]);
+      setMembers(roster.filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt));
       setPeople(result.people);
-      setLinks(current => Object.fromEntries(result.people.filter(p => p.candidates.some(c => c.id === current[p.id])).map(p => [p.id, current[p.id]!])));
+      setLinks({});
+      setChoosing(null);
       setPersonPage(0); setStep(2);
     } catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
@@ -69,7 +78,7 @@ export default function SlackImportScreen() {
   const start = async () => {
     setOperation('start'); setError('');
     try {
-      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, addLinkedMembers: true, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
+      const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
       setJobs(current => [job, ...current.filter(j => j.id !== job.id)]);
       setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
     } catch (e) { setError(friendlyError(e)); }
@@ -111,6 +120,7 @@ export default function SlackImportScreen() {
     <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>{['Upload','Channels','People','Progress'].map((title,i) => <Text key={title} accessibilityState={{selected: i === step}} style={{color: i === step ? colors.label : colors.secondaryLabel, fontWeight: i === step ? '700' : '400'}}>{title}</Text>)}</View>
     {error ? <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{error}</Text> : null}
     {step === 0 && <>
+      <SlackSuggestionQueue client={client} />
       <Text style={label}>Choose the Slack workspace and its JSON export.</Text>
       <TextInput accessibilityLabel="Slack workspace domain" placeholder="team.slack.com" placeholderTextColor={colors.tertiaryLabel} autoCapitalize="none" autoCorrect={false} style={input} value={workspace} onChangeText={setWorkspace} />
       <PrimaryButton label="Choose Slack export ZIP" busy={busy} onPress={() => void pick()} />
@@ -137,30 +147,29 @@ export default function SlackImportScreen() {
     </>}
     {step === 2 && <>
       <Text style={{...label, fontWeight:'600'}}>Who should appear on imported messages?</Text>
-      <Text style={{color:colors.secondaryLabel}}>Confirm a profile to add that person to each imported space where they were a Slack participant. Their name will appear on their messages.</Text>
-      {people.some(p => p.reason === 'email' && p.candidates.length === 1) && <PrimaryButton label="Confirm all unique email matches" onPress={() => setLinks(current => ({...current, ...Object.fromEntries(people.filter(p => p.reason === 'email' && p.candidates.length === 1).map(p => [p.id, p.candidates[0]!.id]))}))} />}
+      <Text style={{color:colors.secondaryLabel}}>Approve links individually. A linked member joins each channel whose exported roster includes that sender. Later email matches appear in Imports.</Text>
       {!people.length && <Text style={label}>No people found in these channels.</Text>}
       {people.slice(personPage * 50, (personPage + 1) * 50).map(person => {
-        const { linked, target, status, outcome } = spaces.slackProfileReview(person, links[person.id]);
+        const linked = members.find(m => m.id === links[person.id]);
+        const match = person.candidates[0];
         const choose = (id: string) => setLinks(current => ({ ...current, [person.id]: id }));
         return <View key={person.id} style={{flexDirection:'row', gap:12, padding:12, borderRadius:10, backgroundColor:colors.card}}>
           <View style={{flex:0.85, gap:4}}>
             <Text style={{color:colors.secondaryLabel}}>Slack · Original author</Text>
             <Text style={{...label, fontWeight:'600'}}>{person.name}</Text>
             {person.email && <Text style={label}>{person.email}</Text>}
-            <Text style={{color:colors.secondaryLabel}}>Slack ID · {person.id}</Text>
+            <Text style={{color:colors.secondaryLabel}}>{person.id} · {spaces.slackAccountStatus(person.deactivated)}</Text>
           </View>
           <View style={{flex:1.15, gap:6}}>
             <Text style={{color:colors.secondaryLabel}}>Rowboat · After import</Text>
-            <Text style={label}>{status}</Text>
-            <Text style={{...label,fontWeight:'600'}}>{target?.name ?? (person.candidates.length ? 'Choose a profile' : 'Keep Slack author')}</Text>
-            {target?.email && <Text style={label}>{target.email}</Text>}
-            {person.candidates.length === 1 && <PrimaryButton label={linked ? 'Undo link' : 'Confirm link'} onPress={() => choose(linked ? '' : person.candidates[0]!.id)} />}
-            {person.candidates.length > 1 && <>
-              {person.candidates.map(c => <Pressable key={c.id} accessibilityRole="radio" accessibilityState={{checked:linked?.id === c.id}} onPress={() => choose(c.id)}><Text style={label}>{linked?.id === c.id ? '◉' : '○'} {c.name}{c.email && ` · ${c.email}`} · {c.id}</Text></Pressable>)}
-              <Pressable accessibilityRole="radio" accessibilityState={{checked:!linked}} onPress={() => choose('')}><Text style={label}>{linked ? '○' : '◉'} Keep Slack author</Text></Pressable>
-            </>}
-            <Text style={{color:colors.secondaryLabel}}>{outcome}</Text>
+            {match && <Text style={label}>Email match · {match.name}</Text>}
+            <Text style={label}>{linked ? `Approved · ${linked.displayName}` : 'Keep Slack author'}</Text>
+            {match && !linked && <PrimaryButton label="Approve match" onPress={() => choose(match.id)} />}
+            {linked && <PrimaryButton label="Undo link" onPress={() => choose('')} />}
+            <PrimaryButton label={choosing === person.id ? 'Close member list' : 'Choose a member'} onPress={() => setChoosing(choosing === person.id ? null : person.id)} />
+            {choosing === person.id && members.map(m => <Pressable key={m.id} accessibilityRole="button" onPress={() => { choose(m.id); setChoosing(null); }}>
+              <Text style={{ ...label, paddingVertical: 8 }}>{m.displayName} · {m.id}</Text>
+            </Pressable>)}
           </View>
         </View>;
       })}
@@ -173,4 +182,48 @@ export default function SlackImportScreen() {
     {step === 3 && <PrimaryButton label="Back to upload" onPress={() => setStep(0)} />}
     {step === 3 && jobs.map(renderJob)}
   </ScrollView>;
+}
+
+function SlackSuggestionQueue({ client }: { client: ReturnType<typeof useOrgClient> }) {
+  const colors = useColors();
+  const [rows, setRows] = useState<spaces.SlackSuggestion[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    client.listSlackSuggestions().then(result => { if (active) setRows(result.suggestions); })
+      .catch(e => { if (active) setError(friendlyError(e)); });
+    return () => { active = false; };
+  }, [client, revision]);
+  const review = async (row: spaces.SlackSuggestion, action: spaces.ReviewSlackSuggestion['action']) => {
+    setBusy(true); setError('');
+    try { await client.reviewSlackSuggestion({ ...row, action }); }
+    catch (e) { setError(friendlyError(e)); }
+    finally { setRevision(n => n + 1); setBusy(false); }
+  };
+  const renderRow = (row: spaces.SlackSuggestion) => <View key={JSON.stringify([row.workspace, row.userId, row.destinations.map(d => d.spaceId)])}
+    style={{ gap: 6, backgroundColor: colors.card, padding: 12, borderRadius: 10 }}>
+    <Text style={{ color: colors.label }}>{row.name} · {spaces.slackAccountStatus(row.deactivated)}</Text>
+    <Text style={{ color: colors.secondaryLabel }}>{row.workspace} · {row.userId}</Text>
+    <Text style={{ color: colors.label }}>{row.email} → {row.memberName} ({row.memberId})</Text>
+    {row.destinations.map(d => <Text key={d.spaceId} style={{ color: colors.secondaryLabel }}>
+      #{d.spaceName} · {d.onRoster ? 'Links history and adds membership' : 'Links history only'}{d.archived && ' · Unarchive to approve'}
+    </Text>)}
+    {row.dismissed ? <PrimaryButton label="Reopen" disabled={busy} onPress={() => void review(row, 'reopen')} /> : <>
+      <PrimaryButton label="Approve" disabled={busy || row.destinations.some(d => d.archived)} onPress={() => void review(row, 'approve')} />
+      <PrimaryButton label="Dismiss" disabled={busy} onPress={() => void review(row, 'dismiss')} />
+    </>}
+  </View>;
+  const pending = rows.filter(row => !row.dismissed);
+  const dismissed = rows.filter(row => row.dismissed);
+  return <View style={{ gap: 8 }}>
+    <Text style={{ fontWeight: '600', color: colors.label }}>Suggested profile links</Text>
+    {!!error && <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{error}</Text>}
+    {pending.length ? pending.map(renderRow) : <Text style={{ color: colors.secondaryLabel }}>No pending email matches.</Text>}
+    {dismissed.length > 0 && <PrimaryButton label={`${expanded ? 'Hide' : 'Show'} dismissed (${dismissed.length})`} onPress={() => setExpanded(!expanded)} />}
+    {expanded && dismissed.map(renderRow)}
+    <PrimaryButton label="Refresh suggestions" disabled={busy} onPress={() => { setError(''); setRevision(n => n + 1); }} />
+  </View>;
 }

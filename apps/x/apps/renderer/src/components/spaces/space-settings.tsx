@@ -1,3 +1,4 @@
+import { SlackSuggestionQueue } from './slack-suggestion-queue'
 import { SlackImportPreviewPanel } from './slack-import-preview'
 import { useState } from 'react'
 import { ArrowLeft, PanelLeft, Bot } from 'lucide-react'
@@ -59,7 +60,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
             <Button variant="ghost" size="sm" className="mb-6 -ml-3 text-muted-foreground" onClick={onBack}><ArrowLeft className="size-4" />Back to space</Button>
             <h1 className="text-2xl font-semibold tracking-tight">Space settings</h1><p className="mt-2 text-sm text-muted-foreground">Manage {space.name} and the people and agents who work here.</p>
             <nav aria-label="Space settings sections" className="mt-7 flex gap-6 overflow-x-auto border-b border-border">{tabs.map(t => <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} className={cn('flex shrink-0 items-center gap-2 border-b-2 py-3 text-sm',tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')} onClick={() => {setTab(t.id);setQuery('')}}>{t.label}{t.count !== undefined && <span className="rounded bg-muted px-1.5 text-xs">{t.count}</span>}</button>)}</nav>
-            {tab === 'imports' && <SlackImportPreviewPanel orgId={org.id} />}
+            {tab === 'imports' && <><SlackSuggestionQueue key={org.id} orgId={org.id} /><SlackImportPreviewPanel orgId={org.id} /></>}
             {tab === 'general' && <div className="space-y-8 py-7"><form onSubmit={e => {e.preventDefault();if(!space.isDefault && name.trim() && writable) void perform(() => window.ipc.invoke('spaces:renameSpace',{orgId:org.id,spaceId:space.id,name:name.trim()}),'Space renamed')}}>
                 <h2 className="text-base font-medium">Space details</h2><p className="mt-1 text-sm text-muted-foreground">Give this space a name people recognize.</p><label htmlFor="settings-space-name" className="mt-6 mb-2 block text-sm">Space name</label><Input id="settings-space-name" className="max-w-lg" value={name} onChange={e => setName(e.target.value)} required maxLength={100} disabled={space.isDefault || !writable || busy} /><div className="mt-5 flex gap-2"><Button type="submit" disabled={space.isDefault || !writable || busy || !name.trim() || name.trim() === space.name}>Save changes</Button><Button type="button" variant="outline" disabled={busy || name === space.name} onClick={() => setName(space.name)}>Discard</Button></div>
             </form>

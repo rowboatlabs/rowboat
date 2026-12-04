@@ -1,4 +1,4 @@
-export { MAX_SLACK_ZIP_BYTES, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
+export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { JEV_KIND, addressesRowboat, mapMentionTokens, mentionsAsText, parseMentions } from '@rowboat/spaces-protocol';
@@ -507,15 +507,9 @@ export function resolveMentions(body: string, memberNames: ReadonlyMap<string, s
 
 
 // 2026-11-26: both clients count skipped channels as processed and distinguish live work from committed history.
-export function slackProfileReview(person: import('@rowboat/spaces-protocol').SlackPeoplePreview['people'][number], memberId?: string) {
-  const linked = person.candidates.find(candidate => candidate.id === memberId);
-  const target = linked ?? (person.candidates.length === 1 ? person.candidates[0] : undefined);
-  const reason = { email: 'Verified email', name: 'Exact full name', conflict: 'Full name matches, emails differ', none: 'No matching profile' }[person.reason];
-  const status = linked ? `Link confirmed · ${reason}` : person.candidates.length ? `Suggested · ${reason}` : reason;
-  const outcome = linked
-    ? `Messages will show ${linked.name}’s Rowboat profile.`
-    : `Messages will keep ${person.name} as the Slack author.`;
-  return { linked, target, status, outcome };
+export function slackAccountStatus(deactivated: boolean | null) {
+  if (deactivated === null) return 'Slack status unknown';
+  return deactivated ? 'Deactivated in Slack' : 'Active in Slack';
 }
 
 export function slackImportProgress(job: import('@rowboat/spaces-protocol').SlackImportJob) {

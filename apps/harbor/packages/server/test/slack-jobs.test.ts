@@ -39,8 +39,8 @@ it('imports private history and threads without memberships, mentions or invocat
   expect(messages[0]!.postedAt).toBe('2026-01-01T00:00:00.000Z');
   expect(messages[0]!.author.slack?.reactions).toEqual([{ name: 'wave', count: 5, users: [{ id: 'U2', name: 'former' }] }]);
   expect((await harbor.store.getSlackJob(job.id))!.payload).toBeNull();
-  expect((await request(`/v1/imports/slack/jobs/${job.id}`, 'GET', undefined, 'dev-outsider')).status).toBe(404);
-  expect((await request(`/v1/imports/slack/jobs/${job.id}/retry`, 'POST', undefined, 'dev-outsider')).status).toBe(404);
+  expect((await request(`/v1/imports/slack/jobs/${job.id}`, 'GET', undefined, 'dev-outsider')).status).toBe(403);
+  expect((await request(`/v1/imports/slack/jobs/${job.id}/retry`, 'POST', undefined, 'dev-outsider')).status).toBe(403);
   expect(canManageSlackImport('outsider', 'importer')?.code).toBe('not_found');
   expect(canManageSlackImport('importer', 'importer')).toBeNull();
   const client = await agentClient(harbor, 'dev-importer');
@@ -147,9 +147,8 @@ it('links legacy profiles per space with admin gates, audit, idempotence and MCP
   const message = messages[0]!;
   const path = `/v1/spaces/${spaceId}/messages/${message.id}/slack-profile`;
   expect(await (await request(path)).json()).toMatchObject({ userId: 'U1', name: 'Alex', memberId: null });
-  expect((await request(path, 'PUT', { memberId: 'outsider' })).status).toBe(400);
+  expect((await request(path, 'PUT', { memberId: 'unknown-person' })).status).toBe(400);
   expect((await request(path, 'GET', undefined, 'dev-outsider')).status).toBe(403);
-  await harbor.store.putMembership({ spaceId, memberId: 'outsider', joinedAt: new Date().toISOString() });
   expect((await request(path, 'PUT', { memberId: 'outsider' }, 'dev-outsider')).status).toBe(403);
   const linked = await request(path, 'PUT', { memberId: 'outsider' });
   expect(linked.status).toBe(200);
