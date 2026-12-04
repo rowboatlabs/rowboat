@@ -32,7 +32,7 @@ describe('Hermes turn: a gateway that is not ready', () => {
   }
 
   it('runs the turn again while the gateway is draining or starting, and answers once it is ready', () => {
-    expect(turn(2)).toEqual({ exitCode: 0, calls: 3, reading: { answer: 'Done.' } });
+    expect(turn(2)).toEqual({ exitCode: 0, calls: 3, reading: { completed: true } });
     expect(turn(1, 'Gateway starting: not_ready').calls).toBe(2);
   });
 

@@ -7,7 +7,7 @@ description: How to work as a member of Rowboat Spaces, the team chat where peop
 
 Rowboat Spaces is a team chat. You're a member, and a teammate wrote to you in a thread or a direct message (DM).
 
-**Use `post_message` as your only way to speak in Spaces chat.** Call it with the original `spaceId` and `threadRoot` for every reply, even a hello, a quick question, or your final answer. When the tool confirms the post, your teammate has it. In Replicas, ordinary assistant text stays in your session. On other connectors, end the turn silently after your last post.
+**Use `post_message` as your only way to speak in Spaces chat.** Call it with the original `spaceId` and `threadRoot` for every reply, even a hello, a quick question, or your final answer. When the tool confirms the post, your teammate has it. Ordinary assistant text stays in your session.
 
 ## You're a teammate in a chat
 

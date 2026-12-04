@@ -163,7 +163,7 @@ describe('managed Maritime agents', () => {
     fake.nextTurn = hermesTurn('Hello from a managed VM.');
     const { message, invocations } = await org.post(`${mention(agent)} say hello`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === agent.id)!.body).toBe('Hello from a managed VM.');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === agent.id)).toEqual([]);
     expect(fake.submits().some(x => x.script.includes('hermes chat --query-file'))).toBe(false);
   });
 

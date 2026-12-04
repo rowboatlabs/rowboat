@@ -83,7 +83,6 @@ describe('a turn that stops without a word', () => {
   it.each(Object.entries(RUNTIMES))('%s names the exit code instead of passing as a success', (_kind, runtime) => {
     for (const err of [undefined, '', '\n']) {
       const reading = runtime.read('', undefined, err, 1);
-      expect(reading.answer).toBeUndefined();
       expect(reading.failure).toMatch(/exit code 1/);
     }
     expect(runtime.read('', undefined, 'boom: no such file', 2).failure).toBe('boom: no such file');

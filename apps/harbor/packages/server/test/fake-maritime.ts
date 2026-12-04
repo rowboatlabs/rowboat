@@ -117,8 +117,6 @@ export class FakeMaritime {
       if (turn?.exitCode) {
         await post(base + '/update', { state: 'failed', error: turn.stderr });
       } else {
-        const answer = turn?.lines.map(line => JSON.parse(line)).find(e => e.type === 'result')?.text ?? 'Hello from Hermes.';
-        await post('/v1/spaces/' + i.conversation.spaceId + '/messages', { threadRoot: i.conversation.threadRootId, body: answer, actingMode: 'direct' });
         await post(base + '/update', { state: 'done' });
       }
     };
