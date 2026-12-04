@@ -13,6 +13,7 @@ import {
     type DraftChart, type DraftPosition, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
+import { toast } from '@/lib/toast'
 
 // What changes the chart by hand (2026-12-01, the draft; 2026-12-02, Arjun:
 // the chart editable in place, a tree of positions with named teams): the
@@ -41,7 +42,8 @@ const DRAG_TYPE = 'application/x-rowboat-chart'
 export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archived: ReadonlySet<string> = new Set()): boolean {
     if (!drag) return false
     switch (target.kind) {
-        case 'canvas': return drag.kind === 'new-position' || drag.kind === 'position'
+        // A member dropped on the canvas is a position at the top that they hold (2026-12-03): the first box on an empty chart needs no Position block.
+        case 'canvas': return drag.kind === 'new-position' || drag.kind === 'position' || drag.kind === 'member'
         case 'position':
             if (archived.has(target.id)) return false
             return drag.kind !== 'position' || drag.id !== target.id
@@ -125,6 +127,11 @@ export function useChartEditing(o: ChartEditing): {
         if (target.kind === 'canvas') {
             if (drag.kind === 'new-position') made(create((d) => addPosition(d, undefined, selfRoot ? { holder: selfRoot } : {})))
             else if (drag.kind === 'position') act((d) => movePosition(d, drag.id, undefined))
+            else if (drag.kind === 'member') {
+                // The top of the chart is held by a person (a chain of reporting ends at one): an agent goes under a position.
+                if (members.get(drag.id)?.kind === 'agent') toast('The top of the chart is a person’s: drop the agent onto a position, or under one.', 'info')
+                else made(create((d) => addPosition(d, undefined, { holder: drag.id })))
+            }
         } else if (target.kind === 'position') {
             if (drag.kind === 'member') act((d) => fillPosition(d, target.id, drag.id))
             else if (drag.kind === 'new-position') made(create((d) => addPosition(d, target.id)))

@@ -108,14 +108,16 @@ describe('the org chart page', () => {
     it('says so when no position can be read, and why when the chart could not be', async () => {
         chart = { positions: [], teams: [] }
         const { unmount } = mount()
-        expect(await screen.findByText('No positions yet')).toBeInTheDocument()
+        // An empty chart is the canvas itself, with the palette beside it (2026-12-03).
+        expect(await screen.findByText('An empty chart')).toBeInTheDocument()
+        expect(screen.getByRole('group', { name: 'Org chart canvas' })).toContainElement(screen.getByText('An empty chart'))
+        expect(screen.getByRole('complementary', { name: 'Chart palette' })).toBeInTheDocument()
         expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
         unmount()
         resetChartStore()
         chart = new Error('not found')
         mount()
-        expect(await screen.findByText('The org chart could not be read')).toBeInTheDocument()
-        expect(screen.getByText('not found')).toBeInTheDocument()
+        expect(await screen.findByRole('alert')).toHaveTextContent('The org chart could not be read: not found')
     })
 
     it('offers Plan changes to everyone, and no New pod form: a position is made where it goes', async () => {
@@ -135,10 +137,11 @@ describe('the org chart page', () => {
         expect(screen.getByRole('button', { name: 'Plan changes' })).toBeInTheDocument()
     })
 
-    it('offers an empty chart a template, which opens as a draft to be read before anything is made', async () => {
+    it('offers a template from the palette, which opens as a draft to be read before anything is made', async () => {
         chart = { positions: [], teams: [] }
         mount()
-        fireEvent.click(await screen.findByRole('button', { name: 'Start from the Startup template' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Start from a template' }))
+        fireEvent.click(await screen.findByRole('button', { name: /^Startup/ }))
         expect(getDraftSession('org')?.history.ops).toEqual(spaces.chartTemplate('startup', 'arjun'))
         expect(await screen.findByRole('region', { name: 'Team product' })).toBeInTheDocument()
         expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
@@ -170,11 +173,11 @@ describe('the chart edited in place', () => {
         await act(async () => { action!.onClick() })
     }
 
-    it('shows the palette to a member who can change the chart, without templates, and not to one who holds nothing', async () => {
+    it('shows the palette, templates and all, to a member who can change the chart, and not to one who holds nothing', async () => {
         const { unmount } = mount()
         await screen.findByRole('region', { name: 'Team product' })
         expect(screen.getByRole('complementary', { name: 'Chart palette' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Start from a template' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Start from a template' })).toBeInTheDocument()
         unmount()
         render(<ChartView org={{ ...org, memberId: 'guest' } as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
         await screen.findByRole('region', { name: 'Team product' })
@@ -207,6 +210,20 @@ describe('the chart edited in place', () => {
         // Undone, it is removed by the id Harbor gave it.
         await undoLast()
         await waitFor(() => expect(sent('spaces:applyChart')[1]).toEqual([{ op: 'remove_position', position: 'new:p001' }]))
+    })
+
+    it('starts an empty chart from the canvas: a person dropped anywhere holds a position at the top, and an agent is turned away', async () => {
+        chart = { positions: [], teams: [] }
+        mount()
+        const canvas = await screen.findByRole('group', { name: 'Org chart canvas' })
+        drag(tile('scout'), canvas)
+        expect(toast).toHaveBeenCalledWith('The top of the chart is a person’s: drop the agent onto a position, or under one.', 'info')
+        expect(screen.queryByLabelText('Position title')).toBeNull()
+        drag(tile('tushar'), canvas)
+        const title = screen.getByLabelText('Position title')
+        fireEvent.change(title, { target: { value: 'Head of Sales' } })
+        fireEvent.keyDown(title, { key: 'Enter' })
+        await waitFor(() => expect(sent('spaces:applyChart')).toEqual([[{ op: 'create_position', ref: 'new:p001', title: 'Head of Sales', holder: 'tushar' }]]))
     })
 
     it('names a team in place as one batch, and Undo takes the name off by the id Harbor gave it', async () => {
