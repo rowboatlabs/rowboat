@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { spaces } from '@x/shared'
 import {
     addPosition, applyBlockers, applyChartOps, changeDraft, diffChartOps, draftProblems, emptyHistory, endDraft, fillPosition,
-    chartOpsWords, getDraftSession, inverseChartOps, isBigChange, needsConfirm, movePosition, moveTeamToChannel, nameTeam, pendingIn, pushHistory, redoHistory, removePosition, renamePosition, renameTeam,
+    chartOpsWords, getDraftSession, holderConflicts, newHolderConflict, roleLabel, roleOrdinals, inverseChartOps, isBigChange, needsConfirm, movePosition, moveTeamToChannel, nameTeam, pendingIn, pushHistory, redoHistory, removePosition, renamePosition, renameTeam,
     resetDraftSessions, reviewDraft, setTeamChannel, setTeamPurpose, startDraft, undoHistory, unnameTeam,
     type DraftChart, type Gesture, type SpaceFacts,
 } from './spaces-chart-draft'
-import { memberMap, sampleChart } from './spaces-chart-fixtures.test-util'
+import { chartOf, memberMap, position, sampleChart } from './spaces-chart-fixtures.test-util'
 
 // The draft of chart changes (2026-12-01; a tree of positions with named
 // teams since 2026-12-02): the lens, the pen, the gestures between them,
@@ -365,6 +365,57 @@ describe('what asks first, and what a batch is called, on the chart edited in pl
         expect(chartOpsWords([{ op: 'create_position', title: 'Scout', holder: 'scout', reportsTo: 'p' }])).toBe('1 box added')
         expect(chartOpsWords(spaces.chartTemplate('startup', 'arjun'))).toMatch(/^\d+ boxes added and 7 teams$/)
         expect(chartOpsWords([{ op: 'update_position', position: 'p', holder: 'x' }, { op: 'remove_position', position: 'q' }])).toBe('1 change and 1 removal')
+    })
+})
+
+describe('one member above and below themselves (2026-12-04, Arjun: Ada in twice)', () => {
+    const name = (id: string) => members.get(id)?.displayName ?? id
+    const after = (gesture: (d: DraftChart) => Gesture, chart = sampleChart()) => newHolderConflict(lens(chart), done(gesture(lens(chart))), name)
+
+    it('finds a member below a box they hold at any depth, nearest box above first', () => {
+        expect(holderConflicts(sampleChart())).toEqual([])
+        // Arjun → Tushar → Scout → Arjun again, three down.
+        const deep = chartOf([position('a', undefined, { holder: 'arjun' }), position('b', 'a', { holder: 'tushar' }), position('c', 'b', { holder: 'scout' }), position('d', 'c', { holder: 'arjun' })], [])
+        expect(holderConflicts(deep)).toEqual([{ memberId: 'arjun', upper: 'a', lower: 'd' }])
+    })
+
+    it('names whom they are already above for a box made or moved under, and whom they are below for a box put above', () => {
+        // Arjun (the Product Manager) under Tushar, who reports to him: a new box.
+        expect(after((d) => addPosition(d, 'p-fe-lead', { holder: 'arjun' }))).toBe('Arjun is already above Tushar.')
+        // Deep: under Scout's Frontend Engineer box, two below the Product Manager.
+        expect(after((d) => addPosition(d, 'p-fe-1', { holder: 'arjun' }))).toBe('Arjun is already above Scout.')
+        // Scout put into the Product Manager's box, above his own box under Tushar.
+        expect(after((d) => fillPosition(d, 'p-pm', 'scout'))).toBe('Scout is already below Tushar.')
+        // An empty box is named by its role.
+        const empty = sampleChart()
+        expect(after((d) => addPosition(d, 'p-sdr-3', { holder: 'priya' }), chartOf([...empty.positions, position('x', 'p-sdr-1', { title: 'Closer' })], empty.teams, empty.defaultSpace))).toBeNull()
+        expect(after((d) => addPosition(d, 'x', { holder: 'priya' }), chartOf([...empty.positions, position('x', 'p-sdr-1', { title: 'Closer' })], empty.teams, empty.defaultSpace))).toBe('Priya is already above Closer.')
+        // Under a box they hold themselves.
+        expect(after((d) => addPosition(d, 'p-sales', { holder: 'arjun' }))).toBe('Arjun cannot report to Arjun.')
+        // Somewhere else is fine.
+        expect(after((d) => addPosition(d, 'p-sales', { holder: 'scout' }))).toBeNull()
+    })
+
+    it('catches a subtree moved so that a member’s lower box comes under their other box', () => {
+        // Priya leads Ops; her SDR box is under the Head of Sales. Moving the Head of Sales, SDRs and all, under Ops puts Priya below herself.
+        expect(after((d) => movePosition(d, 'p-sales', 'p-ops'))).toBe('Priya is already below Arjun.')
+        // And the other way: Ops, Priya's top box, under her own SDR box.
+        expect(after((d) => movePosition(d, 'p-ops', 'p-sdr-1'))).toBe('Priya cannot report to Priya.')
+    })
+
+    it('flags it in a draft as a problem, on the lower box, and not a loop the chart already had', () => {
+        const draft = done(movePosition(lens(sampleChart()), 'p-sales', 'p-ops'))
+        expect(draftProblems(sampleChart(), draft, members)).toContainEqual({ text: 'Priya is already below Arjun.', positionIds: ['p-sdr-1'] })
+        const had = chartOf([position('a', undefined, { holder: 'arjun' }), position('b', 'a', { holder: 'arjun' })], [])
+        expect(draftProblems(had, done(renamePosition(lens(had), 'b', 'Other')), members)).toEqual([])
+    })
+
+    it('numbers someone’s boxes after their first, nearest the top first, then by id', () => {
+        // Scout: the Backend Lead (depth 2) before the Frontend Engineer (depth 3). Arjun: two roots, by id.
+        expect([...roleOrdinals(sampleChart())].sort()).toEqual([['p-fe-1', 2], ['p-sales', 2], ['p-sdr-1', 2], ['p-sdr-2', 2]])
+        const three = chartOf([position('z', undefined, { holder: 'arjun' }), position('a', 'z', { holder: 'scout' }), position('b', 'z', { holder: 'scout' }), position('c', 'a', { holder: 'scout' })], [])
+        expect([...roleOrdinals(three)].sort()).toEqual([['b', 2], ['c', 3]])
+        expect([2, 3, 4, 11, 21, 22].map(roleLabel)).toEqual(['2nd role', '3rd role', '4th role', '11th role', '21st role', '22nd role'])
     })
 })
 

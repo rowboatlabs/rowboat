@@ -101,6 +101,14 @@ describe('a position’s panel', () => {
         expect(field('Reports to')).toHaveTextContent('someone you can’t see')
     })
 
+    it('says which of its holder’s roles a box is, after their first (2026-12-04)', () => {
+        const { unmount } = mount('p-fe-1')
+        expect(field('Who').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        unmount()
+        mount('p-be-lead')
+        expect(field('Who').querySelector('[data-role-ordinal]')).toBeNull()
+    })
+
     it('says no one is in an empty box from before, without calling it open (2026-12-03)', () => {
         mount('p-sdr-3')
         expect(field('Who')).toHaveTextContent('No one')

@@ -346,6 +346,34 @@ describe('the tree', () => {
   });
 });
 
+describe('one member on one line of reporting (2026-12-04)', () => {
+  it('a member holds boxes side by side, never one below another, however deep or however it gets there', async () => {
+    const { head } = await makeTeam('loops', [
+      { op: 'create_position', ref: 'new:ada', title: 'Ada', reportsTo: 'new:head', holder: scout.id },
+      { op: 'create_position', ref: 'new:mid', title: 'Middle', reportsTo: 'new:ada', holder: 'tushar' },
+      { op: 'create_position', ref: 'new:leaf', title: 'Leaf', reportsTo: 'new:mid', holder: 'priya' },
+    ]);
+    const c = await chart();
+    const [ada, mid, leaf] = ['Ada', 'Middle', 'Leaf'].map((t) => titled(c, t).id);
+    // Directly under itself, and deep under itself: by a new box, a fill, and a move.
+    expect((await refused([{ op: 'create_position', title: 'Again', reportsTo: mid, holder: scout.id }])).message).toBe(`${scout.displayName} is already above Tushar`);
+    expect((await refused([{ op: 'create_position', title: 'Again', reportsTo: leaf, holder: scout.id }])).message).toBe(`${scout.displayName} is already above Priya`);
+    expect((await refused([{ op: 'update_position', position: leaf, holder: scout.id }])).message).toBe(`${scout.displayName} is already above Tushar`);
+    // Above itself: a box of its moved over the one it holds, and the whole subtree under its other box.
+    const other = await apply([{ op: 'create_position', ref: 'new:o', title: 'Other', reportsTo: head, holder: scout.id }]);
+    const o = other.created.positions['new:o']!;
+    expect((await refused([{ op: 'update_position', position: ada, reportsTo: o }])).message).toBe(`${scout.displayName} cannot report to ${scout.displayName}`);
+    expect((await refused([{ op: 'update_position', position: o, reportsTo: leaf }])).status).toBe(400);
+    // Side by side is fine, and so is a proposal checked the same way.
+    expect(titled((await apply([{ op: 'create_position', title: 'Beside', reportsTo: head, holder: 'priya' }])).chart, 'Beside')).toMatchObject({ holder: 'priya', reportsTo: head });
+    const { space } = await makeTeam('loops-proposed');
+    await arjun().post(`/v1/spaces/${space}/members`, { memberIds: [scout.id], actingMode: 'direct' });
+    const bad = await scoutTools.callTool({ name: 'propose_chart', arguments: { spaceId: space, ops: [{ op: 'create_position', title: 'Loop', reportsTo: leaf, holder: scout.id }] } });
+    expect(bad.isError).toBe(true);
+    expect(JSON.stringify(bad.content)).toContain('is already above');
+  });
+});
+
 describe('who may change the chart', () => {
   it('a person, acting directly: an agent on its own key and a person’s assistant are refused', async () => {
     const ops: ChartOp[] = [{ op: 'create_position', title: 'by-agent', holder: 'arjun' }];

@@ -5,6 +5,7 @@ import { spaces } from '@x/shared'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { memberLabel } from '@/lib/spaces-direct'
 import { countHolders, holderKind, holdersLine, positionsBelow, positionWork } from '@/lib/spaces-chart'
+import { roleLabel, roleOrdinals } from '@/lib/spaces-chart-draft'
 import { cn } from '@/lib/utils'
 import '@/styles/spaces-chart.css'
 
@@ -423,7 +424,11 @@ function PositionBox({ position, view, folding, elbow = false }: { position: Pos
                 {dri && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                 {edit && <span className="relative z-10 ml-auto flex shrink-0 items-center">{edit.positionMenu(position)}</span>}
             </div>
-            <PositionHolder position={position} member={member} orgId={view.orgId} />
+            <span className="flex min-w-0 items-center gap-1.5">
+                <PositionHolder position={position} member={member} orgId={view.orgId} />
+                {/* Someone in more than one box: each after their first says which (2026-12-04), quiet as the Agent tag. */}
+                {view.roles.has(position.id) && <ChartTag data-role-ordinal>{roleLabel(view.roles.get(position.id)!)}</ChartTag>}
+            </span>
             {loose
                 ? <p data-loose-note className="text-[11.5px] leading-snug text-[var(--stream-you-ink)]">Not connected — drag it onto whom it reports to</p>
                 : position.holder && <PositionWorkLine position={position} />}
@@ -567,6 +572,8 @@ interface CanvasView {
     chart: Chart
     /** The chart's teams by id, for what a box asks of its channel. */
     teams: ReadonlyMap<string, Team>
+    /** Which box is someone's 2nd, 3rd… role (2026-12-04). */
+    roles: ReadonlyMap<string, number>
     members: ReadonlyMap<string, Member>
     filter: ChartFilter
     selected: string | undefined
@@ -621,6 +628,8 @@ export function ChartCanvas({ orgId, chart, members, filter, selected, onOpenPos
     const view = useMemo<CanvasView>(() => ({
         orgId, chart, members, filter, selected, collapsed, selectedLine, onOpenPosition, onOpenChannel, edit,
         teams: new Map(chart.teams.map((t) => [t.id, t])),
+        // A loose box is in the page only: it is no one's role yet.
+        roles: roleOrdinals({ positions: chart.positions.filter((p) => !isLoose(p.id)) }),
         onSelectLine: setSelectedLine,
         onToggleCollapsed: (id) => setCollapsed((set) => toggle(set, id)),
     }), [orgId, chart, members, filter, selected, collapsed, selectedLine, onOpenPosition, onOpenChannel, edit])

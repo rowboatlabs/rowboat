@@ -251,6 +251,20 @@ describe('the chart as a draft', () => {
         expect(ops()).toEqual([{ op: 'unname_team', team: 'sales' }])
     })
 
+    it('refuses a drop that would put someone below a box they hold, and leaves the draft as it was (2026-12-04)', () => {
+        mount()
+        drag(tile('arjun'), box('p-fe-1'))
+        expect(toast).toHaveBeenCalledWith('Arjun is already above Scout.', 'info')
+        expect(ops()).toEqual([])
+    })
+
+    it('flags a proposal that puts someone below themselves as a problem on the lower box', () => {
+        mount([{ op: 'update_position', position: 'p-sales', reportsTo: 'p-ops' }])
+        expect(box('p-sdr-1')).toHaveAttribute('data-problem', 'true')
+        fireEvent.click(document.querySelector<HTMLElement>('[data-draft-problems]')!)
+        expect(within(screen.getByRole('dialog')).getByRole('region', { name: 'Problems' })).toHaveTextContent('Priya is already below Arjun.')
+    })
+
     it('renames a role where it stands', () => {
         mount()
         fireEvent.doubleClick(within(box('p-sales')).getByRole('button', { name: 'Head of Sales' }))

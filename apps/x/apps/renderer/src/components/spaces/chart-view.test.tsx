@@ -178,8 +178,8 @@ describe('the chart edited in place', () => {
     it('makes whoever is dropped on a box report to it, titled after them, as one batch; Undo removes it by the id Harbor gave it', async () => {
         mount()
         await screen.findByRole('region', { name: 'Team product' })
-        drag(tile('scout'), box('p-be-lead'))
-        await waitFor(() => expect(sent('spaces:applyChart')).toEqual([[{ op: 'create_position', ref: 'new:p001', title: 'Scout', reportsTo: 'p-be-lead', holder: 'scout' }]]))
+        drag(tile('quill'), box('p-be-lead'))
+        await waitFor(() => expect(sent('spaces:applyChart')).toEqual([[{ op: 'create_position', ref: 'new:p001', title: 'Quill', reportsTo: 'p-be-lead', holder: 'quill' }]]))
         expect(vi.mocked(toast).mock.calls.at(-1)!.slice(0, 2)).toEqual(['1 box added applied', 'success'])
         // No title to type: it is applied as it is dropped.
         expect(screen.queryByLabelText('Role')).toBeNull()
@@ -310,13 +310,52 @@ describe('the chart edited in place', () => {
         // Priya is an SDR and the Ops Lead: above no one in frontend. She is in #sales.
         render(<ChartView org={{ ...org, memberId: 'priya' } as unknown as OrgWithSpaces} onOpenSpace={onOpenSpace} />)
         await screen.findByRole('region', { name: 'Team product' })
-        drag(tile('tushar'), box('p-fe-2'), { altKey: true })
+        drag(tile('gagan'), box('p-fe-2'), { altKey: true })
         const dialog = await screen.findByRole('dialog', { name: 'Review and propose' })
         expect(dialog.querySelector('[data-review-summary]')).toHaveTextContent('1 change.')
-        expect(within(dialog).getByRole('region', { name: 'Who replaces whom' })).toHaveTextContent('Frontend Engineer: Quill → Tushar.')
+        expect(within(dialog).getByRole('region', { name: 'Who replaces whom' })).toHaveTextContent('Frontend Engineer: Quill → Gagan.')
         fireEvent.click(within(dialog).getByRole('button', { name: 'Propose' }))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:proposeChart', { orgId: 'org', spaceId: 's-sales', ops: [{ op: 'update_position', position: 'p-fe-2', holder: 'tushar' }] }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:proposeChart', { orgId: 'org', spaceId: 's-sales', ops: [{ op: 'update_position', position: 'p-fe-2', holder: 'gagan' }] }))
         expect(sent('spaces:applyChart')).toEqual([])
+    })
+
+    it('refuses every gesture that would put someone below a box they hold, in words, and sends nothing (2026-12-04)', async () => {
+        mount()
+        await screen.findByRole('region', { name: 'Team product' })
+        const refused = (text: string) => expect(toast).toHaveBeenLastCalledWith(text, 'info')
+        // A drop on a box: Arjun, the Product Manager, onto Tushar, who reports to him.
+        drag(tile('arjun'), box('p-fe-lead'))
+        refused('Arjun is already above Tushar.')
+        // Alt-drop: Tushar into the box of Quill, who reports to him.
+        drag(tile('tushar'), box('p-fe-2'), { altKey: true })
+        refused('Tushar cannot report to Tushar.')
+        // Replace with…: Scout into the Product Manager's box, above Tushar and the Frontend Engineer box Scout holds under him.
+        menu('p-pm')
+        fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Replace with…' }), { key: 'ArrowRight' })
+        fireEvent.click(await screen.findByRole('menuitem', { name: /^Scout/ }))
+        refused('Scout is already below Tushar.')
+        // A handle onto a box: Scout's Backend Lead box under his own Frontend Engineer box.
+        drag(handle('p-be-lead'), box('p-fe-1'))
+        refused('Scout cannot report to Scout.')
+        // Reports to…: the Head of Sales (Arjun) under Tushar, who reports to Arjun's other box.
+        menu('p-sales')
+        fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Reports to…' }), { key: 'ArrowRight' })
+        fireEvent.click(await screen.findByRole('menuitem', { name: /^Frontend Lead/ }))
+        refused('Arjun is already above Tushar.')
+        // A loose agent connected: Scout, onto his own Frontend Engineer box. It stays loose.
+        drag(tile('scout'), canvas())
+        drag(document.querySelector<HTMLElement>('[data-loose] [data-connect]')!, box('p-fe-1'))
+        refused('Scout cannot report to Scout.')
+        expect(document.querySelector('[data-loose="true"]')).not.toBeNull()
+        expect(sent('spaces:applyChart')).toEqual([])
+    })
+
+    it('still shows Harbor’s own words when it refuses a loop the app did not see', async () => {
+        refusal = 'Ada is already above Scout'
+        mount()
+        await screen.findByRole('region', { name: 'Team product' })
+        drag(tile('tushar'), box('p-sdr-2'), { altKey: true })
+        await waitFor(() => expect(toast).toHaveBeenCalledWith('Ada is already above Scout', 'error'))
     })
 
     it('says nothing of positions, seats or vacancies in what it shows (2026-12-03)', async () => {

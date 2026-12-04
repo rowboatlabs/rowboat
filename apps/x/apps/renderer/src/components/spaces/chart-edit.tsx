@@ -9,7 +9,7 @@ import { TeamDialog } from '@/components/spaces/chart-team-dialog'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { canHoldPosition, positionsBelow } from '@/lib/spaces-chart'
 import {
-    addPosition, fillPosition, movePosition, removePosition, renamePosition,
+    addPosition, fillPosition, movePosition, newHolderConflict, removePosition, renamePosition,
     type DraftChart, type DraftPosition, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 export { isLoose } from '@/components/spaces/chart-canvas'
@@ -103,7 +103,18 @@ export function useChartEditing(o: ChartEditing): {
     accepting: (target: ChartDropTarget) => boolean
     dialogs: ReactNode
 } {
-    const { org, draft, roster, members, facts, act } = o
+    const { org, draft, roster, members, facts } = o
+    /**
+     * Every gesture, refused before it is sent when it would put someone below
+     * a box they already hold, at any depth (2026-12-04, Arjun: Ada dragged in
+     * twice, Scout's manager and Scout's report). Harbor refuses it too.
+     */
+    const act = (gesture: (d: DraftChart) => Gesture): string | undefined => o.act((d) => {
+        const result = gesture(d)
+        if ('refused' in result) return result
+        const loop = newHolderConflict(d, result.draft, (id) => titleFor(members, id))
+        return loop ? { refused: loop } : result
+    })
     const [renaming, setRenaming] = useState<string | null>(null)
     const [teamFor, setTeamFor] = useState<string | null>(null)
     const [loose, setLoose] = useState<LooseBox[]>([])

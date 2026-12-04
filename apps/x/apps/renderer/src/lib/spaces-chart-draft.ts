@@ -619,6 +619,125 @@ export function unnameTeam(draft: DraftChart, teamId: string): Gesture {
     return { draft: settle({ ...draft, teams: draft.teams.filter((o) => o.id !== teamId) }) }
 }
 
+// --- one member above and below themselves ---------------------------------------------------
+
+/**
+ * One member holding a box below another box they hold (2026-12-04, Arjun:
+ * Ada dragged in twice, managing Scout and reporting to Scout): `upper` is
+ * the box above, `lower` the one below it, at any depth.
+ */
+export interface HolderConflict {
+    memberId: string
+    upper: string
+    lower: string
+}
+
+/** The boxes from one up to the top, itself first, as far as this reader can see. */
+function chainUp(byId: ReadonlyMap<string, Pick<spaces.Position, 'id' | 'reportsTo'>>, id: string): string[] {
+    const out: string[] = []
+    let at: string | undefined = id
+    for (let depth = 0; at !== undefined && depth < 200; depth++) {
+        if (out.includes(at)) break
+        out.push(at)
+        at = byId.get(at)?.reportsTo
+    }
+    return out
+}
+
+/**
+ * Every member who holds a box anywhere below another box they hold: each
+ * lower box with the nearest box above it that the same member holds.
+ * Harbor refuses such a chart (`<Name> is already above <Name>`); the app
+ * says so before a gesture is sent.
+ */
+export function holderConflicts(chart: Pick<Chart, 'positions'>): HolderConflict[] {
+    const byId = new Map(chart.positions.map((p) => [p.id, p]))
+    const out: HolderConflict[] = []
+    for (const p of chart.positions) {
+        if (!p.holder) continue
+        const above = chainUp(byId, p.id).slice(1).find((id) => byId.get(id)?.holder === p.holder)
+        if (above) out.push({ memberId: p.holder, upper: above, lower: p.id })
+    }
+    return out
+}
+
+const conflictKey = (c: HolderConflict): string => `${c.memberId}/${c.upper}/${c.lower}`
+
+/**
+ * What a member is refused, in words, for a conflict a change made: "Ada is
+ * already above Scout" when the box that moved or was made is the lower one
+ * (Scout holds the box it would report to), "Ada is already below Scout"
+ * when it is the upper one, or a box moved in between (Ada's lower box is
+ * under Scout's). A box with no one in it is named by its title.
+ */
+export function conflictWords(after: Pick<Chart, 'positions'>, conflict: HolderConflict, changed: ReadonlySet<string>, nameOf: (memberId: string) => string): string {
+    const byId = new Map(after.positions.map((p) => [p.id, p]))
+    const path = chainUp(byId, conflict.lower)
+    const top = path.indexOf(conflict.upper)
+    const between = path.slice(0, top + 1)
+    const who = nameOf(conflict.memberId)
+    const named = (id: string | undefined): string | undefined => {
+        const box = id ? byId.get(id) : undefined
+        if (!box) return undefined
+        if (box.holder === conflict.memberId) return undefined
+        return box.holder ? nameOf(box.holder) : box.title
+    }
+    const self = `${who} cannot report to ${who}.`
+    if (changed.has(conflict.upper)) {
+        // Put in a box above one they hold: the box it would sit above is the next one down the path.
+        const under = named(between[between.length - 2])
+        return under ? `${who} is already below ${under}.` : self
+    }
+    // The changed box nearest the top, below the upper box: the lower one itself, or one moved in between.
+    const moved = [...between].reverse().find((id) => id !== conflict.upper && changed.has(id)) ?? conflict.lower
+    if (moved === conflict.lower) {
+        const manager = named(path[1])
+        return manager ? `${who} is already above ${manager}.` : self
+    }
+    const middle = named(moved)
+    return middle ? `${who} is already below ${middle}.` : self
+}
+
+/** The first conflict `after` has that `before` did not, in words; null when the change makes none. */
+export function newHolderConflict(before: Pick<Chart, 'positions'>, after: Pick<Chart, 'positions'>, nameOf: (memberId: string) => string): string | null {
+    const had = new Set(holderConflicts(before).map(conflictKey))
+    const fresh = holderConflicts(after).find((c) => !had.has(conflictKey(c)))
+    if (!fresh) return null
+    const was = new Map(before.positions.map((p) => [p.id, p]))
+    const changed = new Set(after.positions.filter((p) => {
+        const b = was.get(p.id)
+        return !b || b.holder !== p.holder || (b.reportsTo ?? null) !== (p.reportsTo ?? null)
+    }).map((p) => p.id))
+    return conflictWords(after, fresh, changed, nameOf)
+}
+
+/**
+ * Which of a member's boxes is their 2nd, 3rd… role (2026-12-04): their
+ * boxes nearest the top first (depth, then id), the first left unmarked.
+ */
+export function roleOrdinals(chart: Pick<Chart, 'positions'>): Map<string, number> {
+    const byId = new Map(chart.positions.map((p) => [p.id, p]))
+    const byHolder = new Map<string, Array<{ id: string; depth: number }>>()
+    for (const p of chart.positions) {
+        if (!p.holder) continue
+        byHolder.set(p.holder, [...(byHolder.get(p.holder) ?? []), { id: p.id, depth: chainUp(byId, p.id).length }])
+    }
+    const out = new Map<string, number>()
+    for (const boxes of byHolder.values()) {
+        if (boxes.length < 2) continue
+        boxes.sort((a, b) => a.depth - b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        boxes.forEach((b, at) => { if (at > 0) out.set(b.id, at + 1) })
+    }
+    return out
+}
+
+/** "2nd role", "3rd role", "11th role". */
+export function roleLabel(n: number): string {
+    const tens = n % 100
+    const suffix = tens >= 11 && tens <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
+    return `${n}${suffix} role`
+}
+
 // --- problems the app can already see -------------------------------------------------------
 
 export interface DraftProblem {
@@ -711,6 +830,13 @@ export function draftProblems(
             }
             up = positions.get(up)?.reportsTo
         }
+    }
+    // One member above and below themselves (2026-12-04): a conflict the chart did not have.
+    const had = new Set(holderConflicts(chart).map(conflictKey))
+    const changedNow = new Set(changed.positions)
+    for (const c of holderConflicts(draft)) {
+        if (had.has(conflictKey(c))) continue
+        problems.push({ text: conflictWords(draft, c, changedNow, nameOf), positionIds: [c.lower] })
     }
     for (const skip of extra.skipped ?? []) problems.push({ text: `One of these changes cannot be drawn (${skip.why}). Harbor will refuse it as it is.` })
     const opCount = extra.opCount ?? 0

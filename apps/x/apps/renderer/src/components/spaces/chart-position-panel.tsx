@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ExternalLink, FileText, Hash, Loader2, Lock, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
@@ -6,6 +6,7 @@ import { ChartTag } from '@/components/spaces/chart-canvas'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { otherPositionsOf } from '@/lib/spaces-chart'
+import { roleLabel, roleOrdinals } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import { TASK_STATUS_LABEL, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
@@ -147,6 +148,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     const runs = holder !== undefined && team?.autonomous === true && team.dri === position.holder
     const above = spaces.reportsTo(chart, position)
     const reports = spaces.directReports(chart, position.id)
+    const roles = useMemo(() => roleOrdinals(chart), [chart])
     const others = otherPositionsOf(chart, position)
     const tasks = useSpaceTasks(orgId, spaceId ?? '')
     const [tasksError, setTasksError] = useState<string | null>(null)
@@ -188,6 +190,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
                             {position.holder === selfId && <span className="text-xs text-muted-foreground">you</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
+                            {roles.has(position.id) && <ChartTag data-role-ordinal>{roleLabel(roles.get(position.id)!)}</ChartTag>}
                             {runs && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                         </span>
                     ) : <span className="text-muted-foreground">No one</span>}

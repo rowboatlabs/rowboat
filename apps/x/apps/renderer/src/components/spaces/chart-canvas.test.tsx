@@ -128,6 +128,17 @@ describe('the org chart canvas', () => {
         expect(box('p-sdr-3').querySelector('.space-task-dot, .space-chart-idle')).toBeNull()
     })
 
+    it('marks a member’s boxes after their first with a quiet role tag, nearest the top first (2026-12-04)', () => {
+        mount()
+        expect(box('p-be-lead').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-fe-1').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-pm').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-sales').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-ops').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-sdr-1').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-sdr-3').querySelector('[data-role-ordinal]')).toBeNull()
+    })
+
     it('dims the other kind under People and Agents, and never an empty box', () => {
         const { rerender } = mount(sampleChart(), { filter: 'people' })
         expect(box('p-be-lead')).toHaveAttribute('data-dim', 'true')
