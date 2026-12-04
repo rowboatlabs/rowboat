@@ -48,17 +48,20 @@ const model = createServer(async (req, res) => {
     const last = body.messages.at(-1);
     const history = JSON.stringify(body.messages);
     const lastCall = body.messages.findLast((m: { role: string }) => m.role === 'assistant')?.tool_calls?.at(-1);
-    const postTool = body.tools.find((t: { function: { name: string } }) => t.function.name.endsWith('post_message'))?.function.name;
+    const toolNames: string[] = body.tools.map((t: { function: { name: string } }) => t.function.name);
+    const postTool = toolNames.find((tool) => tool.endsWith('post_message')) ?? toolNames.find((tool) => tool === 'tool_call');
     const post = (text: string) => {
       // Use the destination Hermes actually gave the model, including when the process wakes it again (2026-12-04).
       const address = history.match(/spaceId ([0-9A-HJKMNP-TV-Z]{26}), threadRoot ([0-9A-HJKMNP-TV-Z]{26})/);
-      if (!postTool) throw new Error('Rowboat post_message is missing from the tools available to Hermes');
+      if (!postTool) throw new Error('Hermes has no Rowboat send tool. Available tools: ' + toolNames.join(', '));
       const previous = body.messages.flatMap((m: { tool_calls?: { function: { name: string; arguments: string } }[] }) => m.tool_calls ?? [])
         .findLast((call: { function: { name: string } }) => call.function.name === postTool);
-      const destination = address ? { spaceId: address[1], threadRoot: address[2] } : JSON.parse(previous?.function.arguments ?? '{}');
+      const previousArgs = JSON.parse(previous?.function.arguments ?? '{}');
+      const destination = address ? { spaceId: address[1], threadRoot: address[2] } : previousArgs.calls?.[0]?.arguments ?? previousArgs;
       if (!destination.spaceId || !destination.threadRoot) throw new Error('Hermes did not receive a Rowboat reply address');
       name = postTool;
-      command = { spaceId: destination.spaceId, threadRoot: destination.threadRoot, body: text };
+      const args = { spaceId: destination.spaceId, threadRoot: destination.threadRoot, body: text };
+      command = name === 'tool_call' ? { calls: [{ name: 'mcp__rowboat__post_message', arguments: args }] } : args;
     };
     if (last.role === 'tool' && lastCall?.function?.name === postTool) {
       content = 'I posted the answer.';
