@@ -8,9 +8,10 @@ export function wakeForPlugin(env: ConnectorEnv, api: () => Promise<MaritimeApi>
   let pending: Promise<void> | undefined;
   const check = async () => {
     const work = (await env.service.listAgentInvocations(env.ctx)).filter(i => i.state === 'pending');
-    if (stopped || !work.length) return;
-    const online = env.service.agentConnected(env.agent.id);
-    const refusal = online ? undefined : await env.service.adapterTurnRefusal(env.agent.id);
+    // 2026-12-04: reapplying the Maritime environment can restart Hermes in the middle of the turn it just accepted.
+    if (stopped || !work.length || env.service.agentConnected(env.agent.id)) return;
+    const refusal = await env.service.adapterTurnRefusal(env.agent.id);
+    if (stopped || env.service.agentConnected(env.agent.id)) return;
     if (refusal) {
       for (const i of work) await env.service.failPendingInvocation(env.ctx, i.id, refusal);
       return;

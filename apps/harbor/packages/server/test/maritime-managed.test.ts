@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes, type AgentHosting, type AgentListing, type Invocation, type Member, type Message } from '@rowboat/spaces-protocol';
 import { MemoryBlobStore } from '../src/blobs.js';
 import { maritimePlatform } from '../src/connectors/maritime/index.js';
@@ -161,8 +161,10 @@ describe('managed Maritime agents', () => {
 
     await org.as('dev-ramnique').post(`/v1/spaces/${org.spaceId}/members`, { memberIds: [agent.id], actingMode: 'direct' });
     fake.nextTurn = hermesTurn('Hello from a managed VM.');
+    using configure = vi.spyOn(org.harbor.service, 'ensureHermesConnection');
     const { message, invocations } = await org.post(`${mention(agent)} say hello`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
+    expect(configure).not.toHaveBeenCalledWith(agent.id);
     expect((await org.thread(message.id)).filter((m) => m.author.memberId === agent.id)).toEqual([]);
     expect(fake.submits().some(x => x.script.includes('hermes chat --query-file'))).toBe(false);
   });
