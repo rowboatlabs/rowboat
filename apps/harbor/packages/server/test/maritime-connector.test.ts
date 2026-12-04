@@ -213,12 +213,11 @@ describe('the Maritime connector with Hermes', () => {
     const key = execution.script.match(/ROWBOAT_AGENT_KEY='(rbk_[^']+)'/)![1]!;
     expect((await org.as(key).get('/v1/me')).status).toBe(200); // the VM acts as the agent
 
-    const reply = (await org.thread(message.id)).find((m) => m.author.memberId === scout.id)!;
-    expect(reply.body).toBe('The deploy is green.');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id)).toEqual([]);
     await vi.waitFor(async () => expect(await org.reactions(message.id)).toEqual([]));
   });
 
-  it('answers and accepts a follow-up while the catalogue is stalled, then publishes the refreshed choices', async () => {
+  it('finishes and accepts a follow-up while the catalogue is stalled, then publishes the refreshed choices', async () => {
     // Establish a completed refresh in this test before stalling the next one (2026-11-01).
     fake.files.set('/opt/data/rowboat/models.json', JSON.stringify({ models: ['baseline-a', 'baseline-b'] }));
     fake.nextTurn = hermesTurn('Initial catalogue ready.');
@@ -236,7 +235,7 @@ describe('the Maritime connector with Hermes', () => {
       const catalog = await until(async () => fake.catalogs().slice(before).find((e) => e.status === 'running'), 'stalled catalogue');
       expect((await org.invocation(invocations[0]!.id))?.state).toBe('done');
       expect(await org.reactions(message.id)).toEqual([]);
-      expect((await org.thread(message.id)).map((m) => m.body)).toEqual(['Ready before the catalogue.']);
+      expect((await org.thread(message.id)).map((m) => m.body)).toEqual([]);
       const submission = fake.received.find((r) => r.path.endsWith('/exec') && JSON.stringify(r.body?.command).includes('/rowboat/models.json'))!;
       expect(submission.body).toMatchObject({ detached: true, timeout: 45 });
 
@@ -253,9 +252,7 @@ describe('the Maritime connector with Hermes', () => {
         const { body } = await org.as('dev-harsh').get(`/v1/agents/${scout.id}/capabilities`);
         return body.capabilities.options.find((o: { key: string }) => o.key === 'model')?.choices[0]?.id === 'fast-model';
       }, 'new model choices');
-      expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual([
-        'Ready before the catalogue.', 'The follow-up also finishes.',
-      ]);
+      expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual([]);
     } finally {
       fake.holdCatalog = false;
       for (const e of fake.catalogs()) if (e.status === 'running') Object.assign(e, { status: 'completed', exitCode: 0 });
@@ -317,7 +314,7 @@ describe('the Maritime connector with Hermes', () => {
       await fake.play(fake.submits().at(-1)!, hermesTurn('The answer still arrives.'));
       expect((await org.ended(invocations[0]!.id)).state).toBe('done');
       await vi.waitFor(() => expect(reactions).toHaveBeenCalledTimes(1));
-      expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual(['The answer still arrives.']);
+      expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual([]);
     } finally {
       reactions.mockRestore();
     }
@@ -339,7 +336,7 @@ describe('the Maritime connector with Hermes', () => {
     expect(prompt).toContain('Earlier in this thread:\n[@Harsh](#member:harsh): it runs at nine');
     expect(prompt).not.toContain('watch the checkout job');
     const replies = (await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body);
-    expect(replies).toEqual(['Noted.', 'Will do.']);
+    expect(replies).toEqual([]);
   });
 
   it('takes Maritime’s "already running" for awake: a turn on an agent that is up runs at once', async () => {
@@ -347,7 +344,7 @@ describe('the Maritime connector with Hermes', () => {
     fake.nextTurn = hermesTurn('Still here.');
     const { message, invocations } = await org.post(`${mention(scout)} still there?`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === scout.id)!.body).toBe('Still here.');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id)).toEqual([]);
   });
 
   it('waits out the plan’s awake limit, saying so', async () => {
@@ -452,7 +449,7 @@ describe('the Maritime connector with the coding agents', () => {
     );
     expect(fake.catalogs().at(-1)!.script).toContain('cp "$CODEX_HOME/models_cache.json" /data/rowboat/models.json');
     expect(fake.submits().at(-1)!.files.prompt).toBe(`/data/rowboat/${invocations[0]!.id}.prompt`);
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === codex.id)!.body).toBe('Tests pass.');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === codex.id)).toEqual([]);
     await vi.waitFor(async () => expect(await org.reactions(message.id)).toEqual([]));
     expect(reports.mock.calls.map(([, , u]) => ('activity' in u ? u.activity : undefined))).toContain('is running `npm test`');
     reports.mockRestore();
@@ -462,6 +459,7 @@ describe('the Maritime connector with the coding agents', () => {
     expect((await org.ended(second[0]!.id)).state).toBe('done');
     const script = fake.submits().at(-1)!.script;
     expect(script).toContain("codex exec resume '01a1-thread'");
+    expect(fake.lastPrompt()).not.toContain('Once per session');
     expect(script).toContain("-m 'gpt-5.5'");
     expect(script).toContain(`-c 'model_reasoning_effort="high"'`);
   });
@@ -476,7 +474,7 @@ describe('the Maritime connector with the coding agents', () => {
     expect(first).toContain('--output-format stream-json --verbose --dangerously-skip-permissions --mcp-config /data/rowboat/mcp.json');
     expect(first).toContain('export IS_SANDBOX=1 CLAUDE_CONFIG_DIR=/data/.claude');
     expect(first).toContain('"url":"http://localhost:');
-    expect((await org.thread(message.id)).find((m) => m.author.memberId === claude.id)!.body).toBe('Here is the diff.');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === claude.id)).toEqual([]);
 
     fake.nextTurn = claudeTurn('Done.', { session: 'ses-1' });
     const { invocations: second } = await org.post(`${mention(claude)} and the tests`, { threadRoot: message.id });
@@ -506,7 +504,7 @@ describe('the Maritime connector after a restart', () => {
     org.spaceId = spaceId;
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual(['Done while you were away.']);
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual([]);
     expect(fake.submits()).toHaveLength(submits);
     await vi.waitFor(async () => expect(await org.reactions(message.id)).toEqual([]));
     await org.harbor.close();
@@ -532,7 +530,7 @@ describe('the Maritime connector after a restart', () => {
     org.spaceId = spaceId;
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual(['Finished, then forgotten.']);
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === scout.id).map((m) => m.body)).toEqual([]);
     await vi.waitFor(async () => expect(await org.reactions(message.id)).toEqual([]));
     await org.harbor.close();
     await store.db.close();

@@ -33,6 +33,6 @@ describe('Claude Code on Maritime', () => {
       { type: 'assistant', message: { content: [{ type: 'text', text: error }] }, parent_tool_use_id: null },
       { type: 'result', subtype: 'success', is_error: true, result: error, session_id: 's1' },
     ].map((e) => JSON.stringify(e)).join('\n');
-    expect(claude.read(out, undefined, '', 1)).toEqual({ failure: error, session: 's1' });
+    expect(claude.read(out, undefined, '', 1)).toEqual({ completed: true, failure: error, session: 's1' });
   });
 });

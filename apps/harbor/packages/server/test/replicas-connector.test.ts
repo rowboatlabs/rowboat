@@ -173,7 +173,24 @@ describe('the Replicas connector', () => {
     const prompt = String(send.body!.message);
     expect(prompt.startsWith(`${mention(claude)} also add a test`)).toBe(true);
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
+    expect(prompt).not.toContain('Once per session');
+    expect(prompt).toContain(`spaceId ${org.spaceId} and threadRoot ${message.id}`);
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
+  });
+
+  it('restores guidance and thread context when Replicas replaces the workspace', async () => {
+    const first = await org.post(`${mention(claude)} original request`);
+    await org.ended(first.invocations[0]!.id);
+    const root = first.message.id;
+    const workspace = [...fake.workspaces.values()].find((w) => w.name === `spaces-${root}`)!;
+    for (const stream of workspace.streams) stream.end();
+    fake.workspaces.delete(workspace.id);
+    const next = await org.post(`${mention(claude)} follow-up`, { threadRoot: root });
+    expect((await org.ended(next.invocations[0]!.id)).state).toBe('done');
+    const prompt = String(fake.creates().at(-1)!.body!.message);
+    expect(prompt).toContain('Once per session');
+    expect(prompt).toContain('original request');
+    expect(prompt).toContain(`spaceId ${org.spaceId} and threadRoot ${root}`);
   });
 
   it('delivers explicit posts during and after a turn, and keeps the recap in Replicas', async () => {
@@ -221,8 +238,8 @@ describe('the Replicas connector', () => {
     const prompt = String(fake.sends().at(-1)!.body!.message);
     expect(prompt.startsWith('/plan pair with [@Ramnique](#member:ramnique) on it')).toBe(true); // its mention goes only before a command, so Replicas runs it
     expect(prompt).toContain('Earlier in this thread:\n[@Ramnique](#member:ramnique): [@Harsh](#member:harsh) can you check the totals?');
-    expect(prompt).toContain(`You are [@Claude](#member:${claude.id}), a teammate on Rowboat, a team chat. [@Harsh](#member:harsh) wrote the message above to you in the space "Payments"`);
-    expect(prompt).toContain('Agents see only messages that mention them');
+    expect(prompt).toContain('[@Harsh](#member:harsh) in the space "Payments"');
+    expect(prompt).not.toContain('Agents see only messages that mention them');
   });
 
   it('keeps a mention of the agent in mid-sentence, so the request has no blank in it', async () => {

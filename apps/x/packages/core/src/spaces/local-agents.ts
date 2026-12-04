@@ -15,7 +15,8 @@ import {
   type Message,
 } from '@rowboat/spaces-protocol';
 import { SpacesClient, SpacesLive, SpacesRequestError } from '@x/spaces-client';
-import type { McpServer } from '@agentclientprotocol/sdk';
+import { z } from 'zod';
+import type { McpServer, RequestPermissionRequest } from '@agentclientprotocol/sdk';
 import type { SpacesLocalAgent } from '@x/shared/dist/spaces.js';
 import { WorkDir } from '../config/config.js';
 import type { ApprovalPolicy, CodeRunEvent, CodingAgent, PermissionAsk, PermissionDecision } from '../code-mode/acp/types.js';
@@ -132,30 +133,27 @@ export async function adoptLegacyRecords(): Promise<void> {
   }
 }
 
-function seenKey(agentId: string, threadRootId: string): string {
-  return `${agentId}/${threadRootId}`;
+function seenKey(agentId: string, threadRootId: string, sessionId: string): string {
+  return `${agentId}/${threadRootId}/${sessionId}`;
 }
 
-// --- the reply ----------------------------------------------------------------
+// A voice huddle can publish its answer to its source thread. Recognize the authenticated MCP
+// call in the adapter's permission metadata; display titles can also describe arbitrary tools (2026-12-03).
+const huddleMessage = z.strictObject({ spaceId: z.string(), threadRoot: z.string(), body: z.string() });
+const claudePost = z.object({ claudeCode: z.object({
+  toolName: z.literal('mcp__rowboat-spaces__post_message'), mcpServer: z.object({ name: z.literal('rowboat-spaces') }),
+}) });
+const codexPost = z.object({ server_name: z.literal('rowboat-spaces'), request: z.object({
+  _meta: z.object({ codex_approval_kind: z.literal('mcp_tool_call'), tool_name: z.literal('post_message'), tool_params: huddleMessage }),
+}) });
 
-/**
- * The answer, from a turn's stream (pure; tested). A coding agent talks
- * between its tool calls ("Let me look at the tests…"); the reply is what it
- * said after its last one, or everything it said when that is empty.
- */
-export class ReplyCollector {
-  private segments: string[] = [''];
-
-  add(event: CodeRunEvent): void {
-    if (event.type === 'message' && event.role === 'agent') this.segments[this.segments.length - 1] += event.text;
-    else if (event.type === 'tool_call') this.segments.push('');
-  }
-
-  reply(): string {
-    const last = this.segments[this.segments.length - 1]!.trim();
-    if (last) return last;
-    return this.segments.map((s) => s.trim()).filter(Boolean).join('\n\n');
-  }
+export function mayPostHuddleAnswer(kind: LocalAgentKind, request: RequestPermissionRequest | undefined, spaceId: string, threadRoot: string): boolean {
+  if (!request?.options.some((option) => option.kind === 'allow_once')) return false;
+  const call = request.toolCall;
+  const args = kind === 'codex'
+    ? codexPost.safeParse(call.rawInput).data?.request._meta.tool_params
+    : claudePost.safeParse(call._meta).success && huddleMessage.safeParse(call.rawInput).data;
+  return Boolean(args && args.spaceId === spaceId && args.threadRoot === threadRoot);
 }
 
 /** One line for the thread, from a turn's event (pure; tested): what it is doing now, or nothing new. */
@@ -195,7 +193,6 @@ export function isHuddleQuestion(invocation: Pick<Invocation, 'options'>): boole
   return invocation.options?.[HUDDLE_QUESTION_OPTION] === 'question';
 }
 
-const MAX_BODY = 65_536;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 // --- one agent's connector ---------------------------------------------------
@@ -390,31 +387,34 @@ class LocalAgentRunner {
       // The owner's instructions (2026-10-29): Claude Code takes them as its system prompt; Codex takes
       // none from us, so they lead its message instead.
       const asSystemPrompt = record.kind === 'claude-code' && Boolean(invocation.instructions);
-      const prompt = await this.prompt(invocation, signal, asSystemPrompt);
       activity = `Starting ${label}`;
       await report(true);
 
-      const reply = new ReplyCollector();
       const manager = await resolveManager();
       // What the invoker picked in the composer, or its owner's default (2026-10-29); code mode applies each per turn.
       const picked = (key: string) => (typeof invocation.options?.[key] === 'string' ? (invocation.options[key] as string) : undefined);
       const model = picked('model');
       const effort = picked('effort');
       // A question sent from a voice huddle (docs/huddles.md, phase 3, 2026-11-24) is read-only: reads
-      // run on their own, and anything that would change something is refused without asking, so
-      // nothing happens that its owner didn't approve.
+      // run on their own. Its only write is the explicit answer to the call's own thread (2026-12-03).
       const readOnly = isHuddleQuestion(invocation);
+      let deliveredOffset: number | undefined;
       const result = await manager.runPrompt({
         runId: `spaces-local-${this.agentId}-${threadRootId}`,
         agent: ENGINE[record.kind],
         cwd: record.cwd,
-        prompt,
+        prompt: async (sessionId) => {
+          const prepared = await this.prompt(invocation, signal, asSystemPrompt, sessionId);
+          deliveredOffset = prepared.offset;
+          return prepared.text;
+        },
         policy: readOnly ? 'auto-approve-reads' : record.policy,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        ask: readOnly ? async () => 'reject' : (ask) => this.ask(invocation, ask, signal),
+        ask: readOnly
+          ? async (_ask, request) => !signal.aborted && mayPostHuddleAnswer(record.kind, request, spaceId, threadRootId) ? 'allow_once' : 'reject'
+          : (ask) => this.ask(invocation, ask, signal),
         onEvent: (event) => {
-          reply.add(event);
           const next = activityOf(event);
           if (next && next !== activity) {
             activity = next;
@@ -430,9 +430,7 @@ class LocalAgentRunner {
         await this.client.updateInvocation(invocation.id, { state: 'cancelled' });
         return;
       }
-      const body = reply.reply() || `${label} finished without saying anything.`;
-      const posted = await this.client.postMessage(spaceId, { threadRoot: threadRootId, body: clip(body, MAX_BODY), actingMode: 'direct' });
-      this.markSeen(threadRootId, posted.message.offset);
+      if (deliveredOffset !== undefined) this.markSeen(seenKey(this.agentId, threadRootId, result.sessionId), deliveredOffset);
       await this.client.updateInvocation(invocation.id, { state: 'done' });
     } finally {
       clearInterval(heartbeat);
@@ -451,12 +449,13 @@ class LocalAgentRunner {
    * coding connectors build theirs. Files are saved on this computer and
    * listed by path: the agent is right here.
    */
-  private async prompt(invocation: Invocation, signal: AbortSignal, instructionsInSystemPrompt: boolean): Promise<string> {
+  private async prompt(invocation: Invocation, signal: AbortSignal, instructionsInSystemPrompt: boolean, sessionId: string): Promise<{ text: string; offset?: number }> {
     const { spaceId, threadRootId } = invocation.conversation;
     const roster = await this.client.orgRoster().catch(() => ({ members: [] as Member[] }));
     const names = new Map(roster.members.map((m) => [m.id, m.displayName]));
     const trigger = await this.client.getMessage(spaceId, invocation.trigger.messageId).catch(() => undefined);
-    const after = readConfig().seen[seenKey(this.agentId, threadRootId)] ?? 0;
+    const key = seenKey(this.agentId, threadRootId, sessionId);
+    const after = readConfig().seen[key] ?? 0;
     const context: Message[] = [];
     if (trigger && trigger.id !== threadRootId) {
       const page = await this.client.listThread(spaceId, threadRootId, { afterOffset: after, limit: 100 }).catch(() => undefined);
@@ -467,11 +466,11 @@ class LocalAgentRunner {
         context.push(...earlier.slice(-50));
       }
     }
-    if (trigger) this.markSeen(threadRootId, trigger.offset);
 
     const text = buildPrompt({
       invocation,
       instructionsInSystemPrompt,
+      continuingSession: after > 0,
       agentId: this.agentId,
       context,
       names,
@@ -481,8 +480,8 @@ class LocalAgentRunner {
       earlierAttachments: [],
     });
     const files = await this.saveAttachments(invocation, [invocation.trigger.body, ...context.map((m) => m.body)], signal);
-    if (files.length === 0) return text;
-    return `${text}\n\nAttached files, saved on this computer:\n${files.map((f) => `- ${f}`).join('\n')}`;
+    const paths = files.length ? '\n\nAttached files, saved on this computer:\n' + files.map((f) => `- ${f}`).join('\n') : '';
+    return { text: text + paths, offset: trigger?.offset };
   }
 
   /** The thread's attachments, downloaded to a folder of this invocation's own. */
@@ -508,9 +507,8 @@ class LocalAgentRunner {
     return saved;
   }
 
-  private markSeen(threadRootId: string, offset: number): void {
+  private markSeen(key: string, offset: number): void {
     const config = readConfig();
-    const key = seenKey(this.agentId, threadRootId);
     if ((config.seen[key] ?? 0) >= offset) return;
     config.seen[key] = offset;
     writeConfig(config);

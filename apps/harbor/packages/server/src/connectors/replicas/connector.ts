@@ -174,7 +174,6 @@ export class ReplicasConnector implements RunningConnector {
       environmentId = resolved;
     }
     await this.report(invocation, { state: 'working', activity: record.workspaceId ? 'Sending to Replicas' : 'Starting a workspace' });
-    const message = await requestPrompt(this.env, invocation, record.deliveredOffset);
     const images = await this.images(invocation);
     const planMode = invocation.options?.plan_first === true;
     // Model and effort, as picked in the composer or the owner's defaults (2026-10-08); unpicked is Replicas's default.
@@ -188,6 +187,7 @@ export class ReplicasConnector implements RunningConnector {
     const sent = await this.withReplicas(invocation, async (api) => {
       if (record.workspaceId) {
         try {
+          const message = await requestPrompt(this.env, invocation, record.chatId ? record.deliveredOffset : undefined);
           const { messageId, chatId } = await api.send(record.workspaceId, { ...(record.chatId ? { chatId: record.chatId } : {}), message, planMode, ...picks, images });
           return { workspaceId: record.workspaceId, chatId: chatId ?? record.chatId, messageId: messageId ?? undefined };
         } catch (err) {
@@ -196,6 +196,7 @@ export class ReplicasConnector implements RunningConnector {
           this.env.log('workspace gone; replacing it', { workspaceId: record.workspaceId });
         }
       }
+      const message = await requestPrompt(this.env, invocation, undefined);
       const workspace = await api.create({ name: `spaces-${threadRootId}`, environmentId: environmentId!, codingAgent: this.codingAgent(), message, planMode, ...picks, images });
       return { workspaceId: workspace.id, chatId: undefined, messageId: undefined };
     });

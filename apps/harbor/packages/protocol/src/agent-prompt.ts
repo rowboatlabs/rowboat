@@ -83,7 +83,7 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
 
 /**
  * Where any agent can read the rowboat-spaces skill without installing it (spec §8, 2026-10-08): the
- * copy on GitHub, the one place it is published. The standing paragraph points every turn here, so an
+ * copy on GitHub, the one place it is published. The standing paragraph points new sessions here, so an
  * agent that cannot install skills still learns its setup, the tools and files from one page.
  */
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
@@ -92,7 +92,7 @@ export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/
 // The chat lines lead since 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent
 // while working. They say who is reading and that the conversation goes on, because "reply concisely" and a described
 // personality both left the replies the same length when tried against one question.
-export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
+export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string; continuingSession?: boolean }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
@@ -117,23 +117,21 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
           : 'It has no DRI at the moment. '));
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
-  const replicas = input.agentConnection === 'replicas';
-  let replyInstructions: string;
-  if (invocation.options?.huddle === 'question') {
-    replyInstructions = replicas
-      ? `This is a read-only voice huddle. ${postHere} once with the answer for the call. `
-      : 'This is a read-only voice huddle. Return your answer as plain text for the call. ';
-  } else {
-    replyInstructions = `${postHere} for every chat reply, even a greeting or your final answer. ` +
-      'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
-    if (!replicas) replyInstructions += 'After your last post succeeds, end the turn with no further text. ';
+  const attribution = `Requested by ${invoker}, ${thread}`;
+  const voiceReply = `This is a read-only voice request. ${postHere} once with the answer for the call, using only spaceId, threadRoot and body.`;
+  if (input.continuingSession) {
+    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.';
+    return `${token(invocation.trigger.authorId)} in ${where}. ${position}${route} PR attribution: ${attribution}.`;
   }
+  const replyInstructions = invocation.options?.huddle === 'question' ? voiceReply + ' ' :
+    `${postHere} for every chat reply, even a greeting or your final answer. ` +
+    'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
     position +
     'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
     'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
-    (replicas ? 'Only post_message sends your words to Rowboat chat. Ordinary assistant text stays in this Replicas session. ' : '') +
+    'Only post_message sends your words to Rowboat chat. Ordinary assistant text stays in this session. ' +
     replyInstructions +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
@@ -143,7 +141,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     'If unavailable, use the existing copy. ' +
     'For app integrations, look for Composio MCP tools; if tools are deferred, search for "composio". ' +
     "Accounts must be connected specifically to this agent; desktop accounts and other agents' accounts are separate. Check Composio connections before requesting consent; Hermes's native app connector catalog does not determine their status. Follow the Composio workflow in that skill. " +
-    `Include the following attribution in every PR description you create or update for this request: Requested by ${invoker}, ${thread}. ` +
+    `Include the following attribution in every PR description you create or update for this request: ${attribution}. ` +
     'Do not post to Slack.'
   );
 }
@@ -193,6 +191,7 @@ export function buildPrompt(input: {
   agentId: string;
   /** The connector's actual transport (2026-11-11), so a Maritime agent does not try plugin maintenance. */
   agentConnection?: string;
+  continuingSession?: boolean;
   /** Earlier messages the workspace has not seen, oldest first (never the trigger itself). */
   context: Message[];
   names: ReadonlyMap<string, string>;

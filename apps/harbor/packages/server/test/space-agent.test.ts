@@ -61,6 +61,14 @@ class ScriptedModels implements SpaceAgentModels {
   }
 }
 
+function say(req: ModelStreamRequest, body: string) {
+  const spaceId = req.systemPrompt.match(/\(space id ([^)]+)\)/)![1];
+  const threadRoot = [...JSON.stringify(req.messages).matchAll(/Thread root id: ([^.]+)\./g)].at(-1)![1];
+  return { calls: [{ name: 'post_message', args: { spaceId, threadRoot, body } }] };
+}
+
+const end: Step = () => ({ text: 'Private runtime recap.' });
+
 let harbor: RunningHarbor;
 let billing: FakeBilling;
 let models: ScriptedModels;
@@ -197,7 +205,7 @@ describe('a mention', () => {
         expect(req.tools.map((t) => t.name)).not.toContain('set_space_agent');
         return { calls: [{ name: 'file_write', args: { path: 'tasks.md', content: '- [ ] Ship the web login fix\n', reason: 'Gagan asked for a task list' } }] };
       },
-      () => ({ text: `Added it to tasks.md, ${mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' })}.` }),
+      (req) => say(req, `Added it to tasks.md, ${mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' })}.`), end,
     ];
     const body = `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} start a task list with the web login fix`;
     root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
@@ -216,7 +224,7 @@ describe('a mention', () => {
 
   it('remembers the thread on the next mention', async () => {
     const before = models.requests.length;
-    models.script = [() => ({ text: 'Still one task.' })];
+    models.script = [(req) => say(req, 'Still one task.'), end];
     await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} how many tasks now?`, threadRoot: root, actingMode: 'direct' });
     await until(async () => (await thread(root)).filter((m) => m.author.memberId === agent.id).length === 2, 'the second reply');
     const told = JSON.stringify(models.requests[before]!.request.messages);
@@ -311,8 +319,8 @@ describe('without a mention', () => {
 
     models.script = [(req) => {
       expect(req.systemPrompt).toContain('every message they send reaches you');
-      return { text: 'Hi! What is it for?' };
-    }];
+      return say(req, 'Hi! What is it for?');
+    }, end];
     const msg = await post(admin(), soloId, 'hello there');
     expect((await invocationsIn(soloId, msg.id)).map((i) => i.agentId)).toEqual([solo.id]);
     await until(async () => ((await admin().get(`/v1/spaces/${soloId}/threads/${msg.id}`)).body as { messages: Message[] }).messages.some((m) => m.author.memberId === solo.id), 'its answer');
@@ -334,7 +342,7 @@ describe('without a mention', () => {
     const hello = (await harbor.store.listEventsAfter(soloId, 0)).map((e) => e.event)
       .filter((e): e is { type: 'message'; message: Message } => e.type === 'message')
       .find((e) => e.message.author.memberId === solo.id && !e.message.threadRoot)!.message;
-    models.script = [() => ({ text: 'Noted.' })];
+    models.script = [(req) => say(req, 'Noted.'), end];
     const reply = await post(gagan(), soloId, 'it is for the launch', hello.id);
     const invs = await invocationsIn(soloId, hello.id);
     expect(invs.filter((i) => i.trigger.authorId === 'gagan').map((i) => i.agentId)).toEqual([solo.id]);

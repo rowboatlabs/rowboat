@@ -41,11 +41,31 @@ const model = createServer(async (req, res) => {
     res.end(JSON.stringify({ object: 'list', data: [{ id: 'rowboat-test' }] }));
     return;
   }
-  let content = 'OK';
+  let content = 'Private runtime recap.';
+  let name = 'terminal';
   let command: Record<string, unknown> | undefined;
   if (body.tools?.some((t: { function?: { name: string } }) => t.function?.name === 'terminal')) {
     const last = body.messages.at(-1);
-    if (JSON.stringify(body.messages).includes(steeringRequest)) {
+    const history = JSON.stringify(body.messages);
+    const lastCall = body.messages.findLast((m: { role: string }) => m.role === 'assistant')?.tool_calls?.at(-1);
+    const toolNames: string[] = body.tools.map((t: { function: { name: string } }) => t.function.name);
+    const postTool = toolNames.find((tool) => tool.endsWith('post_message')) ?? toolNames.find((tool) => tool === 'tool_call');
+    const post = (text: string) => {
+      // Use the destination Hermes actually gave the model, including when the process wakes it again (2026-12-04).
+      const address = history.match(/spaceId ([0-9A-HJKMNP-TV-Z]{26}), threadRoot ([0-9A-HJKMNP-TV-Z]{26})/);
+      if (!postTool) throw new Error('Hermes has no Rowboat send tool. Available tools: ' + toolNames.join(', '));
+      const previous = body.messages.flatMap((m: { tool_calls?: { function: { name: string; arguments: string } }[] }) => m.tool_calls ?? [])
+        .findLast((call: { function: { name: string } }) => call.function.name === postTool);
+      const previousArgs = JSON.parse(previous?.function.arguments ?? '{}');
+      const destination = address ? { spaceId: address[1], threadRoot: address[2] } : previousArgs.calls?.[0]?.arguments ?? previousArgs;
+      if (!destination.spaceId || !destination.threadRoot) throw new Error('Hermes did not receive a Rowboat reply address');
+      name = postTool;
+      const args = { spaceId: destination.spaceId, threadRoot: destination.threadRoot, body: text };
+      command = name === 'tool_call' ? { calls: [{ name: 'mcp__rowboat__post_message', arguments: args }] } : args;
+    };
+    if (last.role === 'tool' && lastCall?.function?.name === postTool) {
+      content = 'I posted the answer.';
+    } else if (history.includes(steeringRequest)) {
       if (!steeringCalls.length) {
         steeringCalls.push('before tool');
         await holdFirstResponse;
@@ -56,21 +76,23 @@ const model = createServer(async (req, res) => {
         const corrected = JSON.stringify(body.messages).includes(correction);
         content = afterTool && corrected ? steeringReply : 'Correction missed the tool boundary.';
         steeringCalls.push(content);
+        post(content);
       }
     } else if (modelTurns.length === 0) {
       command = { command: 'sleep 5 && echo WATCH_$$', background: true, notify: true };
       modelTurns.push('start watcher');
     } else if (last.role === 'tool') {
-      content = ack;
+      post(ack);
       modelTurns.push('acknowledge');
     } else {
       const result = String(last.content).match(/Output:\s*(WATCH_\d+)/);
       content = result?.[1] ?? 'No process result';
       modelTurns.push(content);
+      post(content);
     }
   }
-  const fn = { name: 'terminal', arguments: JSON.stringify(command) };
-  const tool = { type: 'function', id: 'call_watch', function: fn };
+  const fn = { name, arguments: JSON.stringify(command) };
+  const tool = { type: 'function', id: 'call_' + randomUUID(), function: fn };
   const base = { id: 'chatcmpl-' + randomUUID(), created: Math.floor(Date.now() / 1000), model: body.model };
   const finish = command ? 'tool_calls' : 'stop';
   if (body.stream) {

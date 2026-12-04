@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes, type Invocation, type Member, type Message } from '@rowboat/spaces-protocol';
 import { MemoryBlobStore } from '../src/blobs.js';
-import { sessionFor, turnInHistory } from '../src/connectors/agent37/connector.js';
+import { sessionFor } from '../src/connectors/agent37/connector.js';
 import { agent37Platform } from '../src/connectors/agent37/index.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
 import { startHarbor, type RunningHarbor } from '../src/server.js';
@@ -150,7 +150,7 @@ describe('the Agent37 connector', () => {
     expect(caps.options[1].choices.map((c: { id: string }) => c.id)).toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
   });
 
-  it('a first mention opens the thread’s session on the instance, shows progress, and answers in the thread', async () => {
+  it('a first mention opens the thread’s session on the instance, shows progress, and keeps its transcript private', async () => {
     const reports = vi.spyOn(org.harbor.service, 'updateInvocation');
     fake.next = { tools: ['Reading the ledger'], answer: 'The ledger balances.' };
     const { message, invocations } = await org.post(`${mention(hermes)} does the ledger balance?`);
@@ -165,7 +165,7 @@ describe('the Agent37 connector', () => {
     expect(input).toContain('Requested by Harsh');
     expect(input.endsWith(`[Spaces request ${message.id}]`)).toBe(true);
 
-    expect(await org.replies(message.id, hermes)).toEqual(['The ledger balances.']);
+    expect(await org.replies(message.id, hermes)).toEqual([]);
     expect(reports.mock.calls.some(([, , update]) => update.state === 'working' && update.activity === 'Reading the ledger')).toBe(true);
     const root = (await org.as('dev-harsh').get(`/v1/spaces/${org.spaceId}/threads/${message.id}`)).body.root as Message;
     expect(root.reactions).toEqual([expect.objectContaining({ emoji: '👀', memberIds: [hermes.id] })]);
@@ -181,14 +181,16 @@ describe('the Agent37 connector', () => {
   });
 
   it('a follow-up goes into the same session, with only what it has not heard', async () => {
-    const { message } = await org.post(`${mention(hermes)} start a plan`);
-    await until(async () => (await org.replies(message.id, hermes)).length === 1, 'the first answer');
+    const { message, invocations: first } = await org.post(`${mention(hermes)} start a plan`);
+    await org.ended(first[0]!.id);
     await org.post('I think we should use Postgres', { threadRoot: message.id }, 'dev-ramnique');
     fake.next = { answer: 'Postgres it is.' };
     const second = await org.post(`${mention(hermes)} what do you think?`, { threadRoot: message.id });
     expect((await org.ended(second.invocations[0]!.id)).state).toBe('done');
     const [a, b] = sent().slice(-2);
     expect(b!.session_id).toBe(a!.session_id);
+    expect(String(a!.input)).toContain('Once per session');
+    expect(String(b!.input)).not.toContain('Once per session');
     expect(String(b!.input)).toContain('Earlier in this thread:\n[@Ramnique](#member:ramnique): I think we should use Postgres');
     expect(String(b!.input)).not.toContain('start a plan');
   });
@@ -238,11 +240,11 @@ describe('the Agent37 connector', () => {
     expect(await org.ended(invocations[0]!.id)).toMatchObject({ state: 'failed', error: 'Agent37: agent_error: the model provider is down' });
   });
 
-  it('picks a dropped stream back up and answers once', async () => {
+  it('picks a dropped stream back up and settles the invocation', async () => {
     fake.next = { tools: ['Thinking'], answer: 'Still here.', dropAfter: 1 };
     const { message, invocations } = await org.post(`${mention(hermes)} long one`);
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect(await org.replies(message.id, hermes)).toEqual(['Still here.']);
+    expect(await org.replies(message.id, hermes)).toEqual([]);
     expect(fake.received.some((r) => r.method === 'GET' && /\/v1\/responses\/[0-9a-f]+\/stream$/.test(r.path))).toBe(true);
   });
 
@@ -259,8 +261,8 @@ describe('the Agent37 connector', () => {
   });
 
   it('waits out a turn something else started on the session, then sends its own', async () => {
-    const { message } = await org.post(`${mention(hermes)} first`);
-    await until(async () => (await org.replies(message.id, hermes)).length === 1, 'the first answer');
+    const { message, invocations: first } = await org.post(`${mention(hermes)} first`);
+    await org.ended(first[0]!.id);
     const foreign = fake.startForeign('inst1', sessionFor(hermes.id, org.spaceId, message.id), 'typed in the Hermes dashboard');
     const before = fake.responses().length;
     const { invocations } = await org.post(`${mention(hermes)} second`, { threadRoot: message.id });
@@ -269,7 +271,7 @@ describe('the Agent37 connector', () => {
     expect((await org.invocation(invocations[0]!.id))?.state).toBe('working');
     fake.finish(foreign, { answer: 'not for Rowboat' });
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect(await org.replies(message.id, hermes)).toEqual(['Done.', 'Done.']);
+    expect(await org.replies(message.id, hermes)).toEqual([]);
   });
 
   it('when Agent37 rejects the key, fails fast and tells the owner once', async () => {
@@ -308,7 +310,7 @@ describe('the Agent37 connector after a restart', () => {
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
     fake.forgetTurns = false;
-    expect(await org.replies(message.id, hermes)).toEqual(['Done while you were away.']);
+    expect(await org.replies(message.id, hermes)).toEqual([]);
     expect(fake.responses().length).toBe(before);
     await org.harbor.close();
     await store.db.close();
@@ -369,25 +371,5 @@ describe('the Agent37 connector and a sleeping instance', () => {
     await org.harbor.close();
     await store.db.close();
     fake.instances = fake.instances.filter((i) => i.id !== 'inst5');
-  });
-});
-
-describe('reading a session’s history', () => {
-  it('finds a request by its marker, and the agent’s last words after it', () => {
-    const marker = '[Spaces request M1]';
-    expect(turnInHistory([{ role: 'user', content: 'other' }], marker)).toBeUndefined();
-    expect(
-      turnInHistory(
-        [
-          { role: 'user', content: `hi\n\n${marker}` },
-          { role: 'assistant', content: 'thinking out loud' },
-          { role: 'assistant', content: 'the answer' },
-          { role: 'user', content: 'next' },
-          { role: 'assistant', content: 'not this' },
-        ],
-        marker,
-      ),
-    ).toEqual({ answer: 'the answer' });
-    expect(turnInHistory([{ role: 'user', content: marker }], marker)).toEqual({ answer: undefined });
   });
 });
