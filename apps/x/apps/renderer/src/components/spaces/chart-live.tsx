@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
+import { ChartCanvas, ChartViewport, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { useChartEditing } from '@/components/spaces/chart-edit'
 import { ChartPalette } from '@/components/spaces/chart-palette'
 import { ChartReviewDialog } from '@/components/spaces/chart-review-dialog'
@@ -11,49 +11,51 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { applyChart, refreshChart } from '@/lib/spaces-chart'
 import {
-    applyBlockers, applyChartOps, diffChartOps, draftProblems, inverseChartOps, isBigChange, pendingIn, renamePosition, reviewDraft,
+    applyBlockers, applyChartOps, chartOpsWords, diffChartOps, draftProblems, inverseChartOps, needsConfirm, pendingIn, reviewDraft,
     type DraftChart, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
-// in place; a tree of positions with named teams the same day). The draft's
-// gestures (chart-edit.tsx) work on the chart itself: a member dropped on a
-// position fills it, dropped under one is a new report, a title is typed
-// where it stands, and each box has its ⋯ menu. A gesture is
-// applied at once, as ONE batch (`applyChart`), worked out the draft's way:
-// the gesture on a draft of the chart as it stands, diffed into changes.
+// in place; 2026-12-03: "make it drag and drop and connection throughout",
+// and "there are no seats etc."). The gestures (chart-edit.tsx) work on the
+// chart itself: a person or an agent dropped on a box reports to it, a box
+// or its handle dropped on another connects them, a line is selected and
+// deleted, and each box has its ⋯ menu. A gesture is applied at once, as ONE
+// batch (`applyChart`), worked out the draft's way: the gesture on a draft of
+// the chart as it stands, diffed into changes. Nothing waits for a title: a
+// new box is titled after whoever is in it, and renamed from its menu.
 //
 // - A small act applies at once and says so with Undo, which sends the batch
 //   that puts back what it touched (`inverseChartOps`, against the chart as it
 //   came back, where what the gesture made has its id).
 // - A big act asks first, in a few sentences from the review's own
-//   (`reviewDraft`): removing a position, moving one (with everything under
-//   it), moving a team to another channel, and taking a team's name off
-//   (`isBigChange`). Each moves people, manuals or tasks between channels,
-//   which Undo does not move back.
-// - A position the gesture makes has its title typed first: the batch is sent
-//   when the title is, and Escape sends nothing.
+//   (`reviewDraft`): removing someone from the chart, moving a box that has
+//   others under it or that changes channel, moving a team to another
+//   channel, and taking a team's name off (`needsConfirm`). Each moves
+//   people, manuals or tasks between channels, which Undo does not move back.
+//   A box with no one under it reconnected within its channel is small: it
+//   only changes whom it reports to.
 // - Harbor's refusal is shown in its own words and the chart is read again.
 // - A member Harbor would not take the change from (`applyBlockers`) is
 //   offered the propose dialog with that one change in it instead.
 //
-// Plan changes (chart-draft.tsx) stays for a reorg of many changes and for
-// templates: nothing there is sent until it is applied.
+// Plan changes (chart-draft.tsx) stays for a reorg of many changes: nothing
+// there is sent until it is applied.
 
 type Member = spaces.Member
 
 /** How long the notice with Undo stays. */
 const UNDO_MS = 10_000
 
-/** What the confirm asks, from the first big change in the batch: "Remove SDR?". */
+/** What the confirm asks, from the first big change in the batch: "Remove SDR from the chart?". */
 function confirmWords(chart: spaces.Chart, draft: DraftChart, ops: readonly spaces.ChartOp[]): { title: string; action: string } {
-    const title = (id: string): string => chart.positions.find((p) => p.id === id)?.title ?? draft.positions.find((p) => p.id === id)?.title ?? 'the position'
+    const title = (id: string): string => chart.positions.find((p) => p.id === id)?.title ?? draft.positions.find((p) => p.id === id)?.title ?? 'this box'
     const team = (id: string): string => chart.teams.find((t) => t.id === id)?.name ?? draft.teams.find((t) => t.id === id)?.name ?? 'the team'
     for (const op of ops) {
-        if (op.op === 'remove_position') return { title: `Remove ${title(op.position)}?`, action: 'Remove' }
-        if (op.op === 'update_position' && op.reportsTo !== undefined) return { title: op.reportsTo === null ? `Move ${title(op.position)} to the top of the chart?` : `Move ${title(op.position)} under ${title(op.reportsTo)}?`, action: 'Move' }
+        if (op.op === 'remove_position') return { title: `Remove ${title(op.position)} from the chart?`, action: 'Remove from chart' }
+        if (op.op === 'update_position' && op.reportsTo !== undefined) return { title: op.reportsTo === null ? `Move ${title(op.position)} to the top of the chart?` : `Connect ${title(op.position)} to ${title(op.reportsTo)}?`, action: op.reportsTo === null ? 'Move' : 'Connect' }
         if (op.op === 'update_team' && op.space !== undefined) return { title: `Move ${team(op.team)} to #${draft.teams.find((t) => t.id === op.team)?.spaceName ?? 'another channel'}?`, action: 'Move' }
         if (op.op === 'unname_team') return { title: `Take the name ${team(op.team)} off?`, action: 'Take the name off' }
     }
@@ -72,7 +74,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     roster: readonly Member[]
     members: ReadonlyMap<string, Member>
     self: { memberId: string | undefined; admin: boolean }
-    /** The palette of blocks, people and agents: for a member who can change the chart. Anyone may still use a box's menu, and propose. */
+    /** The palette of people and agents: for a member who can change the chart. Anyone may still use a box's menu, and propose. */
     palette: boolean
     filter: ChartFilter
     selected: string | undefined
@@ -81,18 +83,16 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
     onZoom?: (scale: number) => void
     onOpenChannel: (spaceId: string) => void
     onOpenAgents?: () => void
-    /** The position's panel, beside the canvas. */
+    /** The box's panel, beside the canvas. */
     panel?: ReactNode
     /** What an empty chart says, and offers. */
     empty?: ReactNode
 }) {
     const facts = useMemo<SpaceFacts>(() => new Map(org.spaces.map((s) => [s.id, { name: s.name, visibility: s.visibility ?? 'private', archived: s.archived === true, autonomous: s.autonomous === true, ...(s.dri ? { dri: s.dri } : {}) }])), [org.spaces])
-    /** A box being made, whose name is being typed: drawn, and not sent until it is named. */
-    const [staged, setStaged] = useState<spaces.ChartOp[] | null>(null)
     const [confirming, setConfirming] = useState<Held | null>(null)
     const [proposing, setProposing] = useState<Held | null>(null)
     const [busy, setBusy] = useState(false)
-    const draft = useMemo(() => applyChartOps(chart, staged ?? [], facts).draft, [chart, staged, facts])
+    const draft = useMemo(() => applyChartOps(chart, [], facts).draft, [chart, facts])
     const pending = useMemo(() => pendingIn(chart, draft), [chart, draft])
     const noProblems = useMemo(() => ({ positions: new Set<string>(), teams: new Set<string>() }), [])
     const shareable = useMemo(() => org.spaces.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })), [org.spaces])
@@ -115,7 +115,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         const before = chart
         try {
             const applied = await applyChart(org.id, ops)
-            const said = spaces.describeChartOps(ops)
+            const said = chartOpsWords(ops)
             toast(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, 'success', UNDO_MS, { label: 'Undo', onClick: () => void undo(before, next, applied) })
             // A new team is a new space, and holders join channels: the listing learns them.
             void refreshSpacesOrgs()
@@ -130,11 +130,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
     /** The chart after a gesture: sent, asked about first, or proposed. */
     const commit = useCallback((next: DraftChart): void => {
-        setStaged(null)
         const ops = diffChartOps(chart, next)
         if (ops.length === 0) return
         if (applyBlockers(chart, next, self).length > 0) return setProposing({ draft: next, ops })
-        if (isBigChange(ops)) return setConfirming({ draft: next, ops })
+        if (needsConfirm(chart, next, ops)) return setConfirming({ draft: next, ops })
         void send(next, ops)
     }, [chart, self, send])
 
@@ -149,29 +148,8 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         return result.id
     }, [draft, commit])
 
-    /** A box made: drawn, with its name to type, and sent once it has one. */
-    const create = useCallback((gesture: (draft: DraftChart) => Gesture): string | undefined => {
-        const result = gesture(draft)
-        if ('refused' in result) {
-            if (result.refused) toast(result.refused, 'info')
-            return undefined
-        }
-        setStaged(diffChartOps(chart, result.draft))
-        return result.id
-    }, [draft, chart])
-
-    const finishRename = (id: string, value: string | null): void => {
-        if (staged) {
-            // Escape: the box was never made.
-            if (value === null) return setStaged(null)
-            const named = renamePosition(draft, id, value)
-            return commit('refused' in named ? draft : named.draft)
-        }
-        if (value !== null) act((d) => renamePosition(d, id, value))
-    }
-
-    const { edit, startDrag, endDrag, addRoot, dropOnCanvas, accepting, dialogs } = useChartEditing({
-        org, base: chart, draft, roster, members, self, facts, pending, problems: noProblems, act, create, finishRename, inPlace: true,
+    const { edit, shown, startDrag, endDrag, dropOnCanvas, accepting, dialogs } = useChartEditing({
+        org, base: chart, draft, roster, members, self, facts, pending, problems: noProblems, act, inPlace: true,
     })
 
     const sentences = useMemo(() => (confirming ? reviewDraft(chart, confirming.draft, { members, selfId: self.memberId }).flatMap((s) => s.lines) : []), [confirming, chart, members, self.memberId])
@@ -179,16 +157,17 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
 
     return (
         <div className="flex min-h-0 flex-1">
-            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddRoot={addRoot} onOpenAgents={onOpenAgents} />}
-            {draft.positions.length === 0 ? (
-                // An empty chart: a position dropped here is the first, at the top.
-                <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
+            {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onOpenAgents={onOpenAgents} />}
+            {shown.positions.length === 0 ? (
+                // An empty chart is the canvas itself (Arjun, 2026-12-03: "it should just show the canvas directly"): a person dropped
+                // anywhere on it is the first box, at the top. What it says sits quietly in the middle.
+                <ChartViewport aria-label="Org chart canvas" role="group" className="flex"
                     onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                     onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
-                    {empty}
-                </div>
+                    <div data-chart-empty className="pointer-events-none flex w-[28rem] max-w-full flex-col items-center gap-1 p-10 text-center text-sm text-muted-foreground">{empty}</div>
+                </ChartViewport>
             ) : (
-                <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
+                <ChartCanvas orgId={org.id} chart={shown} members={members} filter={filter} selected={selected} edit={edit}
                     onOpenPosition={onSelect} onOpenChannel={onOpenChannel} viewport={viewport} onZoom={onZoom} />
             )}
             {panel}

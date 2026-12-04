@@ -78,7 +78,7 @@ describe('the org chart canvas', () => {
         const frontend = teamPanel('frontend')
         expect(frontend).toContainElement(box('p-fe-lead'))
         expect(frontend.querySelector('[data-team-tasks]')).toHaveAccessibleName('3 open tasks')
-        expect(frontend.querySelector('header')).toHaveAttribute('title', expect.stringContaining('1 person · 1 agent · 1 open'))
+        expect(frontend.querySelector('header')).toHaveAttribute('title', expect.stringContaining('1 person · 2 agents'))
         expect(teamPanel('product').querySelector('header')).toHaveAttribute('title', expect.stringContaining('What we build'))
         expect(within(teamPanel('backend')).getByLabelText('Private channel')).toBeInTheDocument()
         // A position in no team has no label.
@@ -98,7 +98,6 @@ describe('the org chart canvas', () => {
         fireEvent.click(within(teamPanel('web')).getByRole('button', { name: 'web' }))
         expect(onOpenChannel).toHaveBeenCalledWith('s-frontend')
         // Scout, the DRI, holds an engineer's position in frontend: that box says so; his Backend Lead box, in a regular channel, does not.
-        fireEvent.click(within(document.querySelector<HTMLElement>('[data-reports="p-fe-lead"]')!).getByRole('button', { name: /Frontend Engineer × 2/ }))
         expect(box('p-fe-1').querySelector('[data-position-dri]')).toHaveTextContent('DRI')
         expect(box('p-be-lead').querySelector('[data-position-dri]')).toBeNull()
         expect(box('p-fe-lead').querySelector('[data-position-dri]')).toBeNull()
@@ -119,26 +118,35 @@ describe('the org chart canvas', () => {
         expect(onOpenPosition).toHaveBeenCalledWith('p-fe-lead')
     })
 
-    it('folds a run of one title into a row that opens on click, and shows an open position as an empty seat', () => {
+    it('draws each report as its own box, and an empty box from before quietly: no seat, no "Open" (2026-12-03)', () => {
         mount()
-        const run = screen.getByRole('button', { name: /SDR × 3, 2 open/ })
-        expect(run).toHaveAttribute('aria-expanded', 'false')
-        expect(box('p-sdr-1')).toBeNull()
-        fireEvent.click(run)
+        // Three SDRs with one title are three boxes: runs folded into a row went with seats.
+        expect(document.querySelectorAll('[data-reports="p-sales"] [data-position]')).toHaveLength(3)
         expect(within(box('p-sdr-1')).getByText('Priya')).toBeInTheDocument()
-        expect(box('p-sdr-2')).toHaveAttribute('data-open', 'true')
-        fireEvent.click(run)
-        expect(box('p-sdr-1')).toBeNull()
+        expect(box('p-sdr-3')).toHaveAttribute('data-empty', 'true')
+        expect(box('p-sdr-3')).not.toHaveTextContent(/open|seat|vacan/i)
+        expect(box('p-sdr-3').querySelector('.space-task-dot, .space-chart-idle')).toBeNull()
     })
 
-    it('dims the other kind under People and Agents, and never an open position', () => {
+    it('marks a member’s boxes after their first with a quiet role tag, nearest the top first (2026-12-04)', () => {
+        mount()
+        expect(box('p-be-lead').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-fe-1').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-pm').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-sales').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-ops').querySelector('[data-role-ordinal]')).toBeNull()
+        expect(box('p-sdr-1').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        expect(box('p-sdr-3').querySelector('[data-role-ordinal]')).toBeNull()
+    })
+
+    it('dims the other kind under People and Agents, and never an empty box', () => {
         const { rerender } = mount(sampleChart(), { filter: 'people' })
         expect(box('p-be-lead')).toHaveAttribute('data-dim', 'true')
         expect(box('p-fe-lead')).toHaveAttribute('data-dim', 'false')
         rerender(<ChartCanvas orgId="org" chart={sampleChart()} members={memberMap()} filter="agents" onOpenPosition={onOpenPosition} onOpenChannel={onOpenChannel} />)
         expect(box('p-be-lead')).toHaveAttribute('data-dim', 'false')
         expect(box('p-fe-lead')).toHaveAttribute('data-dim', 'true')
-        expect(box('p-pa')).toHaveAttribute('data-dim', 'false')
+        expect(box('p-sdr-3')).toHaveAttribute('data-dim', 'false')
     })
 
     it('folds everything under a box away, saying how much, and brings it back', () => {
@@ -146,35 +154,68 @@ describe('the org chart canvas', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Collapse Product Manager' }))
         expect(box('p-pm')).not.toBeNull()
         expect(box('p-fe-lead')).toBeNull()
-        expect(head('p-pm').querySelector('[data-folded]')).toHaveTextContent('5 positions folded')
+        expect(head('p-pm').querySelector('[data-folded]')).toHaveTextContent('5 more folded')
         fireEvent.click(screen.getByRole('button', { name: 'Expand Product Manager' }))
         expect(box('p-fe-lead')).not.toBeNull()
         // A box with no reports has nothing to fold.
         expect(screen.queryByRole('button', { name: 'Collapse Ops Lead' })).toBeNull()
     })
 
-    it('draws a position whose manager the reader cannot see at the top, saying so', () => {
+    it('draws a box whose manager the reader cannot see at the top, saying so', () => {
         mount(chartOf([position('finance', undefined, { title: 'Finance Lead', reportsToHidden: true })], []))
-        expect(within(head('finance')).getByText('reports to a position you can’t see')).toBeInTheDocument()
+        expect(within(head('finance')).getByText('reports to someone you can’t see')).toBeInTheDocument()
         expect(head('finance').closest('ul')).toHaveClass('space-chart-forest')
     })
 
-    it('while it can be changed: boxes are dragged and carry their menu, each has a place for a new report, and a team’s name still opens its channel in place', () => {
-        const edit: ChartEdit = {
-            pending: { positions: new Set(['p-sdr-1']), teams: new Set(['sales']) }, problems: { positions: new Set(), teams: new Set() },
-            onDragStart: vi.fn(), onDragEnd: vi.fn(), accepts: () => false, onDrop: vi.fn(), renaming: null, onStartRename: vi.fn(), onRename: vi.fn(), onAddReport: vi.fn(),
-            positionMenu: (p) => <button type="button">Options for {p.title}</button>,
-            inPlace: true,
-        }
+    const editing = (over: Partial<ChartEdit> = {}): ChartEdit => ({
+        pending: { positions: new Set(['p-sdr-1']), teams: new Set(['sales']) }, problems: { positions: new Set(), teams: new Set() }, loose: new Set(),
+        onDragStart: vi.fn(), onDragEnd: vi.fn(), accepts: () => false, onDrop: vi.fn(), renaming: null, onStartRename: vi.fn(), onRename: vi.fn(), onDisconnect: vi.fn(),
+        positionMenu: (p) => <button type="button">Options for {p.title}</button>,
+        inPlace: true,
+        ...over,
+    })
+
+    it('while it can be changed: boxes are dragged by themselves or their handle, carry their menu, and a team’s name still opens its channel in place', () => {
+        const edit = editing()
         mount(sampleChart(), { edit })
         expect(box('p-sales')).toHaveAttribute('draggable', 'true')
+        expect(within(box('p-sales')).getByRole('img', { name: 'Connect Head of Sales' })).toHaveAttribute('draggable', 'true')
         expect(within(box('p-sales')).getByRole('button', { name: 'Options for Head of Sales' })).toBeInTheDocument()
         expect(teamPanel('sales').querySelector('header')).toHaveAttribute('data-pending', 'true')
         fireEvent.click(within(teamPanel('sales')).getByRole('button', { name: 'sales' }))
         expect(onOpenChannel).toHaveBeenCalledWith('s-sales')
-        fireEvent.click(within(head('p-sales')).getByRole('button', { name: 'Add a report to Head of Sales' }))
-        expect(edit.onAddReport).toHaveBeenCalledWith('p-sales')
+        // No place for an empty report under a box (2026-12-03): a connection is made by dragging.
+        expect(screen.queryByRole('button', { name: /Add a report/ })).toBeNull()
         fireEvent.doubleClick(within(box('p-sales')).getByRole('button', { name: 'Head of Sales' }))
         expect(edit.onStartRename).toHaveBeenCalledWith('p-sales')
+    })
+
+    it('selects a line on click, and Delete or Backspace disconnects the box below it', () => {
+        const edit = editing()
+        mount(sampleChart(), { edit })
+        // A box beside a column hangs from the bar by a drop; one in a column, by an elbow. Both are lines to click.
+        const drop = screen.getByRole('button', { name: 'Line from Frontend Lead to Product Manager' })
+        const elbow = screen.getAllByRole('button', { name: 'Line from SDR to Head of Sales' })[0]!
+        expect(elbow).toHaveClass('space-chart-line-elbow')
+        fireEvent.click(drop)
+        expect(drop).toHaveAttribute('aria-pressed', 'true')
+        fireEvent.keyDown(window, { key: 'Delete' })
+        expect(edit.onDisconnect).toHaveBeenCalledWith('p-fe-lead')
+        expect(drop).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(screen.getAllByRole('button', { name: 'Line from SDR to Head of Sales' })[0]!)
+        fireEvent.keyDown(window, { key: 'Backspace' })
+        expect(edit.onDisconnect).toHaveBeenLastCalledWith('p-sdr-1')
+        // A root has no line, and a chart only read has none to click.
+        expect(screen.queryByRole('button', { name: /^Line from Product Manager/ })).toBeNull()
+        cleanup()
+        mount()
+        expect(screen.queryByRole('button', { name: /^Line from/ })).toBeNull()
+    })
+
+    it('marks a loose box as not connected', () => {
+        const chart = sampleChart()
+        mount({ ...chart, positions: [...chart.positions, position('loose:1', undefined, { title: 'Quill', holder: 'quill' })] }, { edit: editing({ loose: new Set(['loose:1']) }) })
+        expect(box('loose:1')).toHaveAttribute('data-loose', 'true')
+        expect(within(box('loose:1')).getByText('Not connected — drag it onto whom it reports to')).toBeInTheDocument()
     })
 })

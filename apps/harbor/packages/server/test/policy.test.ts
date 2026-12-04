@@ -32,6 +32,7 @@ import {
   canManagePosition,
   canPlaceAtTop,
   canHoldPosition,
+  canHoldAlongChain,
   canDismissChartProposal,
   canChangeChartIn,
   canBeDri,
@@ -454,6 +455,12 @@ describe('the org chart (2026-12-01)', () => {
     expect(canHoldPosition(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
     expect(canHoldPosition({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
     expect(canHoldPosition({ ...person, removedAt: '2026-12-01T00:00:00.000Z' }, 'priya')).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('a member holds no box below another box they hold (2026-12-04)', () => {
+    expect(canHoldAlongChain({ id: 'ada', name: 'Ada' }, ['scout', 'arjun'], { id: 'scout', name: 'Scout' })).toBeNull();
+    expect(canHoldAlongChain({ id: 'ada', name: 'Ada' }, ['scout', 'ada', 'arjun'], { id: 'scout', name: 'Scout' })).toEqual({ code: 'invalid_request', message: 'Ada is already above Scout' });
+    expect(canHoldAlongChain({ id: 'ada', name: 'Ada' }, ['ada'], { id: 'ada', name: 'Ada' })).toEqual({ code: 'invalid_request', message: 'Ada cannot report to Ada' });
   });
 
   it('a proposal is dismissed by a person acting directly, or by whoever proposed it', () => {

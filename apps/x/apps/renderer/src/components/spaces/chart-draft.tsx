@@ -12,7 +12,7 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { canChangeChart } from '@/lib/spaces-chart'
 import {
-    applyBlockers, applyChartOps, changeDraft, diffChartOps, draftProblems, endDraft, pendingIn, pushHistory, redoHistory, undoHistory,
+    applyBlockers, applyChartOps, changeDraft, chartOpsWords, diffChartOps, draftProblems, endDraft, pendingIn, pushHistory, redoHistory, undoHistory,
     type DraftChart, type DraftSession, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { noteChartProposal } from '@/lib/spaces-chart-proposals'
@@ -26,7 +26,7 @@ export { accepts } from '@/components/spaces/chart-edit'
 // The chart as a draft (2026-12-01, "pods, org charts and tasks"). Plan
 // changes (called Edit chart until 2026-12-02, when everyday edits moved onto
 // the chart itself: chart-live.tsx) turns the page into this, for a big reorg
-// or a template: the same canvas, with a palette beside it and a
+// (templates went with seats, 2026-12-03): the same canvas, with a palette beside it and a
 // bar under it, and NOTHING is sent until Apply. The draft is the list of
 // changes (lib/spaces-chart-draft.ts); what is drawn is the chart with them
 // applied, and every drop, menu and rename is a gesture on that, written
@@ -104,21 +104,13 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         return () => window.removeEventListener('keydown', onKey)
     }, [undo, redo])
 
-    const { edit, startDrag, endDrag, addRoot, dropOnCanvas, accepting, dialogs } = useChartEditing({
+    const { edit, shown, startDrag, endDrag, dropOnCanvas, accepting, dialogs } = useChartEditing({
         org, base: chart, draft, roster, members, self, facts, pending, problems: problemMarks, act,
     })
 
-    const loadTemplate = (id: spaces.ChartTemplateId): void => {
-        if (!self.memberId) return
-        const template = spaces.chartTemplate(id, self.memberId)
-        const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
-        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) return toast('That template is already in this draft.', 'info')
-        changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
-    }
-
     const position = selected ? draft.positions.find((p) => p.id === selected) : undefined
     const spec = position?.manualSpec
-    const count = spaces.describeChartOps(ops)
+    const count = chartOpsWords(ops)
     // With nothing drafted there is nothing to be refused yet: a member who can change nothing at all is told from the start that they propose.
     const canApply = blockers.length === 0 && (ops.length > 0 || canChangeChart(chart, self))
     const shareable = useMemo(() => org.spaces.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })), [org.spaces])
@@ -126,18 +118,16 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
     return (
         <>
             <div className="flex min-h-0 flex-1">
-                <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag}
-                    onAddRoot={addRoot}
-                    onTemplate={loadTemplate} onOpenAgents={onOpenAgents} />
-                {draft.positions.length === 0 ? (
+                <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onOpenAgents={onOpenAgents} />
+                {shown.positions.length === 0 ? (
                     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
                         onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                         onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
                         <p className="font-medium text-foreground">An empty chart</p>
-                        <p className="max-w-sm">Drag the Position block here for the first position, or start from a template. Nothing is sent until you apply the draft.</p>
+                        <p className="max-w-sm">Drag a person or an agent here to start. Drag one onto another to make it report to them. Nothing is sent until you apply the draft.</p>
                     </div>
                 ) : (
-                    <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
+                    <ChartCanvas orgId={org.id} chart={shown} members={members} filter={filter} selected={selected} edit={edit}
                         onOpenPosition={setSelected} onOpenChannel={() => {}} viewport={viewport} onZoom={onZoom} />
                 )}
                 {position && (

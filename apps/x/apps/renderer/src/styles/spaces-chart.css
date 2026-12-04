@@ -64,9 +64,21 @@
 /* A private channel: the same label with a dashed outline, beside its lock. */
 .space-chart-team-label[data-private='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 30%, transparent); }
 .space-chart-head[data-archived='true'] { opacity: 0.6; }
-/* The place under a box for a new report, while the chart can be changed: quiet until it is wanted. */
-.space-chart-add-report { border: 1px dashed transparent; opacity: 0.55; }
-.space-chart-head:hover .space-chart-add-report, .space-chart-add-report:focus-visible { opacity: 1; border-color: color-mix(in srgb, var(--foreground) 20%, transparent); }
+/* --- connections (2026-12-03, Arjun: "make it drag and drop and connection throughout") ----
+   The handle under a box: dragged onto another box, this one reports to it. Quiet until the box is hovered. */
+.space-chart-handle {
+  position: absolute; left: calc(50% - 6px); bottom: -6px; width: 12px; height: 12px; border-radius: 9999px;
+  border: 1.5px solid var(--chart-line); background: var(--background); cursor: grab; opacity: 0.45; z-index: 2;
+}
+.space-chart-position:hover > .space-chart-handle, .space-chart-handle:focus-visible { opacity: 1; border-color: var(--stream-link, #1264a3); }
+/* A line, as something to click: laid over the line the borders draw, wider than it so it can be hit. */
+.space-chart-line { position: absolute; z-index: 1; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 3px; }
+.space-chart-line-drop { top: 0; left: calc(50% - 6px); width: 12px; height: var(--chart-drop); }
+.space-chart-line-elbow { left: calc(-1 * var(--chart-rail)); top: calc(-1 * var(--chart-row-gap)); width: var(--chart-rail); height: calc(var(--chart-row-gap) + 20px); }
+.space-chart-line:hover { background: color-mix(in srgb, var(--stream-link, #1264a3) 18%, transparent); }
+.space-chart-line[data-selected='true'] { background: color-mix(in srgb, var(--stream-link, #1264a3) 45%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--stream-link, #1264a3) 35%, transparent); }
+/* A loose box: in the page only, reporting to no one yet; dashed in the "you" amber, and said in words on it. */
+.space-chart-position[data-loose='true'] { border-style: dashed; border-color: var(--chart-pending); }
 
 /* A box's reports with none of their own: a column under the bar, on a rail down its left. The line from
    the lead arrives at the middle of the column's top and is carried across to the rail. */
@@ -90,8 +102,8 @@
   transition: border-color 120ms, box-shadow 120ms, opacity 160ms;
 }
 .space-chart-position:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
-/* No holder: the box itself is dashed, as an empty seat. */
-.space-chart-position[data-open='true'] { border-style: dashed; border-color: color-mix(in srgb, var(--foreground) 28%, transparent); background: transparent; box-shadow: none; }
+/* A box Harbor holds with no one in it (from before 2026-12-03): drawn quietly, never as a seat to fill. */
+.space-chart-position[data-empty='true'] { opacity: 0.7; }
 .space-chart-position[data-selected='true'] { border-style: solid; border-color: var(--stream-link, #1264a3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stream-link, #1264a3) 16%, transparent); }
 .space-chart-position:has(.space-chart-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
 /* The filter dims the other kind; it never hides it, so the shape of the chart stays. */
@@ -113,8 +125,8 @@
 .space-chart-position[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
 .space-chart-team-label[data-pending='true'] { box-shadow: inset 3px 0 0 var(--chart-pending); }
 .space-chart-position[data-problem='true'], .space-chart-team-label[data-problem='true'] { border-style: solid; border-color: var(--stream-alert, #e01e5a); }
-/* Where what is being dragged would land: a box, or the place under one for a new report. */
-.space-chart [data-drop='true'].space-chart-position, .space-chart [data-drop='true'].space-chart-add-report {
+/* Where what is being dragged would land: a box, which it would report to. */
+.space-chart [data-drop='true'].space-chart-position {
   opacity: 1;
   border-style: solid;
   border-color: var(--stream-link, #1264a3);

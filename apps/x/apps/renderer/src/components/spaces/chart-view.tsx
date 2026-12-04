@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
+import { Loader2, Maximize2, Minus, PencilRuler, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/ui/button'
 import type { ChartFilter, ChartViewportHandle } from '@/components/spaces/chart-canvas'
@@ -7,7 +7,7 @@ import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
-import { FilterTabs, SpacesEmpty } from '@/components/spaces/page-shell'
+import { FilterTabs } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
@@ -128,7 +128,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             </div>
                             {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                                    <FilterTabs label="Whose boxes stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
@@ -149,24 +149,14 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                         {loaded && !session && (
                             <ChartLive org={org} chart={chart} roster={roster} members={members} self={self} palette={mayChange && !error} filter={filter}
                                 selected={selected} onSelect={setSelected} viewport={viewport} onZoom={setZoom} onOpenChannel={openChannel} onOpenAgents={onOpenAgents}
-                                empty={(
-                                    <div className="w-full max-w-xl text-left">
-                                        <SpacesEmpty icon={<Network />} title={error ? 'The org chart could not be read' : 'No positions yet'}>
-                                            {error ?? `A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
-                                        </SpacesEmpty>
-                                        {/* An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied. */}
-                                        {!error && (
-                                            <div className="flex flex-wrap items-center gap-2 px-3">
-                                                {spaces.CHART_TEMPLATES.map((template) => (
-                                                    <Button key={template.id} size="sm" title={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
-                                                        <LayoutTemplate className="size-3.5" />Start from the {template.name} template
-                                                    </Button>
-                                                ))}
-                                                <span className="basis-full text-xs text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                                empty={error
+                                    ? <p role="alert" className="text-foreground">The org chart could not be read: {error}</p>
+                                    : mayChange
+                                        ? <>
+                                            <p className="font-medium text-foreground">An empty chart</p>
+                                            <p>Drag a person or an agent here to start. Drag one onto another to make it report to them.</p>
+                                        </>
+                                        : <p>No one you can see on the chart yet. Those in channels you can read show up here.</p>}
                                 panel={position && (
                                     <ChartPositionPanel key={position.id} orgId={org.id} chart={chart} position={position} members={members} selfId={org.memberId}
                                         onClose={() => setSelected(undefined)} onOpenPosition={setSelected} onOpenSpace={openChannel}

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useSpaceRosters } from '@/hooks/use-space-members'
 import { applyChart } from '@/lib/spaces-chart'
-import { changedIn, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
+import { changedIn, chartOpsWords, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 
 // The last look before a draft is sent (2026-12-01, "pods, org charts and
@@ -120,8 +120,8 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                 <DialogHeader className="shrink-0 border-b border-border px-6 pb-4 pt-6">
                     <DialogTitle>{canApply ? 'Review and apply' : 'Review and propose'}</DialogTitle>
                     <DialogDescription>
-                        <span data-review-summary className="font-medium text-foreground">{spaces.describeChartOps(ops)}.</span>{' '}
-                        {canApply ? 'It is applied all at once, or not at all.' : 'Nothing on the chart changes until a person above these positions applies it.'}
+                        <span data-review-summary className="font-medium text-foreground">{chartOpsWords(ops)}.</span>{' '}
+                        {canApply ? 'It is applied all at once, or not at all.' : 'Nothing on the chart changes until a person above them on the chart applies it.'}
                     </DialogDescription>
                 </DialogHeader>
 

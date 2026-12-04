@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ExternalLink, FileText, Hash, Loader2, Lock, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
@@ -6,6 +6,7 @@ import { ChartTag } from '@/components/spaces/chart-canvas'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { otherPositionsOf } from '@/lib/spaces-chart'
+import { roleLabel, roleOrdinals } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import { TASK_STATUS_LABEL, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
@@ -147,6 +148,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     const runs = holder !== undefined && team?.autonomous === true && team.dri === position.holder
     const above = spaces.reportsTo(chart, position)
     const reports = spaces.directReports(chart, position.id)
+    const roles = useMemo(() => roleOrdinals(chart), [chart])
     const others = otherPositionsOf(chart, position)
     const tasks = useSpaceTasks(orgId, spaceId ?? '')
     const [tasksError, setTasksError] = useState<string | null>(null)
@@ -154,7 +156,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
         if (!readable || !spaceId) return
         let cancelled = false
         setTasksError(null)
-        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : 'Could not load this position’s tasks') })
+        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : 'Could not load these tasks') })
         return () => { cancelled = true }
         // Asked again when the chart says the position's work moved, so the lists follow the box.
     }, [orgId, spaceId, position.liveTasks, position.current?.taskId, position.current?.status, readable])
@@ -162,7 +164,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     const Mark = team?.visibility === 'private' ? Lock : Hash
 
     return (
-        <aside aria-label={`Position ${position.title}`} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
+        <aside aria-label={`Role ${position.title}`} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
             <header className="flex items-start gap-2 px-4 pb-3 pt-4">
                 <div className="min-w-0 flex-1">
                     <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[17px] font-semibold leading-snug [overflow-wrap:anywhere]">
@@ -181,22 +183,23 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
             </header>
 
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 pb-4">
-                <Field label="Holder">
+                <Field label="Who">
                     {position.holder ? (
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <MemberAvatar orgId={orgId} avatarUrl={holder?.avatarUrl} id={position.holder} name={holder ? memberLabel(holder) : position.holder} size="sm" agent={holder?.kind === 'agent'} agentKind={holder?.agentKind} />
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
                             {position.holder === selfId && <span className="text-xs text-muted-foreground">you</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
+                            {roles.has(position.id) && <ChartTag data-role-ordinal>{roleLabel(roles.get(position.id)!)}</ChartTag>}
                             {runs && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                         </span>
-                    ) : <span className="text-muted-foreground">Open: no one holds it yet</span>}
+                    ) : <span className="text-muted-foreground">No one</span>}
                 </Field>
                 <Field label="Reports to">
                     {above === undefined
                         ? <span className="text-muted-foreground">No one: it is at the top of the chart</span>
                         : 'hidden' in above
-                            ? <span className="text-muted-foreground">a position you can’t see</span>
+                            ? <span className="text-muted-foreground">someone you can’t see</span>
                             : <PositionLink position={above.position} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} />}
                 </Field>
                 {reports.length > 0 && (
@@ -207,7 +210,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                     </Field>
                 )}
                 {others.length > 0 && (
-                    <Field label="Also holds">
+                    <Field label="Also on the chart as">
                         <ul className="flex flex-col gap-1">
                             {others.map((other) => <li key={other.id} className="min-w-0"><PositionLink position={other} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} holder={false} /></li>)}
                         </ul>
@@ -223,11 +226,11 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-mono text-xs" title={draftManual.path}>{draftManual.path}</span>
                         </div>
                         <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={draftManual.content} /></div>
-                        <p className="text-xs text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
+                        <p className="text-xs text-muted-foreground">Written in its channel when the draft is applied, unless a file is already at that path.</p>
                     </div>
                 ) : position.manual && spaceId
                     ? <Manual orgId={orgId} spaceId={spaceId} manual={position.manual} onOpenFile={onOpenFile} />
-                    : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in the position’s channel that says what this job owns and how to do it.</p>}
+                    : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in its channel that says what this role owns and how to do it.</p>}
             </Part>
 
             <Part title="Working on" count={working.length}>
