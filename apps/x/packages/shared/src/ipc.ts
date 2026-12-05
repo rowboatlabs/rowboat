@@ -4373,6 +4373,12 @@ export const ipcSchemas = {
     req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
     res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
   },
+  // Start was pressed (2026-12-05, fix/huddle-connect-latency): main opens the gateway's socket now,
+  // so its checks run while the window makes its offer; huddle:liveSession then starts the call on it.
+  'huddle:livePrepare': {
+    req: z.null(),
+    res: z.object({}),
+  },
   'huddle:liveSession': {
     req: z.object({
       sdp: z.string().min(1).max(65536),

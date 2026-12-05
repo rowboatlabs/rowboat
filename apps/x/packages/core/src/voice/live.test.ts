@@ -202,6 +202,52 @@ describe('through the gateway', () => {
         expect(ends).toEqual([{ sessionId: 'live_gw', reason: 'credits', final: false }, { sessionId: 'live_gw', reason: 'credits', final: true }]);
     });
 
+    // The socket opens on Start, so the gateway's checks run while the window makes its offer (2026-12-05).
+    it('starts the call on the socket opened when Start was pressed, and only the first call', async () => {
+        h.signedIn = true;
+        h.liveVoice = true;
+        await live.prepareLiveSession();
+        expect(g.sockets).toHaveLength(1);
+        await new Promise((r) => setTimeout(r, 5));
+        expect(g.sockets[0]!.sent).toEqual([]);
+        const ends: unknown[] = [];
+        const off = live.onLiveGatewayEnd((e) => ends.push(e));
+        const out = await live.startLiveSession({ sdp: 'offer', instructions: 'Be brief.' });
+        expect(out.sessionId).toBe('live_gw');
+        expect(g.sockets).toHaveLength(1);
+        expect(JSON.parse(g.sockets[0]!.sent[0]!)).toMatchObject({ type: 'start', sdp: 'offer' });
+        g.sockets[0]!.say({ type: 'closed', reason: 'credits' });
+        expect(ends).toEqual([{ sessionId: 'live_gw', reason: 'credits', final: true }]);
+        off();
+        // A reconnect opens its own.
+        await live.startLiveSession({ sdp: 'offer', instructions: '' });
+        expect(g.sockets).toHaveLength(2);
+    });
+
+    it('lets go of a prepared socket that is not used, having started nothing', async () => {
+        vi.useFakeTimers();
+        try {
+            h.signedIn = true;
+            h.liveVoice = true;
+            await live.prepareLiveSession();
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(g.sockets[0]!.closed).toBe(true);
+            expect(g.sockets[0]!.sent).toEqual([]);
+            await live.prepareLiveSession();
+            live.endAllLiveSessions();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(g.sockets[1]!.closed).toBe(true);
+            expect(g.sockets[1]!.sent).toEqual([]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('opens nothing when the gateway doesn’t run calls', async () => {
+        await live.prepareLiveSession();
+        expect(g.sockets).toHaveLength(0);
+    });
+
     // The gateway holds no connection to a call, so it must hear every hang-up (2026-12-02).
     it('hangs up by closing the gateway’s socket, one call or every call when the window closes', async () => {
         h.signedIn = true;
