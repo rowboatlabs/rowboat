@@ -45,7 +45,8 @@ export function useMessageTasks({ orgId, orgAddress, space, selfMemberId, member
 
     const taskCommand = {
         name: 'task',
-        args: '<title>',
+        args: '[title]',
+        argsOptional: true,
         hint: threadRoot ? 'Make a task in this thread' : 'Make a task in this space',
         run: (args: string) => setSeed(taskSeedFromCommand(args, threadRoot)),
     }
