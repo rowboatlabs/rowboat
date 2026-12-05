@@ -28,15 +28,30 @@ export function SpacePre(props: JSX.IntrinsicElements['pre'] & { node?: unknown 
 }
 
 // Mermaid writes width="100%" with an inline max-width of the diagram's natural
-// width. Height auto keeps the aspect ratio; the cap keeps a tall flowchart
-// from filling the thread, and Expand shows it full size.
-const FIT_INLINE = '[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-h-[28rem] [&_svg]:w-auto [&_svg]:max-w-full'
+// width, so the preview fits the message's width without ever growing past
+// 100%. A tall diagram is clipped at the cap, not shrunk to fit it: its top
+// stays readable, and a fade says there is more (Ramnique, 2026-12-05).
+const FIT_INLINE = '[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:w-full'
 // In the dialog the diagram is drawn at its natural size and scaled by a transform.
 const NATURAL_SIZE = '[&>div]:h-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:!max-w-none'
 
 export function SpaceMermaid({ source }: { source: string }) {
     const [expanded, setExpanded] = useState(false)
     const [copied, setCopied] = useState(false)
+    // Whether the diagram runs past the preview's cap, read again as it draws and as the pane resizes.
+    const previewRef = useRef<HTMLDivElement>(null)
+    const [clipped, setClipped] = useState(false)
+    useEffect(() => {
+        const el = previewRef.current
+        if (!el) return
+        const read = () => setClipped(el.scrollHeight > el.clientHeight + 1)
+        read()
+        const resize = new ResizeObserver(read)
+        resize.observe(el)
+        const drawn = new MutationObserver(read)
+        drawn.observe(el, { childList: true, subtree: true })
+        return () => { resize.disconnect(); drawn.disconnect() }
+    }, [])
     const copy = () => {
         void navigator.clipboard.writeText(source).then(() => {
             setCopied(true)
@@ -54,9 +69,14 @@ export function SpaceMermaid({ source }: { source: string }) {
                 </button>
             </div>
             {/* Clicking the picture expands it too; the toolbar's button is the keyboard's way. */}
-            <div onClick={() => setExpanded(true)} className={cn('cursor-zoom-in p-4', FIT_INLINE)}>
+            <div ref={previewRef} onClick={() => setExpanded(true)} className={cn('max-h-[28rem] cursor-zoom-in overflow-hidden p-4', FIT_INLINE)}>
                 <MermaidRenderer source={source} />
             </div>
+            {clipped && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t from-background via-background/80 to-transparent pb-2">
+                    <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground shadow-sm">Click to expand</span>
+                </div>
+            )}
             <Dialog open={expanded} onOpenChange={setExpanded}>
                 <DialogContent aria-describedby={undefined} className="flex h-[calc(100vh-4rem)] w-[calc(100vw-4rem)] max-w-none flex-col gap-3 p-6 sm:max-w-none">
                     <ExpandedDiagram source={source} />
