@@ -430,6 +430,15 @@
 }
 .spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); }
 .spaces-inline-card .spaces-message-actions { right: 56px; }
+/* The hover bar rises 16px above its row, which on a card's first row (or a
+   row scrolled under the sticky header) put it beneath the header (2026-12-05,
+   "the reply menu seems clipped" in rowboat): it sits above the header, and on
+   the row right under the header it drops inside the row instead. */
+@media (pointer: fine) {
+  .spaces-inline-card .spaces-message-actions { z-index: 12; }
+  .spaces-inline-card-header + .spaces-message .spaces-message-actions,
+  .spaces-inline-card-day + .spaces-message .spaces-message-actions { top: 4px; }
+}
 .spaces-inline-card > :last-child { border-radius: 0 0 7px 7px; padding-bottom: 8px; }
 /* Sticky, as Zulip's recipient bar: scrolled into a long run, the reader
    still sees whose conversation it is. */
