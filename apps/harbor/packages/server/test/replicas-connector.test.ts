@@ -113,13 +113,13 @@ describe('the Replicas connector', () => {
     expect(r).toMatchObject({ status: 400, body: { message: expect.stringMatching(/Replicas did not accept this key/) } });
   });
 
-  it('declares what the composer offers: the model picker, Plan first, steering, and no Stop', async () => {
+  it('declares what the composer offers: the model picker, Plan first, steering, and Stop', async () => {
     const caps = await until(async () => {
       const r = await org.as('dev-harsh').get(`/v1/agents/${claude.id}/capabilities`);
       return r.body.capabilities?.options?.length ? r.body.capabilities : undefined;
     }, 'capabilities');
     expect(caps).toEqual({
-      stop: false,
+      stop: true,
       steer: true,
       options: [
         { type: 'select', key: 'model', label: 'Model', choices: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] },
@@ -494,13 +494,85 @@ describe('steering a running Replicas turn (2026-12-05)', () => {
     expect((await org.ended(turn!.id)).state).toBe('done');
   });
 
-  it('declares steering only for the coding agents checked live', async () => {
+  it('declares steering and Stop only for the coding agents checked live', async () => {
     const cursor = await org.agent('cursor', 'Cursor');
     const caps = await until(async () => {
       const r = await org.as('dev-harsh').get(`/v1/agents/${cursor.id}/capabilities`);
       return r.body.capabilities?.options?.length ? r.body.capabilities : undefined;
     }, 'capabilities');
-    expect(caps.steer).toBe(false);
+    expect(caps).toMatchObject({ steer: false, stop: false });
+  });
+});
+
+describe('stopping a running Replicas turn (2026-12-05)', () => {
+  let org: Org;
+  let claude: Member;
+
+  beforeAll(async () => {
+    org = await new Org(await freshStore()).start();
+    await org.space();
+    claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+  });
+  afterAll(async () => {
+    await org.harbor.close();
+  });
+
+  const interrupts = (workspace: { id: string; chat: { id: string } }) =>
+    fake.received.filter((r) => r.method === 'POST' && r.path === `/v1/replica/${workspace.id}/chats/${workspace.chat.id}/interrupt`);
+
+  it('interrupts the thread’s chat, and the turn ends cancelled', async () => {
+    const { turn, workspace, release } = await heldTurn(org, claude, 'rewrite the tests');
+    expect((await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`)).status).toBe(200);
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect(interrupts(workspace)).toHaveLength(1);
+    expect(workspace.chat.busy).toBe(false);
+    release();
+  });
+
+  it('reads Codex’s order too, where the interruption comes before the turn’s end', async () => {
+    fake.interruptedFirst = true;
+    try {
+      const { turn, workspace, release } = await heldTurn(org, claude, 'rename everything');
+      await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`);
+      expect((await org.ended(turn.id)).state).toBe('cancelled');
+      expect(interrupts(workspace)).toHaveLength(1);
+      release();
+    } finally {
+      fake.interruptedFirst = false;
+    }
+  });
+
+  it('takes the corrections folded into the turn with it', async () => {
+    const { root, turn, workspace, release } = await heldTurn(org, claude, 'migrate the schema');
+    const { invocations: [correction] } = await org.post(`${mention(claude)} skip the archive table`, { threadRoot: root.id });
+    await until(async () => (await org.invocation(correction!.id))?.foldedAt, 'the correction to fold');
+    await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`);
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect((await org.ended(correction!.id)).state).toBe('cancelled');
+    expect(workspace.chat.queue).toEqual([]); // Replicas dropped it with the turn
+    release();
+  });
+
+  it('ends a turn waiting on which environment at once, with nothing to interrupt', async () => {
+    fake.environments = [
+      { id: 'env-global', name: 'Global', is_global: true },
+      { id: 'env-web', name: 'web-app' },
+      { id: 'env-api', name: 'api' },
+    ];
+    try {
+      const { invocations: [turn] } = await org.post(`${mention(claude)} bump the deps`);
+      await until(async () => (await org.invocation(turn!.id))?.state === 'waiting', 'the question');
+      const calls = fake.received.length;
+      await org.as('dev-harsh').post(`/v1/invocations/${turn!.id}/cancel`);
+      expect((await org.ended(turn!.id)).state).toBe('cancelled');
+      expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
+    } finally {
+      fake.environments = [
+        { id: 'env-global', name: 'Global', is_global: true },
+        { id: 'env-web', name: 'web-app' },
+      ];
+    }
   });
 });
 
@@ -616,6 +688,28 @@ describe('the Replicas connector after a restart', () => {
     expect(ended).toMatchObject({ state: 'done' });
     expect(ended.steers).toBeUndefined();
     expect(fake.sends().filter(carries)).toHaveLength(refused + 1);
+    await org.harbor.close();
+    await store.db.close();
+  });
+
+  it('stops a turn someone asked to stop while Harbor was down', async () => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+    const { turn, workspace, release } = await heldTurn(org, claude, 'long job');
+    await until(async () => workspace.streams.size > 0, 'the connector to follow');
+    await org.harbor.close();
+    // The stop was recorded; its frame never reached the connector.
+    await store.store.putInvocation({ ...(await store.store.getInvocation(turn.id))!, stopRequested: true });
+
+    org = new Org(store);
+    org.spaceId = spaceId;
+    await org.start();
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect(fake.received.filter((r) => r.method === 'POST' && r.path === `/v1/replica/${workspace.id}/chats/${workspace.chat.id}/interrupt`)).toHaveLength(1);
+    release();
     await org.harbor.close();
     await store.db.close();
   });
