@@ -22,7 +22,6 @@ import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
 import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf } from '@/lib/spaces-conventions'
 import { useStreamView } from '@/lib/spaces-stream-view'
-import { requestJump } from '@/lib/spaces-jump'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
@@ -195,7 +194,8 @@ export function GeneralStream({
         return root && replies[0]?.id !== targetRoot ? [root, ...replies] : replies
     }, [targetRoot, stream.hasMoreAfter, stream.messages, stream.threadRoots])
     const followUp = useFollowUpAgent(org.id, space.id, targetRoot, org.memberId, followUpThread)
-    const implicitTo = !replyingTo && candidateRoot !== undefined && followUp !== undefined ? candidateRoot : undefined
+    // The thread open in the pane is replied to there, never implicitly here.
+    const implicitTo = !replyingTo && candidateRoot !== undefined && candidateRoot !== openThreadId && followUp !== undefined ? candidateRoot : undefined
     const replyRoot = replyingTo?.rootMessageId ?? implicitTo
     // Alone with the space's agent (2026-12-02, "agent onboarding" in
     // rowboat): a new message in the stream goes to it, as in a DM, so a new
@@ -226,10 +226,14 @@ export function GeneralStream({
         const author = root ? memberNames.get(root.author.memberId) : undefined
         return { ...(author ? { author } : {}), label: resolveMentions(label, memberNames, spaceNames) }
     }
-    /** Clicking a reply's quote lands on the message it answers, in this stream (a pane would be a thread). */
-    const jumpToQuoted = (rootMessageId: string) => {
-        const root = stream.messages.find((m) => m.id === rootMessageId) ?? stream.threadRoots.get(rootMessageId)
-        requestJump({ topicId: STREAM_READ_KEY, messageId: rootMessageId, ...(root ? { offset: root.offset } : {}) })
+    // A card's header opens its thread beside the stream, in the threaded
+    // view's own pane (2026-12-05, "click on a thread title… open the thread
+    // on the side" in rowboat): the whole conversation in one place. The
+    // pane is then where you reply, so the box here leaves the thread.
+    const openConversation = (rootMessageId: string) => {
+        setReplyingTo(null)
+        if (bottom) setDismissedFor(bottom.id)
+        onOpenThread(rootMessageId)
     }
 
     // "New" divider: snapshot the read mark when the stream opens; mark read
@@ -1120,7 +1124,7 @@ export function GeneralStream({
                     label={label ?? (space.kind === 'direct' ? 'chat' : space.name)}
                     general={label === null}
                     day={formatDayLabel(m.postedAt)}
-                    {...(label !== null && conversation !== m.id ? { onClick: () => jumpToQuoted(conversation) } : {})}
+                    {...(label !== null ? { onClick: () => openConversation(conversation) } : {})}
                 />
             ),
         }

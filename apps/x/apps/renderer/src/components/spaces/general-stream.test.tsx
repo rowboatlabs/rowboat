@@ -41,7 +41,7 @@ vi.mock('@/components/spaces/message-row', () => ({
     CardDayLine: () => null,
     InlineCardHeader: ({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) => (
         <div data-card-header={label} data-general={general || undefined} data-day={day}>
-            {onClick && <button aria-label={`Go to ${label}`} onClick={onClick} />}
+            {onClick && <button aria-label={`Open ${label}`} onClick={onClick} />}
         </div>
     ),
     MessageRow: ({ message, arriving, threadOpen, thread, inline, timeAside, continuation, onReplyInThread }: {
@@ -384,8 +384,9 @@ describe('inline view (2026-10-25)', () => {
         // Same author, same conversation, a minute apart: one run inside the card.
         expect(attr('r6', 'data-continuation')).toBe('true')
         expect(attr('r7', 'data-continuation')).toBeNull()
-        // A card that starts at its root has nowhere to go; one of replies goes to the root.
-        expect(screen.getAllByRole('button', { name: 'Go to Fix the login bug' })).toHaveLength(1)
+        // Every thread card's header opens its thread; the space's card has no thread.
+        expect(screen.getAllByRole('button', { name: 'Open Fix the login bug' })).toHaveLength(2)
+        expect(screen.queryByRole('button', { name: `Open ${space.name}` })).toBeNull()
         // A Reply that is always there, on each thread's latest card only; the space's card has none.
         const cardEls = [...document.querySelectorAll('.spaces-inline-card')]
         expect(cardEls.map((card) => card.querySelector('.spaces-inline-card-foot button') !== null)).toEqual([false, false, true, true])
@@ -499,13 +500,14 @@ describe('inline view (2026-10-25)', () => {
         })
     })
 
-    it('clicking a card header lands on the message its conversation started with, in the stream', async () => {
+    it('clicking a card header opens the thread beside the stream and leaves the box out of it (2026-12-05)', async () => {
         const onOpenThread = vi.fn()
         renderInline([root, msg(3), reply(4, 'root')], {}, onOpenThread)
-        fireEvent.click(await screen.findByRole('button', { name: 'Go to Fix the login bug' }))
-        await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
-        expect(onOpenThread).not.toHaveBeenCalled()
-        expect(loadStreamAround).not.toHaveBeenCalled()
+        fireEvent.click(await screen.findByRole('button', { name: 'Reply to r4' }))
+        expect(replyBar()).toHaveTextContent('Replying to Fix the login bug')
+        fireEvent.click(screen.getAllByRole('button', { name: 'Open Fix the login bug' })[1]!)
+        expect(onOpenThread).toHaveBeenCalledWith('root')
+        expect(replyBar()).not.toBeInTheDocument()
     })
 
     it('with replies in threads, the chips stay and Reply opens the thread', async () => {

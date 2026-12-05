@@ -820,14 +820,14 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
 /**
  * An inline card's header (2026-12-05, "zulip-style inline view" in rowboat):
  * what the conversation is and the day its run starts. A thread's header
- * lands on its root; the space's general card has nowhere to go.
+ * opens the thread beside the stream; the space's general card has no thread.
  */
 export function InlineCardHeader({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) {
     const name = <span className={cn('truncate text-[14px] font-semibold text-foreground', general && 'font-medium italic')}>{label}</span>
     return (
         <div className="spaces-inline-card-header flex items-center gap-3">
             {onClick ? (
-                <button type="button" title="Go to the start of this conversation" onClick={onClick} className="min-w-0 truncate text-left hover:[&>span]:text-[var(--stream-link)]">
+                <button type="button" title="Open this thread" onClick={onClick} className="min-w-0 truncate text-left hover:[&>span]:text-[var(--stream-link)]">
                     {name}
                 </button>
             ) : (
