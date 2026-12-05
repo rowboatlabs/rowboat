@@ -1,6 +1,6 @@
-// The New agent chooser's three paths, drawn for it (2026-10-28): a laptop
-// with a prompt on screen, a cloud that runs things, and two connectors
-// meeting. Line art in currentColor with a soft fill, so they follow the theme.
+// The New agent chooser's paths, drawn for it (2026-10-28): a laptop with a
+// prompt on screen, and two connectors meeting. What Rowboat runs carries the
+// Rowboat mark instead of a drawn cloud (2026-12-05, agent-onboarding.tsx). Line art in currentColor with a soft fill, so they follow the theme.
 
 const base = { width: 28, height: 28, viewBox: '0 0 28 28', fill: 'none', 'aria-hidden': true } as const
 const line = { stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
@@ -13,16 +13,6 @@ export function ThisComputerIcon({ className }: { className?: string }) {
             <path d="M3 21.5h22" {...line} />
             <path d="M9 10.5l2.5 2-2.5 2" {...line} />
             <path d="M13.5 14.5h4" {...line} />
-        </svg>
-    )
-}
-
-/** Rowboat runs it: a cloud with a spark of work in it. */
-export function RowboatRunsIcon({ className }: { className?: string }) {
-    return (
-        <svg {...base} className={className}>
-            <path d="M8.5 21h11a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 8.4 11.1 5 5 0 0 0 8.5 21Z" fill="currentColor" fillOpacity="0.08" {...line} />
-            <path d="M14 12.25c.45 1.75 1.05 2.35 2.75 2.75-1.7.4-2.3 1-2.75 2.75-.45-1.75-1.05-2.35-2.75-2.75 1.7-.4 2.3-1 2.75-2.75Z" fill="currentColor" {...line} strokeWidth={1} />
         </svg>
     )
 }
