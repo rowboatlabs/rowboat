@@ -2,18 +2,11 @@ import type { spaces } from '@x/shared'
 import { LOCAL_CONNECTION, isBot, kindInfo } from '@/lib/agent-kinds'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
-// the call starts, built once from what this Space already shows — who the
-// agent is, the recent conversation here, the open sessions, and the last
-// huddle with this agent — so the agent can say what it has been doing
-// without looking anything up mid-call.
-
-const RECENT_ROOTS = 40
-const EXCERPT_CHARS = 280
-
-const excerpt = (body: string) => {
-    const flat = body.replace(/\[@([^\]]+)\]\(#[^)]*\)/g, '@$1').replace(/\s+/g, ' ').trim()
-    return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS)}…` : flat
-}
+// the call starts. Since 2026-12-05 only what can't go stale: who the agent
+// is, what it can reach, today's date, and a pointer to the last huddle. No
+// messages, sessions or summaries (Gagan: a call weeks after the last one
+// shouldn't start on old context); the talker's tools fetch those when the
+// talk needs them (spaces-client's huddle-tools.ts).
 
 /** An app connected to the Space that its agents may use, as the briefing names it. */
 export type HuddleSpaceApp = { name: string; access: 'read' | 'write' }
@@ -56,32 +49,30 @@ export function agentReach(agent: Pick<spaces.Member, 'agentKind' | 'agentConnec
 export function buildHuddleBriefing(input: {
     agent: Pick<spaces.Member, 'id' | 'displayName' | 'title' | 'instructions' | 'agentKind' | 'agentConnection' | 'agentInstance'>
     roots: readonly spaces.Message[]
-    names: ReadonlyMap<string, string>
     spaceApps?: readonly HuddleSpaceApp[]
+    now?: Date
 }): string {
-    const { agent, names } = input
-    const live = input.roots.filter((m) => m.body)
-    const recent = live.slice(-RECENT_ROOTS)
+    const { agent } = input
+    const now = input.now ?? new Date()
     const parts: string[] = []
 
     const who = [agent.title ? `${agent.displayName}, ${agent.title}.` : `${agent.displayName}.`]
     if (agent.instructions) who.push(`Your instructions: ${agent.instructions.trim()}`)
     parts.push(`Who you are: ${who.join(' ')}`)
     parts.push(`What you can reach: ${agentReach(agent, input.spaceApps)}`)
+    parts.push(`Today: ${now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`)
 
-    const lastHuddle = [...live].reverse().find((m) => m.session?.title.startsWith(`Huddle with ${agent.displayName}`))
-    if (lastHuddle) parts.push(`Your last huddle (${lastHuddle.postedAt.slice(0, 10)}):\n${lastHuddle.body.trim()}`)
-
-    const sessions = recent.filter((m) => m.session && m !== lastHuddle).map((m) => `- ${m.session!.title}`)
-    if (sessions.length > 0) parts.push(`Open sessions in this space:\n${sessions.join('\n')}`)
-
-    if (recent.length > 0) {
-        const lines = recent.map((m) => {
-            const author = m.author.memberId === agent.id ? 'You' : (names.get(m.author.memberId) ?? 'Someone')
-            return `- ${m.postedAt.slice(0, 10)} ${author}: ${excerpt(m.body)}`
-        })
-        parts.push(`Recent messages in this space, oldest first ("You" is you):\n${lines.join('\n')}`)
+    // A pointer, not content: it says there is something worth looking up.
+    const live = input.roots.filter((m) => m.body)
+    const last = [...live].reverse().find((m) => m.session?.title.startsWith(`Huddle with ${agent.displayName}`))
+    if (last) {
+        const days = Math.max(0, Math.round((now.getTime() - Date.parse(last.postedAt)) / 86_400_000))
+        const since = live.filter((m) => m.offset > last.offset).length
+        parts.push(`Last huddle: ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} (${last.postedAt.slice(0, 10)}), with ${since === 0 ? 'no new messages' : since === 1 ? '1 new message' : `${since} new messages`} here since. Look it up when you need it.`)
+    } else {
+        parts.push('Last huddle: none in the recent messages here.')
     }
+    parts.push("Nothing else is loaded: what was said here, past huddles, the Space's tasks, calendar and files, and who is here, you look up when the talk needs them.")
     return parts.join('\n\n')
 }
 
@@ -94,14 +85,13 @@ export function huddleWindowAgents(input: {
     members: readonly spaces.Member[]
     selfMemberId: string
     roots: readonly spaces.Message[]
-    names: ReadonlyMap<string, string>
     label: (member: spaces.Member) => string
     departed: (member: spaces.Member) => boolean
     spaceApps?: readonly HuddleSpaceApp[]
 }): Array<{ id: string; name: string; briefing: string }> {
     return input.members
         .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
-        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, names: input.names, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) }) }))
+        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) }) }))
 }
 
 /**

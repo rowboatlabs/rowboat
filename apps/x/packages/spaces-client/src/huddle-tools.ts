@@ -1,12 +1,17 @@
 import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
 import { quoteIsTheirs, sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { z } from 'zod';
+import type { Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
 
 // The talker's tools (2026-11-30, docs/huddles.md): looking things up in the
 // Space, the task list, and asking the agent. They read, or change only the
 // call's own list; nothing here posts, or starts work. A lookup that fails or
 // is slow says so in words, so the call goes on. Shared with the browser (2026-12-01).
+// Since 2026-12-05 the briefing carries no messages, sessions or last huddle
+// (Gagan: start afresh, fetch with tools what it needs, so a call weeks after the
+// last one is never stale); recent_messages, list_huddles, space_tasks, calendar,
+// list_files, read_file and members are how it reaches them.
 
 const LOOKUP_MS = 6_000;
 const MAX_RESULT_CHARS = 4_000;
@@ -18,7 +23,7 @@ export type HuddleTool = { description: string; inputSchema: z.ZodType; execute:
 type HuddleToolSet = Record<string, HuddleTool>;
 const tool = <S extends z.ZodType>(def: { description: string; inputSchema: S; execute: (input: z.infer<S>) => Promise<string> }): HuddleTool => def;
 
-type Client = Pick<SpacesClient, 'search' | 'listThread' | 'listInvocations' | 'listStream' | 'listMembers'>;
+type Client = Pick<SpacesClient, 'search' | 'listThread' | 'listInvocations' | 'listStream' | 'listMembers' | 'listTasks' | 'listCalendarEntries' | 'listAssets' | 'readAsset'>;
 type HuddleEventInput = HuddleToolEvent extends infer E ? E extends { id: string } ? Omit<E, 'id'> : never : never;
 
 export interface HuddleToolDeps {
@@ -53,6 +58,11 @@ async function lookup(work: () => Promise<string>): Promise<string> {
         return `Couldn't look that up: ${err instanceof Error ? err.message : 'it failed'}. Say so; don't guess.`;
     }
 }
+
+/** A message body as one line: mentions as @Name, no newlines. */
+const flat = (body: string) => body.replace(/\[@([^\]]+)\]\(#[^)]*\)/g, '@$1').replace(/\s+/g, ' ').trim();
+const OPEN_TASKS = ['open', 'in_progress', 'blocked', 'in_review'] as const;
+const DAY_MS = 86_400_000;
 
 const ago = (iso: string, now: number) => {
     const mins = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
@@ -139,6 +149,10 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
         names ??= client.listMembers(where.spaceId).then((ms) => new Map(ms.map((m) => [m.id, m.displayName])), () => new Map<string, string>());
         return id === where.agentId ? 'You' : (await names).get(id) ?? 'Someone';
     };
+    // The huddles with this agent among the newest 200 roots, newest first; read once a turn.
+    let huddled: Promise<Message[]> | undefined;
+    const huddles = () => huddled ??= client.listStream(where.spaceId, { limit: 200 }).then((page) =>
+        [...page.messages].sort((a, b) => b.offset - a.offset).filter((m) => m.session?.title.startsWith(`${HUDDLE_TITLE_PREFIX}${input.agentName.trim()} `)));
 
     return {
         ...list,
@@ -189,15 +203,16 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         last_huddle: tool({
-            description: 'The last huddle with you in this Space: its summary, the tasks approved then, and which of them you have since reported done. Use it when asked what came of last time.',
-            inputSchema: z.object({}),
-            execute: () => {
-                emit({ type: 'lookup', label: 'Looked up the last huddle' });
+            description: 'A huddle with you in this Space: its summary, the tasks approved then, and which of them you have since reported done. The latest unless given a thread id from list_huddles. Use it when asked what came of last time.',
+            inputSchema: z.object({ thread_id: z.string().optional().describe('A huddle from list_huddles; leave out for the latest') }),
+            execute: ({ thread_id }) => {
+                emit({ type: 'lookup', label: thread_id ? 'Read an earlier huddle' : 'Looked up the last huddle' });
                 return lookup(async () => {
-                    const page = await client.listStream(where.spaceId, { limit: 100 });
-                    const root = [...page.messages].sort((a, b) => b.offset - a.offset).find((m) => m.session?.title.startsWith(`${HUDDLE_TITLE_PREFIX}${input.agentName.trim()} `));
-                    if (!root) return 'No earlier huddle in the last 100 messages of this Space.';
-                    const thread = await client.listThread(where.spaceId, root.id, { limit: 50 });
+                    const latest = thread_id ? undefined : (await huddles()).at(0);
+                    const id = thread_id ?? latest?.id;
+                    if (!id) return 'No earlier huddle in the last 200 messages of this Space.';
+                    const thread = await client.listThread(where.spaceId, id, { limit: 50 });
+                    const root = latest ?? thread.root;
                     const out = [`${ago(root.postedAt, now())}. Summary then (history, not what is true now):`, root.body.trim()];
                     for (const m of thread.messages) {
                         const list = parseHuddleTasks(m.body);
@@ -209,6 +224,124 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
                     }
                     if (out.length === 2) out.push('No tasks were approved.');
                     return out.join('\n');
+                });
+            },
+        }),
+        list_huddles: tool({
+            description: 'The earlier huddles with you in this Space, newest first: when, a thread id for last_huddle, and how each summary starts.',
+            inputSchema: z.object({ count: z.number().int().min(1).max(20).optional().describe('How many; 5 if left out') }),
+            execute: ({ count = 5 }) => {
+                emit({ type: 'lookup', label: 'Listed earlier huddles' });
+                return lookup(async () => {
+                    const found = (await huddles()).slice(0, count);
+                    if (found.length === 0) return 'No earlier huddle in the last 200 messages of this Space.';
+                    return found.map((m) => `- thread ${m.id}, ${ago(m.postedAt, now())} (${m.postedAt.slice(0, 10)}): ${clip(flat(m.body), 160)}`).join('\n');
+                });
+            },
+        }),
+        recent_messages: tool({
+            description: "The newest messages in this Space's stream, oldest first, each with its thread id and how many replies it has. Use it for what has been going on here lately, or since a date (\"since the last huddle\").",
+            inputSchema: z.object({
+                count: z.number().int().min(1).max(50).optional().describe('How many; 15 if left out'),
+                since: z.string().optional().describe('Only messages from this date on, YYYY-MM-DD'),
+            }),
+            execute: ({ count = 15, since }) => {
+                emit({ type: 'lookup', label: since ? `Read messages since ${since}` : 'Read the latest messages' });
+                return lookup(async () => {
+                    const page = await client.listStream(where.spaceId, { limit: since ? 100 : count });
+                    const from = since ? Date.parse(since) : NaN;
+                    const live = [...page.messages]
+                        .filter((m) => m.body && (Number.isNaN(from) || Date.parse(m.postedAt) >= from))
+                        .sort((a, b) => a.offset - b.offset)
+                        .slice(-count);
+                    if (live.length === 0) return since ? `No messages here since ${since}.` : 'No messages in this Space yet.';
+                    const rows = await Promise.all(live.map(async (m) =>
+                        `- thread ${m.id}, ${ago(m.postedAt, now())}, ${await nameOf(m.author.memberId)}${m.replyCount ? ` (${m.replyCount} ${m.replyCount === 1 ? 'reply' : 'replies'})` : ''}: ${clip(flat(m.body), 280)}`));
+                    // The newest matter most when it is long.
+                    let text = rows.join('\n');
+                    while (text.length > MAX_RESULT_CHARS && rows.length > 1) { rows.shift(); text = rows.join('\n'); }
+                    return text;
+                });
+            },
+        }),
+        space_tasks: tool({
+            description: "This Space's own tasks (not the call's list): what each is, its status, who has it, and why it is blocked. Open ones unless asked for done ones.",
+            inputSchema: z.object({ done: z.boolean().optional().describe('true for finished and cancelled tasks instead of open ones') }),
+            execute: ({ done }) => {
+                emit({ type: 'lookup', label: done ? 'Checked the finished tasks' : 'Checked the space’s tasks' });
+                return lookup(async () => {
+                    const { tasks: found } = await client.listTasks(where.spaceId, { status: done ? ['done', 'cancelled'] : [...OPEN_TASKS] });
+                    if (found.length === 0) return done ? 'No finished tasks in this Space.' : 'No open tasks in this Space.';
+                    const rows = await Promise.all(found.slice(0, 25).map(async (t) => {
+                        const who = t.assignee ? await nameOf(t.assignee) : 'nobody';
+                        const extra = [t.due && `due ${t.due}`, t.blocked && `blocked: ${clip(flat(t.blocked), 120)}`, t.result && `result: ${clip(flat(t.result), 120)}`].filter(Boolean).join('; ');
+                        return `- ${t.title} — ${t.status.replace('_', ' ')}, ${who === 'You' ? 'yours' : `with ${who}`}${extra ? `; ${extra}` : ''}`;
+                    }));
+                    return rows.join('\n');
+                });
+            },
+        }),
+        calendar: tool({
+            description: "What is on this Space's calendar: from a day back to a week ahead unless told otherwise.",
+            inputSchema: z.object({
+                days_back: z.number().int().min(0).max(30).optional(),
+                days_ahead: z.number().int().min(0).max(60).optional(),
+            }),
+            execute: ({ days_back = 1, days_ahead = 7 }) => {
+                emit({ type: 'lookup', label: 'Checked the calendar' });
+                return lookup(async () => {
+                    const t = now();
+                    const { entries, occurrences } = await client.listCalendarEntries(where.spaceId, new Date(t - days_back * DAY_MS).toISOString(), new Date(t + days_ahead * DAY_MS).toISOString());
+                    const byId = new Map(entries.map((e) => [e.id, e]));
+                    const rows = [...occurrences].sort((a, b) => a.start.localeCompare(b.start)).slice(0, 25).flatMap((o) => {
+                        const e = byId.get(o.entryId);
+                        if (!e) return [];
+                        const when = e.allDay ? o.start.slice(0, 10) : `${o.start.slice(0, 16).replace('T', ' ')} (${e.timeZone})`;
+                        return [`- ${when}: ${e.title}${e.description ? ` — ${clip(flat(e.description), 140)}` : ''}`];
+                    });
+                    return rows.length > 0 ? rows.join('\n') : 'Nothing on the calendar then.';
+                });
+            },
+        }),
+        list_files: tool({
+            description: "The files in this Space: each path and when it last changed. read_file reads one.",
+            inputSchema: z.object({}),
+            execute: () => {
+                emit({ type: 'lookup', label: 'Listed the files' });
+                return lookup(async () => {
+                    const files = (await client.listAssets(where.spaceId)).filter((a) => a.state !== 'deleted');
+                    if (files.length === 0) return 'No files in this Space.';
+                    const newest = [...files].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+                    return newest.slice(0, 60).map((a) => `- ${a.path}, changed ${ago(a.updatedAt, now())}`).join('\n') + (files.length > 60 ? `\n(and ${files.length - 60} older)` : '');
+                });
+            },
+        }),
+        read_file: tool({
+            description: 'Read a file in this Space, by its path from list_files.',
+            inputSchema: z.object({ path: z.string().min(1) }),
+            execute: ({ path }) => {
+                emit({ type: 'lookup', label: `Read ${clip(path.split('/').at(-1) ?? path, 60)}` });
+                return lookup(async () => {
+                    const want = path.trim().replace(/^\/+/, '').toLowerCase();
+                    const files = (await client.listAssets(where.spaceId)).filter((a) => a.state !== 'deleted');
+                    const file = files.find((a) => a.path.replace(/^\/+/, '').toLowerCase() === want)
+                        ?? files.find((a) => a.path.toLowerCase().endsWith(`/${want}`) || a.path.toLowerCase().endsWith(want));
+                    if (!file) return `No file ${path} here. Use list_files for the paths.`;
+                    const read = await client.readAsset(where.spaceId, file.id);
+                    if (read.blob || !read.content) return `${read.path} isn't text, so it can't be read out.`;
+                    return `${read.path}:\n${read.content}`;
+                });
+            },
+        }),
+        members: tool({
+            description: 'Who is in this Space: the people and the agents, with their titles.',
+            inputSchema: z.object({}),
+            execute: () => {
+                emit({ type: 'lookup', label: 'Checked who’s here' });
+                return lookup(async () => {
+                    const all = (await client.listMembers(where.spaceId)).filter((m) => !m.removedAt && !m.deactivatedAt);
+                    if (all.length === 0) return 'Nobody listed.';
+                    return all.slice(0, 80).map((m) => `- ${m.id === where.agentId ? `${m.displayName} (you)` : m.displayName}, ${m.kind === 'agent' ? 'agent' : 'person'}${m.title ? `, ${m.title}` : ''}`).join('\n');
                 });
             },
         }),
