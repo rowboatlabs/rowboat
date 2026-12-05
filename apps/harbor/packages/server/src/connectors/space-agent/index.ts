@@ -54,9 +54,12 @@ const WAKE_EVERY_MS = 30_000;
  */
 const MAX_CATCH_UP_MS = 12 * 60 * 60_000;
 /**
- * Where the time the calendar was last read through is kept: the
- * connector's own record store, under a name no thread has, so a restart
- * neither repeats a wake-up nor loses one (within MAX_CATCH_UP_MS).
+ * Where the time the calendar was read through is kept: the connector's own
+ * record store, under a name no thread has, so a restart neither repeats a
+ * wake-up nor loses one (within MAX_CATCH_UP_MS). Written when a wake-up
+ * starts, not on every read: nothing started since it was written, so
+ * everything after it is still owed, and a deployment's many idle agents
+ * each cost one read every tick and no write.
  */
 const WAKE_RECORD = 'wake-ups';
 
@@ -100,6 +103,10 @@ class SpaceAgentConnector implements RunningConnector {
   private unsubscribe: (() => void) | undefined;
   private stopped = false;
   private waking = false;
+  /** The agent's one space, found once: the switch is the only way in or out, and off stops this connector. */
+  private wakeSpaceId: string | undefined;
+  /** How far the calendar has been read for wake-ups; from WAKE_RECORD on the first read. */
+  private wokenThrough: number | undefined;
 
   constructor(
     private readonly env: ConnectorEnv,
@@ -287,23 +294,27 @@ class SpaceAgentConnector implements RunningConnector {
     this.waking = true;
     const { env } = this;
     try {
-      const space = (await env.service.listSpaces(env.ctx)).find((s) => s.agentId === env.agent.id);
-      if (!space) return;
+      this.wakeSpaceId ??= (await env.service.listSpaces(env.ctx)).find((s) => s.agentId === env.agent.id)?.id;
+      const spaceId = this.wakeSpaceId;
+      if (!spaceId) return;
       const now = Date.now();
-      const record = (await env.thread.get(space.id, WAKE_RECORD)) as WakeRecord | undefined;
-      // The first look owes nothing: only what starts from here on is a wake-up.
-      const from = record ? Math.max(Date.parse(record.through), now - MAX_CATCH_UP_MS) : now;
-      const { entries, occurrences } = from < now
-        ? await env.service.listCalendarEntries(env.ctx, space.id, { from: new Date(from).toISOString(), to: new Date(now).toISOString() })
-        : { entries: [], occurrences: [] };
-      await env.thread.put(space.id, WAKE_RECORD, { through: new Date(now).toISOString() } satisfies WakeRecord);
-      for (const entry of entries) {
-        if (!entry.wakesSpaceAgent || entry.deletedAt) continue;
-        // The read answers what overlaps the range; a wake-up is owed only for a start inside it.
-        const due = occurrences.filter((o) => o.entryId === entry.id && Date.parse(o.start) >= from).at(-1);
+      const mark = () => env.thread.put(spaceId, WAKE_RECORD, { through: new Date(now).toISOString() } satisfies WakeRecord);
+      if (this.wokenThrough === undefined) {
+        const record = (await env.thread.get(spaceId, WAKE_RECORD)) as WakeRecord | undefined;
+        // The first look owes nothing: only what starts from here on is a wake-up.
+        if (!record) await mark();
+        this.wokenThrough = record ? Date.parse(record.through) : now;
+      }
+      const from = Math.max(this.wokenThrough, now - MAX_CATCH_UP_MS);
+      if (!(from < now)) return;
+      const { entries, occurrences } = await env.service.listCalendarEntries(env.ctx, spaceId, { from: new Date(from).toISOString(), to: new Date(now).toISOString() });
+      // The read answers what overlaps the range; a wake-up is owed only for a start inside it, and once however many it missed.
+      const due = entries.filter((entry) => entry.wakesSpaceAgent && !entry.deletedAt && occurrences.some((o) => o.entryId === entry.id && Date.parse(o.start) >= from));
+      if (due.length > 0) await mark();
+      this.wokenThrough = now;
+      for (const entry of due) {
         // Still at the last one: this time is let go rather than run beside it.
-        if (!due || this.running.has(wakeKey(entry))) continue;
-        this.startWake(space.id, entry);
+        if (!this.running.has(wakeKey(entry))) this.startWake(spaceId, entry);
       }
     } catch (err) {
       env.log('reading the calendar for wake-ups failed', { error: (err as Error).message });
@@ -316,7 +327,8 @@ class SpaceAgentConnector implements RunningConnector {
     const abort = new AbortController();
     const done = (async () => {
       const scene = await this.scene(spaceId);
-      if (!scene) return;
+      // An archived space refuses every write, so the turn could only spend its owner's credits.
+      if (!scene || scene.space.archived) return;
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
       const { outcome } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),
