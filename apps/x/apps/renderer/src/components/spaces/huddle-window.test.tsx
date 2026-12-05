@@ -314,7 +314,7 @@ describe('huddleWindowAgents', () => {
     const gone = { id: 'AGENT4', displayName: 'Old', kind: 'agent', ownerId: 'gagan', removedAt: '2026-11-01' } as spaces.Member
     it('offers only your own agents that are still here, each with a briefing', () => {
         const agents = huddleWindowAgents({
-            members: [me, atlas, theirs, gone], selfMemberId: 'gagan', roots: [], names: new Map(),
+            members: [me, atlas, theirs, gone], selfMemberId: 'gagan', roots: [],
             label: (m) => m.displayName, departed: (m) => !!m.removedAt,
         })
         expect(agents.map((a) => a.name)).toEqual(['Atlas'])

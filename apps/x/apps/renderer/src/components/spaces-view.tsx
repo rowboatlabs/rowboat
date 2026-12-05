@@ -517,7 +517,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             loadSpaceConnections(org.id, space.id).catch(() => null),
             new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
         ])
-        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, names: memberNames, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
+        const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
             toast('Add one of your agents to this space to huddle with it', 'info')
             return

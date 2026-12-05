@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine, Phone, Search } from 'lucide-react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
@@ -236,12 +236,16 @@ function Since({ at }: { at: number }) {
     return <>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}</>
 }
 
-type Item = { key: string; who: 'you' | 'agent'; text: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'note'; note: HuddleNote }
+type Item = { key: string; who: 'you' | 'agent'; text: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'notes'; notes: HuddleNote[] }
 
 /** The words in order, what the talker did where it did it, and what is being said right now last. */
 function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProps, 'lines' | 'notes' | 'interim' | 'saying' | 'status'>): Item[] {
     const out: Item[] = []
-    const notesAt = (from: number, to = from) => { for (const note of notes) if (note.at >= from && note.at <= to) out.push({ key: note.id, who: 'note', note }) }
+    // What it did between two lines is one row of its own, apart from the words (2026-12-05).
+    const notesAt = (from: number, to = from) => {
+        const here = notes.filter((note) => note.at >= from && note.at <= to)
+        if (here.length > 0) out.push({ key: here[0]!.id, who: 'notes', notes: here })
+    }
     lines.forEach((l, i) => {
         notesAt(i)
         if (l.who === 'answer') out.push({ key: `l${i}`, who: 'answer', question: l.text.split(' — ')[0] ?? l.text })
@@ -306,7 +310,7 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                         </p>
                     )}
                     {items.map((item, i) => {
-                        if (item.who === 'note') return <Note key={item.key} icon={<NoteIcon kind={item.note.kind} />}>{item.note.text}</Note>
+                        if (item.who === 'notes') return <Notes key={item.key} notes={item.notes} wide={wide} />
                         if (item.who === 'answer') {
                             const answer = answered.filter((a) => a.question === item.question).at(-1)
                             return <Answer key={item.key} question={item.question} answer={answer} onOpenThread={onOpenThread} />
@@ -341,15 +345,24 @@ function sizeOf(text: string, wide: boolean): string {
 
 function NoteIcon({ kind }: { kind: HuddleNote['kind'] }) {
     const Icon = NOTE_ICONS[kind]
-    return <Icon className={cn('size-3.5 shrink-0', kind === 'added' && 'text-[var(--huddle-accent)]')} />
+    return <Icon aria-hidden="true" className={cn('size-3 shrink-0', kind === 'added' && 'text-[var(--huddle-accent)]')} />
 }
 
-function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/**
+ * What the talker did, as small chips on a row of their own (2026-12-05, Gagan:
+ * tool calls were "merged within the conversation"; keep them "clean and
+ * minimal"). A chip is outlined, not filled, so the words stay what you read.
+ */
+function Notes({ notes, wide }: { notes: readonly HuddleNote[]; wide: boolean }) {
     return (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full items-center gap-2 text-[13px] text-muted-foreground">
-            {icon}
-            <span className="min-w-0 truncate">{children}</span>
-        </motion.div>
+        <motion.ul aria-label="What it did" initial={{ opacity: 0, y: 2 }} animate={{ opacity: 1, y: 0 }} className={cn('flex max-w-full flex-wrap gap-1.5 py-0.5', wide && 'justify-center')}>
+            {notes.map((note) => (
+                <li key={note.id} data-testid="huddle-note" className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-[var(--huddle-pill)] px-2.5 text-[12px] leading-none text-muted-foreground">
+                    <NoteIcon kind={note.kind} />
+                    <span className="min-w-0 truncate">{note.text}</span>
+                </li>
+            ))}
+        </motion.ul>
     )
 }
 

@@ -42,25 +42,33 @@ describe('huddle voice rules', () => {
 })
 
 describe('buildHuddleBriefing', () => {
-    const msg = (id: string, author: string, body: string, postedAt: string, session?: string) =>
-        ({ id, author: { memberId: author, actingMode: 'direct' }, body, postedAt, ...(session ? { session: { title: session } } : {}) }) as spaces.Message
+    const msg = (id: string, offset: number, body: string, postedAt: string, session?: string) =>
+        ({ id, offset, author: { memberId: 'G1', actingMode: 'direct' }, body, postedAt, ...(session ? { session: { title: session } } : {}) }) as spaces.Message
+    const now = new Date('2026-12-05T09:00:00Z')
 
-    it('says who the agent is, its last huddle, open sessions and recent messages', () => {
+    // Start afresh, fetch what it needs (2026-12-05, Gagan): nothing that goes stale.
+    it('says who the agent is, the date, and points at the last huddle without its content or any messages', () => {
         const briefing = buildHuddleBriefing({
             agent: { id: 'A1', displayName: 'Atlas', instructions: 'You review PRs.' },
-            names: new Map([['G1', 'Gagan']]),
+            now,
             roots: [
-                msg('m1', 'A1', 'Opened [#1402](https://x) for [@Gagan](#member:G1)', '2026-11-23T10:00:00Z'),
-                msg('m2', 'G1', '**Huddle with Atlas**\n\n**Still broken**\n- flicker', '2026-11-23T11:00:00Z', 'Huddle with Atlas · Nov 23'),
-                msg('m3', 'G1', 'fix thread nav', '2026-11-23T12:00:00Z', 'fix thread nav'),
-                msg('m4', 'G1', '', '2026-11-23T13:00:00Z'),
+                msg('m1', 1, 'Opened [#1402](https://x)', '2026-11-23T10:00:00Z'),
+                msg('m2', 2, '**Huddle with Atlas**\n\n**Still broken**\n- flicker', '2026-11-23T11:00:00Z', 'Huddle with Atlas · Nov 23'),
+                msg('m3', 3, 'fix thread nav', '2026-11-23T12:00:00Z', 'fix thread nav'),
+                msg('m4', 4, '', '2026-11-23T13:00:00Z'),
+                msg('m5', 5, 'ship it', '2026-12-01T12:00:00Z'),
             ],
         })
         expect(briefing).toContain('Who you are: Atlas. Your instructions: You review PRs.')
-        expect(briefing).toContain('Your last huddle (2026-11-23):\n**Huddle with Atlas**')
-        expect(briefing).toContain('Open sessions in this space:\n- fix thread nav')
-        expect(briefing).toContain('- 2026-11-23 You: Opened [#1402](https://x) for @Gagan')
-        expect(briefing).not.toContain('Someone')
+        expect(briefing).toContain('Today: Saturday, December 5, 2026.')
+        expect(briefing).toContain('Last huddle: 12 days ago (2026-11-23), with 2 new messages here since. Look it up when you need it.')
+        expect(briefing).toContain('you look up when the talk needs them')
+        for (const stale of ['flicker', 'fix thread nav', '#1402', 'ship it']) expect(briefing).not.toContain(stale)
+    })
+
+    it('says when there is no huddle to point at', () => {
+        expect(buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Atlas' }, now, roots: [msg('m1', 1, 'hi', '2026-12-01T10:00:00Z')] }))
+            .toContain('Last huddle: none in the recent messages here.')
     })
 })
 

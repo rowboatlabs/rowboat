@@ -37,17 +37,22 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 
 The talker is **the newest Gemini Flash on Rowboat's model gateway, whichever agent is in the huddle** (3.8 Flash if the gateway has it, else what it serves), wearing that agent's name, personality and recent work. It is not the coding agent itself, because a coding agent takes seconds to minutes per reply. The extractor is **GPT 5.6 Terra on the same gateway** (`gpt-5.6-terra`): one structured-output call at hang-up that takes the transcript and returns the summary and the tasks. It was Sonnet 5.5 until 2026-11-25, when the gateway turned out not to serve 5.5 and to send Sonnet 5's structured-output calls to a broken Azure key. It picks its model itself rather than through a task-model slot, because a slot inherits the assistant model and wouldn't guarantee this one: Terra if the gateway serves it, else the newest Sonnet it does, and the assistant model when the person isn't signed in to Rowboat. A settings slot comes when someone needs to change it.
 
-**The talker's context is loaded when the call starts, not while it talks.** In one go, from what the Space already shows (`lib/huddle-briefing.ts`): the agent's title and instructions, the last 40 messages in the Space's stream, its open Sessions, and the summary of the last huddle with this agent. During the call its history is the transcript so far, kept in the desktop app.
+**The talker starts with only what can't go stale, and looks the rest up** (2026-12-05, Gagan: a huddle started weeks after the last one shouldn't open on old context). The briefing (`lib/huddle-briefing.ts`) is the agent's title and instructions, what it can reach, today's date, and a pointer to the last huddle: when it was and how many messages came since, not what it said. No messages, sessions or summaries. What was said, past huddles, the Space's tasks, calendar, files and people come from its tools when the talk needs them. During the call its history is the transcript so far, kept in the desktop app.
 
-The model keeps nothing between turns: every turn the desktop app sends the instructions and briefing (the same for the whole call, so the provider's prompt cache makes them cheap and fast), then the whole transcript, then what you just said. A 30-minute call is under about 10,000 tokens, so nothing is trimmed. When you cut it off, the transcript keeps only the part it actually said. Memory across huddles is the previous huddle's summary in the Space, read at the next start; there is no separate memory store.
+The model keeps nothing between turns: every turn the desktop app sends the instructions and briefing (the same for the whole call, so the provider's prompt cache makes them cheap and fast), then the whole transcript, then what you just said. A 30-minute call is under about 10,000 tokens, so nothing is trimmed. When you cut it off, the transcript keeps only the part it actually said. Memory across huddles is the earlier huddles' summaries in the Space, looked up with `last_huddle` and `list_huddles`; there is no separate memory store.
 
 **The talker's tools** (2026-11-30, spaces-client's `huddle-tools.ts`). They read, or change only the call's own list. None of them posts in the Space or starts work.
 
 | Tool | What it does |
 |---|---|
+| `recent_messages` | The newest messages in the Space's stream, or those since a date, with thread ids and reply counts (2026-12-05) |
 | `search_space`, `read_thread` | Reads messages in this Space, as the person |
 | `agent_status` | What the agent is running here, and what it lately finished or failed |
-| `last_huddle` | The last huddle's summary and tasks, and which the agent reported done |
+| `last_huddle`, `list_huddles` | A huddle's summary and tasks, and which the agent reported done: the latest, or an earlier one from the list (2026-12-05) |
+| `space_tasks` | The Space's own tasks (not the call's list): status, who has them, why one is blocked; or the finished ones (2026-12-05) |
+| `calendar` | The Space's calendar, a day back to a week ahead by default (2026-12-05) |
+| `list_files`, `read_file` | The Space's files, and one read by its path (2026-12-05) |
+| `members` | Who is in the Space, people and agents, with titles (2026-12-05) |
 | `add_task`, `edit_task`, `remove_task` | The call's task list, which the person also edits by hand. A task needs the person's own words; the agent's, or words nobody said, are refused in code |
 | `ask_agent`, `cancel_question` | A question to the agent in the background, and stopping one |
 
@@ -125,7 +130,7 @@ The huddle has a window of its own since 2026-11-25 (`apps/x/apps/main/src/huddl
 | Part | What it is |
 |---|---|
 | The orb (`lib/huddle-orb.ts`) | The agent: silk moving inside glass, drawn by one WebGL shader. It draws in with your voice, sweeps while it thinks, and swells with the agent's voice; levels come from the mic and the speaker. Changes are eased. Reduced motion holds it still; without WebGL it is the agent's face |
-| The words (`components/spaces/huddle-stage.tsx`) | What is being said now is large; what came before fades behind it and scrolls. What the talker did, and each answer with its thread, sit where they happened |
+| The words (`components/spaces/huddle-stage.tsx`) | What is being said now is large; what came before fades behind it and scrolls. What the talker did sits where it happened as small outlined chips on a row of their own, so it doesn't read as part of the conversation (2026-12-05); each answer sits there with its thread |
 | The checks | One line each: what the agent is doing, for how long, and Stop. The line opens its thread |
 | The tasks (`components/spaces/huddle-panel.tsx`) | One row that opens where it is; over it the orb shrinks and only the current words stay. Edit, switch PR/issue, remove, undo, add. In full view they have a panel of their own, which can be put away |
 | The review (`components/spaces/huddle-review.tsx`) | The summary and the tasks; side by side in full view. What was only suggested is offered under the list |
@@ -151,7 +156,7 @@ Either way the key never reaches a window: the window sends its WebRTC offer thr
 
 **An answer is known at once** (2026-12-03, the user: "the coding agent came back with an answer, but the voice agent couldn't pick it up"). The moment the agent's answer comes back, the voice is told it as context and it goes into the transcript, so "has it got back?" gets the answer; it is still said out loud at the next pause, unless the voice just said it.
 
-**How it opens and sounds** (2026-12-03). The voice says hi first (`liveOpener` in `huddle-live.ts`), like anyone opening a call, and nothing about work yet. Once the hellos are done, a turn or two in, it brings up what came of the last huddle in a sentence, when there was one, as the way into today (the user: "let it be normal greet and treat"). The hello is only on the first call; after a dropped connection it carries on. Small talk gets a real answer and a question back, never a word or two (the user: "this convo is so dead"). Every agent starts on Pearl (Australian, feminine); the picker still changes it.
+**How it opens and sounds** (2026-12-03). The voice says hi first (`liveOpener` in `huddle-live.ts`), like anyone opening a call, and nothing about work yet. Once the hellos are done, a turn or two in, it hands over to look up the last huddle (the briefing only says there was one, 2026-12-05) and brings up what came of it in a sentence, as the way into today (the user: "let it be normal greet and treat"). The hello is only on the first call; after a dropped connection it carries on. Small talk gets a real answer and a question back, never a word or two (the user: "this convo is so dead"). Every agent starts on Pearl (Australian, feminine); the picker still changes it.
 
 **What stays.** Everything after the voice: the tools, the task list and the questions to the agent (`hooks/use-huddle-work.ts`, shared by both calls), the review, the extractor and posting.
 
