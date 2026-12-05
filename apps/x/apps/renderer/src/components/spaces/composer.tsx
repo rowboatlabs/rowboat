@@ -34,6 +34,7 @@ import type { AutoRouteMode } from '@/lib/spaces-auto-route'
 import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/spaces-thread-draft'
 import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
+import { commandUsage, completesOnPick } from '@/lib/spaces-slash-commands'
 import { toast } from '@/lib/toast'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
@@ -97,6 +98,8 @@ export interface SlashCommand {
     name: string
     /** Argument placeholder shown in the menu, e.g. '<file>'. */
     args?: string
+    /** The argument may be left out: see lib/spaces-slash-commands.ts. */
+    argsOptional?: boolean
     hint: string
     run: (args: string) => void | Promise<void>
     /** Rows to pick from while the argument is typed, in place of the usage hint. */
@@ -104,6 +107,7 @@ export interface SlashCommand {
 }
 
 type CommandEntry = Omit<SlashCommand, 'run'> & { run?: SlashCommand['run'] }
+
 
 // Spaces redesign (2026-10-21): the formatting bar is hidden by default behind
 // the "Aa" toggle; the choice is per install, shared by every composer.
@@ -453,7 +457,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
 
     const pickCommand = (c: CommandEntry) => {
         if (!editor) return
-        if (c.args) {
+        if (completesOnPick(c)) {
             // Complete to "/name " — the person types the argument, Enter runs.
             editor.chain().focus().clearContent().insertContent({ type: 'text', text: `/${c.name} ` }).run()
         } else {
@@ -585,8 +589,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             const found = m ? allCommands.find((c) => c.name === m[1]!.toLowerCase()) : undefined
             if (m && found) {
                 const args = (m[2] ?? '').trim()
-                if (!args && found.args) {
-                    toast(`Usage: /${found.name} ${found.args}`, 'info')
+                const usage = commandUsage(found, args)
+                if (usage) {
+                    toast(usage, 'info')
                     return
                 }
                 if (found.run) {
