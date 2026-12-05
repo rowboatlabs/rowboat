@@ -25,6 +25,12 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 // kinds that declare it). One that reaches Replicas after its turn ended runs
 // there as its own turn, and is followed like any other.
 //
+// Stop (spec §8, 2026-12-05): interrupting the thread's chat ends its turn,
+// and Replicas drops whatever waits in the chat's queue, corrections included.
+// The turn's end then reports cancelled. Replicas reports an interrupted turn
+// as complete, and sends `chat.interrupted` before it (Codex) or after it
+// (Claude Code), so the stop this asked for is what says cancelled.
+//
 // Two limits, on purpose:
 // - Spaces tools inside Replicas: the owner adds our MCP server and the
 //   agent's key to the Replicas environment by hand (the Agents dialog shows
@@ -57,8 +63,8 @@ export interface FollowTiming {
 const DEFAULT_TIMING: FollowTiming = { quietMs: 20_000, tickMs: 5_000 };
 /** How long Replicas trouble is retried before the invocation fails. */
 const RETRY_FOR_MS = 5 * 60_000;
-/** Coding agents whose steering through Replicas was checked live (2026-12-05); the others keep queueing. */
-const STEERS = new Set(['claude', 'codex']);
+/** Coding agents whose steering and Stop through Replicas were checked live (2026-12-05); the others keep queueing and offer no Stop. */
+const CHECKED_LIVE = new Set(['claude', 'codex']);
 /** How long a correction waits for its turn to reach Replicas (a create returns at once) before it queues behind it. */
 const TURN_SENT_WITHIN_MS = 30_000;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -99,6 +105,12 @@ export class ReplicasConnector implements RunningConnector {
   private readonly takenOn = new Set<string>();
   private readonly aborts = new Set<AbortController>();
   private readonly timers: NodeJS.Timeout[] = [];
+  /** Invocations someone asked to stop: each ends cancelled. */
+  private readonly stops = new Set<string>();
+  /** Those whose chat Replicas was told to interrupt. */
+  private readonly interrupted = new Set<string>();
+  /** The record each followed invocation's turn is read from: a stop interrupts its chat. */
+  private readonly followed = new Map<string, ThreadRecord>();
   /** Each thread's record changes one at a time: a correction writes to it while its turn runs. */
   private readonly writing = new Map<string, Promise<unknown>>();
   private unsubscribe: (() => void) | undefined;
@@ -141,6 +153,7 @@ export class ReplicasConnector implements RunningConnector {
       if (invocation.state === 'working' && !this.takenOn.has(invocation.id)) {
         // A folded correction is in its turn already, and Harbor settles it with that turn.
         if (invocation.foldedAt) continue;
+        if (invocation.stopRequested) this.stops.add(invocation.id);
         this.track(invocation.id, () => (invocation.steers ? this.recoverCorrection(invocation) : this.recover(invocation)));
       } else if (invocation.state === 'pending') this.intake(invocation);
     }
@@ -148,6 +161,7 @@ export class ReplicasConnector implements RunningConnector {
 
   private onFrame(frame: ServerFrame): void {
     if (frame.kind === 'invocation') this.intake(frame.invocation);
+    else if (frame.kind === 'invocation_stop') void this.stopInvocation(frame.invocationId);
   }
 
   private async list(): Promise<void> {
@@ -177,8 +191,45 @@ export class ReplicasConnector implements RunningConnector {
   private track(id: string, work: () => Promise<void>): void {
     const done = work()
       .catch((err) => this.env.log('invocation failed unexpectedly', { id, error: (err as Error).message }))
-      .finally(() => this.running.delete(id));
+      .finally(() => {
+        this.running.delete(id);
+        this.stops.delete(id);
+        this.interrupted.delete(id);
+        this.followed.delete(id);
+      });
     this.running.set(id, done);
+  }
+
+  /**
+   * Stop (spec §8): interrupt the thread's chat once the turn is in Replicas
+   * (before that, the turn is never sent); the turn's end reports cancelled.
+   * One that waits on a person has nothing running, so it ends now.
+   */
+  private async stopInvocation(invocationId: string): Promise<void> {
+    if (!this.running.has(invocationId)) {
+      const mine = (await this.safe(() => this.env.service.listAgentInvocations(this.env.ctx), [])).find((i) => i.id === invocationId);
+      if (mine?.state === 'waiting') await this.report(mine, { state: 'cancelled' });
+      // A working one this run has not picked up yet carries stopRequested when it does.
+      return;
+    }
+    this.stops.add(invocationId);
+    const followed = this.followed.get(invocationId);
+    if (followed) await this.interrupt(invocationId, followed);
+  }
+
+  /**
+   * Ask Replicas to interrupt a stopped invocation's chat, once it takes: asked
+   * again while it refuses or had nothing running (a workspace still booting
+   * runs the turn later, and that is the moment to stop it).
+   */
+  private async interrupt(invocationId: string, record: ThreadRecord): Promise<void> {
+    if (!this.stops.has(invocationId) || this.interrupted.has(invocationId) || !record.workspaceId || !record.chatId) return;
+    const done = await this.safe(async () => (await this.api()).interrupt(record.workspaceId!, record.chatId!), false);
+    if (done) this.interrupted.add(invocationId);
+  }
+
+  private async cancelled(invocation: Invocation): Promise<void> {
+    await this.report(invocation, { state: 'cancelled' });
   }
 
   // --- one invocation --------------------------------------------------------------------
@@ -192,6 +243,7 @@ export class ReplicasConnector implements RunningConnector {
       if (!resolved) return; // asked the person; their answer resumes it
       environmentId = resolved;
     }
+    if (this.stops.has(invocation.id)) return this.cancelled(invocation);
     await this.report(invocation, { state: 'working', activity: record.workspaceId ? 'Sending to Replicas' : 'Starting a workspace' });
     const images = await this.images(invocation);
     const planMode = invocation.options?.plan_first === true;
@@ -279,7 +331,8 @@ export class ReplicasConnector implements RunningConnector {
       (environments.filter((e) => text.includes(e.name.toLowerCase())).length === 1 ? environments.find((e) => text.includes(e.name.toLowerCase())) : undefined);
     if (!chosen) return this.ask(waiting, environments, text.slice(0, 60));
     await this.report(waiting, { state: 'working', activity: 'Starting a workspace' });
-    await this.run(waiting, chosen.id);
+    // Under its own id, so a stop finds it running.
+    this.track(waiting.id, () => this.run(waiting, chosen.id));
   }
 
   // --- steering ------------------------------------------------------------------------------
@@ -368,7 +421,10 @@ export class ReplicasConnector implements RunningConnector {
     let giveUpAt = deadline();
 
     const link = workspaceLink(record.workspaceId!);
+    this.followed.set(invocation.id, record);
     await this.report(invocation, { state: 'working', activity: 'Working in Replicas', link });
+    // Stopped before its turn reached Replicas: interrupt it now (and again below until Replicas takes it).
+    await this.interrupt(invocation.id, record);
     while (!this.stopped) {
       const abort = new AbortController();
       this.aborts.add(abort);
@@ -377,6 +433,7 @@ export class ReplicasConnector implements RunningConnector {
       let checking = false;
       let finishedMeanwhile = false;
       const tick = setInterval(() => {
+        void this.interrupt(invocation.id, record);
         if (Date.now() - lastReport >= HEARTBEAT_MS) {
           lastReport = Date.now();
           void this.report(invocation, { state: 'working', activity: lastActivity || 'Working in Replicas', link });
@@ -418,14 +475,17 @@ export class ReplicasConnector implements RunningConnector {
             const ours = await this.chatFor(api, record.workspaceId!);
             if (ours === chatId) {
               record = { ...record, chatId };
+              this.followed.set(invocation.id, record);
               await this.patch(invocation.conversation.spaceId, invocation.conversation.threadRootId, (r) => ({ ...r, chatId }));
             }
           }
           if (chatId !== record.chatId) continue;
           lastOursAt = Date.now();
+          if (event.type === 'chat.interrupted' && this.stops.has(invocation.id)) return this.cancelled(invocation);
           if (event.type === 'chat.turn.started') {
             const ours = !record.turn?.replicasMessageId || payload.messageId === record.turn.replicasMessageId;
             if (ours) started = true;
+            if (ours) await this.interrupt(invocation.id, record);
           } else if (event.type === 'chat.turn.delta' && started) {
             const agentEvent = payload.event as AgentEvent | undefined;
             if (!agentEvent) continue;
@@ -472,6 +532,8 @@ export class ReplicasConnector implements RunningConnector {
       await this.patch(invocation.conversation.spaceId, invocation.conversation.threadRootId, (r) => ({ ...r, chatId: ours }));
     }
     const chat = chats.find((c) => c.id === record.chatId);
+    // Interrupted and idle is the end, even before it said anything.
+    if (chat?.processing === false && this.interrupted.has(invocation.id)) return 'finished';
     const after = await this.turnFromHistory(api, record, invocation.trigger.messageId);
     if (!chat || !after || after.length === 0) return 'waiting';
     return chat.processing === false ? 'finished' : 'running';
@@ -489,6 +551,8 @@ export class ReplicasConnector implements RunningConnector {
   }
 
   private async finish(invocation: Invocation, record: ThreadRecord, streamed: AgentEvent[], interrupted: boolean): Promise<void> {
+    // Replicas reports an interrupted turn as complete: the stop asked for is what says cancelled.
+    if (this.stops.has(invocation.id)) return this.cancelled(invocation);
     const kind = this.env.agent.agentKind ?? '';
     // The history is the whole turn; the stream may have gaps from a reconnect.
     const events = (await this.safe(async () => this.turnFromHistory(await this.api(), record, invocation.trigger.messageId), undefined)) ?? streamed;
@@ -555,7 +619,7 @@ export class ReplicasConnector implements RunningConnector {
     }
     options.push({ type: 'select', key: 'effort', label: 'Effort', choices: levelsFor(agent).map((level) => ({ id: level, label: LEVEL_LABELS[level] ?? level })) });
     options.push({ type: 'toggle', key: 'plan_first', label: 'Plan first' });
-    const capabilities: ConnectorCapabilities = { stop: false, steer: STEERS.has(agent), options };
+    const capabilities: ConnectorCapabilities = { stop: CHECKED_LIVE.has(agent), steer: CHECKED_LIVE.has(agent), options };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;

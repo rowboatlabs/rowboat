@@ -13,6 +13,9 @@ import type { AgentEvent } from '../src/connectors/replicas/api.js';
 // Replicas's note appended, and still ends once (a steer that arrives after
 // the last event still joins, with a second result). With `autoSteer` off it
 // answers `queued` and waits for the steer call, else runs as its own turn.
+// An interrupt ends the running turn at once and drops the queue; the turn
+// still reports complete, and `chat.interrupted` comes after (Claude Code) or
+// before (Codex, `interruptedFirst`).
 
 export interface Turn {
   /** The coding agent's events, streamed as chat.turn.delta and kept in the chat's history. */
@@ -45,6 +48,8 @@ interface Chat {
   processing: boolean;
   /** A turn is running or about to (set when a message is accepted, before the turn starts). */
   busy: boolean;
+  /** Ends the running turn now (the interrupt endpoint). */
+  interrupt?: () => void;
   queue: Queued[];
   history: AgentEvent[];
 }
@@ -87,6 +92,8 @@ export class FakeReplicas {
   chatter = false;
   /** Steer every message sent while a turn runs, as Replicas did live (2026-12-05); off, they queue. */
   autoSteer = true;
+  /** Send `chat.interrupted` before the turn's completion, as Codex's turns do (live, 2026-12-05). */
+  interruptedFirst = false;
   /** How many turns have run. */
   turns = 0;
   /** Workspaces whose turn is stopped at its gate. */
@@ -178,6 +185,14 @@ export class FakeReplicas {
       this.accept(workspace, String(body!.message), messageId);
       return json(200, { status: 'sent', message_id: messageId, position: null, chat_id: chat.id });
     }
+    if (rest === `chats/${workspace.chat.id}/interrupt` && req.method === 'POST') {
+      const chat = workspace.chat;
+      const dropped = chat.queue;
+      chat.queue = [];
+      const running = chat.interrupt;
+      running?.();
+      return json(200, { interrupted: Boolean(running), queue: dropped.map((q) => q.message), queueSenderUserIds: dropped.map(() => null), removedMessageIds: dropped.map((q) => q.id) });
+    }
     const queue = /^chats\/([^/]+)\/queue(?:\/([^/]+)\/steer)?$/.exec(rest);
     if (queue && queue[1] === workspace.chat.id) {
       // Live, the queue's fields are camel case (2026-12-05), as here.
@@ -259,17 +274,31 @@ export class FakeReplicas {
       for (const q of steered) play({ type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'text', text: `${q.message}\n\n${STEERED_NOTE}` }] } } });
       return steered.length > 0;
     };
+    let interrupted = false;
+    const stopped = new Promise<void>((resolve) => (chat.interrupt = () => ((interrupted = true), resolve())));
     let sent = 0;
     for (const [i, event] of turn.events.entries()) {
       if (turn.gate?.at === i) {
         this.paused.add(workspace.id);
-        await turn.gate.until;
+        await Promise.race([turn.gate.until, stopped]);
         this.paused.delete(workspace.id);
       }
+      if (interrupted) break;
       if (i > 0) takeSteered();
       play(event);
       if (turn.dropAfter !== undefined && ++sent === turn.dropAfter) for (const s of [...workspace.streams]) s.destroy();
       await new Promise((r) => setTimeout(r, 5));
+    }
+    chat.interrupt = undefined;
+    if (interrupted) {
+      play({ type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } } });
+      chat.busy = chat.processing = false;
+      const ends: Array<[string, Record<string, unknown>]> = [
+        ['chat.turn.completed', { chatId, isComplete: true, processing: false }],
+        ['chat.interrupted', { chatId, interrupted: true, queue: [] }],
+      ];
+      for (const [type, payload] of this.interruptedFirst ? ends.reverse() : ends) this.emit(workspace, type, payload);
+      return;
     }
     // One steered after the last event still joins: the agent answers again, in the same turn (live, 2026-12-05).
     if (takeSteered()) play({ type: 'claude-result', payload: { type: 'result', subtype: 'success', is_error: false } });

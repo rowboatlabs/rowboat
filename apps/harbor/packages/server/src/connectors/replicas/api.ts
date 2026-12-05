@@ -1,7 +1,7 @@
 import type { AgentEvent } from '../common/agent-events.js';
 
 // The Replicas API, as its OpenAPI documents it (https://docs.replicas.dev/openapi.json,
-// "Replica API 2.0.0", read 2026-09-30; the chat queue and its steer call,
+// "Replica API 2.0.0", read 2026-09-30; the chat queue, steer and interrupt,
 // 2026-12-05), for the Replicas connector (spec §8 Connectors). Only what the
 // connector calls. The key is an organization bearer key; creation pins the
 // dated API version so it returns at once with a `preparing` workspace instead
@@ -110,6 +110,8 @@ export interface ReplicasApi {
   steer(workspaceId: string, chatId: string, messageId: string): Promise<boolean>;
   /** The messages waiting in a chat's queue, steered into the running turn or behind it. */
   queue(workspaceId: string, chatId: string): Promise<ReplicasQueued[]>;
+  /** Stop the chat's running turn, dropping what waits in its queue (steered or not): false when nothing was running. */
+  interrupt(workspaceId: string, chatId: string): Promise<boolean>;
   /** Workspaces this key created through the API, newest first. */
   recent(limit: number): Promise<Array<{ id: string; name: string }>>;
   chats(workspaceId: string): Promise<ReplicasChat[]>;
@@ -194,6 +196,10 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
     async queue(workspaceId, chatId) {
       const body = await call<{ queue?: QueuedWire[] }>(`/v1/replica/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue`);
       return (body.queue ?? []).map((q) => ({ id: q.id, message: q.message ?? '', steered: steeredAt(q) }));
+    },
+    async interrupt(workspaceId, chatId) {
+      const body = await call<{ interrupted?: boolean }>(`/v1/replica/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/interrupt`, { method: 'POST' });
+      return body.interrupted === true;
     },
     async recent(limit) {
       const body = await call<{ replicas?: Array<{ id: string; name: string }> }>(`/v1/replica?source=api&limit=${limit}`);
