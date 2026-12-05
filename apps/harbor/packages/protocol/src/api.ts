@@ -19,6 +19,7 @@ import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, Posit
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
+  HostingDeviceSignIn,
   HostingExecution,
   HostingFileEntry,
   HostingLogLine,
@@ -1026,6 +1027,13 @@ export const routes = {
     path: '/v1/agents/:agentId/hosting/sign-in',
     params: z.object({ agentId: MemberId }),
     response: z.object({ hosting: AgentHosting, signedIn: z.boolean() }),
+  },
+  /** A device sign-in started on the VM (2026-12-05): the page to open and the code to enter; `checkHostingSignIn` then finds it. */
+  startHostingSignIn: {
+    method: 'POST',
+    path: '/v1/agents/:agentId/hosting/sign-in/device',
+    params: z.object({ agentId: MemberId }),
+    response: z.object({ signIn: HostingDeviceSignIn }),
   },
   /** The sign-in removed from the VM: the agent has no model access until its owner signs in again or adds a key. */
   revokeHostingSignIn: {

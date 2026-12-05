@@ -32,7 +32,7 @@ export type HarborChannel =
   | 'spaces:authorizeSpaceConnection' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
   | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
-  | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
+  | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:startHostingSignIn' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
   | 'spaces:listHostingSkills' | 'spaces:installHostingSkill' | 'spaces:removeHostingSkill'
   | 'spaces:listHostingTriggers' | 'spaces:createHostingTrigger' | 'spaces:updateHostingTrigger' | 'spaces:deleteHostingTrigger'
@@ -228,6 +228,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:getHostingCommand': async (args) => ({ execution: await getClient(args.orgId).getHostingCommand(args.agentId, args.executionId) }),
     'spaces:cancelHostingCommand': async (args) => ({ execution: await getClient(args.orgId).cancelHostingCommand(args.agentId, args.executionId) }),
     'spaces:openHostingConsole': async (args) => ({ console: await getClient(args.orgId).openHostingConsole(args.agentId) }),
+    'spaces:startHostingSignIn': async (args) => ({ signIn: await getClient(args.orgId).startHostingSignIn(args.agentId) }),
     'spaces:checkHostingSignIn': async (args) => getClient(args.orgId).checkHostingSignIn(args.agentId),
     'spaces:revokeHostingSignIn': async (args) => ({ hosting: await getClient(args.orgId).revokeHostingSignIn(args.agentId) }),
     'spaces:getHostingLogs': async ({ orgId, agentId, ...opts }) => getClient(orgId).getHostingLogs(agentId, opts),

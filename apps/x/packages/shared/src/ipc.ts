@@ -4176,6 +4176,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ console: z.custom<SpacesTypes.HostingConsole>() }),
   },
+  /** One-click sign-in (2026-12-05): Codex's device login started on the VM; the page to open and the code to enter. */
+  'spaces:startHostingSignIn': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signIn: z.custom<SpacesTypes.HostingDeviceSignIn>() }),
+  },
   'spaces:checkHostingSignIn': {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ hosting: z.custom<SpacesTypes.AgentHosting>(), signedIn: z.boolean() }),

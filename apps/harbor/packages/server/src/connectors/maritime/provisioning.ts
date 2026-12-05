@@ -46,6 +46,25 @@ const CODEX_SIGN_IN_STATUS = 'CODEX_HOME=/data/.codex codex login status 2>&1';
 const CODEX_SIGNED_IN = /Logged in using ChatGPT/;
 const CODEX_CONFIG_OWN_PROVIDER = `f=/data/.codex/config.toml; if [ -f "$f" ] && head -n 1 "$f" | grep -q 'managed-by: maritime'; then sed -i '/^model_provider = /d; /^model = /d' "$f"; fi; true`;
 const CODEX_SIGN_OUT = 'CODEX_HOME=/data/.codex codex logout 2>&1; true';
+// One-click sign-in (2026-12-05): Codex's device login run on the VM, detached, its output in a file Harbor reads for
+// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh; `[l]`
+// keeps pkill from matching its own shell. Codex's device codes last fifteen minutes, and so does the execution.
+export const CODEX_LOGIN_LOG = '/data/rowboat/codex-login.log';
+const DEVICE_SIGN_IN_S = 15 * 60;
+const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex [l]ogin --device-auth' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
+/** How long Harbor waits for Codex to print its code, and how often it looks. */
+const DEVICE_CODE_WAIT_MS = 30_000;
+const DEVICE_CODE_POLL_MS = 1_000;
+
+/** The page and one-time code in Codex's device-login output, its colours stripped; nothing until both are there. */
+export function readDeviceSignIn(output: string): { url: string; code: string } | undefined {
+  // eslint-disable-next-line no-control-regex
+  const text = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+  const url = text.match(/https:\/\/[^\s)\]>"']+/)?.[0]?.replace(/[.,;:]+$/, '');
+  const code = text.match(/\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/)?.[0];
+  return url && code ? { url, code } : undefined;
+}
+
 /** A sign-in command is a process on the VM, not a model call: seconds, more when the VM has to wake first. */
 const SIGN_IN_TIMEOUT_S = 60;
 
@@ -325,6 +344,24 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
         if (kind !== 'codex') return undefined;
         const run = await api.exec(agentId, ['sh', '-c', CODEX_SIGN_IN_STATUS], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
         return CODEX_SIGNED_IN.test(`${run.stdout ?? ''}\n${run.stderr ?? ''}`) ? 'chatgpt' : undefined;
+      }),
+    startSignIn: (kind) =>
+      refusing(async () => {
+        if (kind !== 'codex') throw new PlatformRefusal(`${kind} has no device sign-in`);
+        const started = Date.now();
+        const run = await api.exec(agentId, ['sh', '-c', CODEX_DEVICE_LOGIN], { detached: true, timeoutSeconds: DEVICE_SIGN_IN_S });
+        let output = '';
+        for (;;) {
+          output = (await api.readFile(agentId, CODEX_LOGIN_LOG).catch(() => undefined)) ?? '';
+          const found = readDeviceSignIn(output);
+          if (found) return { ...found, expiresAt: new Date(started + DEVICE_SIGN_IN_S * 1000).toISOString() };
+          const state = await api.execution(agentId, run.executionId).catch(() => undefined);
+          if (state && state.status !== 'running') break;
+          if (Date.now() - started > DEVICE_CODE_WAIT_MS) break;
+          await new Promise((r) => setTimeout(r, DEVICE_CODE_POLL_MS));
+        }
+        const said = output.trim().split('\n').slice(-3).join(' ').slice(0, 300);
+        throw new PlatformRefusal(`Codex did not give a sign-in code${said ? `: ${said}` : ''}`);
       }),
     useSignIn: ({ kind }) =>
       refusing(async () => {

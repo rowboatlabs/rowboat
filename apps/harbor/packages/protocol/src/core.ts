@@ -546,6 +546,18 @@ export const HostingConsole = z.object({
 });
 export type HostingConsole = z.infer<typeof HostingConsole>;
 
+/**
+ * A device sign-in started on the VM (2026-12-05): Harbor runs the runtime's own device login there
+ * (`codex login --device-auth`) and hands back the page to open and the one-time code to enter, so the owner
+ * signs in from the agent's page without a terminal. The login waits on the VM until `expiresAt`.
+ */
+export const HostingDeviceSignIn = z.object({
+  url: z.string().max(1024),
+  code: z.string().max(64),
+  expiresAt: z.string(),
+});
+export type HostingDeviceSignIn = z.infer<typeof HostingDeviceSignIn>;
+
 export const HostingLogLine = z.object({
   id: z.string().max(128),
   level: z.string().max(32),
