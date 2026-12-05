@@ -668,10 +668,12 @@ export function GeneralStream({
     // "Replying to" line, and lands in the stream with the rest.
     const replyInThread = (parent: spaces.Message) => {
         const rootMessageId = parent.threadRoot ?? parent.id
-        if (inline) {
-            setReplyingTo({ rootMessageId, label: quoteFor(rootMessageId).label })
-            setFocusNonce((n) => n + 1)
-        } else onOpenThread(rootMessageId)
+        if (inline) replyInConversation(rootMessageId)
+        else onOpenThread(rootMessageId)
+    }
+    const replyInConversation = (rootMessageId: string) => {
+        setReplyingTo({ rootMessageId, label: quoteFor(rootMessageId).label })
+        setFocusNonce((n) => n + 1)
     }
 
     // The working strip's "Open chat": the thread's agent session, one click.
@@ -1082,10 +1084,22 @@ export function GeneralStream({
     let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[] } | null = null
     const closeCard = () => {
         if (!card) return
+        const conversation = card.conversation
         rows.push(
             <div key={`card:${card.key}`} className="spaces-inline-card">
                 {card.header}
                 {card.rows}
+                {/* Always there, quietly (2026-12-05, "reply link subtle and
+                    always visible" in rowboat): the thread's Reply at its card's
+                    foot, as the hover bar's. The space's card has no one thread. */}
+                {writable && card.conversation !== STREAM_CARD && (
+                    <div className="spaces-inline-card-foot">
+                        <button type="button" onClick={() => replyInConversation(conversation)}
+                            className="text-xs text-muted-foreground hover:text-[var(--stream-link)] hover:underline">
+                            Reply
+                        </button>
+                    </div>
+                )}
             </div>,
         )
         card = null

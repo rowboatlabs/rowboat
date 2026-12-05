@@ -440,6 +440,7 @@
   .spaces-inline-card-day + .spaces-message .spaces-message-actions { top: 4px; }
 }
 .spaces-inline-card > :last-child { border-radius: 0 0 7px 7px; padding-bottom: 8px; }
+.spaces-inline-card > .spaces-inline-card-foot { padding: 0 var(--spaces-card-inset) 8px calc(var(--spaces-card-inset) + 48px); }
 /* Sticky, as Zulip's recipient bar: scrolled into a long run, the reader
    still sees whose conversation it is. */
 .spaces-inline-card-header {
