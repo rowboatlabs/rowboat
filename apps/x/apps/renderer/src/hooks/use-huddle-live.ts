@@ -15,8 +15,11 @@ import type { LiveHistoryItem } from '@x/spaces-client/dist/huddle-live.js'
 export type LiveServerEvent = { type: string } & Record<string, unknown>
 export type LiveStart = { result: 'ok' } | { result: 'mic-denied' | 'stopped' } | { result: 'failed'; error: string }
 
-// OpenAI's quickstart waits this long for the offer's network candidates.
-const ICE_MS = 10_000
+// How long the offer waits for its network candidates before it goes with those it has (2026-12-05,
+// fix/huddle-connect-latency). Gathering takes ~120 ms on a Mac with 20 interfaces; one adapter that
+// never finishes (a VPN's) used to hold "Connecting…" for 10 s and then fail the call. OpenAI's side
+// has public candidates, so the call connects without all of ours.
+const ICE_MS = 1_000
 // Hanging up waits this long for GPT-Live to confirm the call ended, with its final usage.
 const CLOSE_MS = 4_000
 
@@ -58,6 +61,8 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     const stoppingRef = useRef(false)
     const startedRef = useRef(false)
     const onClosedRef = useRef<(() => void) | null>(null)
+    // When each step of the latest start finished, for one console line once the call is up (2026-12-05).
+    const stepsRef = useRef<{ at: number; marks: Array<[string, number]> } | null>(null)
     const [connected, setConnected] = useState(false)
     // This call's id, to tell the gateway's word on it from a dropped call's.
     const sessionIdRef = useRef<string | null>(null)
@@ -125,6 +130,9 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     const start = useCallback(async (instructions: string, history?: LiveHistoryItem[]): Promise<LiveStart> => {
         const run = ++runRef.current
         stoppingRef.current = false
+        const steps = { at: performance.now(), marks: [] as Array<[string, number]> }
+        stepsRef.current = steps
+        const mark = (name: string) => steps.marks.push([name, performance.now()])
         const access = await window.ipc.invoke('voice:ensureMicAccess', null).catch(() => ({ granted: true }))
         if (run !== runRef.current) return { result: 'stopped' }
         if (!access.granted) return { result: 'mic-denied' }
@@ -136,6 +144,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             return { result: 'stopped' }
         }
         if (!mic) return { result: 'mic-denied' }
+        mark('mic')
         acquireVoice(HUDDLE_VOICE_HOLDER, () => lost('something else took the microphone', false))
         micRef.current = mic
         let pc: RTCPeerConnection | null = null
@@ -193,6 +202,14 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
                 if (event.type === 'session.started') {
                     startedRef.current = true
                     setConnected(true)
+                    const steps = stepsRef.current
+                    stepsRef.current = null
+                    if (steps) {
+                        steps.marks.push(['started', performance.now()])
+                        let last = steps.at
+                        const parts = steps.marks.map(([name, t]) => { const ms = Math.round(t - last); last = t; return `${name} ${ms}ms` })
+                        console.info(`[huddle] connected in ${Math.round(last - steps.at)}ms: ${parts.join(', ')}`)
+                    }
                 } else if (event.type === 'session.closed') {
                     onClosedRef.current?.()
                 }
@@ -206,6 +223,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             if (run !== runRef.current) return abandon()
             const sdp = pc.localDescription?.sdp
             if (!sdp) throw new Error('No connection offer was made')
+            mark('offer')
             const { voice, ...who } = agentRef.current
             const answer = await window.ipc.invoke('huddle:liveSession', { sdp, instructions, agent: who, ...(voice ? { voice } : {}), ...(history && history.length > 0 ? { history } : {}) })
             // Started on OpenAI's side but no longer wanted: it is hung up there too.
@@ -214,6 +232,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
                 return abandon()
             }
             sessionIdRef.current = answer.sessionId
+            mark('answer')
             console.info(`[huddle] GPT-Live call ${answer.sessionId} on ${answer.model}, voice ${answer.voice}, via ${answer.via ?? 'local'}`)
             await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
             return { result: 'ok' }
@@ -277,13 +296,13 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     return { start, stop, drop, send, setMuted, connected, getMicLevel, getVoiceLevel }
 }
 
-/** Waits for the offer's network candidates, as OpenAI's quickstart does. */
+/** Waits for the offer's network candidates, up to ICE_MS; the offer then carries those found so far. */
 function iceGathered(pc: RTCPeerConnection): Promise<void> {
     if (pc.iceGatheringState === 'complete') return Promise.resolve()
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
         const timer = setTimeout(() => {
             pc.removeEventListener('icegatheringstatechange', onState)
-            reject(new Error('Timed out finding a network path for the call'))
+            resolve()
         }, ICE_MS)
         function onState() {
             if (pc.iceGatheringState !== 'complete') return

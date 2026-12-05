@@ -74,11 +74,15 @@ export function gatewayErrorText(code: string | undefined): string {
  * Starts a call through the gateway and resolves with its WebRTC answer. `onEnd`
  * hears when the gateway ends the call or loses it; a socket that closes
  * without saying why counts as lost, since the call can no longer be metered.
+ * `start` may still be on its way (2026-12-05, fix/huddle-connect-latency): the
+ * socket opens now, so the gateway's sign-in and billing checks run while the
+ * window makes its offer, and the start goes once both are ready. One that
+ * fails closes the socket before anything was started.
  */
 export function startGatewayCall(input: {
     websocketApiUrl: string;
     token: string;
-    start: GatewayStart;
+    start: GatewayStart | Promise<GatewayStart>;
     onEnd: (end: GatewayEnd) => void;
     WebSocketImpl?: WebSocketCtor;
 }): Promise<GatewayCall> {
@@ -103,9 +107,11 @@ export function startGatewayCall(input: {
             try { ws.close(); } catch { /* already closed */ }
             reject(err);
         };
-        ws.addEventListener('open', () => {
-            ws.send(JSON.stringify({ type: 'start', ...input.start }));
-        });
+        const opened = new Promise<void>((resolve) => ws.addEventListener('open', () => resolve()));
+        Promise.all([input.start, opened]).then(
+            ([start]) => { if (!answered) ws.send(JSON.stringify({ type: 'start', ...start })); },
+            (err: unknown) => fail(err instanceof Error ? err : new Error(String(err))),
+        );
         ws.addEventListener('message', (event) => {
             let message: { type?: string; sessionId?: string; sdp?: string; code?: string; message?: string; reason?: string };
             try {
