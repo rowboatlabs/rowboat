@@ -256,7 +256,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         )}
                         <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => {
                             callAtRef.current = Date.now()
-                            // The gateway's socket opens now, while this screen animates out and the call gets the mic (2026-12-05, fix/huddle-connect-latency).
+                            // The gateway's socket opens now, while the call gets the mic and makes its offer (2026-12-05, fix/huddle-connect-latency).
                             if (engine === 'live') void window.ipc.invoke('huddle:livePrepare', null).catch(() => {})
                             setStep('call')
                         }} disabled={!canStart}>
