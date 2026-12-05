@@ -1475,10 +1475,11 @@ export function ThreadPane({
                     dismissTitle="Looks right: keep it here as a draft"
                 />
             )}
-            {writable && followUp && !draftMentions && (
-                <FollowUpLine agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
-            )}
             {writable ? <Composer
+                above={followUp && !draftMentions
+                    ? <FollowUpLine agentId={followUp.id} agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+                    : undefined}
+                threadRootId={rootMessageId}
                 placeholder="Reply…"
                 busy={false}
                 onSend={post}

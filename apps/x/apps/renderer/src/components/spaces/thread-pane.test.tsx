@@ -14,7 +14,7 @@ import type { SpacePresence } from '@/hooks/use-space-chat'
 
 // The composer is stubbed; its props are kept so a test can send through it.
 const follow = vi.hoisted(() => ({
-    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void },
+    composer: null as null | { onSend: (body: string) => Promise<unknown>; onDraftChange?: (draft: string) => void; above?: ReactNode; threadRootId?: string },
     members: [] as unknown[],
     invocations: new Map<string, unknown[]>(),
 }))
@@ -22,9 +22,10 @@ vi.mock('@/lib/spaces-my-threads', () => ({
     useMyThreads: () => ({ threads: [], loaded: true }), sessionsOf: () => [], useThreadListing: () => undefined, refreshMyThreads: vi.fn(), threadStatusLabel: () => '',
 }))
 vi.mock('@/components/spaces/composer', () => ({
+    // The follow-up line rides on the composer since 2026-12-05.
     Composer: (props: typeof follow.composer) => {
         follow.composer = props
-        return null
+        return props?.above ?? null
     },
 }))
 vi.mock('@/hooks/use-space-members', () => ({ useSpaceMembers: () => follow.members }))

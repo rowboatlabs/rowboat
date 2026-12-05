@@ -123,3 +123,54 @@
     color: var(--stream-link);
     white-space: nowrap;
 }
+
+/* 2026-12-05: drawn by mention-view.tsx. An agent's pill is split, its caret
+   opening the agent's options for this message (agent-chip.tsx); a dot on the
+   caret marks picks made. Both halves stretch to one height inside the line. */
+.composer-mention-chip {
+    display: inline-flex;
+    align-items: stretch;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+.composer-mention-chip > .composer-mention {
+    padding: 0 3px;
+    line-height: 20px;
+}
+
+.composer-mention-chip > .composer-mention:has(+ .composer-mention-caret) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.composer-mention-caret {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin: 0;
+    padding: 0 3px 0 2px;
+    border: 0;
+    border-left: 1px solid color-mix(in srgb, var(--stream-link) 22%, transparent);
+    border-radius: 0 4px 4px 0;
+    background: var(--stream-mention-wash);
+    color: var(--stream-link);
+    cursor: pointer;
+}
+
+.composer-mention-caret:hover,
+.composer-mention-caret[data-state='open'] {
+    background: color-mix(in srgb, var(--stream-link) 16%, var(--stream-mention-wash));
+}
+
+.composer-mention-caret:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+.composer-mention-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: currentColor;
+}

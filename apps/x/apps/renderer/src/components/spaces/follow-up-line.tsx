@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { AgentOptionsCaret } from '@/components/spaces/agent-chip'
 
 // Who a thread reply goes to (Harbor spec §8, 2026-10-27): a reply that
 // mentions nobody continues the conversation with the agent the person last
@@ -6,9 +7,11 @@ import { X } from 'lucide-react'
 // the next reply to the people only. Hidden while the draft mentions anyone,
 // since a mention decides who it goes to. Since 2026-12-02 the stream's own
 // composer shows it too ("To"), where a person alone with the space's agent
-// is answered by it.
+// is answered by it. Since 2026-12-05 the composer draws it, and a caret
+// beside the agent's name opens its options for this message (agent-chip.tsx).
 
-export function FollowUpLine({ agentName, peopleOnly, onPeopleOnly, verb = 'Replying to' }: {
+export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, verb = 'Replying to' }: {
+    agentId: string
     agentName: string
     verb?: string
     peopleOnly: boolean
@@ -34,6 +37,7 @@ export function FollowUpLine({ agentName, peopleOnly, onPeopleOnly, verb = 'Repl
                         <span className="text-xs">
                             {verb} <span className="font-medium text-foreground">{agentName}</span>
                         </span>
+                        <AgentOptionsCaret agentId={agentId} className="relative flex items-center rounded p-0.5 hover:bg-accent hover:text-foreground data-[changed]:text-foreground" />
                         <button
                             type="button"
                             onClick={() => onPeopleOnly(true)}

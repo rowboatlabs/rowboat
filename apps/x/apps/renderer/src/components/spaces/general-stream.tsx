@@ -1453,11 +1453,13 @@ export function GeneralStream({
                     )}
                 </div>
             )}
-            {writable && toStreamAgent && !draftMentions && (
-                <FollowUpLine verb="To" agentName={toStreamAgent.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
-            )}
             {writable ? <Composer
                 {...(toStreamAgent && !peopleOnly ? { followUpAgentId: toStreamAgent.id } : {})}
+                above={toStreamAgent && !draftMentions
+                    ? <FollowUpLine verb="To" agentId={toStreamAgent.id} agentName={toStreamAgent.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+                    : undefined}
+                // An inline reply goes into its thread, whose agents' last settings their carets show.
+                {...(replyRoot !== undefined ? { threadRootId: replyRoot } : {})}
                 // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
                 // Ask Rowboat chip, so the placeholder just names where you're writing.
                 placeholder={replyRoot !== undefined

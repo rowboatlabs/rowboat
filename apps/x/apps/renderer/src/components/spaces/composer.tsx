@@ -1,7 +1,7 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { SearchMenu } from '@/components/search-menu'
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { ModelSelector } from '@/components/model-selector'
 import type { ModelSelection } from '@/hooks/use-models'
+import type { spaces } from '@x/shared'
 import { VoiceWaveform } from '@/components/chat-input-with-mentions'
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
@@ -26,7 +27,8 @@ import { isDirectImageUrl, useSpaceRefs } from '@/components/spaces/space-markdo
 import '@/styles/space-composer.css'
 import { noteEmojiUsed, replaceShortcodes, searchEmoji, type EmojiEntry } from '@/lib/emoji-data'
 import { containsRowboatAddress, mentionedMemberIds } from '@/lib/spaces-mentions'
-import { AgentOptionsStrip, type AgentOptionValues } from '@/components/spaces/agent-options-strip'
+import { AgentPicksContext, type AgentOptionValues, type AgentPicks } from '@/components/spaces/agent-picks'
+import { InvocationsContext } from '@/hooks/use-message-invocations'
 import { AddSecretDialog, DraftSecretChips, type DraftSecret } from '@/components/spaces/message-secrets'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { mentionsAnyone } from '@x/shared/dist/spaces.js'
@@ -141,7 +143,7 @@ async function formatTranscript(raw: string): Promise<string> {
     }
 }
 
-export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId, focusNonce }: {
+export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId, focusNonce, threadRootId, above }: {
     placeholder: string
     /** A new value puts the caret at the end of the box (the inline view's Reply, 2026-12-05). */
     focusNonce?: number
@@ -189,10 +191,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
      * it (2026-10-29). Absent when the reply goes to people only.
      */
     followUpAgentId?: string
+    /** The thread a reply goes into: its agents' last settings are the usual ones their carets show (2026-12-05). */
+    threadRootId?: string
+    /** Drawn above the box inside the composer's picks: the follow-up line, whose caret opens its agent's options. */
+    above?: ReactNode
 }) {
     const [draft, setDraft] = useState(() => (draftKey ? window.localStorage.getItem(draftStorageKey(draftKey)) ?? '' : ''))
-    // Picked options for mentioned agent members; kept per draft key (2026-11-07), sent only for agents the text mentions.
-    const [memberOptions, setMemberOptions] = useState<AgentOptionValues>(() => (draftKey ? readComposerPicks(draftKey).members ?? {} : {}))
+    // Options picked for agent members on their chips (agent-chip.tsx), sent only for agents the text mentions. Kept
+    // with the draft (2026-11-07); since 2026-12-05 they belong to the message and sending clears them.
+    const [memberOptions, setMemberOptions] = useState<AgentOptionValues>(() => (draftKey ? readComposerPicks(draftKey).agents ?? {} : {}))
     useEffect(() => {
         if (!draftKey) return
         try {
@@ -346,7 +353,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // Agent options — only meaningful (and only shown) when @rowboat is addressed.
     const [model, setModel] = useState<ModelSelection | null>(() => (draftKey ? readComposerPicks(draftKey).model ?? null : null))
     useEffect(() => {
-        if (draftKey) writeComposerPicks(draftKey, { ...(model ? { model } : {}), members: memberOptions })
+        if (draftKey) writeComposerPicks(draftKey, { ...(model ? { model } : {}), agents: memberOptions })
     }, [draftKey, model, memberOptions])
     const [permissionMode, setPermissionMode] = useState<'auto' | 'manual'>('auto')
     const [searchEnabled, setSearchEnabled] = useState(false)
@@ -515,6 +522,22 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const hasDoneAttachment = attachments.some((a) => a.status === 'done')
     const canSend = !busy && !uploading && (!!draft.trim() || hasDoneAttachment)
 
+    // What an agent's latest turn in this thread ran with, as Harbor finds it (lastUsed, spec §8): the usual
+    // settings its chip shows. A message outside a thread starts a conversation, which has none.
+    const { byMessage } = useContext(InvocationsContext)
+    const lastUsed = useCallback((agentId: string) => {
+        if (!threadRootId) return {}
+        let last: spaces.Invocation | undefined
+        for (const list of byMessage.values()) {
+            for (const i of list) {
+                if (i.agentId !== agentId || i.conversation.threadRootId !== threadRootId || i.state === 'refused' || !i.options) continue
+                if (!last || i.createdAt > last.createdAt || (i.createdAt === last.createdAt && i.id > last.id)) last = i
+            }
+        }
+        return last?.options ?? {}
+    }, [byMessage, threadRootId])
+    const picks = useMemo<AgentPicks>(() => ({ values: memberOptions, onChange: setMemberOptions, lastUsed }), [memberOptions, lastUsed])
+
     /**
      * Per-turn agent options — @rowboat's whenever the outgoing text addresses
      * it, plus the options picked for any agent member the text mentions.
@@ -626,6 +649,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         setDraft('')
         setAttachments([])
         setSecrets([])
+        setMemberOptions({})
         mention.close()
     }
 
@@ -742,7 +766,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         if (!body) return
         try {
             const result = await onSend(body, agentOptionsFor(text))
-            if (result !== 'keep') return
+            if (result !== 'keep') {
+                setMemberOptions({})
+                return
+            }
         } catch {
             // The pane reported it; fall through, the words land in the box.
         }
@@ -899,6 +926,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     }, [editor, focusNonce])
 
     return (
+        <AgentPicksContext.Provider value={picks}>
+        {above}
         <div className="spaces-composer-dock shrink-0">
             <div
                 ref={setBox}
@@ -1229,7 +1258,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 )}
                             </>
                         )}
-                        <AgentOptionsStrip draft={draft} values={memberOptions} onChange={setMemberOptions} {...(followUpAgentId && !mentionsAnyone(draft) ? { followUpAgentId } : {})} />
                         <AddSecretDialog open={secretOpen} onOpenChange={setSecretOpen} readers={secretReaders(draft)} names={memberNames}
                             onAdd={(added) => setSecrets((all) => [...all.filter((x) => x.name !== added.name), added])} />
                         {mentioned && (
@@ -1322,5 +1350,6 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 </div>
             </div>
         </div>
+        </AgentPicksContext.Provider>
     )
 }
