@@ -341,6 +341,9 @@ describe('GeneralStream live arrivals (spaces redesign 2026-10-21)', () => {
     })
 })
 
+/** The inline view's reply target: the card header the box wears (2026-12-05). */
+const replyBar = () => document.querySelector('.spaces-reply-header')
+
 describe('inline view (2026-10-25)', () => {
     const root = { ...msg(1), id: 'root', body: 'Fix the login bug\nmore', replyCount: 2 } as spaces.Message
     const reply = (offset: number, rootId: string, author = 'alex') =>
@@ -391,21 +394,24 @@ describe('inline view (2026-10-25)', () => {
         expect(vi.mocked(markThreadRead).mock.calls.map((c) => [c[2], c[3]]).sort()).toEqual([['other', 6], ['root', 5]])
     })
 
-    it('replies under a "Replying in" line instead of opening the thread, and Cancel drops it', async () => {
+    it('replies from a box that wears the conversation\'s header, stays there after a send, and Cancel drops it', async () => {
         const onOpenThread = vi.fn()
         renderInline([root, reply(4, 'root')], {}, onOpenThread)
         fireEvent.click(await screen.findByRole('button', { name: 'Reply to r4' }))
         expect(onOpenThread).not.toHaveBeenCalled()
-        expect(screen.getByText(/Replying to/)).toHaveTextContent('Replying to Fix the login bug')
+        expect(replyBar()).toHaveTextContent('Replying to Fix the login bug')
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
         await vi.waitFor(() => expect(postInlineReply).toHaveBeenCalledTimes(1))
         expect(vi.mocked(postInlineReply).mock.calls[0]![2]).toEqual({ rootMessageId: 'root', label: 'Fix the login bug' })
-        expect(screen.queryByText(/Replying to/)).not.toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Reply to root' }))
+        // Sticky (2026-12-05): the box stays in the conversation after a send, until ×.
+        expect(replyBar()).toHaveTextContent('Replying to Fix the login bug')
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+        await vi.waitFor(() => expect(postInlineReply).toHaveBeenCalledTimes(2))
         fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }))
+        expect(replyBar()).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
         await vi.waitFor(() => expect(postStreamMessage).toHaveBeenCalledTimes(1))
-        expect(postInlineReply).toHaveBeenCalledTimes(1)
+        expect(postInlineReply).toHaveBeenCalledTimes(2)
     })
 
     it('names the agent the reply goes to, and its × sends one reply to people only (Harbor spec §8, 2026-10-29)', async () => {
@@ -441,7 +447,7 @@ describe('inline view (2026-10-25)', () => {
                 <GeneralStream org={org} space={space} stream={streamOf(messages, patch)} presence={presence} memberNames={new Map()} onOpenThread={vi.fn()} />
             </SpaceAccessContext.Provider>
         )
-        const bar = () => screen.queryByText(/Replying to/)
+        const bar = () => replyBar()
         beforeEach(() => followUp.byRoot.set('root', { id: 'hermes', displayName: 'Hermes' }))
         afterEach(() => followUp.byRoot.clear())
 
@@ -504,7 +510,7 @@ describe('inline view (2026-10-25)', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Reply to root' }))
         expect(onOpenThread).toHaveBeenCalledWith('root')
         expect(document.querySelector('[data-mid="root"]')?.getAttribute('data-thread')).toBe('yes')
-        expect(screen.queryByText(/Replying to/)).not.toBeInTheDocument()
+        expect(replyBar()).not.toBeInTheDocument()
     })
 
     it('another space\'s choice does not reach this one', async () => {

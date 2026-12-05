@@ -166,6 +166,7 @@ export function GeneralStream({
     // answers, Reply writes here, and no chip or pane exists.
     const inline = useStreamView(org.id, space.id) === 'inline'
     const [replyingTo, setReplyingTo] = useState<{ rootMessageId: string; label: string } | null>(null)
+    const [focusNonce, setFocusNonce] = useState(0)
     useEffect(() => {
         if (!inline) setReplyingTo(null)
     }, [inline, org.id, space.id])
@@ -224,10 +225,6 @@ export function GeneralStream({
         const label = topic ? topic.title : root ? (root.deletedAt ? 'a deleted message' : threadLabelOf(root.body)) : 'an earlier message'
         const author = root ? memberNames.get(root.author.memberId) : undefined
         return { ...(author ? { author } : {}), label: resolveMentions(label, memberNames, spaceNames) }
-    }
-    const threadLineFor = (rootMessageId: string): string => {
-        const quote = quoteFor(rootMessageId)
-        return quote.author ? `${quote.author}: ${quote.label}` : quote.label
     }
     /** Clicking a reply's quote lands on the message it answers, in this stream (a pane would be a thread). */
     const jumpToQuoted = (rootMessageId: string) => {
@@ -598,7 +595,10 @@ export function GeneralStream({
             if (detachedRef.current) await snapToLatest()
             const thread = replyingTo ?? { rootMessageId: replyRoot, label: quoteFor(replyRoot).label }
             postInlineReply(org, space, thread, body, agent, peopleOnly && followUp !== undefined && !mentionsAnyone(body))
-            setReplyingTo(null)
+            // Sticky (2026-12-05, "zulip-style inline view" in rowboat): the
+            // box stays in the conversation after a send, as Zulip's stays in
+            // its topic, until × or Esc. The people-only × still holds for one.
+            setPeopleOnly(false)
             return
         }
         // To the space's agent: it is the conversation, so Auto has no thread to pick.
@@ -668,9 +668,10 @@ export function GeneralStream({
     // "Replying to" line, and lands in the stream with the rest.
     const replyInThread = (parent: spaces.Message) => {
         const rootMessageId = parent.threadRoot ?? parent.id
-        if (inline) setReplyingTo({ rootMessageId, label: threadLineFor(rootMessageId) })
-        // (threadLineFor reads "Author: first line", what the bar above the box shows.)
-        else onOpenThread(rootMessageId)
+        if (inline) {
+            setReplyingTo({ rootMessageId, label: quoteFor(rootMessageId).label })
+            setFocusNonce((n) => n + 1)
+        } else onOpenThread(rootMessageId)
     }
 
     // The working strip's "Open chat": the thread's agent session, one click.
@@ -1380,9 +1381,12 @@ export function GeneralStream({
                 />
             )}
             {writable && replyRoot !== undefined && (
-                <div className="mx-4 mb-1 flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-                    <CornerDownRight className="size-3 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">Replying to <span className="font-medium text-foreground">{replyingTo ? replyingTo.label : threadLineFor(replyRoot)}</span></span>
+                // The box takes on the conversation's card (2026-12-05): the
+                // header the card wears in the stream sits on the box, which
+                // joins it below (spaces.css), so you type at the card's foot.
+                <div className="spaces-reply-header flex items-center gap-2 text-xs text-muted-foreground">
+                    <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground"><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
                             <span aria-hidden className="text-muted-foreground/60">·</span>
@@ -1428,10 +1432,13 @@ export function GeneralStream({
                 {...(toStreamAgent && !peopleOnly ? { followUpAgentId: toStreamAgent.id } : {})}
                 // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
                 // Ask Rowboat chip, so the placeholder just names where you're writing.
-                placeholder={space.kind === 'direct'
-                    ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
-                    : `Message #${space.name}`}
+                placeholder={replyRoot !== undefined
+                    ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
+                    : space.kind === 'direct'
+                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
+                      : `Message #${space.name}`}
                 busy={routing}
+                focusNonce={focusNonce}
                 draftKey={memoryKey}
                 onSend={post}
                 submit={submit}

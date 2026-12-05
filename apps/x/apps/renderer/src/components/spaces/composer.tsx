@@ -141,8 +141,10 @@ async function formatTranscript(raw: string): Promise<string> {
     }
 }
 
-export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId }: {
+export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, autoFocus, onType, seed, draftKey, commands = [], autoRoute, submit, onDraftChange, onEscape, followUpAgentId, focusNonce }: {
     placeholder: string
+    /** A new value puts the caret at the end of the box (the inline view's Reply, 2026-12-05). */
+    focusNonce?: number
     /**
      * Post the message. Resolve 'keep' to leave the draft in the box (the
      * pane is holding it for a confirmation); throw to keep it after a
@@ -887,6 +889,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         sendRecordingRef.current = sendRecording
         cancelRecordingRef.current = cancelRecording
     })
+    // The placeholder is a decoration, drawn on the next transaction: a new
+    // one (the inline view's reply target, 2026-12-05) redraws it now.
+    useEffect(() => {
+        if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr)
+    }, [editor, placeholder])
+    useEffect(() => {
+        if (focusNonce && editor && !editor.isDestroyed) editor.commands.focus('end')
+    }, [editor, focusNonce])
 
     return (
         <div className="spaces-composer-dock shrink-0">

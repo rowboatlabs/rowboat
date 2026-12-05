@@ -443,3 +443,19 @@
   background: var(--muted);
 }
 .spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
+
+/* The inline view's reply target (2026-12-05): the box wears the card's
+   header and joins it below, so a reply is typed at the card's foot. */
+.spaces-reply-header {
+  margin: 12px 16px 0;
+  padding: 7px 10px 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, var(--background));
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--muted);
+}
+.spaces-reply-header + .spaces-composer-dock { padding-top: 0; }
+.spaces-reply-header + .spaces-composer-dock .spaces-composer-frame { border-top-left-radius: 0; border-top-right-radius: 0; }
+@media (max-width: 640px) {
+  .spaces-reply-header { margin: 8px 8px 0; }
+}
