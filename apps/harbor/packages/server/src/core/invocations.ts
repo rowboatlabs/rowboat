@@ -128,7 +128,9 @@ export class Invocations {
       const refusal = invocationRefusal(shares, depth, { agent, authorId: message.author.memberId });
       const now = this.k.now();
       // The owner's defaults fill what the invoker did not pick: a mention, a DM, an agent's hand-off alike.
-      const options = { ...(await this.defaultsFor(agentId)), ...agentOptions?.[agentId] };
+      // 2026-12-05: over them, what the agent's last turn in this thread used, so a follow-up that becomes a
+      // turn of its own (a steer that missed, or one sent with no picks, as the phone sends) keeps its settings.
+      const options = { ...(await this.defaultsFor(agentId)), ...(await this.lastUsed(agentId, space.id, threadRootId)), ...agentOptions?.[agentId] };
       const secrets = message.secrets?.readers.includes(agentId) ? message.secrets.names : [];
       const invocation: Invocation = {
         id: this.k.ulid(),
@@ -159,8 +161,11 @@ export class Invocations {
         // One waiting on an approval is decided on its card: a mention queues (spec §8 part 4).
         else if (turn.state === 'waiting' && !(await this.hasOpenApproval(turn.id))) Object.assign(invocation, { state: 'pending', answers: turn.id });
         // 2026-11-29: the ordinary invocation check above authorizes steering for personal and team agents.
+        // 2026-12-05: picks the running turn already has still steer (the composer sends a thread's picks with
+        // every message); one it doesn't have, such as another effort, asks for a turn of its own.
         else if (turn.state === 'working' && !turn.stopRequested && !secrets.length
-          && !Object.keys(agentOptions?.[agentId] ?? {}).length && (await this.k.store.getAgentCapabilities(agentId))?.steer) {
+          && Object.entries(agentOptions?.[agentId] ?? {}).every(([key, value]) => turn.options?.[key] === value)
+          && (await this.k.store.getAgentCapabilities(agentId))?.steer) {
           Object.assign(invocation, { state: 'pending', steers: turn.id });
         } else invocation.state = 'queued';
       }
@@ -452,6 +457,13 @@ export class Invocations {
     const defaults = await this.k.store.getAgentOptionDefaults(agentId);
     if (!defaults || Object.keys(defaults).length === 0) return {};
     return applicableDefaults((await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({}), defaults);
+  }
+
+  /** The options the agent's latest turn in this conversation ran with, those its connector still offers (2026-12-05). */
+  private async lastUsed(agentId: string, spaceId: string, threadRootId: string): Promise<InvocationOptionValues> {
+    const last = (await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)).reverse().find((i) => i.state !== 'refused' && i.options);
+    if (!last?.options) return {};
+    return applicableDefaults((await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({}), last.options);
   }
 
   /** The defaults the agent's owner set, as set (the composer preselects those that fit). Any org member. */
