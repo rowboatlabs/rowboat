@@ -1943,6 +1943,22 @@ export const MIGRATIONS: Migration[] = [
       `alter table messages add column if not exists chart_proposal jsonb`,
     ],
   },
+  {
+    // The space agent's wake-ups (2026-12-05, "space agent schedule" in
+    // rowboat): one scheduler per org reads every entry that wakes its
+    // space's agent in one query each tick, so the index holds only those
+    // entries and the read costs nothing in an org that has none. The mark is
+    // how far the org's calendars have been read for them, one row per org,
+    // so a restart neither repeats a wake-up nor loses one.
+    id: '075-space-agent-wake-ups',
+    statements: [
+      `create index if not exists calendar_entries_wakes on calendar_entries (space_id) where not deleted and data->>'wakesSpaceAgent' = 'true'`,
+      `create table if not exists space_agent_wake_marks (
+        org_id text primary key,
+        through text not null
+      )`,
+    ],
+  },
 ];
 
 /**

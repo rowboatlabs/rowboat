@@ -2399,6 +2399,29 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  // --- the space agent's wake-ups (2026-12-05, "space agent schedule" in rowboat) ---
+
+  async listWakeUpEntries(): Promise<Array<{ entry: CalendarEntry; agentId: string }>> {
+    const rows = await this.sql.query<{ data: CalendarEntry; agent_id: string }>(
+      `select c.data, s.agent_id from calendar_entries c join spaces s on s.id = c.space_id
+       where s.org_id = $1 and s.agent_id is not null and not s.archived
+         and not c.deleted and c.data->>'wakesSpaceAgent' = 'true'
+       order by c.space_id, c.id`,
+      [this.orgId],
+    );
+    return rows.map((r) => ({ entry: r.data, agentId: r.agent_id }));
+  }
+  async getWakeUpMark(): Promise<string | undefined> {
+    const rows = await this.sql.query<{ through: string }>('select through from space_agent_wake_marks where org_id = $1', [this.orgId]);
+    return rows[0]?.through;
+  }
+  async putWakeUpMark(through: string): Promise<void> {
+    await this.sql.query(
+      'insert into space_agent_wake_marks (org_id, through) values ($1, $2) on conflict (org_id) do update set through = excluded.through',
+      [this.orgId, through],
+    );
+  }
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ------------
 
   async putCalendarEntry(entry: CalendarEntry): Promise<void> {

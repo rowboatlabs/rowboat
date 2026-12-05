@@ -28,51 +28,26 @@ import { StoreTurnRepo } from './turn-store.js';
 // MAX_CHAINED_TURNS: the agent rereads the thread with its tools rather than
 // carrying an ever longer transcript.
 //
-// Wake-ups (2026-12-05, "space agent schedule" in rowboat, Arjun: "I should
-// be able to ask the space agent to wake up everyday"): the agent is also
-// started by its space's calendar. An entry that `wakesSpaceAgent` starts a
-// turn each time it comes up, told the entry's title and description. This
-// is the first thing in Harbor that runs on a schedule (spec §7 had
-// rejected one), and only this agent gets it: Harbor runs its loop, so
-// there is no one to deliver a message to, and a turn can start with
-// nothing posted. It is not an Invocation: an invocation is a message's and
-// a thread's (its trigger, its conversation), and a wake-up has neither, so
-// no thread shows it working and only stopping the connector stops it. Such
-// a turn chains to nothing (Arjun: "you shouldn't programatically give it
-// history"): the agent reads what it posted and wrote before with its tools.
+// Wake-ups (2026-12-05, "space agent schedule" in rowboat): the agent is
+// also started by its space's calendar. The org's scheduler (wake-ups.ts)
+// finds the entries that came due and calls `wakeUp` here, which runs a turn
+// told the entry's title and description. It is not an Invocation: an
+// invocation is a message's and a thread's (its trigger, its conversation),
+// and a wake-up has neither, so no thread shows it working and only stopping
+// the connector stops it. Such a turn chains to nothing (Arjun: "you
+// shouldn't programatically give it history"): the agent reads what it
+// posted and wrote before with its tools.
 
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
 const MAX_MODEL_CALLS = 50;
 const ACTIVITY_EVERY_MS = 5_000;
-/** How often the calendar is read for wake-ups that came due. */
-const WAKE_EVERY_MS = 30_000;
-/**
- * How late a wake-up may still run after Harbor was down over its time: a
- * morning's work is still worth doing at noon, and never twice in a day.
- * An entry due more than once in that time runs once, for its latest time.
- */
-const MAX_CATCH_UP_MS = 12 * 60 * 60_000;
-/**
- * Where the time the calendar was read through is kept: the connector's own
- * record store, under a name no thread has, so a restart neither repeats a
- * wake-up nor loses one (within MAX_CATCH_UP_MS). Written when a wake-up
- * starts, not on every read: nothing started since it was written, so
- * everything after it is still owed, and a deployment's many idle agents
- * each cost one read every tick and no write.
- */
-const WAKE_RECORD = 'wake-ups';
 
 interface ThreadRecord {
   lastTurnId?: string;
   chained?: number;
   /** The last offset this agent was told about, so the next turn hears only what is new. */
   deliveredOffset?: number;
-}
-
-interface WakeRecord {
-  /** Every wake-up that started before this instant has been run or let go. */
-  through: string;
 }
 
 /** What a turn needs to know of the space, read fresh for each one. */
@@ -85,7 +60,7 @@ interface Scene {
   agent: Member;
 }
 
-export function spaceAgentPlatform(store: Store, models: SpaceAgentModels, options: { pollMs?: number; wakeMs?: number } = {}): ConnectorPlatform {
+export function spaceAgentPlatform(store: Store, models: SpaceAgentModels, options: { pollMs?: number } = {}): ConnectorPlatform {
   return {
     async verify() {
       throw new HarborError('invalid_request', 'a space’s agent is turned on in the space’s settings');
@@ -102,24 +77,18 @@ class SpaceAgentConnector implements RunningConnector {
   private readonly ids = monotonicFactory();
   private unsubscribe: (() => void) | undefined;
   private stopped = false;
-  private waking = false;
-  /** The agent's one space, found once: the switch is the only way in or out, and off stops this connector. */
-  private wakeSpaceId: string | undefined;
-  /** How far the calendar has been read for wake-ups; from WAKE_RECORD on the first read. */
-  private wokenThrough: number | undefined;
 
   constructor(
     private readonly env: ConnectorEnv,
     private readonly store: Store,
     private readonly models: SpaceAgentModels,
-    private readonly options: { pollMs?: number; wakeMs?: number },
+    private readonly options: { pollMs?: number },
   ) {}
 
   start(): this {
     this.unsubscribe = this.env.subscribe((frame) => this.onFrame(frame));
     void this.boot();
     this.timers.push(setInterval(() => void this.list(), LIST_EVERY_MS));
-    this.timers.push(setInterval(() => void this.wake(), this.options.wakeMs ?? WAKE_EVERY_MS));
     return this;
   }
 
@@ -141,8 +110,6 @@ class SpaceAgentConnector implements RunningConnector {
         await this.fail(invocation, 'Harbor restarted while I worked on this, so it may be half done. Check the thread and files, then mention me again.');
       } else if (invocation.state === 'pending') this.intake(invocation);
     }
-    // At once, so the wake-ups a restart ran over are caught up without waiting a tick.
-    await this.wake();
   }
 
   private onFrame(frame: ServerFrame): void {
@@ -284,51 +251,14 @@ class SpaceAgentConnector implements RunningConnector {
     return { turnId, outcome: await execution.outcome };
   }
 
-  /**
-   * Starts the wake-ups that came due since the calendar was last read. The
-   * mark moves before anything runs: a turn that dies with Harbor is not run
-   * again, as a mention's is not (boot), since it may have half-acted.
-   */
-  private async wake(): Promise<void> {
-    if (this.stopped || this.waking) return;
-    this.waking = true;
-    const { env } = this;
-    try {
-      this.wakeSpaceId ??= (await env.service.listSpaces(env.ctx)).find((s) => s.agentId === env.agent.id)?.id;
-      const spaceId = this.wakeSpaceId;
-      if (!spaceId) return;
-      const now = Date.now();
-      const mark = () => env.thread.put(spaceId, WAKE_RECORD, { through: new Date(now).toISOString() } satisfies WakeRecord);
-      if (this.wokenThrough === undefined) {
-        const record = (await env.thread.get(spaceId, WAKE_RECORD)) as WakeRecord | undefined;
-        // The first look owes nothing: only what starts from here on is a wake-up.
-        if (!record) await mark();
-        this.wokenThrough = record ? Date.parse(record.through) : now;
-      }
-      const from = Math.max(this.wokenThrough, now - MAX_CATCH_UP_MS);
-      if (!(from < now)) return;
-      const { entries, occurrences } = await env.service.listCalendarEntries(env.ctx, spaceId, { from: new Date(from).toISOString(), to: new Date(now).toISOString() });
-      // The read answers what overlaps the range; a wake-up is owed only for a start inside it, and once however many it missed.
-      const due = entries.filter((entry) => entry.wakesSpaceAgent && !entry.deletedAt && occurrences.some((o) => o.entryId === entry.id && Date.parse(o.start) >= from));
-      if (due.length > 0) await mark();
-      this.wokenThrough = now;
-      for (const entry of due) {
-        // Still at the last one: this time is let go rather than run beside it.
-        if (!this.running.has(wakeKey(entry))) this.startWake(spaceId, entry);
-      }
-    } catch (err) {
-      env.log('reading the calendar for wake-ups failed', { error: (err as Error).message });
-    } finally {
-      this.waking = false;
-    }
-  }
-
-  private startWake(spaceId: string, entry: CalendarEntry): void {
+  /** A wake-up of this agent came due: one turn, told the entry, in no thread. */
+  wakeUp(entry: CalendarEntry): void {
+    // Still at the last one: this time is let go rather than run beside it.
+    if (this.stopped || this.running.has(wakeKey(entry))) return;
     const abort = new AbortController();
     const done = (async () => {
-      const scene = await this.scene(spaceId);
-      // An archived space refuses every write, so the turn could only spend its owner's credits.
-      if (!scene || scene.space.archived) return;
+      const scene = await this.scene(entry.spaceId);
+      if (!scene) return;
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
       const { outcome } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),

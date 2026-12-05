@@ -11,6 +11,7 @@ import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
+import { WakeUps } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -130,7 +131,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   const spaceAgent = input.spaceAgent ?? spaceAgentFromEnv();
   const connectors = new HostedConnectors({
     store, hub, service, orgId: input.orgId,
-    ...(spaceAgent ? { spaceAgent: { models: spaceAgent.models, ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}), ...(spaceAgent.wakeMs !== undefined ? { wakeMs: spaceAgent.wakeMs } : {}) } } : {}),
+    ...(spaceAgent ? { spaceAgent: { models: spaceAgent.models, ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}) } } : {}),
   });
   service.attachConnectors({
     verify: (connection, secret, target) => connectors.verify(connection, secret, target),
@@ -172,6 +173,12 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     });
   }
   await connectors.startAll();
+  // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
+  // A read-only org starts none: the turn could write nothing.
+  const wakeUps = spaceAgent
+    ? new WakeUps(store, (agentId, entry) => { if (!service.readOnly) connectors.wakeUp(agentId, entry); }, spaceAgent.wakeMs !== undefined ? { tickMs: spaceAgent.wakeMs } : {})
+    : undefined;
+  wakeUps?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
   // The space graph (spec §8 Space graph, 2026-11-12): judged with Jev, when the deployment has its key.
   const jev = input.graph?.jev ?? jevFromEnv();
@@ -228,6 +235,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
+      wakeUps?.stop();
       await connectors.stopAll();
     },
   };

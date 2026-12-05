@@ -1,4 +1,4 @@
-import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
+import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type CalendarEntry, type Member } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
@@ -29,12 +29,12 @@ export class HostedConnectors {
       hub: SpaceHub;
       service: HarborService;
       orgId: string;
-      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` and `wakeMs` for tests. */
-      spaceAgent?: { models: SpaceAgentModels; pollMs?: number; wakeMs?: number };
+      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` for tests. */
+      spaceAgent?: { models: SpaceAgentModels; pollMs?: number };
     },
   ) {
     const sa = deps.spaceAgent;
-    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, { ...(sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}), ...(sa.wakeMs !== undefined ? { wakeMs: sa.wakeMs } : {}) }) : undefined;
+    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}) : undefined;
   }
 
   /** A space's own agent runs on the built-in connection, as Harbor itself, and needs the org's store for its turns. */
@@ -76,6 +76,11 @@ export class HostedConnectors {
       : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
     if (!platform) return;
     this.running.set(agent.id, platform.start(this.env(agent)));
+  }
+
+  /** Hand a wake-up that came due to its agent's connector (wake-ups.ts, 2026-12-05); dropped when the agent isn't running. */
+  wakeUp(agentId: string, entry: CalendarEntry): void {
+    this.running.get(agentId)?.wakeUp?.(entry);
   }
 
   /** Stop one agent's connector (a managed agent being deleted, 2026-10-26). Idempotent. */
