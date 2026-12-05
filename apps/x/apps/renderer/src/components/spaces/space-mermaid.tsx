@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
+import { isValidElement, useEffect, useRef, useState, type JSX, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, Copy, Maximize2, Minus, Plus } from 'lucide-react'
 import { MermaidRenderer } from '@/components/mermaid-renderer'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -9,8 +9,9 @@ import { cn } from '@/lib/utils'
 // instead, and its fullscreen was a fixed overlay with no portal, trapped in
 // whichever pane the message sat in. This block is a picture in a frame: it
 // fits the message's width and a capped height, the wheel scrolls the thread,
-// and Expand opens a dialog over the whole app, the diagram fitted to it and
-// zoomable there with buttons.
+// and Expand opens a dialog over the whole app, the diagram fitted to it.
+// There the wheel (and a trackpad pinch) zooms toward the cursor and a drag
+// pans, as a map does: the dialog holds nothing else to scroll (2026-12-05).
 
 /** A mermaid fence as a framed diagram; any other `<pre>` passes through. */
 export function SpacePre(props: JSX.IntrinsicElements['pre'] & { node?: unknown }) {
@@ -30,8 +31,8 @@ export function SpacePre(props: JSX.IntrinsicElements['pre'] & { node?: unknown 
 // width. Height auto keeps the aspect ratio; the cap keeps a tall flowchart
 // from filling the thread, and Expand shows it full size.
 const FIT_INLINE = '[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-h-[28rem] [&_svg]:w-auto [&_svg]:max-w-full'
-// In the dialog the width is set from the zoom; height follows the viewBox.
-const SIZED_EXPANDED = '[&_svg]:block [&_svg]:h-auto [&_svg]:!max-w-none [&_svg]:w-[var(--diagram-width)]'
+// In the dialog the diagram is drawn at its natural size and scaled by a transform.
+const NATURAL_SIZE = '[&>div]:h-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:!max-w-none'
 
 export function SpaceMermaid({ source }: { source: string }) {
     const [expanded, setExpanded] = useState(false)
@@ -66,16 +67,35 @@ export function SpaceMermaid({ source }: { source: string }) {
 }
 
 const ZOOM_STEP = 1.25
+const MIN_SCALE = 0.05
+const MAX_SCALE = 10
 
-const sameSize = (s: { w: number; h: number } | null, w: number, h: number) => s !== null && s.w === w && s.h === h
+type Size = { w: number; h: number }
+type View = { s: number; x: number; y: number }
 
-/** The dialog's diagram: fitted to the box at first, then zoomed by the buttons, scrolling when larger. */
+const sameSize = (a: Size | null, w: number, h: number) => a !== null && a.w === w && a.h === h
+
+/** The scale and offset that fit the whole diagram in the box, centred. */
+function fitView(natural: Size, box: Size): View {
+    const s = Math.min(box.w / natural.w, box.h / natural.h)
+    return { s, x: (box.w - natural.w * s) / 2, y: (box.h - natural.h * s) / 2 }
+}
+
+/** Scale by `factor` keeping the point (cx, cy) of the box where it is. */
+function zoomAt(v: View, factor: number, cx: number, cy: number): View {
+    const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.s * factor))
+    const k = s / v.s
+    return { s, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k }
+}
+
+/** The dialog's diagram: fitted at first; the wheel zooms toward the cursor, a drag pans, the buttons zoom about the centre. */
 function ExpandedDiagram({ source }: { source: string }) {
     const boxRef = useRef<HTMLDivElement>(null)
     // The diagram's natural size, from its viewBox once mermaid has drawn it.
-    const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
-    const [box, setBox] = useState<{ w: number; h: number } | null>(null)
-    const [zoom, setZoom] = useState<number | null>(null) // null: fit
+    const [natural, setNatural] = useState<Size | null>(null)
+    const [box, setBox] = useState<Size | null>(null)
+    const [view, setView] = useState<View | null>(null) // null: fit
+    const [dragging, setDragging] = useState(false)
     useEffect(() => {
         const el = boxRef.current
         if (!el) return
@@ -92,23 +112,77 @@ function ExpandedDiagram({ source }: { source: string }) {
         drawn.observe(el, { childList: true, subtree: true })
         return () => { resize.disconnect(); drawn.disconnect() }
     }, [])
-    const fit = natural && box ? Math.min(box.w / natural.w, box.h / natural.h) : 1
-    const scale = zoom ?? fit
-    const style = natural ? ({ '--diagram-width': `${Math.round(natural.w * scale)}px` } as CSSProperties) : undefined
+    const current: View | null = view ?? (natural && box ? fitView(natural, box) : null)
+    const currentRef = useRef(current)
+    useEffect(() => { currentRef.current = current })
+
+    // React's onWheel is passive and can't stop the page from scrolling, so the listener is the DOM's own.
+    useEffect(() => {
+        const el = boxRef.current
+        if (!el) return
+        const onWheel = (e: WheelEvent) => {
+            const v = currentRef.current
+            if (!v) return
+            e.preventDefault()
+            const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1
+            // A pinch arrives as ctrl+wheel with small deltas, so it zooms faster per unit.
+            const factor = Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.002))
+            const r = el.getBoundingClientRect()
+            setView(zoomAt(v, factor, e.clientX - r.left, e.clientY - r.top))
+        }
+        el.addEventListener('wheel', onWheel, { passive: false })
+        return () => el.removeEventListener('wheel', onWheel)
+    }, [])
+
+    const drag = useRef<{ id: number; x: number; y: number; from: View } | null>(null)
+    const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0 || !current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: current }
+        setDragging(true)
+    }
+    const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+        const d = drag.current
+        if (!d || d.id !== e.pointerId) return
+        setView({ ...d.from, x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y })
+    }
+    // A double click fits again. Pointer capture swallows the browser's own dblclick, so two
+    // presses that didn't move, close together, count as one.
+    const lastTap = useRef(0)
+    const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+        const d = drag.current
+        drag.current = null
+        setDragging(false)
+        if (!d || e.type !== 'pointerup' || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return
+        if (e.timeStamp - lastTap.current < 350) { setView(null); lastTap.current = 0 } else lastTap.current = e.timeStamp
+    }
+
+    const zoomCentre = (factor: number) => { if (current && box) setView(zoomAt(current, factor, box.w / 2, box.h / 2)) }
     const btn = 'rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40'
     return (
         <>
             <div className="flex items-center gap-1 pr-8">
                 <DialogTitle className="mr-auto text-sm font-medium text-muted-foreground">Diagram</DialogTitle>
-                <button type="button" className={btn} aria-label="Zoom out" title="Zoom out" onClick={() => setZoom(scale / ZOOM_STEP)} disabled={scale < 0.1}><Minus className="size-4" /></button>
-                <button type="button" className="min-w-14 rounded px-2 py-1 text-xs tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setZoom(null)}>
-                    {zoom === null ? 'Fit' : `${Math.round(scale * 100)}%`}
+                <span className="mr-2 text-xs text-muted-foreground">Scroll to zoom · drag to move</span>
+                <button type="button" className={btn} aria-label="Zoom out" title="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus className="size-4" /></button>
+                <button type="button" className="min-w-14 rounded px-2 py-1 text-xs tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setView(null)}>
+                    {view === null ? 'Fit' : `${Math.round(view.s * 100)}%`}
                 </button>
-                <button type="button" className={btn} aria-label="Zoom in" title="Zoom in" onClick={() => setZoom(scale * ZOOM_STEP)} disabled={scale > 8}><Plus className="size-4" /></button>
+                <button type="button" className={btn} aria-label="Zoom in" title="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus className="size-4" /></button>
             </div>
-            {/* m-auto centres a diagram smaller than the box and lets a larger one scroll from its top-left. */}
-            <div ref={boxRef} className="flex min-h-0 flex-1 overflow-auto">
-                <div className={cn('m-auto', SIZED_EXPANDED)} style={style}>
+            <div
+                ref={boxRef}
+                data-testid="diagram-viewport"
+                className={cn('relative min-h-0 flex-1 touch-none overflow-hidden rounded-md bg-muted/30 select-none', dragging ? 'cursor-grabbing' : 'cursor-grab')}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+            >
+                <div
+                    className={cn('absolute top-0 left-0 origin-top-left', NATURAL_SIZE, !current && 'invisible')}
+                    style={natural && current ? { width: natural.w, height: natural.h, transform: `translate(${current.x}px, ${current.y}px) scale(${current.s})` } : undefined}
+                >
                     <MermaidRenderer source={source} />
                 </div>
             </div>
