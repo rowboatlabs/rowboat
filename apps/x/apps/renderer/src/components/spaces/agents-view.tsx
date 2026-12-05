@@ -371,11 +371,10 @@ function SpacesBadge({ names }: { names: string[] }) {
 }
 
 /**
- * The card that adds one: New agent opens the chooser, which asks where it
- * runs (on this computer, Rowboat runs it, or one you already run; 2026-10-28,
- * replacing Create agent beside Add an agent you run, which didn't say what
- * either meant). No way to add a bot from here or the chooser (2026-11-09,
- * Arjun: remove bots).
+ * The card that adds one: New agent opens the dialog on its two doors, Create
+ * a new agent and Bring an existing agent (2026-12-05); the chooser that asks
+ * where it runs (2026-10-28) is behind Advanced setup there. No way to add a
+ * bot from here or the chooser (2026-11-09, Arjun: remove bots).
  */
 function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void }) {
     // The ways the chooser offers, in its order: this computer on the desktop, Rowboat's only when the org has it.

@@ -165,6 +165,8 @@ describe('AgentsView', () => {
         show()
         await screen.findByText('Herald')
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
+        // The simple first screen (2026-12-05); the question is behind Advanced setup.
+        fireEvent.click(await screen.findByRole('button', { name: 'Advanced setup' }))
         expect(await screen.findByText('Where should it run?')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /^Connect one you already run/ }))
         expect(await screen.findByRole('radiogroup', { name: 'How it connects' })).toBeInTheDocument()
@@ -185,6 +187,7 @@ describe('AgentsView', () => {
         show()
         expect(await screen.findByText('On this computer, run by Rowboat, or one you already run')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Advanced setup' }))
         fireEvent.click(await screen.findByRole('button', { name: /^Rowboat runs it/ }))
         const kinds = await screen.findByRole('radiogroup', { name: 'Agent' })
         expect(within(kinds).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Hermes', 'Claude Code', 'Codex'])

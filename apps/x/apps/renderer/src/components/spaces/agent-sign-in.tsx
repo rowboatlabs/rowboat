@@ -20,12 +20,14 @@ function open(url: string) {
     window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-export function ChatGptSignIn({ orgId, agent, plan, ready, onSignedIn }: {
+export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, onSignedIn }: {
     orgId: string
     agent: spaces.Member
     /** Already on the plan: the button checks again, which also re-applies the VM's setup. */
     plan: boolean
     ready: boolean
+    /** Start the login as soon as this shows, with no click: the simple create flow's last step (2026-12-05). */
+    autoStart?: boolean
     onSignedIn: (wasOnPlan: boolean) => Promise<void>
 }) {
     const [starting, setStarting] = useState(false)
@@ -68,6 +70,15 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, onSignedIn }: {
             setStarting(false)
         }
     }
+
+    const autoStarted = useRef(false)
+    useEffect(() => {
+        if (!autoStart || autoStarted.current || !ready || plan) return
+        autoStarted.current = true
+        void start()
+        // Once, when the agent is first ready; start reads nothing that changes before then.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [autoStart, ready, plan])
 
     // While a code is out, ask Harbor every few seconds; stop when it lands or the code expires.
     useEffect(() => {
