@@ -33,11 +33,41 @@ describe('startGatewayCall', () => {
         expect(ws.url).toBe('wss://ws.rowboat.test/openai/live');
         expect(ws.protocols).toEqual(['bearer', 'jwt']);
         ws.emit('open');
+        await new Promise((r) => setTimeout(r, 0));
         expect(JSON.parse(ws.sent[0]!)).toEqual({ type: 'start', sdp: 'offer', instructions: 'Be brief.', voice: 'halo' });
         ws.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
         const answered = await call;
         expect(answered).toMatchObject({ sessionId: 'live_1', sdp: 'answer' });
         answered.close();
+        expect(ws.closed).toBe(true);
+    });
+
+    it('opens the socket before the offer is ready, and sends the start once both are', async () => {
+        let give: (s: { sdp: string; instructions: string }) => void = () => {};
+        const call = startGatewayCall({
+            websocketApiUrl: 'https://ws.rowboat.test', token: 'jwt', onEnd: () => {}, WebSocketImpl: FakeSocket,
+            start: new Promise((resolve) => { give = resolve; }),
+        });
+        const ws = FakeSocket.last;
+        ws.emit('open');
+        await Promise.resolve();
+        expect(ws.sent).toEqual([]);
+        give({ sdp: 'offer', instructions: 'Be brief.' });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(JSON.parse(ws.sent[0]!)).toEqual({ type: 'start', sdp: 'offer', instructions: 'Be brief.' });
+        ws.say({ type: 'answer', sessionId: 'live_1', sdp: 'answer' });
+        await expect(call).resolves.toMatchObject({ sessionId: 'live_1' });
+    });
+
+    it('closes a socket whose start never comes, having started nothing', async () => {
+        const call = startGatewayCall({
+            websocketApiUrl: 'https://ws.rowboat.test', token: 'jwt', onEnd: () => {}, WebSocketImpl: FakeSocket,
+            start: Promise.reject(new Error('not wanted')),
+        });
+        const ws = FakeSocket.last;
+        ws.emit('open');
+        await expect(call).rejects.toThrow('not wanted');
+        expect(ws.sent).toEqual([]);
         expect(ws.closed).toBe(true);
     });
 
