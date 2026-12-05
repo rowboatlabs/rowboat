@@ -4,7 +4,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt, canActInSpace } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, CornerDownRight, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CornerDownRight, MessageSquare, X } from 'lucide-react'
 import type { autoRoute, spaces } from '@x/shared'
 import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -1095,7 +1095,8 @@ export function GeneralStream({
                 {writable && card.conversation !== STREAM_CARD && (
                     <div className="spaces-inline-card-foot">
                         <button type="button" onClick={() => replyInConversation(conversation)}
-                            className="text-xs text-muted-foreground hover:text-[var(--stream-link)] hover:underline">
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground/80 hover:border-[var(--stream-link)] hover:text-[var(--stream-link)]">
+                            <MessageSquare className="size-3.5" aria-hidden />
                             Reply
                         </button>
                     </div>
