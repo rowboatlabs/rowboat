@@ -1081,7 +1081,7 @@ export function GeneralStream({
     // card headed with the space's name in italics — Zulip's "general chat".
     // The header replaces the per-reply quote line and the day dividers;
     // a day turning inside a card draws a hairline there instead.
-    let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[] } | null = null
+    let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[]; latest: boolean } | null = null
     const closeCard = () => {
         if (!card) return
         const conversation = card.conversation
@@ -1089,10 +1089,11 @@ export function GeneralStream({
             <div key={`card:${card.key}`} className="spaces-inline-card">
                 {card.header}
                 {card.rows}
-                {/* Always there, quietly (2026-12-05, "reply link subtle and
-                    always visible" in rowboat): the thread's Reply at its card's
-                    foot, as the hover bar's. The space's card has no one thread. */}
-                {writable && card.conversation !== STREAM_CARD && (
+                {/* Always there (2026-12-05, "reply link subtle and always
+                    visible" in rowboat): the thread's Reply at the foot of its
+                    latest card on screen, one per conversation as Zulip has one
+                    reply target. The space's card has no one thread. */}
+                {writable && card.latest && card.conversation !== STREAM_CARD && (
                     <div className="spaces-inline-card-foot">
                         <button type="button" onClick={() => replyInConversation(conversation)}
                             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground/80 hover:border-[var(--stream-link)] hover:text-[var(--stream-link)]">
@@ -1113,6 +1114,7 @@ export function GeneralStream({
             conversation,
             key: `${conversation}/${m.id}`,
             rows: [],
+            latest: false,
             header: (
                 <InlineCardHeader
                     label={label ?? (space.kind === 'direct' ? 'chat' : space.name)}
@@ -1153,6 +1155,12 @@ export function GeneralStream({
                 </button>
             </div>,
         )
+    }
+    // Each conversation's last message on screen: its card carries the Reply.
+    const lastOfConversation = new Map<string, string>()
+    if (inline) for (const m of visibleMessages) {
+        if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
+        lastOfConversation.set(cardKeyOf(m), m.id)
     }
     visibleMessages.forEach((message) => {
         drawLinesBefore(message.offset)
@@ -1224,6 +1232,7 @@ export function GeneralStream({
                 onEndPoll={(m) => void endPoll(m)}
             />,
         )
+        if (card && lastOfConversation.get(card.conversation) === message.id) card.latest = true
         messageRows++
         prev = message
     })

@@ -386,9 +386,9 @@ describe('inline view (2026-10-25)', () => {
         expect(attr('r7', 'data-continuation')).toBeNull()
         // A card that starts at its root has nowhere to go; one of replies goes to the root.
         expect(screen.getAllByRole('button', { name: 'Go to Fix the login bug' })).toHaveLength(1)
-        // Each thread card ends in a Reply that is always there; the space's card has none.
+        // A Reply that is always there, on each thread's latest card only; the space's card has none.
         const cardEls = [...document.querySelectorAll('.spaces-inline-card')]
-        expect(cardEls.map((card) => card.querySelector('.spaces-inline-card-foot button') !== null)).toEqual([true, false, true, true])
+        expect(cardEls.map((card) => card.querySelector('.spaces-inline-card-foot button') !== null)).toEqual([false, false, true, true])
         fireEvent.click(cardEls[3]!.querySelector('.spaces-inline-card-foot button')!)
         expect(replyBar()).toHaveTextContent('Replying to Release notes')
     })
