@@ -109,7 +109,7 @@ beforeAll(async () => {
       { id: 'gagan', displayName: 'Gagan' },
     ],
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
-    spaceAgent: { models, billing, pollMs: 20 },
+    spaceAgent: { models, billing, pollMs: 20, wakeMs: 30 },
   });
   await harbor.store.putIdentity(ISSUER, RAMNIQUE, 'ramnique');
   spaceId = ((await admin().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space.id;
@@ -241,6 +241,82 @@ describe('a mention', () => {
       return list.invocations?.find((i) => i.state === 'failed');
     }, 'the failed invocation');
     expect(failed.error).toContain('script ran out');
+  });
+});
+
+describe('a wake-up (2026-12-05)', () => {
+  const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const res = await mcp.callTool({ name, arguments: args });
+    return { isError: res.isError === true, text: (res.content as Array<{ text: string }>).map((c) => c.text).join('\n') };
+  };
+
+  it('is a timed entry in a space that has an agent, on both faces; turned off, it is an ordinary entry again', async () => {
+    const allDay = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Digest', allDay: true, start: '2027-01-04', timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
+    expect(allDay.body).toMatchObject({ code: 'invalid_request' });
+    // Design's agent is off: there is no one to wake.
+    const none = await tool('create_calendar_entry', { spaceId: otherSpaceId, title: 'Digest', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', wakesSpaceAgent: true });
+    expect(none).toMatchObject({ isError: true });
+    expect(none.text).toContain('no agent of its own');
+
+    const made = await tool('create_calendar_entry', { spaceId, title: 'Far off', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', wakesSpaceAgent: true });
+    expect(made.isError).toBe(false);
+    const entry = (JSON.parse(made.text) as { entry: { id: string; wakesSpaceAgent?: boolean } }).entry;
+    expect(entry.wakesSpaceAgent).toBe(true);
+    // Tagging someone posts its card, which says what it does in place of "nothing runs".
+    const tagged = (await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Weekly report', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', attendees: ['ramnique'], wakesSpaceAgent: true, actingMode: 'direct' })).body as { message: Message };
+    expect(tagged.message.body).toContain('wakes the space’s agent');
+    expect(tagged.message.body).not.toContain('nothing runs');
+    const events = (await eventsOf('calendar_entry')).length;
+    // Said again it changes nothing; made all-day it is refused; turned off the flag is gone.
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { wakesSpaceAgent: true, actingMode: 'direct' });
+    expect(await eventsOf('calendar_entry')).toHaveLength(events);
+    expect((await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { allDay: true, start: '2027-01-04', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    const off = (await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { wakesSpaceAgent: false, actingMode: 'direct' })).body as { entry: Record<string, unknown> };
+    expect(off.entry).not.toHaveProperty('wakesSpaceAgent');
+    expect(await eventsOf('calendar_entry')).toHaveLength(events + 1);
+  });
+
+  it('starts a turn when the entry starts: told the entry and no history, with nothing posted but what the agent posts', async () => {
+    const before = models.requests.length;
+    const messages = (await eventsOf('message')).length;
+    models.script = [
+      (req) => {
+        const told = JSON.stringify(req.messages);
+        expect(told).toContain('scheduled wake-up \\"Morning digest\\"');
+        expect(told).toContain('Post what changed in tasks.md since yesterday.');
+        expect(told).toContain(mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' }));
+        // No thread, and nothing of the turns before it.
+        expect(told).not.toContain('Thread root id');
+        expect(told).not.toContain('start a task list with the web login fix');
+        return { calls: [{ name: 'post_message', args: { spaceId, body: 'Digest: one open task, the web login fix.' } }] };
+      },
+      end,
+    ];
+    // With a length, so the entry is still going on at the next reads of the calendar: it must not start again.
+    const made = await gagan().post(`/v1/spaces/${spaceId}/calendar`, {
+      title: 'Morning digest', description: 'Post what changed in tasks.md since yesterday.', start: soon(300), end: soon(600_000), timeZone: 'UTC',
+      recurrence: { freq: 'daily' }, wakesSpaceAgent: true, actingMode: 'direct',
+    });
+    expect(made.status).toBe(200);
+    // The entry tags no one, so making it posts nothing.
+    expect(await eventsOf('message')).toHaveLength(messages);
+
+    const posted = await until(async () => (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).find((m) => m.body.startsWith('Digest:')), 'the digest');
+    expect(posted).toMatchObject({ author: { memberId: agent.id } });
+    expect(posted.threadRoot).toBeUndefined();
+    await until(async () => models.requests.length === before + 2, 'the turn’s end');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(models.requests).toHaveLength(before + 2);
+    expect(await eventsOf('message')).toHaveLength(messages + 1);
+  });
+
+  it('an entry that does not wake it starts nothing', async () => {
+    const before = models.requests.length;
+    models.script = [];
+    await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Standup', start: soon(100), timeZone: 'UTC', actingMode: 'direct' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(models.requests).toHaveLength(before);
   });
 });
 

@@ -1,4 +1,4 @@
-import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type Member } from '@rowboat/spaces-protocol';
+import { isManagedHermesPlugin, isSpaceAgent, type AgentCredential, type CalendarEntry, type Member } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
@@ -76,6 +76,11 @@ export class HostedConnectors {
       : isManagedHermesPlugin(agent) ? PLATFORMS.maritime : PLATFORMS[agent.agentConnection];
     if (!platform) return;
     this.running.set(agent.id, platform.start(this.env(agent)));
+  }
+
+  /** Hand a wake-up that came due to its agent's connector (wake-ups.ts, 2026-12-05); dropped when the agent isn't running. */
+  wakeUp(agentId: string, entry: CalendarEntry): void {
+    this.running.get(agentId)?.wakeUp?.(entry);
   }
 
   /** Stop one agent's connector (a managed agent being deleted, 2026-10-26). Idempotent. */

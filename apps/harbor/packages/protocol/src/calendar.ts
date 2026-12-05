@@ -80,6 +80,8 @@ const entryFields = {
   timeZone: TimeZone,
   recurrence: CalendarRecurrence,
   attendees: z.array(MemberId).max(50),
+  /** Whether the entry wakes the space's own agent each time it starts (CalendarEntry.wakesSpaceAgent, 2026-12-05). */
+  wakesSpaceAgent: z.boolean(),
 };
 
 /**
@@ -97,6 +99,7 @@ export const NewCalendarEntry = z.object({
   timeZone: entryFields.timeZone,
   recurrence: entryFields.recurrence.optional(),
   attendees: entryFields.attendees.optional(),
+  wakesSpaceAgent: entryFields.wakesSpaceAgent.optional(),
   threadRoot: MessageId.optional(),
   actingMode: ActingMode,
   agentName: z.string().max(64).optional(),
@@ -113,6 +116,8 @@ export const CalendarEntryPatch = z.object({
   timeZone: entryFields.timeZone.optional(),
   recurrence: entryFields.recurrence.nullable().optional(),
   attendees: entryFields.attendees.optional(),
+  /** `false` makes it an ordinary entry again. */
+  wakesSpaceAgent: entryFields.wakesSpaceAgent.optional(),
   actingMode: ActingMode,
   agentName: z.string().max(64).optional(),
 });

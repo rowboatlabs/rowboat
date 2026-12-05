@@ -764,6 +764,17 @@ export interface Store {
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
 
+  // --- the space agent's wake-ups (2026-12-05, "space agent schedule" in rowboat) ---
+  /**
+   * Every live entry in the org that wakes its space's agent, with that
+   * agent, in one read: spaces that are archived or have no agent are left
+   * out, since nothing could run there.
+   */
+  listWakeUpEntries(): Promise<Array<{ entry: CalendarEntry; agentId: string }>>;
+  /** How far the org's calendars have been read for wake-ups, or undefined before the first read. */
+  getWakeUpMark(): Promise<string | undefined>;
+  putWakeUpMark(through: string): Promise<void>;
+
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ---
   /** Write an entry as it now stands, new or changed. */
   putCalendarEntry(entry: CalendarEntry): Promise<void>;

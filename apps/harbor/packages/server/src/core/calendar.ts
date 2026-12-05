@@ -29,6 +29,11 @@ import type { ActorCtx, Kernel } from './kernel.js';
 // do not fill the channel. Any member may change any entry: the content
 // plane is role-flat (spec §4), and there is no rule here beyond membership.
 //
+// The one entry that runs something is a wake-up for the space's own agent
+// (wakesSpaceAgent, 2026-12-05, "space agent schedule" in rowboat). Here it
+// is only a flag with two preconditions; what acts on it is the agent's
+// connector (connectors/space-agent/), which reads the calendar as the agent.
+//
 // Every write that posts does so in its own transaction (Feed.postWithin),
 // so an entry and the message about it land together or not at all, and two
 // members posting an entry's first update at once start one thread.
@@ -67,6 +72,12 @@ function sameTimes(a: CalendarTimes, b: CalendarTimes): boolean {
     x?.until === y?.until &&
     (x?.weekdays ?? []).join() === (y?.weekdays ?? []).join()
   );
+}
+
+/** A wake-up needs an agent to wake and an instant to wake it at (2026-12-05). */
+function wakeable(space: Space, times: CalendarTimes): void {
+  if (!space.agentId) throw new HarborError('invalid_request', 'this space has no agent of its own to wake');
+  if (times.allDay) throw new HarborError('invalid_request', 'a wake-up starts at a time: it can’t be an all-day entry');
 }
 
 export class Calendar {
@@ -108,6 +119,7 @@ export class Calendar {
     const batch = this.feed.newBatch();
     const result = await this.k.lockedAs(ctx, spaceId, async () => {
       const attendees = await this.taggable(spaceId, input.attendees ?? [], []);
+      if (input.wakesSpaceAgent) wakeable((await this.k.store.getSpace(spaceId)) ?? space, times);
       // The thread the entry was asked for in becomes its own; a reply names its root.
       const root = input.threadRoot ? await this.feed.resolveRoot(spaceId, input.threadRoot) : undefined;
       const at = this.k.now();
@@ -119,6 +131,7 @@ export class Calendar {
         ...times,
         attendees,
         ...(root ? { threadRoot: root.id } : {}),
+        ...(input.wakesSpaceAgent ? { wakesSpaceAgent: true as const } : {}),
         createdBy: by,
         createdAt: at,
       };
@@ -159,15 +172,18 @@ export class Calendar {
       const description = input.description === undefined ? current.description : input.description || undefined;
       const attendees = input.attendees ? await this.taggable(spaceId, input.attendees, current.attendees) : current.attendees;
 
+      const wakes = input.wakesSpaceAgent ?? current.wakesSpaceAgent ?? false;
+      // Checked when it is turned on or its times change, not on every edit: a wake-up whose space lost its agent can still be retitled.
       const moved = !sameTimes(current, times);
+      if (wakes && (!current.wakesSpaceAgent || moved)) wakeable((await this.k.store.getSpace(spaceId)) ?? space, times);
       const added = attendees.filter((id) => !current.attendees.includes(id));
-      if (!moved && title === current.title && description === current.description && attendees.join('\n') === current.attendees.join('\n')) {
+      if (!moved && wakes === (current.wakesSpaceAgent ?? false) && title === current.title && description === current.description && attendees.join('\n') === current.attendees.join('\n')) {
         return { entry: current, invocations: [] }; // idempotent, no event
       }
 
       const at = this.k.now();
-      const { description: _description, recurrence: _recurrence, end: _end, ...kept } = current;
-      let entry: CalendarEntry = { ...kept, title, ...(description ? { description } : {}), ...times, attendees, updatedBy: by, updatedAt: at };
+      const { description: _description, recurrence: _recurrence, end: _end, wakesSpaceAgent: _wakes, ...kept } = current;
+      let entry: CalendarEntry = { ...kept, title, ...(description ? { description } : {}), ...times, attendees, ...(wakes ? { wakesSpaceAgent: true as const } : {}), updatedBy: by, updatedAt: at };
       // A new time concerns everyone it tags; new tags alone concern only them.
       const told = (moved ? attendees : added).filter((id) => id !== ctx.memberId);
       let posted: { message: Message; invocations: Invocation[] } | undefined;
