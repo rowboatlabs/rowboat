@@ -16,6 +16,7 @@ import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
 import { toast } from '@/lib/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
+import { SpacePre } from '@/components/spaces/space-mermaid'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
@@ -643,6 +644,7 @@ const spaceComponents: StreamdownComponents = {
         return <ExternalImage src={url} alt={alt ?? ''} />
     },
     a: SpaceAnchor,
+    pre: SpacePre,
 }
 
 /** The blue chip — a person who is not you, or a space; one class so the two read as the same kind of thing. */

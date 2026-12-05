@@ -457,3 +457,24 @@ describe('Space file links', () => {
         expect(onOpenSpaceFile).not.toHaveBeenCalled()
     })
 })
+
+// 2026-12-05: Streamdown's own mermaid block zoomed on the wheel and its
+// fullscreen was trapped in the pane; Spaces draws mermaid itself.
+vi.mock('@/components/mermaid-renderer', () => ({ MermaidRenderer: ({ source }: { source: string }) => <svg data-testid="diagram"><title>{source}</title></svg> }))
+
+describe('Spaces mermaid block', () => {
+    beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }) })
+    afterEach(() => { vi.unstubAllGlobals() })
+    it('draws a mermaid fence in its own frame and expands it in an app-wide dialog', async () => {
+        render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={'Flow:\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n```ts\nconst x = 1\n```'} /></SpaceRefsProvider>)
+        const frame = (await screen.findByTestId('diagram')).closest('[data-space-mermaid]')
+        expect(frame).not.toBeNull()
+        expect(document.querySelector('[data-streamdown="mermaid-block"]')).toBeNull()
+        // Other fences keep Streamdown's code block.
+        await waitFor(() => expect(document.body.textContent).toContain('const x = 1'))
+        fireEvent.click(screen.getByRole('button', { name: 'Expand diagram' }))
+        const dialog = await screen.findByRole('dialog')
+        expect(within(dialog).getByTestId('diagram')).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
+    })
+})
