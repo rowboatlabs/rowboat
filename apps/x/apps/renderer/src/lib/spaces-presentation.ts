@@ -73,6 +73,12 @@ const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minut
 const DAY_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const feedTimeCache = new Map<string, string>()
 
+/** The clock alone, for rows whose day is drawn above them (inline cards, 2026-12-05). */
+export function formatClock(iso: string): string {
+    const date = new Date(iso)
+    return Number.isNaN(date.getTime()) ? '' : CLOCK_FORMAT.format(date)
+}
+
 export function formatFeedTime(iso: string, now: Date = new Date()): string {
     const nowDay = now.toDateString()
     const cacheKey = `${iso}|${nowDay}`

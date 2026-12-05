@@ -10,7 +10,7 @@ import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
-import { DayDivider, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
+import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
 import {
@@ -115,6 +115,9 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 /** Auto in Post mode holds a routed reply this long, with Undo, before it goes out. */
 const AUTO_POST_HOLD_MS = 5_000
+/** The inline view's card for plain messages outside any thread (2026-12-05). */
+const STREAM_CARD = 'stream'
+
 /** A thread label fit for a button: labels run to 80 chars, a button should not. */
 const shortLabel = (label: string, max = 40): string => (label.length > max ? `${label.slice(0, max - 1)}…` : label)
 
@@ -1068,9 +1071,46 @@ export function GeneralStream({
     const lineFloor = hiddenCount > 0 ? streamMessages[hiddenCount - 1]!.offset : 0
     const lines = space.kind === 'direct' ? [] : stream.events.filter((e) => e.offset > lineFloor)
     let lineAt = 0
+    // Inline cards (2026-12-05, "zulip-style inline view" in rowboat): a run
+    // of messages in one conversation sits in one card under a header naming
+    // it (the topic, else the root's first line) and its day, the way Zulip
+    // draws a topic's messages. Plain messages outside any thread share a
+    // card headed with the space's name in italics — Zulip's "general chat".
+    // The header replaces the per-reply quote line and the day dividers;
+    // a day turning inside a card draws a hairline there instead.
+    let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[] } | null = null
+    const closeCard = () => {
+        if (!card) return
+        rows.push(
+            <div key={`card:${card.key}`} className="spaces-inline-card">
+                {card.header}
+                {card.rows}
+            </div>,
+        )
+        card = null
+    }
+    const cardKeyOf = (m: spaces.Message): string =>
+        m.threadRoot ?? ((m.replyCount ?? 0) > 0 || stream.topicsByRoot.has(m.id) ? m.id : STREAM_CARD)
+    const openCard = (m: spaces.Message, conversation: string) => {
+        const label = conversation === STREAM_CARD ? null : quoteFor(conversation).label
+        card = {
+            conversation,
+            key: `${conversation}/${m.id}`,
+            rows: [],
+            header: (
+                <InlineCardHeader
+                    label={label ?? (space.kind === 'direct' ? 'chat' : space.name)}
+                    general={label === null}
+                    day={formatDayLabel(m.postedAt)}
+                    {...(label !== null && conversation !== m.id ? { onClick: () => jumpToQuoted(conversation) } : {})}
+                />
+            ),
+        }
+    }
     const drawLinesBefore = (offset: number) => {
         while (lineAt < lines.length && lines[lineAt]!.offset < offset) {
             const line = lines[lineAt++]!
+            closeCard()
             const day = dayKey(line.at)
             if (day !== prevDay) {
                 rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(line.at)} />)
@@ -1106,20 +1146,32 @@ export function GeneralStream({
         const thread = inline ? null : threadRowFor(message)
         if (message.deletedAt && !thread && !(inline && (message.replyCount ?? 0) > 0)) return
         const day = dayKey(message.postedAt)
-        if (day !== prevDay) {
-            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
-            prevDay = day
-            prev = undefined
-        }
         if (!newShown && newSince && message.offset > newSince && message.author.memberId !== org.memberId) {
+            closeCard()
             rows.push(<NewDivider key="new" fading={newFading} />)
             newShown = true
             prev = undefined
         }
+        if (inline) {
+            const conversation = cardKeyOf(message)
+            if (card && card.conversation !== conversation) closeCard()
+            if (!card) {
+                openCard(message, conversation)
+                prev = undefined
+            } else if (day !== prevDay) {
+                card.rows.push(<CardDayLine key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+                prev = undefined
+            }
+            prevDay = day
+        } else if (day !== prevDay) {
+            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+            prevDay = day
+            prev = undefined
+        }
         // Inline (2026-10-25): a run continues only within one thread (or the
-        // stream), so every switch of thread draws its header and thread line.
+        // stream); the card (2026-12-05) already breaks on a switch of thread.
         const continuation = prev?.threadRoot === message.threadRoot && isContinuation(prev, message)
-        rows.push(
+        ;(card ? card.rows : rows).push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
@@ -1130,7 +1182,7 @@ export function GeneralStream({
                 continuation={continuation}
                 thread={thread}
                 inline={inline}
-                inThread={message.threadRoot !== undefined && !continuation ? { ...quoteFor(message.threadRoot), onClick: () => jumpToQuoted(message.threadRoot!) } : null}
+                timeAside={inline}
                 threadOpen={!!thread && thread.rootMessageId === openThreadId}
                 arriving={arrivingIds.has(message.id)}
                 selfMemberId={org.memberId}
@@ -1160,6 +1212,7 @@ export function GeneralStream({
         prev = message
     })
     drawLinesBefore(Infinity)
+    closeCard()
 
     const typingNames = (presence.typing.get('') ?? []).map((id) => memberNames.get(id) ?? id)
 

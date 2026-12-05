@@ -417,3 +417,29 @@
    limit that holds when the Markdown is not plain lines (a code block, a list). */
 .spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
 .space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }
+
+/* Inline cards (2026-12-05, "zulip-style inline view" in rowboat): one card
+   per run of a conversation, a tinted header naming it and its day. No
+   overflow clip — the row's hover actions rise above the card's edge. */
+.spaces-inline-card {
+  margin: 12px var(--spaces-gutter) 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  --spaces-card-inset: 12px;
+}
+.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); }
+.spaces-inline-card .spaces-message-actions { right: 56px; }
+.spaces-inline-card > :last-child { border-radius: 0 0 7px 7px; padding-bottom: 8px; }
+/* Sticky, as Zulip's recipient bar: scrolled into a long run, the reader
+   still sees whose conversation it is. */
+.spaces-inline-card-header {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  padding: 6px var(--spaces-card-inset);
+  border-bottom: 1px solid var(--border);
+  border-radius: 7px 7px 0 0;
+  background: var(--muted);
+}
+.spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
