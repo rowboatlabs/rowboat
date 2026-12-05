@@ -7,6 +7,12 @@ import type { AgentEvent } from '../src/connectors/replicas/api.js';
 // the workspace list, chats, history, and the SSE event stream. Each turn
 // plays a script: the test chooses what the coding agent does, and whether
 // Replicas refuses, drops the stream, or never runs the turn.
+//
+// A message sent while a turn runs behaves as it did live on 2026-12-05: the
+// send answers `steered` and the turn takes it at its next event, with
+// Replicas's note appended, and still ends once (a steer that arrives after
+// the last event still joins, with a second result). With `autoSteer` off it
+// answers `queued` and waits for the steer call, else runs as its own turn.
 
 export interface Turn {
   /** The coding agent's events, streamed as chat.turn.delta and kept in the chat's history. */
@@ -23,13 +29,29 @@ export interface Turn {
    * over, its events lost, in the gap between the connector's check and its stream connecting.
    */
   early?: boolean;
+  /** Stop before event `at` until `until` resolves: the turn stays running while the test acts. */
+  gate?: { at: number; until: Promise<void> };
+}
+
+interface Queued {
+  id: string;
+  message: string;
+  queuedAt: string;
+  steeredAt?: string;
 }
 
 interface Chat {
   id: string;
   processing: boolean;
+  /** A turn is running or about to (set when a message is accepted, before the turn starts). */
+  busy: boolean;
+  queue: Queued[];
   history: AgentEvent[];
 }
+
+/** What Replicas appends to a message it steers into a running turn (live, 2026-12-05). */
+export const STEERED_NOTE =
+  '<replicas_instructions>\nYou received this message while working. The chat folds everything before your last message of this turn, so that message must answer it too, even if you already did earlier.\n</replicas_instructions>';
 
 interface Workspace {
   id: string;
@@ -63,6 +85,12 @@ export class FakeReplicas {
   refuseStreams = 0;
   /** Keep every open stream busy with events about other things, as Replicas does. */
   chatter = false;
+  /** Steer every message sent while a turn runs, as Replicas did live (2026-12-05); off, they queue. */
+  autoSteer = true;
+  /** How many turns have run. */
+  turns = 0;
+  /** Workspaces whose turn is stopped at its gate. */
+  readonly paused = new Set<string>();
   private chatterTimer: NodeJS.Timeout | undefined;
   private readonly early = new Map<string, Turn>();
   private server!: Server;
@@ -125,7 +153,7 @@ export class FakeReplicas {
         environmentId: String(body!.environment_id),
         codingAgent: String(body!.coding_agent),
         lifecyclePolicy: String(body!.lifecycle_policy ?? 'delete_when_done'),
-        chat: { id: `chat-${this.sequence}`, processing: false, history: [] },
+        chat: { id: `chat-${this.sequence}`, processing: false, busy: false, queue: [], history: [] },
         streams: new Set(),
       };
       this.workspaces.set(id, workspace);
@@ -140,8 +168,28 @@ export class FakeReplicas {
     const rest = parts.slice(3).join('/');
     if (rest === 'messages' && req.method === 'POST') {
       const messageId = `msg-${++this.sequence}`;
+      const chat = workspace.chat;
+      if (chat.busy) {
+        const now = new Date().toISOString();
+        chat.queue.push({ id: messageId, message: String(body!.message), queuedAt: now, ...(this.autoSteer ? { steeredAt: now } : {}) });
+        this.emit(workspace, 'chat.turn.accepted', { chatId: chat.id, messageId, queued: true, position: chat.queue.length });
+        return json(200, { status: this.autoSteer ? 'steered' : 'queued', message_id: messageId, position: chat.queue.length, chat_id: chat.id });
+      }
       this.accept(workspace, String(body!.message), messageId);
-      return json(200, { status: 'sent', message_id: messageId, chat_id: workspace.chat.id });
+      return json(200, { status: 'sent', message_id: messageId, position: null, chat_id: chat.id });
+    }
+    const queue = /^chats\/([^/]+)\/queue(?:\/([^/]+)\/steer)?$/.exec(rest);
+    if (queue && queue[1] === workspace.chat.id) {
+      // Live, the queue's fields are camel case (2026-12-05), as here.
+      const chat = workspace.chat;
+      if (!queue[2] && req.method === 'GET') return json(200, { chatId: chat.id, processing: chat.processing, queue: chat.queue });
+      if (queue[2] && req.method === 'POST') {
+        const entry = chat.queue.find((q) => q.id === queue[2]);
+        if (!entry) return json(404, { error: 'Queued message not found' });
+        const changed = !entry.steeredAt;
+        entry.steeredAt ??= new Date().toISOString();
+        return json(200, { success: changed, queue: chat.queue });
+      }
     }
     if (rest === 'chats') {
       // As live (2026-09-30): a new workspace also has a "Relay" chat beside the coding agent's.
@@ -187,26 +235,50 @@ export class FakeReplicas {
       this.early.set(workspace.id, turn);
       return;
     }
+    workspace.chat.busy = true;
     setTimeout(() => void this.run(workspace, turn, messageId), 30);
   }
 
   private async run(workspace: Workspace, turn: Turn, messageId = `msg-${++this.sequence}`): Promise<void> {
     // Like the real stream, events go only to streams open when they happen; give the connector a moment to connect.
     for (let i = 0; !turn.early && i < 50 && workspace.streams.size === 0; i++) await new Promise((r) => setTimeout(r, 20));
-    const chatId = workspace.chat.id;
-    workspace.chat.processing = true;
+    const chat = workspace.chat;
+    const chatId = chat.id;
+    this.turns++;
+    chat.busy = chat.processing = true;
     this.emit(workspace, 'chat.turn.accepted', { chatId, messageId, queued: false, position: 0 });
     this.emit(workspace, 'chat.turn.started', { chatId, messageId });
-    let sent = 0;
-    for (const event of turn.events) {
-      workspace.chat.history.push(event);
+    const play = (event: AgentEvent): void => {
+      chat.history.push(event);
       this.emit(workspace, 'chat.turn.delta', { chatId, messageId, event });
+    };
+    // Steered messages join the turn between its events, as Claude Code takes them at a tool call.
+    const takeSteered = (): boolean => {
+      const steered = chat.queue.filter((q) => q.steeredAt);
+      chat.queue = chat.queue.filter((q) => !q.steeredAt);
+      for (const q of steered) play({ type: 'claude-user', payload: { type: 'user', message: { content: [{ type: 'text', text: `${q.message}\n\n${STEERED_NOTE}` }] } } });
+      return steered.length > 0;
+    };
+    let sent = 0;
+    for (const [i, event] of turn.events.entries()) {
+      if (turn.gate?.at === i) {
+        this.paused.add(workspace.id);
+        await turn.gate.until;
+        this.paused.delete(workspace.id);
+      }
+      if (i > 0) takeSteered();
+      play(event);
       if (turn.dropAfter !== undefined && ++sent === turn.dropAfter) for (const s of [...workspace.streams]) s.destroy();
       await new Promise((r) => setTimeout(r, 5));
     }
+    // One steered after the last event still joins: the agent answers again, in the same turn (live, 2026-12-05).
+    if (takeSteered()) play({ type: 'claude-result', payload: { type: 'result', subtype: 'success', is_error: false } });
     if (turn.prUrls?.length) this.emit(workspace, 'repo.status.changed', { repos: [{ name: 'web', prUrls: turn.prUrls }] });
-    workspace.chat.processing = false;
+    chat.busy = chat.processing = false;
     this.emit(workspace, 'chat.turn.completed', { chatId, isComplete: turn.complete !== false, processing: false });
+    // A message still queued (never steered) is the chat's next turn.
+    const next = chat.queue.shift();
+    if (next) this.accept(workspace, next.message, next.id);
     // Replicas's API defaults to deleting a completed workspace (2026-10-26 OpenAPI).
     // Model that default so losing history before Harbor reads it is observable in tests.
     if (workspace.lifecyclePolicy === 'delete_when_done') {

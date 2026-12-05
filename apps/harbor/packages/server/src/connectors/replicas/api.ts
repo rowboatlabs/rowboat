@@ -1,10 +1,11 @@
 import type { AgentEvent } from '../common/agent-events.js';
 
 // The Replicas API, as its OpenAPI documents it (https://docs.replicas.dev/openapi.json,
-// "Replica API 2.0.0", read 2026-09-30), for the Replicas connector (spec §8
-// Connectors). Only what the connector calls. The key is an organization
-// bearer key; creation pins the dated API version so it returns at once with
-// a `preparing` workspace instead of blocking until it boots.
+// "Replica API 2.0.0", read 2026-09-30; the chat queue and its steer call,
+// 2026-12-05), for the Replicas connector (spec §8 Connectors). Only what the
+// connector calls. The key is an organization bearer key; creation pins the
+// dated API version so it returns at once with a `preparing` workspace instead
+// of blocking until it boots.
 
 export const REPLICAS_API = 'https://api.replicas.dev';
 const API_VERSION = '2026-05-17';
@@ -72,6 +73,13 @@ export interface ReplicasChat {
   processing?: boolean;
 }
 
+/** A message in a chat's queue. `steered`: Replicas is adding it to the running turn rather than holding it for the next. */
+export interface ReplicasQueued {
+  id: string;
+  message: string;
+  steered: boolean;
+}
+
 /** Replicas's `thinking_level` values (its OpenAPI, read 2026-10-08). */
 export const THINKING_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'ultracode'] as const;
 
@@ -89,10 +97,19 @@ export interface ReplicasApi {
     thinkingLevel?: string;
     images: ReplicasImage[];
   }): Promise<{ id: string }>;
+  /**
+   * `status` is `sent` (a turn starts), `queued` (behind the running turn), `waking`, or `steered`: added to
+   * the running turn. Replicas answers `steered` to any message sent while its turn runs (live 2026-12-05),
+   * though the OpenAPI lists only the other three.
+   */
   send(
     workspaceId: string,
-    input: { chatId?: string; message: string; planMode: boolean; model?: string; thinkingLevel?: string; images: ReplicasImage[] },
-  ): Promise<{ messageId: string | null; chatId: string | null }>;
+    input: { chatId?: string; message: string; planMode?: boolean; model?: string; thinkingLevel?: string; images: ReplicasImage[] },
+  ): Promise<{ status: string; messageId: string | null; chatId: string | null }>;
+  /** Add a queued message to the chat's running turn: true when it is in that turn (now, or already). */
+  steer(workspaceId: string, chatId: string, messageId: string): Promise<boolean>;
+  /** The messages waiting in a chat's queue, steered into the running turn or behind it. */
+  queue(workspaceId: string, chatId: string): Promise<ReplicasQueued[]>;
   /** Workspaces this key created through the API, newest first. */
   recent(limit: number): Promise<Array<{ id: string; name: string }>>;
   chats(workspaceId: string): Promise<ReplicasChat[]>;
@@ -153,18 +170,30 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
       return { id: body.replica.id };
     },
     async send(workspaceId, input) {
-      const body = await call<{ message_id: string | null; chat_id: string | null }>(`/v1/replica/${encodeURIComponent(workspaceId)}/messages`, {
+      const body = await call<{ status?: string; message_id: string | null; chat_id: string | null }>(`/v1/replica/${encodeURIComponent(workspaceId)}/messages`, {
         method: 'POST',
         body: {
           message: input.message,
-          plan_mode: input.planMode,
+          ...(input.planMode !== undefined ? { plan_mode: input.planMode } : {}),
           ...(input.model ? { model: input.model } : {}),
           ...(input.thinkingLevel ? { thinking_level: input.thinkingLevel } : {}),
           ...(input.chatId ? { chat_id: input.chatId } : {}),
           ...(input.images.length > 0 ? { images: input.images } : {}),
         },
       });
-      return { messageId: body.message_id ?? null, chatId: body.chat_id ?? null };
+      return { status: body.status ?? 'sent', messageId: body.message_id ?? null, chatId: body.chat_id ?? null };
+    },
+    async steer(workspaceId, chatId, messageId) {
+      const body = await call<{ success?: boolean; queue?: QueuedWire[] }>(
+        `/v1/replica/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(messageId)}/steer`,
+        { method: 'POST' },
+      );
+      // `success` is false for one already steered (live 2026-12-05): it is in the turn all the same.
+      return body.success === true || (body.queue ?? []).some((q) => q.id === messageId && steeredAt(q));
+    },
+    async queue(workspaceId, chatId) {
+      const body = await call<{ queue?: QueuedWire[] }>(`/v1/replica/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/queue`);
+      return (body.queue ?? []).map((q) => ({ id: q.id, message: q.message ?? '', steered: steeredAt(q) }));
     },
     async recent(limit) {
       const body = await call<{ replicas?: Array<{ id: string; name: string }> }>(`/v1/replica?source=api&limit=${limit}`);
@@ -197,6 +226,15 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
     },
   };
 }
+
+/** A queued message as Replicas sends it: the OpenAPI spells its fields in snake case, the live API in camel case (2026-12-05). */
+interface QueuedWire {
+  id: string;
+  message?: string;
+  steeredAt?: string | null;
+  steered_at?: string | null;
+}
+const steeredAt = (q: QueuedWire): boolean => Boolean(q.steeredAt ?? q.steered_at);
 
 /** `data: <JSON>\n\n` frames (a 15-second ping keeps the stream open; comments and other fields are skipped). */
 export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<EngineEvent> {

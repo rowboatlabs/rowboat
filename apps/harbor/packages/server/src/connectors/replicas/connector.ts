@@ -18,6 +18,13 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 // has heard and what is in flight, so a restart settles every working
 // invocation without sending anything twice (spec §8 Invocations are durable).
 //
+// Steering (spec §8, 2026-12-05): a message Harbor delivers with `steers` while
+// the thread's turn runs is sent into the same chat, and Replicas adds it to
+// that turn. Claude Code reads it at its next tool call, Codex at once, and the
+// turn still ends once, answering both (checked live for those two, the only
+// kinds that declare it). One that reaches Replicas after its turn ended runs
+// there as its own turn, and is followed like any other.
+//
 // Two limits, on purpose:
 // - Spaces tools inside Replicas: the owner adds our MCP server and the
 //   agent's key to the Replicas environment by hand (the Agents dialog shows
@@ -50,6 +57,10 @@ export interface FollowTiming {
 const DEFAULT_TIMING: FollowTiming = { quietMs: 20_000, tickMs: 5_000 };
 /** How long Replicas trouble is retried before the invocation fails. */
 const RETRY_FOR_MS = 5 * 60_000;
+/** Coding agents whose steering through Replicas was checked live (2026-12-05); the others keep queueing. */
+const STEERS = new Set(['claude', 'codex']);
+/** How long a correction waits for its turn to reach Replicas (a create returns at once) before it queues behind it. */
+const TURN_SENT_WITHIN_MS = 30_000;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const MAX_IMAGES = 10;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -88,6 +99,8 @@ export class ReplicasConnector implements RunningConnector {
   private readonly takenOn = new Set<string>();
   private readonly aborts = new Set<AbortController>();
   private readonly timers: NodeJS.Timeout[] = [];
+  /** Each thread's record changes one at a time: a correction writes to it while its turn runs. */
+  private readonly writing = new Map<string, Promise<unknown>>();
   private unsubscribe: (() => void) | undefined;
   private stopped = false;
   /** Ends every retry wait at once when the connector stops. */
@@ -125,8 +138,11 @@ export class ReplicasConnector implements RunningConnector {
     // A live frame can deliver one first; by the time this list returns, it is working, but it is
     // this run's own turn, not one to settle (sending it again would answer it twice).
     for (const invocation of await this.safe(() => this.env.service.listAgentInvocations(this.env.ctx), [])) {
-      if (invocation.state === 'working' && !this.takenOn.has(invocation.id)) this.track(invocation.id, () => this.recover(invocation));
-      else if (invocation.state === 'pending') this.intake(invocation);
+      if (invocation.state === 'working' && !this.takenOn.has(invocation.id)) {
+        // A folded correction is in its turn already, and Harbor settles it with that turn.
+        if (invocation.foldedAt) continue;
+        this.track(invocation.id, () => (invocation.steers ? this.recoverCorrection(invocation) : this.recover(invocation)));
+      } else if (invocation.state === 'pending') this.intake(invocation);
     }
   }
 
@@ -145,12 +161,15 @@ export class ReplicasConnector implements RunningConnector {
     this.takenOn.add(invocation.id);
     this.track(invocation.id, async () => {
       try {
-        await this.env.service.acknowledgeInvocation(this.env.ctx, invocation.id);
+        await this.env.service.acknowledgeInvocation(this.env.ctx, invocation.id, invocation.steers);
       } catch {
-        return; // cancelled on its way, or someone else took it: drop it
+        // Cancelled on its way, or someone else took it; or a correction whose turn ended first,
+        // which Harbor delivers again as a turn of its own.
+        return;
       }
       if (invocation.answers) return this.answerToQuestion(invocation);
       await this.react(invocation, '👀');
+      if (invocation.steers) return this.correct(invocation);
       await this.run(invocation);
     });
   }
@@ -263,6 +282,78 @@ export class ReplicasConnector implements RunningConnector {
     await this.run(waiting, chosen.id);
   }
 
+  // --- steering ------------------------------------------------------------------------------
+
+  /**
+   * A message that steers the thread's running turn: sent into its chat with
+   * what the chat has not heard, as a follow-up is. Replicas answers `steered`
+   * and adds it to the turn; one it only queued is steered by asking. One sent
+   * after the turn ended there starts a turn of its own, which this follows.
+   */
+  private async correct(correction: Invocation): Promise<void> {
+    const { spaceId, threadRootId } = correction.conversation;
+    let record = await this.turnInReplicas(correction);
+    const chatId = record && (record.chatId ?? (await this.safe(async () => this.chatFor(await this.api(), record!.workspaceId!), undefined)));
+    // Its turn never reached Replicas: it waits for that turn to end, then runs as its own.
+    if (!record || !chatId) return this.report(correction, { state: 'queued', steers: correction.steers! });
+    const workspaceId = record.workspaceId!;
+    const message = await requestPrompt(this.env, correction, record.deliveredOffset, true);
+    const images = await this.images(correction);
+    const sent = await this.withReplicas(correction, async (api) => {
+      const { status, messageId } = await api.send(workspaceId, { chatId, message, images });
+      const folded = status === 'steered' || (status === 'queued' && messageId !== null && (await api.steer(workspaceId, chatId, messageId)));
+      return { folded, messageId: messageId ?? undefined };
+    });
+    if (!sent) return; // failed already
+    const offset = await this.offsetOf(spaceId, correction.trigger.messageId);
+    record = await this.patch(spaceId, threadRootId, (r) => ({
+      ...r,
+      chatId,
+      ...(offset !== undefined && offset > (r.deliveredOffset ?? -1) ? { deliveredOffset: offset } : {}),
+    }));
+    if (sent.folded) return this.report(correction, { state: 'working', folded: true });
+    await this.follow(correction, ownTurn(record, correction, sent.messageId));
+  }
+
+  /** The thread's record once the turn this corrects is in Replicas; undefined when it does not get there in time. */
+  private async turnInReplicas(correction: Invocation): Promise<ThreadRecord | undefined> {
+    const { spaceId, threadRootId } = correction.conversation;
+    const giveUpAt = Date.now() + TURN_SENT_WITHIN_MS;
+    while (!this.stopped) {
+      const record = await this.record(spaceId, threadRootId);
+      if (record.workspaceId && record.turn && record.turn.invocationId === correction.steers && !record.turn.sending) return record;
+      if (Date.now() > giveUpAt) return undefined;
+      await sleep(250, this.stopping.signal);
+    }
+    return undefined;
+  }
+
+  /**
+   * A correction claimed before a restart (spec §8): still in Replicas's
+   * queue, heard in the chat, or never sent. Its marker says which. Heard
+   * while its turn is still live means in that turn; heard after it means a
+   * turn of its own, which this follows. Never sent, it goes back to Harbor's
+   * queue and runs after its turn.
+   */
+  private async recoverCorrection(correction: Invocation): Promise<void> {
+    const record = await this.record(correction.conversation.spaceId, correction.conversation.threadRootId);
+    const { workspaceId, chatId } = record;
+    const marker = requestMarker(correction.trigger.messageId);
+    const where = !workspaceId || !chatId
+      ? 'never'
+      : await this.withReplicas(correction, async (api) => {
+          const queued = (await api.queue(workspaceId, chatId)).find((m) => m.message.includes(marker));
+          if (queued) return queued.steered || (await api.steer(workspaceId, chatId, queued.id)) ? 'folded' : 'own';
+          const history = await api.history(workspaceId, chatId, 500);
+          return history.some((e) => JSON.stringify(e.payload ?? '').includes(marker)) ? 'heard' : 'never';
+        });
+    if (where === undefined) return; // failed already
+    if (where === 'never') return this.report(correction, { state: 'queued', steers: correction.steers! });
+    const target = (await this.safe(() => this.env.service.listAgentInvocations(this.env.ctx), [])).find((i) => i.id === correction.steers);
+    if (where === 'folded' || (where === 'heard' && target?.state === 'working')) return this.report(correction, { state: 'working', folded: true });
+    await this.follow(correction, ownTurn(record, correction));
+  }
+
   // --- following the work ------------------------------------------------------------------
 
   /** Follow the thread's chat on the workspace's event stream until its turn ends, then finish. */
@@ -327,7 +418,7 @@ export class ReplicasConnector implements RunningConnector {
             const ours = await this.chatFor(api, record.workspaceId!);
             if (ours === chatId) {
               record = { ...record, chatId };
-              await this.save(invocation.conversation.spaceId, invocation.conversation.threadRootId, record);
+              await this.patch(invocation.conversation.spaceId, invocation.conversation.threadRootId, (r) => ({ ...r, chatId }));
             }
           }
           if (chatId !== record.chatId) continue;
@@ -378,7 +469,7 @@ export class ReplicasConnector implements RunningConnector {
       const ours = pickChat(chats, this.codingAgent());
       if (!ours) return 'waiting'; // not created yet: the stream will say
       record.chatId = ours;
-      await this.save(invocation.conversation.spaceId, invocation.conversation.threadRootId, record);
+      await this.patch(invocation.conversation.spaceId, invocation.conversation.threadRootId, (r) => ({ ...r, chatId: ours }));
     }
     const chat = chats.find((c) => c.id === record.chatId);
     const after = await this.turnFromHistory(api, record, invocation.trigger.messageId);
@@ -464,7 +555,7 @@ export class ReplicasConnector implements RunningConnector {
     }
     options.push({ type: 'select', key: 'effort', label: 'Effort', choices: levelsFor(agent).map((level) => ({ id: level, label: LEVEL_LABELS[level] ?? level })) });
     options.push({ type: 'toggle', key: 'plan_first', label: 'Plan first' });
-    const capabilities: ConnectorCapabilities = { stop: false, steer: false, options };
+    const capabilities: ConnectorCapabilities = { stop: false, steer: STEERS.has(agent), options };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;
@@ -558,7 +649,25 @@ export class ReplicasConnector implements RunningConnector {
   }
 
   private async save(spaceId: string, threadRootId: string, record: ThreadRecord): Promise<void> {
-    await this.env.thread.put(spaceId, threadRootId, record);
+    await this.patch(spaceId, threadRootId, () => record);
+  }
+
+  /** Change a thread's record as it is now, after the changes already on their way. */
+  private async patch(spaceId: string, threadRootId: string, change: (record: ThreadRecord) => ThreadRecord): Promise<ThreadRecord> {
+    const key = `${spaceId}/${threadRootId}`;
+    const write = (this.writing.get(key) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(async () => {
+        const updated = change(await this.record(spaceId, threadRootId));
+        await this.env.thread.put(spaceId, threadRootId, updated);
+        return updated;
+      });
+    this.writing.set(key, write);
+    try {
+      return await write;
+    } finally {
+      if (this.writing.get(key) === write) this.writing.delete(key);
+    }
   }
 
   private async offsetOf(spaceId: string, messageId: string): Promise<number | undefined> {
@@ -591,6 +700,14 @@ export class ReplicasConnector implements RunningConnector {
       return fallback;
     }
   }
+}
+
+/** The thread's record as following a correction's own turn sees it (never saved: the thread's turn stays its own). */
+function ownTurn(record: ThreadRecord, correction: Invocation, replicasMessageId?: string): ThreadRecord {
+  return {
+    ...record,
+    turn: { invocationId: correction.id, triggerMessageId: correction.trigger.messageId, sending: false, ...(replicasMessageId ? { replicasMessageId } : {}) },
+  };
 }
 
 /**
