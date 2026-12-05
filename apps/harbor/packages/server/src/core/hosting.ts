@@ -8,6 +8,7 @@ import {
   type AgentKeySecret,
   type HostingEnvVar,
   type HostingConsole,
+  type HostingDeviceSignIn,
   type HostingExecution,
   type HostingFileEntry,
   type HostingFunding,
@@ -55,7 +56,8 @@ import type { Spaces } from './spaces.js';
 // and the key's last characters.
 //
 // A sign-in instead of a key (2026-10-30): Codex's owner can sign it in to
-// their ChatGPT plan from the Terminal tab, which Harbor cannot see happen,
+// their ChatGPT plan (from the Terminal tab, or since 2026-12-05 the page's
+// Sign in with ChatGPT, which starts the device login on the VM), which Harbor cannot see finish,
 // and Codex honours the sign-in only on its built-in provider while the
 // platform's config names its proxy. Asked, Harbor has the runtime say
 // whether a sign-in is there; found, the agent runs on it from then on, the
@@ -154,6 +156,8 @@ export interface HostingOps {
   liftCap(): Promise<void>;
   /** Whether the runtime on the VM holds a sign-in to a plan of its owner's, as the runtime itself reports it; nothing for a kind without one. */
   signIn(kind: string): Promise<'chatgpt' | undefined>;
+  /** The runtime's device login started on the VM, left waiting for the owner: the page to open and the code to enter (2026-12-05). */
+  startSignIn(kind: string): Promise<HostingDeviceSignIn>;
   /** The sign-in found is what the agent runs on from now: the proxy token replaced by a dud, the provider recorded for the turn script, the platform's config pointed at the runtime's own provider, the cap lifted. */
   useSignIn(input: { kind: string }): Promise<void>;
   /** The sign-in removed from the VM, and the provider cleared for the turn script. */
@@ -188,12 +192,12 @@ const DEPLOY_TIMEOUT_MS = 20 * 60_000;
 const CHECK_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_TICK_MS = 10_000;
 /** What a Codex on its owner's ChatGPT plan answers, as a failed turn, when the sign-in is found gone. */
-export const SIGN_IN_GONE_MESSAGE = "My owner's ChatGPT sign-in is gone. Sign in again from my Terminal tab, or add an API key on my page.";
+export const SIGN_IN_GONE_MESSAGE = "My owner's ChatGPT sign-in is gone. My owner can press Sign in with ChatGPT on my page again, or add an API key there.";
 /** The kinds whose owner can sign in to a plan from the Terminal (2026-10-30): Codex's `codex login`. */
 const SIGN_IN_KINDS: ReadonlySet<string> = new Set(['codex']);
 
 /** What a billed Codex answers, as a failed turn, until its owner signs it in or adds a key (2026-11-04). */
-export const NEEDS_OWN_LLM_MESSAGE = 'I run on my owner\'s ChatGPT plan or OpenAI key. My owner needs to sign me in from my Terminal tab (`codex login --device-auth`), or add an OpenAI key on my page.';
+export const NEEDS_OWN_LLM_MESSAGE = 'I run on my owner\'s ChatGPT plan or OpenAI key. My owner can press Sign in with ChatGPT on my page, or add an OpenAI key there.';
 /** What a billed agent answers, as a failed turn, when its owner's Rowboat plan has no credits left (2026-11-04). */
 export function outOfCreditsMessage(upgradeUrl: string | undefined): string {
   return `My owner's Rowboat plan is out of credits. ${upgradeUrl ? `They can upgrade at ${upgradeUrl}` : 'They can upgrade their plan'}, or add their own API key on my page.`;
@@ -256,6 +260,8 @@ export class Hosting {
   private composioConfigured = new Set<string>();
   private repairedDeletions = false;
   private readonly configuredAdapters = new Map<string, string>();
+  /** Device sign-ins waiting on their owner, by agent, until their code expires (2026-12-05): a check that finds none yet leaves a closed trial's cap lifted, so the VM stays awake for the login. In memory: Harbor runs one instance. */
+  private readonly signingIn = new Map<string, number>();
 
   constructor(
     private readonly k: Kernel,
@@ -561,7 +567,7 @@ export class Hosting {
   async setLlm(ctx: ActorCtx, agentId: string, input: { provider: LlmProvider; apiKey: string; model?: string }): Promise<AgentHosting> {
     const { row, ops } = await this.managed(ctx, agentId);
     const allowed = LLM_PROVIDERS[row.kind] ?? [];
-    if (input.provider === 'chatgpt') throw new HarborError('invalid_request', 'a ChatGPT plan takes no key: sign in from the Terminal tab');
+    if (input.provider === 'chatgpt') throw new HarborError('invalid_request', 'a ChatGPT plan takes no key: sign in with ChatGPT on the agent page');
     if (!allowed.includes(input.provider)) throw new HarborError('invalid_request', `${row.kind} does not run on ${input.provider}; it takes ${allowed.join(', ')}`);
     const apiKey = input.apiKey.trim();
     if (apiKey.length < 8) throw new HarborError('invalid_request', 'that is not an API key');
@@ -689,10 +695,41 @@ export class Hosting {
     try {
       found = await this.platform(() => ops.signIn(row.kind));
     } finally {
-      if (held && !found) await this.platform(() => ops.stopFunding()).catch(() => undefined);
+      if (held && !found && !this.awaitingSignIn(agentId)) await this.platform(() => ops.stopFunding()).catch(() => undefined);
     }
+    if (found) this.signingIn.delete(agentId);
     const next = await this.recordSignIn(row, ops, ctx.memberId, found, true);
     return { hosting: publicShape(next), signedIn: found !== undefined };
+  }
+
+  /**
+   * One-click sign-in (2026-12-05): the owner pressed Sign in with ChatGPT. Harbor starts the runtime's device login on
+   * the VM and answers its page and code; the login waits there while the owner signs in, and the page's checks
+   * (`checkSignIn`) find it and move the record. Replaces typing `codex login --device-auth` into the Terminal.
+   */
+  async startSignIn(ctx: ActorCtx, agentId: string): Promise<HostingDeviceSignIn> {
+    const { row, ops } = await this.managed(ctx, agentId);
+    if (!SIGN_IN_KINDS.has(row.kind)) throw new HarborError('invalid_request', `${row.kind} has no sign-in to a plan; it takes a key`);
+    if (row.status !== 'ready') throw new HarborError('invalid_request', 'the agent is not ready yet');
+    this.k.guardWrite();
+    const held = row.funding === 'trial' && !!row.trial?.closedAt;
+    if (held) await this.platform(() => ops.liftCap());
+    try {
+      const started = await this.platform(() => ops.startSignIn(row.kind));
+      this.signingIn.set(agentId, Date.parse(started.expiresAt));
+      return started;
+    } catch (err) {
+      if (held && !this.awaitingSignIn(agentId)) await this.platform(() => ops.stopFunding()).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  private awaitingSignIn(agentId: string): boolean {
+    const until = this.signingIn.get(agentId);
+    if (until === undefined) return false;
+    if (until > Date.parse(this.k.now())) return true;
+    this.signingIn.delete(agentId);
+    return false;
   }
 
   /** The owner signs the agent out: the sign-in goes from the VM, and the agent answers nothing until a key or a new sign-in. */

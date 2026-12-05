@@ -518,7 +518,7 @@ describe('managed Maritime agents', () => {
     const third = await org.post(`${mention(agent)} still there?`);
     const ended = await org.ended(third.invocations[0]!.id);
     expect(ended.state).toBe('failed');
-    expect(ended.error).toBe("My owner's ChatGPT sign-in is gone. Sign in again from my Terminal tab, or add an API key on my page.");
+    expect(ended.error).toBe("My owner's ChatGPT sign-in is gone. My owner can press Sign in with ChatGPT on my page again, or add an API key there.");
     expect((await org.listing(agent.id))?.hosting?.llm).toBeUndefined();
   });
 
@@ -537,6 +537,57 @@ describe('managed Maritime agents', () => {
     fake.signIns.add(vm);
     expect((await me.post(`/v1/agents/${agent.id}/hosting/sign-in`)).body).toMatchObject({ signedIn: true, hosting: { funding: 'own', llm: { provider: 'chatgpt' }, trial: { closedReason: 'exhausted' } } });
     expect(fake.spend.get(vm)?.limit).toBeNull();
+  });
+
+  // One-click sign-in (2026-12-05): the page starts Codex's device login on the VM and shows its page and code.
+  it('starts a Codex device login from the page, answers its page and code, and keeps a closed trial awake until it is used', async () => {
+    const me = org.as('dev-ramnique');
+    const { agent } = (await me.post('/v1/agents/managed', { displayName: 'Cd', kind: 'codex' })).body as { agent: Member };
+    await org.hostingStatus(agent.id, 'ready');
+    const vm = agent.agentInstance!;
+    fake.spend.set(vm, { limit: 500, spent: 512, reached: true });
+    expect((await me.get(`/v1/agents/${agent.id}/hosting`)).body.hosting.trial).toMatchObject({ closedReason: 'exhausted' });
+    const caps = () => fake.received.filter((x) => x.method === 'PUT' && x.path === `/api/agents/${vm}/llm-spend-limit`).map((x) => (x.body as { monthlyLimitCents: number | null }).monthlyLimitCents);
+    const asked = caps().length;
+    const logins = fake.deviceLogins;
+    const started = await me.post(`/v1/agents/${agent.id}/hosting/sign-in/device`);
+    expect(started.status).toBe(200);
+    expect(started.body.signIn).toMatchObject({ url: 'https://auth.openai.com/codex/device', code: 'ABCD-12EFG' });
+    expect(Date.parse(started.body.signIn.expiresAt)).toBeGreaterThan(Date.now() + 14 * 60_000);
+    expect(fake.deviceLogins).toBe(logins + 1);
+    const login = fake.received.filter((x) => x.method === 'POST' && x.path === `/api/agents/${vm}/exec`).at(-1)!.body as { command: string[]; detached: boolean };
+    expect(login).toMatchObject({ detached: true });
+    expect(login.command[2]).toContain('CODEX_HOME=/data/.codex codex login --device-auth > /data/rowboat/codex-login.log');
+    // Not signed in yet: the check finds nothing, and the cap stays lifted so the waiting login is not put to sleep.
+    expect((await me.post(`/v1/agents/${agent.id}/hosting/sign-in`)).body).toMatchObject({ signedIn: false });
+    expect(caps().slice(asked)).not.toContain(0);
+    expect(caps().slice(asked)[0]).toBeNull();
+    fake.signIns.add(vm);
+    expect((await me.post(`/v1/agents/${agent.id}/hosting/sign-in`)).body).toMatchObject({ signedIn: true, hosting: { funding: 'own', llm: { provider: 'chatgpt' } } });
+    // Only Codex has one, and only its owner or an admin may start it.
+    const { agent: hermes } = (await me.post('/v1/agents/managed', { displayName: 'Hd', kind: 'hermes' })).body as { agent: Member };
+    await org.hostingStatus(hermes.id, 'ready');
+    expect((await me.post(`/v1/agents/${hermes.id}/hosting/sign-in/device`)).status).toBe(400);
+    expect((await org.as('dev-harsh').post(`/v1/agents/${agent.id}/hosting/sign-in/device`)).status).toBe(403);
+  });
+
+  it('says why when Codex gives no code', async () => {
+    const me = org.as('dev-ramnique');
+    const { agent } = (await me.post('/v1/agents/managed', { displayName: 'Ce', kind: 'codex' })).body as { agent: Member };
+    await org.hostingStatus(agent.id, 'ready');
+    const output = fake.deviceLoginOutput;
+    fake.deviceLoginOutput = 'Error: device code login is not enabled for this workspace\n';
+    try {
+      // The fake's login keeps running, so Harbor waits out its window; end it early by finishing the execution.
+      const pending = me.post(`/v1/agents/${agent.id}/hosting/sign-in/device`);
+      await new Promise((r) => setTimeout(r, 200));
+      for (const e of fake.executions.values()) if (e.script.includes('--device-auth') && e.status === 'running') Object.assign(e, { status: 'failed', exitCode: 1 });
+      const refused = await pending;
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toContain('Codex did not give a sign-in code: Error: device code login is not enabled');
+    } finally {
+      fake.deviceLoginOutput = output;
+    }
   });
 
   it('deletes the member and hosting: removes all shared seats, keeps read-only DM history, and revokes keys', async () => {

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { CommandsScreen, EnvScreen, FilesScreen, LogsScreen, MachineBlock, SizeBlock, SkillsScreen, TriggersScreen } from '@/components/spaces/agent-hosting'
 import { HOME, useHostingState, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { TerminalScreen } from '@/components/spaces/agent-terminal'
+import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { AccessChoice } from '@/components/spaces/agent-access'
 import { ConnectAgent, CopyField } from '@/components/spaces/agent-setup'
 import { AgentTabs, ConfirmButton, Empty, Sections, FormCard, Row, Rows, ScreenHeader, Tag, type AgentTab } from '@/components/spaces/agent-tabs'
@@ -387,7 +388,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
 }) {
     const kind = agent.agentKind ?? ''
     const providers = LLM_PROVIDERS_FOR_KIND[kind] ?? []
-    // A ChatGPT sign-in (2026-10-30): Codex's owner makes it on the Terminal tab, and Harbor finds it when asked.
+    // A ChatGPT sign-in (2026-10-30; one click on this block since 2026-12-05), Codex only.
     const signInKind = kind === 'codex'
     const llm = hosting.llm
     const plan = llm?.provider === 'chatgpt'
@@ -396,7 +397,6 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const [apiKey, setApiKey] = useState('')
     const [model, setModel] = useState(llm?.model ?? '')
     const [busy, setBusy] = useState(false)
-    const [checking, setChecking] = useState(false)
     const ready = hosting.status === 'ready'
     const closed = hosting.funding === 'trial' ? hosting.trial?.closedReason : undefined
     const spend = state.spend
@@ -423,33 +423,22 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         }
     }
 
-    const checkSignIn = async () => {
-        if (checking) return
-        setChecking(true)
-        try {
-            const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId, agentId: agent.id })
-            if (found.signedIn) {
+    // One click (2026-12-05): Harbor starts the device login on the VM, the page shows the code and finds the sign-in itself.
+    const signInButton = canManage && !editing && signInKind && (
+        <ChatGptSignIn
+            orgId={orgId}
+            agent={agent}
+            plan={plan}
+            ready={ready}
+            onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast(plan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
+                toast(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`, 'success')
                 await onChanged()
-            } else {
-                toast(`No ChatGPT sign-in on ${agent.displayName}'s VM yet. Run codex login --device-auth on the Terminal tab first.`, 'error')
-            }
-        } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not check the sign-in', 'error')
-        } finally {
-            setChecking(false)
-        }
-    }
-
-    // On the plan too (2026-11-01): a check sets the VM up again, which is the way a newer setup reaches an agent signed in before it.
-    const checkButton = canManage && !editing && signInKind && (
-        <Button size="sm" variant="outline" disabled={!ready || checking} onClick={() => void checkSignIn()}>
-            {checking && <Loader2 className="size-3.5 animate-spin" />}
-            {plan ? 'Check again' : 'Check sign-in'}
-        </Button>
+            }}
+        />
     )
+    const keyVariant = signInKind ? 'outline' : 'default'
 
     const form = editing && (
         <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
@@ -490,16 +479,18 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                         </p>
                         <p className="text-[11px] text-muted-foreground">
                             {plan
-                                ? `Signed in from the Terminal tab. Your plan covers the model; ${machinePays}.${thisMonth}`
+                                ? `Signed in with ChatGPT. Your plan covers the model; ${machinePays}.${thisMonth}`
                                 : llm
                                   ? `${llm.model ? `Model ${llm.model}. ` : ''}You pay the provider; ${machinePays}.${thisMonth}`
-                                  : `${agent.displayName} answers nothing until you add your own API key${signInKind ? ' or sign in with ChatGPT from the Terminal tab' : ''}.`}
+                                  : signInKind
+                                    ? `${agent.displayName} answers nothing until you sign in with ChatGPT or add an OpenAI key.`
+                                    : `${agent.displayName} answers nothing until you add your own API key.`}
                         </p>
                     </div>
-                    {checkButton}
+                    {signInButton}
                     {canManage && !editing && (
-                        <Button size="sm" variant={llm ? 'outline' : 'default'} disabled={!ready} onClick={() => setEditing(true)}>
-                            {plan ? 'Use a key instead' : llm ? 'Replace key' : 'Add your API key'}
+                        <Button size="sm" variant={llm ? 'outline' : keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
+                            {plan ? 'Use a key instead' : llm ? 'Replace key' : signInKind ? 'Use an API key' : 'Add your API key'}
                         </Button>
                     )}
                     {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} onChanged={onChanged} />}
@@ -540,8 +531,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     <p className="text-sm font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
                     <p className="text-[11px] text-muted-foreground">
                         {closed
-                            ? `${agent.displayName} answers nothing until you add your own API key${signInKind ? ', or sign in with ChatGPT from the Terminal tab and check here' : ''}.`
-                            : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you add your own key${signInKind ? ' or sign in with ChatGPT from the Terminal tab' : ''}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
+                            ? `${agent.displayName} answers nothing until you ${signInKind ? 'sign in with ChatGPT or add an OpenAI key' : 'add your own API key'}.`
+                            : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
                     </p>
                     {pct !== undefined && !closed && (
                         <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded bg-muted">
@@ -549,10 +540,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                         </div>
                     )}
                 </div>
-                {checkButton}
+                {signInButton}
                 {canManage && !editing && (
-                    <Button size="sm" disabled={!ready} onClick={() => setEditing(true)}>
-                        <KeyRound className="size-3.5" /> Add your API key
+                    <Button size="sm" variant={keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
+                        <KeyRound className="size-3.5" /> {signInKind ? 'Use an API key' : 'Add your API key'}
                     </Button>
                 )}
                 {!canManage && closed && <Tag tone="warn">owner needed</Tag>}

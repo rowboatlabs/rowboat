@@ -18,7 +18,8 @@ import { toast } from '@/lib/toast'
 // Nothing of the session passes through Harbor, so the org's edge never sees
 // what is typed, and a dropped socket is reopened with a new token.
 //
-// A Codex's owner signs in to their ChatGPT plan here (2026-10-30), which
+// A Codex's owner can sign in to their ChatGPT plan here (2026-10-30; Overview's
+// Sign in with ChatGPT does it in one click since 2026-12-05), which
 // Harbor cannot see happen: given `signIn`, the page's own check, the screen
 // runs it once a connected session ends, and on its button.
 
@@ -63,7 +64,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         setChecking(true)
         signIn()
             .then((found) => {
-                if (!found) toast(`No ChatGPT sign-in on ${agentName}'s VM yet. Run codex login --device-auth here first.`, 'error')
+                if (!found) toast(`No ChatGPT sign-in on ${agentName}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.`, 'error')
             })
             .catch((err: unknown) => fail(err, 'Could not check the sign-in'))
             .finally(() => setChecking(false))

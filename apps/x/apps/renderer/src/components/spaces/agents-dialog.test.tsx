@@ -157,6 +157,8 @@ const invoke = vi.fn(async (channel: string, args: Record<string, string>) => {
         case 'spaces:deleteHostingEnv': envVars = envVars.filter((v) => v.key !== args.key); return { env: envVars }
         case 'spaces:runHostingCommand': return { execution: { id: 'x1', status: 'running' } }
         case 'spaces:openHostingConsole': return { console: { url: 'wss://api.maritime.sh/api/agents/agt-m1/terminal', token: `eu_console_${++consoles}`, expiresAt: '2026-10-30T06:00:00Z' } }
+        case 'spaces:startHostingSignIn':
+            return { signIn: { url: 'https://auth.openai.com/codex/device', code: 'ABCD-12EFG', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() } }
         case 'spaces:checkHostingSignIn': {
             const plan = hosting('ready', { funding: 'own', trial: { endsAt: '2026-11-25T10:00:00Z', closedAt: '2026-10-30T10:00:00Z', closedReason: 'sign_in' }, llm: { provider: 'chatgpt', keyHint: '', setBy: 'me', setAt: '2026-10-30T10:00:00Z' } })
             if (signedIn) listing = listing.map((l) => (l.agent.id === args.agentId ? { ...l, hosting: plan } : l))
@@ -1207,7 +1209,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByRole('button', { name: /Cc/ })).toHaveTextContent(/Claude Code · via Maritime · .*1 key$/)
         fireEvent.click(screen.getByRole('button', { name: /Cx/ }))
         const access = await screen.findByRole('group', { name: 'Model access' })
-        fireEvent.click(within(access).getByRole('button', { name: 'Add your API key' }))
+        fireEvent.click(within(access).getByRole('button', { name: 'Use an API key' }))
         expect(screen.queryByLabelText('Provider')).toBeNull()
         expect(screen.getByText('OpenAI')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1217,39 +1219,64 @@ describe('AgentsDialog', () => {
         expect(screen.queryByText(/trial/)).toBeNull()
     })
 
-    // A ChatGPT sign-in (2026-10-30): made on the Terminal tab, found when Harbor is asked, and the agent runs on it.
-    it('a Codex on trial offers Check sign-in; found, it runs on the ChatGPT plan; Sign out beside it ends that', async () => {
+    // A ChatGPT sign-in in one click (2026-12-05): Harbor starts the device login, the page shows the code and finds the sign-in itself.
+    it('a Codex on trial offers Sign in with ChatGPT: the code shown and copied, the page opened, the sign-in found on its own; Sign out ends it', async () => {
         const cx = { ...jarvis, id: 'cx', displayName: 'Cx', agentKind: 'codex' } as spaces.Member
         listing = [{ agent: cx, keys: [key('k1', 'cx')], hosting: hosting('ready') }]
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
         const access = await screen.findByRole('group', { name: 'Model access' })
-        expect(within(access).getByText(/or sign in with ChatGPT from the Terminal tab/)).toBeInTheDocument()
-        // Nothing there yet: said so, and the trial goes on.
-        fireEvent.click(within(access).getByRole('button', { name: 'Check sign-in' }))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Run codex login --device-auth on the Terminal tab first.", 'error'))
-        expect(within(access).getByText("On Rowboat's trial credit")).toBeInTheDocument()
-        // Signed in from the Terminal meanwhile: found.
+        expect(within(access).getByText(/or the moment you sign in with ChatGPT or add your own key/)).toBeInTheDocument()
+        expect(within(access).getByRole('button', { name: /Use an API key/ })).toBeInTheDocument()
+        fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
+        const panel = await within(access).findByRole('region', { name: 'ChatGPT sign-in' })
+        expect(within(panel).getByLabelText('Sign-in code')).toHaveTextContent('ABCD-12EFG')
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith('ABCD-12EFG')
+        expect(open).toHaveBeenCalledWith('https://auth.openai.com/codex/device', '_blank', 'noopener,noreferrer')
+        // The owner signs in on the ChatGPT page; the next check finds it with no button pressed.
         signedIn = true
-        fireEvent.click(within(access).getByRole('button', { name: 'Check sign-in' }))
-        expect(await screen.findByText('Runs on your ChatGPT plan')).toBeInTheDocument()
+        expect(await screen.findByText('Runs on your ChatGPT plan', {}, { timeout: 6000 })).toBeInTheDocument()
         await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        expect(screen.queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
         expect(screen.queryByText(/trial credit/)).toBeNull()
         expect(screen.getByRole('button', { name: 'Use a key instead' })).toBeInTheDocument()
         // On the plan, a check is still offered: it sets the VM up again (the way a newer setup reaches an agent signed in before it).
-        expect(screen.queryByRole('button', { name: 'Check sign-in' })).toBeNull()
+        const checks = invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn').length
         fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
-        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(3))
+        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(checks + 1))
         await waitFor(() => expect(toast).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again", 'success'))
         // Sign out sits beside the plan, and asks once more; the agent then has no model access.
         fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
         fireEvent.click(screen.getByRole('button', { name: 'Confirm sign out' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
         expect(await screen.findByText('No model access')).toBeInTheDocument()
-        expect(screen.getByText(/Cx answers nothing until you add your own API key or sign in with ChatGPT/)).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Check sign-in' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Add your API key' })).toBeInTheDocument()
+        expect(screen.getByText('Cx answers nothing until you sign in with ChatGPT or add an OpenAI key.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Use an API key' })).toBeInTheDocument()
+        open.mockRestore()
+    }, 15_000)
+
+    it('a sign-in Harbor cannot start says why, and leaves the button to try again', async () => {
+        const cx = { ...jarvis, id: 'cx', displayName: 'Cx', agentKind: 'codex' } as spaces.Member
+        listing = [{ agent: cx, keys: [key('k1', 'cx')], hosting: hosting('ready') }]
+        const base = invoke.getMockImplementation()!
+        invoke.mockImplementation(async (channel: string, args: Record<string, string>) => {
+            if (channel === 'spaces:startHostingSignIn') throw new Error('Maritime: Codex did not give a sign-in code')
+            return base(channel, args)
+        })
+        try {
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
+            const access = await screen.findByRole('group', { name: 'Model access' })
+            fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
+            await waitFor(() => expect(toast).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code', 'error'))
+            expect(within(access).queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
+            expect(within(access).getByRole('button', { name: 'Sign in with ChatGPT' })).toBeEnabled()
+        } finally {
+            invoke.mockImplementation(base)
+        }
     })
 
     it('the Terminal tab on a Codex has its own Check sign-in, and asks Harbor once when a session ends', async () => {
@@ -1266,7 +1293,7 @@ describe('AgentsDialog', () => {
         // Its own button, nothing there yet.
         fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Run codex login --device-auth here first.", 'error'))
+        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.", 'error'))
         // The session ends after the owner signed in: asked once more, and found.
         signedIn = true
         act(() => ws.close(1000, ''))

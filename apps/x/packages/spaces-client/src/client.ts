@@ -19,6 +19,7 @@ import {
   HostingSize,
   LlmProvider,
   type HostingConsole,
+  type HostingDeviceSignIn,
   type HostingExecution,
   type HostingFileEntry,
   type HostingLogLine,
@@ -631,6 +632,10 @@ export class SpacesClient {
   }
   async cancelHostingCommand(agentId: string, executionId: string): Promise<HostingExecution> {
     return (await this.request('DELETE', this.hostingPath(agentId, `/commands/${encodeURIComponent(executionId)}`), routes.cancelHostingCommand.response)).execution;
+  }
+  /** One-click sign-in (2026-12-05): Harbor starts the runtime's device login on the VM and answers its page and code. */
+  async startHostingSignIn(agentId: string): Promise<HostingDeviceSignIn> {
+    return (await this.request('POST', this.hostingPath(agentId, '/sign-in/device'), routes.startHostingSignIn.response)).signIn;
   }
   /** A sign-in to a plan made from the Terminal (2026-10-30): asked, Harbor has the VM say whether one is there; the agent runs on it from then on. */
   async checkHostingSignIn(agentId: string): Promise<{ hosting: AgentHosting; signedIn: boolean }> {
