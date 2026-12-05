@@ -554,6 +554,56 @@ describe('steering a working turn (2026-11-05)', () => {
     expect(owner).toMatchObject({ state: 'pending', steers: turn.id });
   });
 
+  const picks = (options: Record<string, string>) => ({ agentOptions: { [hermes.agent.id]: options } });
+
+  it('steers a follow-up whose picks the running turn already has, and runs one that picks differently as its own turn (2026-12-05)', async () => {
+    const first = await post('dev-harsh', `${mention(hermes.agent)} start`, picks({ model: 'opus', effort: 'medium' }));
+    const turn = first.invocations[0]!;
+    const thread = { threadRoot: first.message.id };
+    await hermes.ack(turn.id);
+    // The composer's sticky picks, all or some of them, steer.
+    const same = (await post('dev-harsh', 'and the lexer', { ...thread, ...picks({ model: 'opus', effort: 'medium' }) })).invocations[0]!;
+    const some = (await post('dev-harsh', 'and the docs', { ...thread, ...picks({ effort: 'medium' }) })).invocations[0]!;
+    for (const correction of [same, some]) {
+      expect(correction).toMatchObject({ state: 'pending', steers: turn.id });
+      await hermes.ack(correction.id);
+      await hermes.report(correction.id, { state: 'working', folded: true });
+    }
+    // Effort raised mid-turn: a turn of its own after this one, at that effort.
+    const higher = (await post('dev-harsh', 'think harder about the API', { ...thread, ...picks({ model: 'opus', effort: 'high' }) })).invocations[0]!;
+    expect(higher.state).toBe('queued');
+    expect(higher.steers).toBeUndefined();
+    await hermes.report(turn.id, { state: 'done' });
+    expect(await harbor.store.getInvocation(higher.id)).toMatchObject({ state: 'pending', options: { model: 'opus', effort: 'high' } });
+    await hermes.report(higher.id, { state: 'done' });
+  });
+
+  it('gives a follow-up with no picks the options its thread last ran with (2026-12-05)', async () => {
+    await hermes.rest.post('/v1/agent/capabilities', {
+      stop: true,
+      steer: true,
+      options: [
+        { type: 'select', key: 'model', label: 'Model', choices: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+        { type: 'select', key: 'effort', label: 'Effort', choices: [{ id: 'high', label: 'High' }, { id: 'low', label: 'Low' }] },
+      ],
+    });
+    const first = await post('dev-harsh', `${mention(hermes.agent)} start`, picks({ model: 'sonnet', effort: 'low', retired: 'x' }));
+    await hermes.report(first.invocations[0]!.id, { state: 'done' });
+    const thread = { threadRoot: first.message.id };
+    // What the phone sends: no picks. The thread's settings carry, less what the connector no longer offers.
+    const bare = (await post('dev-harsh', `${mention(hermes.agent)} again`, thread)).invocations[0]!;
+    expect(bare.options).toEqual({ model: 'sonnet', effort: 'low' });
+    await hermes.report(bare.id, { state: 'done' });
+    // A pick is laid over them.
+    const picked = (await post('dev-harsh', `${mention(hermes.agent)} quicker`, { ...thread, ...picks({ effort: 'high' }) })).invocations[0]!;
+    expect(picked.options).toEqual({ model: 'sonnet', effort: 'high' });
+    await hermes.report(picked.id, { state: 'done' });
+    // Another thread starts from the owner's defaults alone (none here).
+    const elsewhere = (await post('dev-harsh', `${mention(hermes.agent)} elsewhere`)).invocations[0]!;
+    expect(elsewhere.options).toBeUndefined();
+    await hermes.report(elsewhere.id, { state: 'done' });
+  });
+
   it('queues follow-ups after Stop and rejects a steering claim that races with it', async () => {
     const first = await post('dev-harsh', `${mention(hermes.agent)} start`);
     const turn = first.invocations[0]!;

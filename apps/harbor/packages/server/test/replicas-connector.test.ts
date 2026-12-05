@@ -264,7 +264,7 @@ describe('the Replicas connector', () => {
     expect(fake.creates().at(-1)!.body).toMatchObject({ environment_id: 'env-api' });
   });
 
-  it('passes the model and effort picked in the composer, on the first request and a follow-up', async () => {
+  it('passes the model and effort picked in the composer, and a follow-up keeps the model its thread used (2026-12-05)', async () => {
     const { message, invocations } = await org.post(`${mention(claude)} refactor it`, {
       agentOptions: { [claude.id]: { environment: 'env-api', model: 'claude-sonnet-5-5', effort: 'max' } },
     });
@@ -272,8 +272,7 @@ describe('the Replicas connector', () => {
     expect(fake.creates().at(-1)!.body).toMatchObject({ model: 'claude-sonnet-5-5', thinking_level: 'max' });
     const next = await org.post(`${mention(claude)} now test it`, { threadRoot: message.id, agentOptions: { [claude.id]: { effort: 'low' } } });
     expect((await org.ended(next.invocations[0]!.id)).state).toBe('done');
-    expect(fake.sends().at(-1)!.body).toMatchObject({ thinking_level: 'low' });
-    expect(fake.sends().at(-1)!.body).not.toHaveProperty('model');
+    expect(fake.sends().at(-1)!.body).toMatchObject({ thinking_level: 'low', model: 'claude-sonnet-5-5' });
   });
 
   it('takes the environment and plan mode picked in the composer', async () => {
