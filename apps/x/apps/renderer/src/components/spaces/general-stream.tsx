@@ -4,13 +4,13 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt, canActInSpace } from '@/lib/spaces-access'
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, CornerDownRight, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CornerDownRight, MessageSquare, X } from 'lucide-react'
 import type { autoRoute, spaces } from '@x/shared'
 import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
-import { DayDivider, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
+import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
 import {
@@ -115,6 +115,9 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 /** Auto in Post mode holds a routed reply this long, with Undo, before it goes out. */
 const AUTO_POST_HOLD_MS = 5_000
+/** The inline view's card for plain messages outside any thread (2026-12-05). */
+const STREAM_CARD = 'stream'
+
 /** A thread label fit for a button: labels run to 80 chars, a button should not. */
 const shortLabel = (label: string, max = 40): string => (label.length > max ? `${label.slice(0, max - 1)}…` : label)
 
@@ -163,6 +166,7 @@ export function GeneralStream({
     // answers, Reply writes here, and no chip or pane exists.
     const inline = useStreamView(org.id, space.id) === 'inline'
     const [replyingTo, setReplyingTo] = useState<{ rootMessageId: string; label: string } | null>(null)
+    const [focusNonce, setFocusNonce] = useState(0)
     useEffect(() => {
         if (!inline) setReplyingTo(null)
     }, [inline, org.id, space.id])
@@ -221,10 +225,6 @@ export function GeneralStream({
         const label = topic ? topic.title : root ? (root.deletedAt ? 'a deleted message' : threadLabelOf(root.body)) : 'an earlier message'
         const author = root ? memberNames.get(root.author.memberId) : undefined
         return { ...(author ? { author } : {}), label: resolveMentions(label, memberNames, spaceNames) }
-    }
-    const threadLineFor = (rootMessageId: string): string => {
-        const quote = quoteFor(rootMessageId)
-        return quote.author ? `${quote.author}: ${quote.label}` : quote.label
     }
     /** Clicking a reply's quote lands on the message it answers, in this stream (a pane would be a thread). */
     const jumpToQuoted = (rootMessageId: string) => {
@@ -595,7 +595,10 @@ export function GeneralStream({
             if (detachedRef.current) await snapToLatest()
             const thread = replyingTo ?? { rootMessageId: replyRoot, label: quoteFor(replyRoot).label }
             postInlineReply(org, space, thread, body, agent, peopleOnly && followUp !== undefined && !mentionsAnyone(body))
-            setReplyingTo(null)
+            // Sticky (2026-12-05, "zulip-style inline view" in rowboat): the
+            // box stays in the conversation after a send, as Zulip's stays in
+            // its topic, until × or Esc. The people-only × still holds for one.
+            setPeopleOnly(false)
             return
         }
         // To the space's agent: it is the conversation, so Auto has no thread to pick.
@@ -665,9 +668,12 @@ export function GeneralStream({
     // "Replying to" line, and lands in the stream with the rest.
     const replyInThread = (parent: spaces.Message) => {
         const rootMessageId = parent.threadRoot ?? parent.id
-        if (inline) setReplyingTo({ rootMessageId, label: threadLineFor(rootMessageId) })
-        // (threadLineFor reads "Author: first line", what the bar above the box shows.)
+        if (inline) replyInConversation(rootMessageId)
         else onOpenThread(rootMessageId)
+    }
+    const replyInConversation = (rootMessageId: string) => {
+        setReplyingTo({ rootMessageId, label: quoteFor(rootMessageId).label })
+        setFocusNonce((n) => n + 1)
     }
 
     // The working strip's "Open chat": the thread's agent session, one click.
@@ -1068,9 +1074,61 @@ export function GeneralStream({
     const lineFloor = hiddenCount > 0 ? streamMessages[hiddenCount - 1]!.offset : 0
     const lines = space.kind === 'direct' ? [] : stream.events.filter((e) => e.offset > lineFloor)
     let lineAt = 0
+    // Inline cards (2026-12-05, "zulip-style inline view" in rowboat): a run
+    // of messages in one conversation sits in one card under a header naming
+    // it (the topic, else the root's first line) and its day, the way Zulip
+    // draws a topic's messages. Plain messages outside any thread share a
+    // card headed with the space's name in italics — Zulip's "general chat".
+    // The header replaces the per-reply quote line and the day dividers;
+    // a day turning inside a card draws a hairline there instead.
+    let card: { conversation: string; key: string; header: ReactNode; rows: ReactNode[]; latest: boolean } | null = null
+    const closeCard = () => {
+        if (!card) return
+        const conversation = card.conversation
+        rows.push(
+            <div key={`card:${card.key}`} className="spaces-inline-card">
+                {card.header}
+                {card.rows}
+                {/* Always there (2026-12-05, "reply link subtle and always
+                    visible" in rowboat): the thread's Reply at the foot of its
+                    latest card on screen, one per conversation as Zulip has one
+                    reply target. The space's card has no one thread. */}
+                {writable && card.latest && card.conversation !== STREAM_CARD && (
+                    <div className="spaces-inline-card-foot">
+                        <button type="button" onClick={() => replyInConversation(conversation)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground/80 hover:border-[var(--stream-link)] hover:text-[var(--stream-link)]">
+                            <MessageSquare className="size-3.5" aria-hidden />
+                            Reply
+                        </button>
+                    </div>
+                )}
+            </div>,
+        )
+        card = null
+    }
+    const cardKeyOf = (m: spaces.Message): string =>
+        m.threadRoot ?? ((m.replyCount ?? 0) > 0 || stream.topicsByRoot.has(m.id) ? m.id : STREAM_CARD)
+    const openCard = (m: spaces.Message, conversation: string) => {
+        const label = conversation === STREAM_CARD ? null : quoteFor(conversation).label
+        card = {
+            conversation,
+            key: `${conversation}/${m.id}`,
+            rows: [],
+            latest: false,
+            header: (
+                <InlineCardHeader
+                    label={label ?? (space.kind === 'direct' ? 'chat' : space.name)}
+                    general={label === null}
+                    day={formatDayLabel(m.postedAt)}
+                    {...(label !== null && conversation !== m.id ? { onClick: () => jumpToQuoted(conversation) } : {})}
+                />
+            ),
+        }
+    }
     const drawLinesBefore = (offset: number) => {
         while (lineAt < lines.length && lines[lineAt]!.offset < offset) {
             const line = lines[lineAt++]!
+            closeCard()
             const day = dayKey(line.at)
             if (day !== prevDay) {
                 rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(line.at)} />)
@@ -1098,6 +1156,12 @@ export function GeneralStream({
             </div>,
         )
     }
+    // Each conversation's last message on screen: its card carries the Reply.
+    const lastOfConversation = new Map<string, string>()
+    if (inline) for (const m of visibleMessages) {
+        if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
+        lastOfConversation.set(cardKeyOf(m), m.id)
+    }
     visibleMessages.forEach((message) => {
         drawLinesBefore(message.offset)
         // Deleted messages disappear — unless a thread grew from one, which
@@ -1106,20 +1170,32 @@ export function GeneralStream({
         const thread = inline ? null : threadRowFor(message)
         if (message.deletedAt && !thread && !(inline && (message.replyCount ?? 0) > 0)) return
         const day = dayKey(message.postedAt)
-        if (day !== prevDay) {
-            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
-            prevDay = day
-            prev = undefined
-        }
         if (!newShown && newSince && message.offset > newSince && message.author.memberId !== org.memberId) {
+            closeCard()
             rows.push(<NewDivider key="new" fading={newFading} />)
             newShown = true
             prev = undefined
         }
+        if (inline) {
+            const conversation = cardKeyOf(message)
+            if (card && card.conversation !== conversation) closeCard()
+            if (!card) {
+                openCard(message, conversation)
+                prev = undefined
+            } else if (day !== prevDay) {
+                card.rows.push(<CardDayLine key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+                prev = undefined
+            }
+            prevDay = day
+        } else if (day !== prevDay) {
+            rows.push(<DayDivider key={`day:${day}`} label={formatDayLabel(message.postedAt)} />)
+            prevDay = day
+            prev = undefined
+        }
         // Inline (2026-10-25): a run continues only within one thread (or the
-        // stream), so every switch of thread draws its header and thread line.
+        // stream); the card (2026-12-05) already breaks on a switch of thread.
         const continuation = prev?.threadRoot === message.threadRoot && isContinuation(prev, message)
-        rows.push(
+        ;(card ? card.rows : rows).push(
             <MessageRow
                 orgId={org.id}
                 visible={visible}
@@ -1130,7 +1206,7 @@ export function GeneralStream({
                 continuation={continuation}
                 thread={thread}
                 inline={inline}
-                inThread={message.threadRoot !== undefined && !continuation ? { ...quoteFor(message.threadRoot), onClick: () => jumpToQuoted(message.threadRoot!) } : null}
+                timeAside={inline}
                 threadOpen={!!thread && thread.rootMessageId === openThreadId}
                 arriving={arrivingIds.has(message.id)}
                 selfMemberId={org.memberId}
@@ -1156,10 +1232,12 @@ export function GeneralStream({
                 onEndPoll={(m) => void endPoll(m)}
             />,
         )
+        if (card && lastOfConversation.get(card.conversation) === message.id) card.latest = true
         messageRows++
         prev = message
     })
     drawLinesBefore(Infinity)
+    closeCard()
 
     const typingNames = (presence.typing.get('') ?? []).map((id) => memberNames.get(id) ?? id)
 
@@ -1327,9 +1405,12 @@ export function GeneralStream({
                 />
             )}
             {writable && replyRoot !== undefined && (
-                <div className="mx-4 mb-1 flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-                    <CornerDownRight className="size-3 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">Replying to <span className="font-medium text-foreground">{replyingTo ? replyingTo.label : threadLineFor(replyRoot)}</span></span>
+                // The box takes on the conversation's card (2026-12-05): the
+                // header the card wears in the stream sits on the box, which
+                // joins it below (spaces.css), so you type at the card's foot.
+                <div className="spaces-reply-header flex items-center gap-2 text-xs text-muted-foreground">
+                    <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground"><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
                             <span aria-hidden className="text-muted-foreground/60">·</span>
@@ -1375,10 +1456,13 @@ export function GeneralStream({
                 {...(toStreamAgent && !peopleOnly ? { followUpAgentId: toStreamAgent.id } : {})}
                 // Spaces redesign (2026-10-21): the @rowboat hint moved to the composer's
                 // Ask Rowboat chip, so the placeholder just names where you're writing.
-                placeholder={space.kind === 'direct'
-                    ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
-                    : `Message #${space.name}`}
+                placeholder={replyRoot !== undefined
+                    ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
+                    : space.kind === 'direct'
+                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
+                      : `Message #${space.name}`}
                 busy={routing}
+                focusNonce={focusNonce}
                 draftKey={memoryKey}
                 onSend={post}
                 submit={submit}

@@ -38,17 +38,22 @@ vi.mock('@/hooks/use-follow-up-agent', () => ({
 vi.mock('@/lib/spaces-post', () => ({ agentOptionsPayload: () => ({}), postStreamMessage: vi.fn(), postInlineReply: vi.fn() }))
 vi.mock('@/components/spaces/message-row', () => ({
     DayDivider: () => null,
-    MessageRow: ({ message, arriving, threadOpen, thread, inline, inThread, continuation, onReplyInThread }: {
+    CardDayLine: () => null,
+    InlineCardHeader: ({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) => (
+        <div data-card-header={label} data-general={general || undefined} data-day={day}>
+            {onClick && <button aria-label={`Go to ${label}`} onClick={onClick} />}
+        </div>
+    ),
+    MessageRow: ({ message, arriving, threadOpen, thread, inline, timeAside, continuation, onReplyInThread }: {
         message: { id: string; body: string }; arriving?: boolean; threadOpen?: boolean; thread?: unknown; inline?: boolean
-        inThread?: { author?: string; label: string; onClick: () => void } | null; continuation?: boolean
+        timeAside?: boolean; continuation?: boolean
         onReplyInThread?: (message: { id: string; body: string }) => void
     }) => (
         <div data-mid={message.id} data-arriving={arriving || undefined} data-thread-open={threadOpen || undefined}
             data-thread={thread ? 'yes' : undefined} data-inline={inline || undefined}
-            data-in-thread={inThread ? [inThread.author, inThread.label].filter(Boolean).join(': ') : undefined} data-continuation={continuation || undefined}>
+            data-time-aside={timeAside || undefined} data-continuation={continuation || undefined}>
             {message.body}
             {onReplyInThread && <button aria-label={`Reply to ${message.id}`} onClick={() => onReplyInThread(message)} />}
-            {inThread && <button aria-label={`Quote on ${message.id}`} onClick={inThread.onClick} />}
         </div>
     ),
     NewDivider: () => null,
@@ -336,6 +341,9 @@ describe('GeneralStream live arrivals (spaces redesign 2026-10-21)', () => {
     })
 })
 
+/** The inline view's reply target: the card header the box wears (2026-12-05). */
+const replyBar = () => document.querySelector('.spaces-reply-header')
+
 describe('inline view (2026-10-25)', () => {
     const root = { ...msg(1), id: 'root', body: 'Fix the login bug\nmore', replyCount: 2 } as spaces.Message
     const reply = (offset: number, rootId: string, author = 'alex') =>
@@ -352,19 +360,37 @@ describe('inline view (2026-10-25)', () => {
         vi.mocked(postStreamMessage).mockClear()
     })
 
-    it('quotes what each reply answers, shows no thread chips, and starts a new run when the thread changes', async () => {
+    it('puts each run of a conversation in a card headed with what it is, and shows no thread chips (2026-12-05)', async () => {
         const old = { ...msg(2), id: 'old', body: 'unused' } as spaces.Message
-        renderInline([root, msg(3), reply(4, 'root'), reply(5, 'root'), reply(6, 'old-root')], { threadRoots: new Map([['old-root', { ...old, id: 'old-root', body: 'Release notes' }]]) })
-        await screen.findByText('body 6')
+        renderInline([root, msg(3), msg(4), reply(5, 'root'), reply(6, 'root'), reply(7, 'old-root')], { threadRoots: new Map([['old-root', { ...old, id: 'old-root', body: 'Release notes' }]]) })
+        await screen.findByText('body 7')
+        const cards = [...document.querySelectorAll('.spaces-inline-card')].map((card) => ({
+            header: card.querySelector('[data-card-header]')!.getAttribute('data-card-header'),
+            general: card.querySelector('[data-general]') !== null,
+            ids: [...card.querySelectorAll('[data-mid]')].map((row) => row.getAttribute('data-mid')),
+        }))
+        // A root with replies heads its own card; plain messages share the space's general card.
+        expect(cards).toEqual([
+            { header: 'Fix the login bug', general: false, ids: ['root'] },
+            { header: space.name, general: true, ids: ['m3', 'm4'] },
+            { header: 'Fix the login bug', general: false, ids: ['r5', 'r6'] },
+            { header: 'Release notes', general: false, ids: ['r7'] },
+        ])
         const attr = (id: string, name: string) => document.querySelector(`[data-mid="${id}"]`)?.getAttribute(name)
-        expect([attr('m3', 'data-in-thread'), attr('r4', 'data-in-thread'), attr('r6', 'data-in-thread')]).toEqual([null, 'Fix the login bug', 'Release notes'])
         // The root has two replies, but inline there is no thread to open: no chip, and Reply is plain Reply.
         expect(attr('root', 'data-thread')).toBeNull()
         expect(attr('root', 'data-inline')).toBe('true')
-        // Same author, same thread, a minute apart: one run, its line drawn once.
-        expect(attr('r5', 'data-continuation')).toBe('true')
-        expect(attr('r5', 'data-in-thread')).toBeNull()
-        expect(attr('r6', 'data-continuation')).toBeNull()
+        expect(attr('root', 'data-time-aside')).toBe('true')
+        // Same author, same conversation, a minute apart: one run inside the card.
+        expect(attr('r6', 'data-continuation')).toBe('true')
+        expect(attr('r7', 'data-continuation')).toBeNull()
+        // A card that starts at its root has nowhere to go; one of replies goes to the root.
+        expect(screen.getAllByRole('button', { name: 'Go to Fix the login bug' })).toHaveLength(1)
+        // A Reply that is always there, on each thread's latest card only; the space's card has none.
+        const cardEls = [...document.querySelectorAll('.spaces-inline-card')]
+        expect(cardEls.map((card) => card.querySelector('.spaces-inline-card-foot button') !== null)).toEqual([false, false, true, true])
+        fireEvent.click(cardEls[3]!.querySelector('.spaces-inline-card-foot button')!)
+        expect(replyBar()).toHaveTextContent('Replying to Release notes')
     })
 
     it('reads each thread up to its newest reply on screen', async () => {
@@ -373,21 +399,24 @@ describe('inline view (2026-10-25)', () => {
         expect(vi.mocked(markThreadRead).mock.calls.map((c) => [c[2], c[3]]).sort()).toEqual([['other', 6], ['root', 5]])
     })
 
-    it('replies under a "Replying in" line instead of opening the thread, and Cancel drops it', async () => {
+    it('replies from a box that wears the conversation\'s header, stays there after a send, and Cancel drops it', async () => {
         const onOpenThread = vi.fn()
         renderInline([root, reply(4, 'root')], {}, onOpenThread)
         fireEvent.click(await screen.findByRole('button', { name: 'Reply to r4' }))
         expect(onOpenThread).not.toHaveBeenCalled()
-        expect(screen.getByText(/Replying to/)).toHaveTextContent('Replying to Fix the login bug')
+        expect(replyBar()).toHaveTextContent('Replying to Fix the login bug')
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
         await vi.waitFor(() => expect(postInlineReply).toHaveBeenCalledTimes(1))
         expect(vi.mocked(postInlineReply).mock.calls[0]![2]).toEqual({ rootMessageId: 'root', label: 'Fix the login bug' })
-        expect(screen.queryByText(/Replying to/)).not.toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Reply to root' }))
+        // Sticky (2026-12-05): the box stays in the conversation after a send, until ×.
+        expect(replyBar()).toHaveTextContent('Replying to Fix the login bug')
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+        await vi.waitFor(() => expect(postInlineReply).toHaveBeenCalledTimes(2))
         fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }))
+        expect(replyBar()).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Send' }))
         await vi.waitFor(() => expect(postStreamMessage).toHaveBeenCalledTimes(1))
-        expect(postInlineReply).toHaveBeenCalledTimes(1)
+        expect(postInlineReply).toHaveBeenCalledTimes(2)
     })
 
     it('names the agent the reply goes to, and its × sends one reply to people only (Harbor spec §8, 2026-10-29)', async () => {
@@ -423,7 +452,7 @@ describe('inline view (2026-10-25)', () => {
                 <GeneralStream org={org} space={space} stream={streamOf(messages, patch)} presence={presence} memberNames={new Map()} onOpenThread={vi.fn()} />
             </SpaceAccessContext.Provider>
         )
-        const bar = () => screen.queryByText(/Replying to/)
+        const bar = () => replyBar()
         beforeEach(() => followUp.byRoot.set('root', { id: 'hermes', displayName: 'Hermes' }))
         afterEach(() => followUp.byRoot.clear())
 
@@ -470,10 +499,10 @@ describe('inline view (2026-10-25)', () => {
         })
     })
 
-    it('clicking a quote lands on the message it answers, in the stream', async () => {
+    it('clicking a card header lands on the message its conversation started with, in the stream', async () => {
         const onOpenThread = vi.fn()
         renderInline([root, msg(3), reply(4, 'root')], {}, onOpenThread)
-        fireEvent.click(await screen.findByRole('button', { name: 'Quote on r4' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Go to Fix the login bug' }))
         await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
         expect(onOpenThread).not.toHaveBeenCalled()
         expect(loadStreamAround).not.toHaveBeenCalled()
@@ -486,7 +515,7 @@ describe('inline view (2026-10-25)', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Reply to root' }))
         expect(onOpenThread).toHaveBeenCalledWith('root')
         expect(document.querySelector('[data-mid="root"]')?.getAttribute('data-thread')).toBe('yes')
-        expect(screen.queryByText(/Replying to/)).not.toBeInTheDocument()
+        expect(replyBar()).not.toBeInTheDocument()
     })
 
     it('another space\'s choice does not reach this one', async () => {

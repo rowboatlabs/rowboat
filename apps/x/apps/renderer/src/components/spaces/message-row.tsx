@@ -5,7 +5,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, CornerDownRight, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
 import {
-    blobAppUrl, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
+    blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
@@ -149,7 +149,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, timeAside, selfMemberId, orgId, visible,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -167,12 +167,6 @@ function MessageRowImpl({
      * so Reply is plain Reply and nothing opens a pane.
      */
     inline?: boolean
-    /**
-     * Inline, a reply's line quoting what it answers, Discord-reply style:
-     * the author and first line of the message it replies to (or the
-     * discussion's title); clicking lands on that message in the stream.
-     */
-    inThread?: { author?: string; label: string; onClick: () => void } | null
     // Spaces redesign (2026-10-21): the reply line stays tinted while its
     // thread is the one open beside the stream, so the reader sees which
     // root the pane belongs to.
@@ -224,6 +218,11 @@ function MessageRowImpl({
     onEndPoll?: (message: spaces.Message) => void
     /** Marks thread rows; message geometry stays consistent across both panes. */
     dense?: boolean
+    /**
+     * Inline cards (2026-12-05, Zulip-style): every row's time sits at its
+     * right edge, always shown, instead of beside the name or on hover.
+     */
+    timeAside?: boolean
     /** Shown instead of the body and the agent's line under it (a huddle's tasks, 2026-12-01); the body is what agents and other clients read. */
     card?: ReactNode
 }) {
@@ -351,7 +350,7 @@ function MessageRowImpl({
         >
             {continuation ? (
                 <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-[11px] leading-[22px] tabular-nums text-muted-foreground/0 group-hover/msg:text-muted-foreground', gutter)}>
-                    {formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
+                    {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
             ) : (
                 <MemberProfilePopover id={message.author.memberId}>
@@ -361,14 +360,6 @@ function MessageRowImpl({
                 </MemberProfilePopover>
             )}
             <div className="min-w-0 flex-1">
-                {inThread && message.threadRoot !== undefined && (
-                    <button type="button" title="Go to the message this replies to" className="flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:text-[var(--stream-link)]"
-                        onClick={inThread.onClick}>
-                        <CornerDownRight className="size-3 shrink-0" aria-hidden />
-                        {inThread.author && <span className="shrink-0 font-medium">{inThread.author}</span>}{' '}
-                        <span className="truncate">{inThread.label}</span>
-                    </button>
-                )}
                 {!continuation && (
                     <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
                         <MemberProfilePopover id={message.author.memberId}>
@@ -393,7 +384,7 @@ function MessageRowImpl({
                                 </span>
                             )
                         )}
-                        <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>
+                        {!timeAside && <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>}
                         {startsSession && <SessionPill orgId={orgId} message={message} />}
                     </div>
                 )}
@@ -590,6 +581,11 @@ function MessageRowImpl({
                     </div>
                 )}
             </div>
+            {timeAside && (
+                <span title={formatFullTimestamp(message.postedAt)} className="spaces-message-time shrink-0 text-[12px] leading-[22px] tabular-nums text-muted-foreground">
+                    {formatClock(message.postedAt)}
+                </span>
+            )}
             {showActions && (
                 <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-[var(--rowboat-raised)] p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
@@ -814,13 +810,43 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.saved === next.saved &&
     prev.threadOpen === next.threadOpen &&
     prev.inline === next.inline &&
-    prev.inThread?.label === next.inThread?.label &&
-    prev.inThread?.author === next.inThread?.author &&
+    prev.timeAside === next.timeAside &&
     prev.arriving === next.arriving &&
     prev.memberNames === next.memberNames &&
     prev.spaceNames === next.spaceNames &&
     threadRowEqual(prev.thread, next.thread),
 )
+
+/**
+ * An inline card's header (2026-12-05, "zulip-style inline view" in rowboat):
+ * what the conversation is and the day its run starts. A thread's header
+ * lands on its root; the space's general card has nowhere to go.
+ */
+export function InlineCardHeader({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) {
+    const name = <span className={cn('truncate text-[14px] font-semibold text-foreground', general && 'font-medium italic')}>{label}</span>
+    return (
+        <div className="spaces-inline-card-header flex items-center gap-3">
+            {onClick ? (
+                <button type="button" title="Go to the start of this conversation" onClick={onClick} className="min-w-0 truncate text-left hover:[&>span]:text-[var(--stream-link)]">
+                    {name}
+                </button>
+            ) : (
+                <span className="min-w-0 truncate">{name}</span>
+            )}
+            <span className="ml-auto shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">{day}</span>
+        </div>
+    )
+}
+
+/** A day turning inside an inline card: a hairline with the day at its right, as Zulip draws it. */
+export function CardDayLine({ label }: { label: string }) {
+    return (
+        <div className="spaces-inline-card-day flex items-center gap-2">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+        </div>
+    )
+}
 
 export function DayDivider({ label }: { label: string }) {
     return (
