@@ -42,7 +42,8 @@ const WAIT_POLL_MS = 3_000;
 export interface SpaceAgentToolsInput {
   env: ConnectorEnv;
   spaceId: string;
-  threadRootId: string;
+  /** The thread the turn is in; none on a wake-up (2026-12-05), which no thread asked for. */
+  threadRootId?: string;
   /** Called while a tool runs, for the invocation's activity line. */
   activity(line: string): void;
   /** For tests: how often wait_for_reply looks. */
@@ -84,7 +85,7 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
   // --- the space's files, as a file system --------------------------------------------
   const live = async (): Promise<Asset[]> => (await env.service.listAssets(ctx, spaceId)).filter((a) => a.state !== 'deleted');
   const byPath = async (path: string): Promise<Asset | undefined> => (await live()).find((a) => a.path === normalize(path));
-  const attribution = { actingMode: 'direct' as const, threadRootId };
+  const attribution = { actingMode: 'direct' as const, ...(threadRootId ? { threadRootId } : {}) };
 
   add('file_list', 'List the files in this space, optionally under a folder (a path prefix such as "reports/"). Folders are just path prefixes.',
     z.object({ prefix: z.string().max(512).optional() }),
@@ -137,10 +138,13 @@ export function spaceAgentTools(input: SpaceAgentToolsInput): { descriptors: Des
 
   // --- other agents -----------------------------------------------------------------
   add('wait_for_reply',
-    'Wait in this thread for a reply, after you post a message that mentions another agent or a person. Returns the new messages, ' +
-      'or timedOut. Pass memberId to wait for one member in particular. Waits at most 15 minutes.',
-    z.object({ memberId: z.string().max(64).optional(), timeoutSeconds: z.number().int().min(5).max(MAX_WAIT_SECONDS).optional() }),
-    async ({ memberId, timeoutSeconds }: { memberId?: string; timeoutSeconds?: number }, c) => {
+    'Wait in a thread for a reply, after you post a message that mentions another agent or a person. Returns the new messages, ' +
+      'or timedOut. Pass memberId to wait for one member in particular. Waits at most 15 minutes. threadRoot is the thread to wait in: ' +
+      'this one when left out, and required when you were not asked in a thread (a wake-up).',
+    z.object({ memberId: z.string().max(64).optional(), timeoutSeconds: z.number().int().min(5).max(MAX_WAIT_SECONDS).optional(), threadRoot: z.string().max(64).optional() }),
+    async ({ memberId, timeoutSeconds, threadRoot }: { memberId?: string; timeoutSeconds?: number; threadRoot?: string }, c) => {
+      const threadRootId = threadRoot ?? input.threadRootId;
+      if (!threadRootId) return { output: 'pass threadRoot: the id of the thread you posted in', isError: true };
       const page = await env.service.listThread(ctx, spaceId, threadRootId, { limit: 1 });
       let after = Math.max(page.root.offset, ...page.messages.map((m) => m.offset));
       const names = new Map<string, string>();

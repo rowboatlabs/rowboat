@@ -29,12 +29,12 @@ export class HostedConnectors {
       hub: SpaceHub;
       service: HarborService;
       orgId: string;
-      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` for tests. */
-      spaceAgent?: { models: SpaceAgentModels; pollMs?: number };
+      /** The space agent's model (spec §8 The space agent, 2026-12-02), when the deployment has one; `pollMs` and `wakeMs` for tests. */
+      spaceAgent?: { models: SpaceAgentModels; pollMs?: number; wakeMs?: number };
     },
   ) {
     const sa = deps.spaceAgent;
-    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}) : undefined;
+    this.spaceAgent = sa ? spaceAgentPlatform(deps.store, sa.models, { ...(sa.pollMs !== undefined ? { pollMs: sa.pollMs } : {}), ...(sa.wakeMs !== undefined ? { wakeMs: sa.wakeMs } : {}) }) : undefined;
   }
 
   /** A space's own agent runs on the built-in connection, as Harbor itself, and needs the org's store for its turns. */

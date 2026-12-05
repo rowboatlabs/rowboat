@@ -734,7 +734,10 @@ export const createCalendarEntry = tool({
     'space by member id: tagging anyone but yourself posts the entry\'s card in the space mentioning them, ' +
     'which notifies people and starts a turn for agents; an entry that tags no one else posts nothing. ' +
     'When the entry comes out of a thread, pass that thread as `threadRoot`, so what follows about it ' +
-    'stays there.',
+    'stays there. The one entry that runs something is a wake-up for the space\'s own agent: with ' +
+    '`wakesSpaceAgent` true, on a timed entry in a space that has an agent, that agent starts a turn each ' +
+    'time the entry starts, with the title and description as what to do. It starts with no memory of ' +
+    'earlier turns and no message is posted, so write the description as complete instructions.',
   input: NewCalendarEntry.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
   output: CalendarWriteResult,
 });
@@ -746,7 +749,7 @@ export const updateCalendarEntry = tool({
     'only what changes; null clears the description, the repeat, or the end time. Any member may change any entry. A ' +
     'repeating entry changes as a whole series. A new time, or newly tagged members, is told in the ' +
     "entry's thread to the tagged members it concerns. Keep your own entries current: move or delete one " +
-    'when the plan changes.',
+    'when the plan changes. `wakesSpaceAgent` false stops an entry waking the space\'s agent; true makes it a wake-up.',
   input: CalendarEntryPatch.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId, entryId: CalendarEntryId }),
   output: CalendarWriteResult,
 });

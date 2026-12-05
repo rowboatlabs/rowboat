@@ -70,7 +70,7 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -130,7 +130,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   const spaceAgent = input.spaceAgent ?? spaceAgentFromEnv();
   const connectors = new HostedConnectors({
     store, hub, service, orgId: input.orgId,
-    ...(spaceAgent ? { spaceAgent: { models: spaceAgent.models, ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}) } } : {}),
+    ...(spaceAgent ? { spaceAgent: { models: spaceAgent.models, ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}), ...(spaceAgent.wakeMs !== undefined ? { wakeMs: spaceAgent.wakeMs } : {}) } } : {}),
   });
   service.attachConnectors({
     verify: (connection, secret, target) => connectors.verify(connection, secret, target),

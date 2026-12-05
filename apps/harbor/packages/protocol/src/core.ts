@@ -891,8 +891,8 @@ export type CalendarRecurrence = z.infer<typeof CalendarRecurrence>;
  * One entry on a space's calendar (2026-11-28, "channel calendar" in
  * rowboat): what a member plans to do and when, written by people and agents
  * alike. It is a record: Harbor runs nothing and reminds no one when it
- * starts. `Entry` on the wire, "event" in the UI, since an event here is a
- * fact on the log.
+ * starts, except an entry that `wakesSpaceAgent` (below). `Entry` on the
+ * wire, "event" in the UI, since an event here is a fact on the log.
  *
  * A timed entry's `start` and `end` are UTC instants; an all-day entry's are
  * dates, `end` being its last day. A timed entry may have no `end`
@@ -919,6 +919,14 @@ export const CalendarEntry = z.object({
   /** The members it tags, each a member of the space when tagged. */
   attendees: z.array(MemberId).max(50).default([]),
   threadRoot: MessageId.optional(),
+  /**
+   * A wake-up for the space's own agent (2026-12-05, "space agent schedule"
+   * in rowboat, Arjun: "I should be able to ask the space agent to wake up
+   * everyday"): each time the entry starts, Harbor starts a turn of that
+   * agent with the title and description as what to do, and posts nothing
+   * itself. Only ever `true`, on a timed entry in a space that has an agent.
+   */
+  wakesSpaceAgent: z.literal(true).optional(),
   createdBy: Attribution,
   createdAt: z.iso.datetime(),
   updatedBy: Attribution.optional(),
