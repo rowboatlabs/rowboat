@@ -73,6 +73,11 @@ vi.mock('@/lib/spaces-read-state', () => ({
     noteThread: vi.fn(),
     useReadStateVersion: () => 0,
 }))
+// The task store's live wiring needs the desktop's ipc; these panes only need it quiet (2026-12-05, tasks from messages).
+vi.mock('@/lib/spaces-tasks', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/spaces-tasks')>()),
+    useSpaceTasks: () => [], useTaskRefs: () => [], loadSpaceTasks: () => Promise.resolve(),
+}))
 vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] }))
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))

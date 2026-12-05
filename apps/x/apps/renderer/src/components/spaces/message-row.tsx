@@ -5,7 +5,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, CornerDownRight, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, CornerDownRight, Forward, Link as LinkIcon, ListTodo, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
 import { ApprovalCard } from '@/components/spaces/approval-card'
 import { CalendarCard } from '@/components/spaces/calendar-card'
+import { MessageTaskChips } from '@/components/spaces/message-task'
 import { TaskCard } from '@/components/spaces/task-card'
 import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { PollCard } from '@/components/spaces/poll-card'
@@ -149,7 +150,7 @@ export interface ThreadRowData {
 }
 
 function MessageRowImpl({
-    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, selfMemberId, orgId, visible,
+    message, memberNames, spaceNames, continuation: groupedWithPrevious, thread, inline, inThread, threadOpen, arriving, onOpenThread, onPrefetchThread, onOpenAgentChat, onOpenResponseChat, onStopAgent, onReplyInThread, onAskRowboat, onCopyLink, onReact, onDelete, onEdit, onQuoteReply, onForward, onMakeTask, tasks, onToggleSave, saved, onRetryFailed, onDiscardFailed, onVotePoll, onRemovePollVote, onEndPoll, dense, card, selfMemberId, orgId, visible,
 }: {
     message: spaces.Message & { pending?: boolean; failed?: boolean }
     orgId?: string
@@ -209,6 +210,13 @@ function MessageRowImpl({
     onQuoteReply?: (message: spaces.Message) => void
     /** Opens the forward-to-destination dialog. */
     onForward?: (message: spaces.Message) => void
+    /**
+     * Opens the task dialog filled in from this message (2026-12-05, spaces-ux
+     * plans/message-to-task.md): requests stop living only as messages.
+     */
+    onMakeTask?: (message: spaces.Message) => void
+    /** The tasks this root's thread carries, shown as chips under it (stream only). */
+    tasks?: readonly spaces.Task[]
     /** Toggles the personal saved-for-later bookmark. */
     onToggleSave?: (message: spaces.Message) => void
     /** Whether this message sits in the viewer's saved list. */
@@ -237,6 +245,7 @@ function MessageRowImpl({
         onEdit = undefined
         onQuoteReply = undefined
         onForward = undefined
+        onMakeTask = undefined
         onToggleSave = undefined
         onRetryFailed = undefined
         onDiscardFailed = undefined
@@ -334,6 +343,9 @@ function MessageRowImpl({
     const canSave = !!onToggleSave && !deleted && !unconfirmed
     const canQuote = !!onQuoteReply && !deleted && !unconfirmed && !!messageText
     const canForward = !!onForward && !deleted && !unconfirmed
+    // A card (task, event, poll, approval…) already is the thing; a task is made from what people said.
+    const isCard = !!(message.task || message.calendarEntry || message.poll || message.approval || message.chartProposal || card)
+    const canMakeTask = !!onMakeTask && !deleted && !unconfirmed && !isCard
     const canOpenResponseChat = !!onOpenResponseChat && viaAgent && !deleted && !unconfirmed && selfMemberId === message.author.memberId
 
     const row = (
@@ -589,6 +601,7 @@ function MessageRowImpl({
                         )}
                     </div>
                 )}
+                {tasks && tasks.length > 0 && !deleted && <MessageTaskChips tasks={tasks} />}
             </div>
             {showActions && (
                 <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-[var(--rowboat-raised)] p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
@@ -616,7 +629,7 @@ function MessageRowImpl({
                             {thread && thread.replyCount > 0 ? 'Open' : 'Reply'}
                         </button>
                     )}
-                    {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
+                    {(onCopyLink || canDelete || canEdit || canQuote || canForward || canMakeTask || canPin || canSave || canOpenResponseChat) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
                                 <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-[7px] text-muted-foreground', ICON_HOVER)}>
@@ -632,6 +645,11 @@ function MessageRowImpl({
                                 {canQuote && (
                                     <DropdownMenuItem onClick={() => onQuoteReply!(message)}>
                                         <Quote className="size-3.5 mr-2" /> Quote reply
+                                    </DropdownMenuItem>
+                                )}
+                                {canMakeTask && (
+                                    <DropdownMenuItem onClick={() => onMakeTask!(message)}>
+                                        <ListTodo className="size-3.5 mr-2" /> Make a task
                                     </DropdownMenuItem>
                                 )}
                                 {canForward && (
@@ -729,6 +747,11 @@ function MessageRowImpl({
                         <Quote className="size-3.5 mr-2" /> Quote reply
                     </ContextMenuItem>
                 )}
+                {canMakeTask && (
+                    <ContextMenuItem onSelect={() => onMakeTask!(message)}>
+                        <ListTodo className="size-3.5 mr-2" /> Make a task
+                    </ContextMenuItem>
+                )}
                 {canForward && (
                     <ContextMenuItem onSelect={() => onForward!(message)}>
                         <Forward className="size-3.5 mr-2" /> Forward message
@@ -819,6 +842,7 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
     prev.arriving === next.arriving &&
     prev.memberNames === next.memberNames &&
     prev.spaceNames === next.spaceNames &&
+    prev.tasks === next.tasks &&
     threadRowEqual(prev.thread, next.thread),
 )
 

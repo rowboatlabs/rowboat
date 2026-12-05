@@ -121,3 +121,50 @@ describe('conversation message interactions', () => {
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
     })
 })
+
+// Making a task from a message (2026-12-05, spaces-ux plans/message-to-task.md).
+describe('make a task from a message', () => {
+    const openMore = () => fireEvent.keyDown(screen.getByTitle('More'), { key: 'Enter' })
+
+    it('offers Make a task in the ⋯ menu and hands the message over', () => {
+        const onMakeTask = vi.fn()
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} onReact={vi.fn()} onMakeTask={onMakeTask} />)
+        openMore()
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Make a task' }))
+        expect(onMakeTask).toHaveBeenCalledWith(message)
+    })
+
+    it('offers Make a task on right-click', () => {
+        const onMakeTask = vi.fn()
+        const { container } = render(<MessageRow message={message} memberNames={memberNames} continuation={false} onReact={vi.fn()} onMakeTask={onMakeTask} />)
+        fireEvent.contextMenu(container.querySelector('[data-mid="message-1"]')!)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Make a task' }))
+        expect(onMakeTask).toHaveBeenCalledWith(message)
+    })
+
+    it('does not offer it on a deleted, unsent or card message', () => {
+        const cases = [
+            { ...message, deletedAt: '2026-09-09T10:00:00Z' },
+            { ...message, pending: true },
+            { ...message, failed: true },
+            { ...message, poll: { question: 'Q?', answers: [] } },
+        ] as spaces.Message[]
+        for (const m of cases) {
+            render(<MessageRow message={m} memberNames={memberNames} continuation={false} onReact={vi.fn()} onCopyLink={vi.fn()} onMakeTask={vi.fn()} />)
+            if (screen.queryByTitle('More')) openMore()
+            expect(screen.queryByRole('menuitem', { name: 'Make a task' })).not.toBeInTheDocument()
+            cleanup()
+        }
+    })
+
+    it('shows the thread\'s tasks as chips with their status', () => {
+        const tasks = [
+            { id: 't1', title: 'Fix images on mobile', status: 'in_progress', threadRoot: 'message-1' },
+            { id: 't2', title: 'Ship it', status: 'done', threadRoot: 'message-1' },
+        ] as spaces.Task[]
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} tasks={tasks} />)
+        expect(screen.getByText('Fix images on mobile')).toBeInTheDocument()
+        expect(screen.getByText('· In progress')).toBeInTheDocument()
+        expect(screen.getByText('Ship it')).toHaveClass('line-through')
+    })
+})

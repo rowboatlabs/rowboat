@@ -21,6 +21,7 @@ import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
+import { useMessageTasks } from '@/hooks/use-message-tasks'
 import { MemberName, MemberText } from '@/components/spaces/member-text'
 import { CalendarCard } from '@/components/spaces/calendar-card'
 import { TaskCard } from '@/components/spaces/task-card'
@@ -161,6 +162,11 @@ export function ThreadPane({
     const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
+    // Tasks from messages (2026-12-05, spaces-ux plans/message-to-task.md): /task here joins this thread.
+    const messageTasks = useMessageTasks({
+        orgId: org.id, orgAddress: org.address, space, selfMemberId: org.memberId, memberNames, spaceNames, writable,
+        threadRoot: rootMessageId,
+    })
 
     // The profile popover's "Mention" lands in whichever composer is visible.
     useEffect(() => {
@@ -1063,6 +1069,8 @@ export function ThreadPane({
                 onEdit={(m, body) => void editMessage(m, body)}
                 onQuoteReply={quoteReply}
                 onForward={setForwarding}
+                onMakeTask={messageTasks.makeTaskFrom}
+                tasks={messageTasks.tasksFor(message)}
                 onToggleSave={toggleSave}
                 saved={savedIds.has(message.id)}
                 onOpenResponseChat={onOpenSession ? openResponse : undefined}
@@ -1456,6 +1464,7 @@ export function ThreadPane({
             {writable && forwarding && (
                 <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
             )}
+            {messageTasks.dialog}
             {writable && <PollDialogHost openRef={openPollRef} onSubmit={createPoll} />}
             <FindBanner
                 orgId={org.id}
@@ -1537,6 +1546,7 @@ export function ThreadPane({
                         hint: 'Create a poll — pick answers, votes tally live',
                         run: () => openPollRef.current?.(),
                     },
+                    messageTasks.taskCommand,
                     ...(topic
                         ? [
                               topic.archived

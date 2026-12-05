@@ -10,6 +10,7 @@ import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
+import { useMessageTasks } from '@/hooks/use-message-tasks'
 import { DayDivider, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
@@ -733,6 +734,10 @@ export function GeneralStream({
 
     /** The message being forwarded — non-null renders the destination dialog. */
     const [forwarding, setForwarding] = useState<spaces.Message | null>(null)
+    // Tasks from messages (2026-12-05, spaces-ux plans/message-to-task.md): ⋯ → Make a task, /task, and the chips.
+    const messageTasks = useMessageTasks({
+        orgId: org.id, orgAddress: org.address, space, selfMemberId: org.memberId, memberNames, spaceNames, writable,
+    })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
     const openPollRef = useRef<(() => void) | null>(null)
@@ -1147,6 +1152,8 @@ export function GeneralStream({
                 onEdit={(m, body) => void editMessage(m, body)}
                 onQuoteReply={quoteReply}
                 onForward={setForwarding}
+                onMakeTask={messageTasks.makeTaskFrom}
+                tasks={messageTasks.tasksFor(message)}
                 onToggleSave={toggleSave}
                 saved={savedIds.has(message.id)}
                 onRetryFailed={retryFailed}
@@ -1290,6 +1297,7 @@ export function GeneralStream({
             {writable && forwarding && (
                 <ForwardDialog org={org} space={space} message={forwarding} memberNames={memberNames} onClose={() => setForwarding(null)} />
             )}
+            {messageTasks.dialog}
             {writable && <PollDialogHost openRef={openPollRef} onSubmit={createPoll} />}
             {picking && (
                 <ThreadPickerDialog
@@ -1439,6 +1447,7 @@ export function GeneralStream({
                         hint: 'Create a poll — pick answers, votes tally live',
                         run: () => openPollRef.current?.(),
                     },
+                    messageTasks.taskCommand,
                     ...(jev ? [{
                         // /find (2026-09-24): Jev picks the message or thread the
                         // words describe and the app lands there; the banner walks
