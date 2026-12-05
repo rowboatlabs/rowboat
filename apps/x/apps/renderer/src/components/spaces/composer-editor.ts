@@ -7,6 +7,9 @@ import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Markdown } from 'tiptap-markdown'
 import { mentionToken, type MentionRef } from '@x/shared/dist/spaces.js'
+import { ReactNodeViewRenderer } from '@tiptap/react'
+import { pillText, type MentionAttrs } from '@/components/spaces/composer-mention'
+import { MentionView } from '@/components/spaces/mention-view'
 
 // The Spaces composer's TipTap setup. The editor is the input surface only —
 // markdown stays the wire format: tiptap-markdown parses drafts/seeds INTO
@@ -150,23 +153,9 @@ const ChatStarterKit = StarterKit.extend({
     },
 })
 
-type MentionKind = 'member' | 'space' | 'here' | 'rowboat'
-
-interface MentionAttrs {
-    kind: MentionKind
-    id: string | null
-    label: string
-}
-
 function refOf(attrs: MentionAttrs): MentionRef {
     if (attrs.kind === 'member' || attrs.kind === 'space') return { kind: attrs.kind, id: attrs.id ?? '', label: attrs.label }
     return { kind: attrs.kind }
-}
-
-/** The pill's text: `#Name` for a space reference, `@Name` for a person, `@here` / `@rowboat` for the fixed addresses. */
-function pillText(attrs: MentionAttrs): string {
-    if (attrs.kind === 'space') return `#${attrs.label}`
-    return `@${attrs.kind === 'member' ? attrs.label : attrs.kind}`
 }
 
 /**
@@ -240,6 +229,10 @@ export const MentionNode = Node.create({
     },
     renderText({ node }) {
         return pillText(node.attrs as MentionAttrs)
+    },
+    // 2026-12-05: drawn by a React view, so an agent's pill carries the caret to its options (agent-chip.tsx).
+    addNodeView() {
+        return ReactNodeViewRenderer(MentionView, { as: 'span' })
     },
     addStorage() {
         return {

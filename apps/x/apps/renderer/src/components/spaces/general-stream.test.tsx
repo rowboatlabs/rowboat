@@ -24,9 +24,10 @@ vi.mock('@/lib/spaces-my-threads', () => ({
     useMyThreads: () => ({ threads: [], loaded: true }), sessionsOf: () => [], useThreadListing: () => undefined, refreshMyThreads: vi.fn(), threadStatusLabel: () => '',
 }))
 vi.mock('@/components/spaces/composer', () => ({
-    Composer: ({ onSend, onDraftChange }: { onSend: (body: string) => void; onDraftChange?: (draft: string) => void }) => {
+    // The follow-up line rides on the composer since 2026-12-05.
+    Composer: ({ onSend, onDraftChange, above }: { onSend: (body: string) => void; onDraftChange?: (draft: string) => void; above?: import('react').ReactNode }) => {
         composer.onDraftChange = onDraftChange
-        return <button onClick={() => onSend('on it')}>Send</button>
+        return <>{above}<button onClick={() => onSend('on it')}>Send</button></>
     },
 }))
 vi.mock('@/hooks/use-follow-up-agent', () => ({

@@ -7,7 +7,12 @@ vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-models', () => ({ useModels: () => ({ groups: [], reasoningByKey: {}, defaultModel: null, catalogByProvider: {}, refresh: vi.fn() }) }))
 
 import { InvocationLines, SpaceInvocationsProvider } from './invocation-lines'
-import { AgentOptionsStrip } from './agent-options-strip'
+import { AgentOptionsCaret } from './agent-chip'
+import { AgentPicksContext, type AgentPicks } from './agent-picks'
+import { FollowUpLine } from './follow-up-line'
+import { composerExtensions, composerMarkdown } from './composer-editor'
+import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import { useEffect } from 'react'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
 
@@ -140,74 +145,72 @@ describe('InvocationLines', () => {
     })
 })
 
-describe('AgentOptionsStrip', () => {
-    it('offers a mentioned agent’s declared options and reports the pick', async () => {
+// An agent's options on the caret beside its name (2026-12-05; the strip under the box before).
+describe('AgentOptionsCaret', () => {
+    const agent = (id: string, displayName: string) => ({ id, displayName, role: 'member', kind: 'agent' }) as spaces.Member
+    function caret(member: spaces.Member, picks: Partial<AgentPicks> = {}, node = <AgentOptionsCaret agentId={member.id} />) {
         const onChange = vi.fn()
-        const echo = { id: 'echo', displayName: 'Echo', role: 'member', kind: 'agent' } as spaces.Member
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+        Element.prototype.scrollIntoView ??= () => {}
         render(
-            <SpaceRefsProvider refs={{ orgId: 'org-strip', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={names}>
-                    <SpaceProfilesProvider members={[echo]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Echo](#member:echo) fix it" values={{}} onChange={onChange} />
+            <SpaceRefsProvider refs={{ orgId: `org-caret-${Math.random()}`, orgAddress: 'x', spaceId: 'S' }}>
+                <SpaceMembersProvider members={new Map([[member.id, member.displayName]])}>
+                    <SpaceProfilesProvider members={[member]} here={new Set()} selfId="harsh">
+                        <AgentPicksContext.Provider value={{ values: {}, onChange, lastUsed: () => ({}), ...picks }}>{node}</AgentPicksContext.Provider>
                     </SpaceProfilesProvider>
                 </SpaceMembersProvider>
             </SpaceRefsProvider>,
         )
-        // The chat's model picker over the declared choices: open it, pick one.
-        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
-        Element.prototype.scrollIntoView ??= () => {}
+        return onChange
+    }
+
+    it('opens an agent’s declared options and reports the pick for this message', async () => {
+        const onChange = caret(agent('echo', 'Echo'))
+        fireEvent.click(await screen.findByRole('button', { name: "Echo's options" }))
         fireEvent.click(await screen.findByTitle('Echo Env'))
         fireEvent.click(await screen.findByRole('option', { name: /payments-api/ }))
         expect(onChange).toHaveBeenCalledWith({ echo: { environment: 'api' } })
     })
 
-    it('offers the options of the agent a thread reply follows up with, though the draft mentions no one (2026-10-29)', async () => {
-        const echo = { id: 'echo', displayName: 'Echo', role: 'member', kind: 'agent' } as spaces.Member
+    it('shows nothing outside a composer', async () => {
         render(
-            <SpaceRefsProvider refs={{ orgId: 'org-strip-follow', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={names}>
-                    <SpaceProfilesProvider members={[echo]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="and the tests?" values={{}} onChange={vi.fn()} followUpAgentId="echo" />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
+            <SpaceRefsProvider refs={{ orgId: 'org-caret-none', orgAddress: 'x', spaceId: 'S' }}>
+                <SpaceProfilesProvider members={[agent('echo', 'Echo')]} here={new Set()} selfId="harsh">
+                    <AgentOptionsCaret agentId="echo" />
+                </SpaceProfilesProvider>
             </SpaceRefsProvider>,
         )
-        expect(await screen.findByTitle('Echo Env')).toBeInTheDocument()
+        expect(screen.queryByRole('button')).toBeNull()
+        expect(invoke).not.toHaveBeenCalled()
     })
 
-    it('shows the owner’s defaults preselected, and sends an explicit off for a toggle that defaults on', async () => {
-        const onChange = vi.fn()
-        const coder = { id: 'coder', displayName: 'Coder', role: 'member', kind: 'agent' } as spaces.Member
-        render(
-            <SpaceRefsProvider refs={{ orgId: 'org-defaults', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={new Map([['coder', 'Coder']])}>
-                    <SpaceProfilesProvider members={[coder]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Coder](#member:coder) fix it" values={{}} onChange={onChange} />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
-            </SpaceRefsProvider>,
-        )
-        expect(await screen.findByTitle('Coder Env')).toHaveTextContent('Env: payments-api')
+    it('shows the usual settings, the thread’s last over the owner’s defaults, and a pick equal to them is no pick', async () => {
+        const onChange = caret(agent('coder', 'Coder'), { lastUsed: () => ({ environment: 'web' }) })
+        fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
+        expect(await screen.findByTitle('Coder Env')).toHaveTextContent('Env: web-app')
         const plan = screen.getByRole('button', { name: 'Plan first' })
         expect(plan).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(plan)
-        expect(onChange).toHaveBeenCalledWith({ coder: { plan_first: false } })
+        expect(onChange).toHaveBeenLastCalledWith({ coder: { plan_first: false } })
+        fireEvent.click(screen.getByTitle('Coder Env'))
+        fireEvent.click(await screen.findByRole('option', { name: /^web-app/ }))
+        expect(onChange).toHaveBeenLastCalledWith({})
+    })
+
+    it('marks picks made for this message, and goes back to the usual settings', async () => {
+        const onChange = caret(agent('coder', 'Coder'), { values: { coder: { plan_first: false } } })
+        const button = await screen.findByRole('button', { name: "Coder's options" })
+        expect(button).toHaveAttribute('data-changed')
+        expect(button).toHaveAttribute('title', 'Coder: Plan first off')
+        fireEvent.click(button)
+        expect(await screen.findByRole('button', { name: 'Plan first' })).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(screen.getByRole('button', { name: 'Back to the usual settings' }))
+        expect(onChange).toHaveBeenCalledWith({})
     })
 
     it('shows Model and Effort as one picker: the model on the pill, its effort on hover', async () => {
-        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
-        Element.prototype.scrollIntoView ??= () => {}
-        const onChange = vi.fn()
-        const claude = { id: 'claude', displayName: 'Claude', role: 'member', kind: 'agent' } as spaces.Member
-        render(
-            <SpaceRefsProvider refs={{ orgId: 'org-model', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={new Map([['claude', 'Claude']])}>
-                    <SpaceProfilesProvider members={[claude]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Claude](#member:claude) fix it" values={{}} onChange={onChange} />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
-            </SpaceRefsProvider>,
-        )
+        const onChange = caret(agent('claude', 'Claude'))
+        fireEvent.click(await screen.findByRole('button', { name: "Claude's options" }))
         const pill = await screen.findByTitle('Claude Model')
         expect(pill).toHaveTextContent('Model: default')
         expect(screen.queryByTitle('Claude Effort')).toBeNull() // no separate effort pill
@@ -216,6 +219,28 @@ describe('AgentOptionsStrip', () => {
         fireEvent.mouseEnter(await screen.findByRole('option', { name: /Haiku 4.5/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Max' }))
         expect(onChange).toHaveBeenCalledWith({ claude: { model: 'haiku-4-5', effort: 'max' } })
+    })
+
+    it('sits on an agent’s mention in the composer, which still writes the mention as its token', async () => {
+        const box: { editor: Editor | null } = { editor: null }
+        function Box() {
+            const editor = useEditor({ extensions: composerExtensions(() => ''), content: '[@Coder](#member:coder) and [@Harsh](#member:harsh) fix it' })
+            useEffect(() => {
+                box.editor = editor
+            })
+            return <EditorContent editor={editor} />
+        }
+        const onChange = caret(agent('coder', 'Coder'), {}, <Box />)
+        fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Plan first' }))
+        expect(onChange).toHaveBeenCalledWith({ coder: { plan_first: false } })
+        expect(screen.getAllByRole('button', { name: /options/ })).toHaveLength(1) // a person's pill has none
+        expect(composerMarkdown(box.editor!)).toBe('[@Coder](#member:coder) and [@Harsh](#member:harsh) fix it')
+    })
+
+    it('sits on the follow-up line, for the agent a reply that mentions no one goes to', async () => {
+        caret(agent('echo', 'Echo'), {}, <FollowUpLine agentId="echo" agentName="Echo" peopleOnly={false} onPeopleOnly={vi.fn()} />)
+        expect(await screen.findByRole('button', { name: "Echo's options" })).toBeInTheDocument()
     })
 })
 
