@@ -1,4 +1,4 @@
-import { ArrowRight, Check, FileArchive, Hash, Loader2, LockKeyhole, Search } from 'lucide-react'
+import { ArrowRight, Check, CircleCheck, FileArchive, Hash, Loader2, LockKeyhole, Search, TriangleAlert } from 'lucide-react'
 import { SlackImportGuide } from './slack-import-guide'
 import { SlackIcon } from '@/components/onboarding/provider-icons'
 import { useEffect, useRef, useState } from 'react'
@@ -59,28 +59,17 @@ function ChannelRow({ channel, selected, notice, onToggle }: {
     </label>
 }
 
-function ImportWarnings({ warnings }: { warnings: spaces.SlackImportPreview['warnings'] }) {
-    const groups = new Map<string, typeof warnings>()
-    for (const warning of warnings) {
-        const group = groups.get(warning.code)
-        if (group) group.push(warning)
-        else groups.set(warning.code, [warning])
-    }
-    if (!groups.size) return null
-    return <details className="rounded-lg border border-border px-3 py-2 text-sm">
-        <summary className="cursor-pointer">Review import warnings ({countLabel(groups.size, 'type')})</summary>
-        <div className="mt-2 max-h-44 divide-y divide-border overflow-y-auto text-xs">
-            {[...groups].map(([code, entries]) => <details key={code} className="py-1.5">
-                <summary className="cursor-pointer"><span className="capitalize">{code.replaceAll('_', ' ')}</span> · {entries.length.toLocaleString()}</summary>
-                <ul className="space-y-1 py-2 pl-4 text-muted-foreground">{entries.slice(0, 100).map((warning, i) => <li key={i} className="break-words">
-                    {warning.path}{warning.record !== undefined && ` (record ${warning.record})`} — {warning.detail}
-                </li>)}</ul>
-                {entries.length > 100 && <p className="pl-4 text-muted-foreground">Showing the first 100 occurrences.</p>}
-            </details>)}
-        </div>
+function ImportNotes({ warnings }: { warnings: spaces.SlackImportPreview['warnings'] }) {
+    const notes = spaces.slackImportNotes(warnings)
+    if (!notes.length) return null
+    return <details className="px-1 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">A few things won’t come across, which is normal for Slack exports. Nothing to fix.</summary>
+        <ul className="mt-1.5 space-y-0.5 pl-4">{notes.map(n => <li key={n.label}>{n.count.toLocaleString()} {n.label}</li>)}</ul>
     </details>
 }
 
+// 2026-12-06: the progress card leads with what is happening now, keeps the channel list
+// in view while it runs, and folds it away once the job is done.
 function ImportJob({ job, retry, onOpenSpace }: {
     job: spaces.SlackImportJob
     retry: (id: string) => void
@@ -88,22 +77,41 @@ function ImportJob({ job, retry, onOpenSpace }: {
 }) {
     const { status, count, detail, percent } = spaces.slackImportProgress(job)
     const active = job.status === 'queued' || job.status === 'running'
-    return <article className="min-w-0 space-y-2 rounded-lg border border-border p-4 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <h3 className="flex items-center gap-2 font-medium">{active && <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />}{status}</h3>
-            <span className="break-all text-xs text-muted-foreground">{job.workspace}</span>
+    const imported = job.channels.filter(c => c.status === 'imported').length
+    const title = spaces.slackImportJobTitle(job)
+    const Icon = active ? Loader2 : job.status === 'failed' ? TriangleAlert : CircleCheck
+    return <article className="min-w-0 overflow-hidden rounded-xl border border-border bg-background text-sm">
+        <div className="space-y-3 p-4">
+            <div className="flex items-start gap-3">
+                <span className={`grid size-9 shrink-0 place-items-center rounded-full ${job.status === 'failed' ? 'bg-destructive/10 text-destructive' : active ? 'bg-muted' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
+                    <Icon aria-hidden className={`size-4 ${active ? 'motion-safe:animate-spin' : ''}`} />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h3 className="font-medium">{status} <span className="font-normal text-muted-foreground">· {title.channels}</span></h3>
+                    <p className="break-all text-xs text-muted-foreground">{[job.workspace, title.started, !active && imported > 0 ? `${imported.toLocaleString()} of ${countLabel(job.channels.length, 'channel')} imported` : ''].filter(Boolean).join(' · ')}</p>
+                </div>
+                {active && <span className="text-sm font-medium tabular-nums">{percent}%</span>}
+            </div>
+            <Progress value={percent} aria-label={`Import progress for ${job.workspace}`} aria-valuetext={[count, detail].filter(Boolean).join('. ')} className={active ? 'h-2' : 'sr-only'} />
+            <p role="status" className="text-xs tabular-nums text-muted-foreground">{detail ? <>Now importing <span className="font-medium text-foreground">{detail}</span></> : count}</p>
+            {job.error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-destructive">{job.error}</p>}
+            {job.status === 'failed' && <Button variant="outline" size="sm" onClick={() => retry(job.id)}>Retry remaining channels</Button>}
         </div>
-        <Progress value={percent} aria-label={`Import progress for ${job.workspace}`} aria-valuetext={[count, detail].filter(Boolean).join('. ')} className="h-1.5" />
-        <p role="status" className="text-[13px] leading-[18px] tabular-nums text-muted-foreground">{count}{detail && <span className="block break-words">{detail}</span>}</p>
-        {job.error && <p role="alert" className="text-destructive">{job.error}</p>}
-        {job.status === 'failed' && <Button variant="outline" size="sm" onClick={() => retry(job.id)}>Retry remaining channels</Button>}
-        <details><summary className="cursor-pointer py-1">Channel details</summary>
-            <ul className="max-h-56 divide-y divide-border overflow-y-auto">{job.channels.map(c => <li key={c.id} className="flex items-center gap-2 py-1.5">
-                <span className="min-w-0 flex-1 break-all">#{c.name}</span><span className="text-xs capitalize text-muted-foreground">{c.status}</span>
-                {c.status !== 'pending' && onOpenSpace && <Button variant="link" size="sm" aria-label={`Open space for #${c.name}`} onClick={() => onOpenSpace(c.spaceId)}>Open space</Button>}
-            </li>)}</ul>
+        <details open={active} className="group border-t border-border">
+            <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Channels</summary>
+            <ul className="max-h-64 divide-y divide-border overflow-y-auto border-t border-border">{job.channels.map(c => {
+                const state = spaces.slackImportChannelState(job, c)
+                return <li key={c.id} className="flex items-center gap-3 px-4 py-2">
+                    <Hash aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                    <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${{ done: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', active: 'bg-muted text-foreground', error: 'bg-destructive/10 text-destructive', muted: 'text-muted-foreground' }[state.tone]}`}>
+                        {state.tone === 'active' && <Loader2 aria-hidden className="size-3 motion-safe:animate-spin" />}{state.tone === 'done' && <Check aria-hidden className="size-3" />}{state.label}
+                    </span>
+                    {c.status !== 'pending' && onOpenSpace && <Button variant="link" size="sm" className="h-auto px-0" aria-label={`Open space for #${c.name}`} onClick={() => onOpenSpace(c.spaceId)}>Open</Button>}
+                </li>
+            })}</ul>
         </details>
-        {job.warnings?.length > 0 && <ImportWarnings warnings={job.warnings} />}
+        {job.warnings?.length > 0 && <div className="border-t border-border px-3 py-2.5"><ImportNotes warnings={job.warnings} /></div>}
     </article>
 }
 
@@ -111,22 +119,26 @@ function countLabel(count: number, singular: string, plural = singular + 's') {
     return `${count.toLocaleString()} ${count === 1 ? singular : plural}`
 }
 
-export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace }: {
+export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace, selectAll }: {
     orgId: string
     open: boolean
+    selectAll?: boolean
     onOpenChange: (open: boolean) => void
     onOpenSpace: (orgId: string, spaceId: string) => void
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:max-w-4xl sm:p-5">
             <DialogHeader><DialogTitle className="flex items-center gap-3"><span className="rounded-xl border border-border bg-background p-2 shadow-sm"><SlackIcon className="size-5" /></span>Import from Slack</DialogTitle><DialogDescription className="sr-only">Choose a Slack export and the channels to import.</DialogDescription></DialogHeader>
-            <SlackImportPreviewPanel orgId={orgId} onOpenSpace={spaceId => { onOpenChange(false); onOpenSpace(orgId, spaceId) }} />
+            <SlackImportPreviewPanel orgId={orgId} selectAll={selectAll} onFinish={() => onOpenChange(false)} onOpenSpace={spaceId => { onOpenChange(false); onOpenSpace(orgId, spaceId) }} />
         </DialogContent>
     </Dialog>
 }
 
 // 2026-11-16: preview first, then explicit durable import; shared by creation and settings.
-export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string; onOpenSpace?: (spaceId: string) => void }) {
+// 2026-12-06: `selectAll` starts with every channel selected: importing a whole
+// workspace from the org menu, rather than picking channels for a new space.
+// `onFinish` closes the dialog around the panel; without one, Finish import returns to Upload.
+export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAll = false }: { orgId: string; onOpenSpace?: (spaceId: string) => void; onFinish?: () => void; selectAll?: boolean }) {
     const [step, setStep] = useState(0)
     const [people, setPeople] = useState<spaces.SlackPeoplePreview['people']>([])
     const [links, setLinks] = useState<Record<string, string>>({})
@@ -154,6 +166,8 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const [workspace, setWorkspace] = useState('')
     const [append, setAppend] = useState(false)
     const [jobs, setJobs] = useState<spaces.SlackImportJob[]>([])
+    // 2026-12-06: after Start import, Progress shows that job; earlier ones fold away. Recent imports shows them all.
+    const [focusJob, setFocusJob] = useState<string | null>(null)
     const [starting, setStarting] = useState(false)
     useEffect(() => {
         let disposed = false
@@ -179,7 +193,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
         try {
             const job = await window.ipc.invoke('spaces:startSlackImport', { orgId, bytes, workspace: workspace.trim().toLowerCase(), channelIds: [...selected], links: linkProfiles ? Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })) : [], existingChannels: append ? 'append' : 'skip' })
             setJobs(current => [job, ...current.filter(j => j.id !== job.id)])
-            setStep(3); setPeople([]); setBytes(''); setPreview(null); setSelected(new Set())
+            setFocusJob(job.id); setStep(3); setPeople([]); setBytes(''); setPreview(null); setSelected(new Set())
         } catch (err) { setError(err instanceof Error ? err.message : 'Could not start import.') }
         finally { setStarting(false) }
     }
@@ -215,6 +229,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
             const result = await window.ipc.invoke('spaces:previewSlackImport', { orgId, bytes })
             if (request !== generation.current) return
             setPreview(result); setBytes(bytes)
+            if (selectAll) setSelected(new Set(result.channels.map(c => c.id)))
         } catch (err) {
             if (request === generation.current) setError(err instanceof Error ? err.message : 'Could not preview this export.')
         } finally {
@@ -227,6 +242,12 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
     const steps = ['Upload', 'Channels', 'People', 'Progress']
     const canReview = selected.size > 0 && selected.size <= 100 && /^[a-z0-9][a-z0-9.-]{0,127}$/i.test(workspace.trim())
     const chosen = preview?.channels.filter(c => selected.has(c.id)) ?? []
+    const allShown = channels.length > 0 && channels.every(c => selected.has(c.id))
+    const toggleShown = () => setSelected(current => {
+        const next = new Set(current)
+        for (const c of channels) if (allShown) next.delete(c.id); else next.add(c.id)
+        return next
+    })
     const toggle = (id: string) => setSelected(current => {
         const next = new Set(current)
         if (next.has(id)) next.delete(id); else next.add(id)
@@ -237,7 +258,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
             {steps.map((title, index) => <li key={title} aria-current={step === index ? 'step' : undefined}
                 className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-1 py-2 text-xs font-medium sm:text-sm ${index === step ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`}>
                 <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] tabular-nums ${index === step ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
-                    {index < step && (index !== 2 || linkProfiles) ? <Check className="size-3" /> : index + 1}
+                    {index < step ? <Check className="size-3" /> : index + 1}
                 </span>{title}
             </li>)}
         </ol>
@@ -278,15 +299,19 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>{preview ? 'Replace ZIP' : 'Browse files'}</Button>
                 {busy && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" aria-hidden />Checking {filename}…</p>}
             </div>
-            {preview && <ImportWarnings warnings={preview.warnings} />}
+            {preview && <ImportNotes warnings={preview.warnings} />}
         </div>
         <div className="flex shrink-0 items-center justify-between empty:hidden">
-            {jobs.length > 0 && <Button variant="ghost" onClick={() => setStep(3)}>Recent imports</Button>}
+            {jobs.length > 0 && <Button variant="ghost" onClick={() => { setFocusJob(null); setStep(3) }}>Recent imports</Button>}
             {preview && <Button className="ml-auto" disabled={busy} onClick={() => setStep(1)}>Choose channels</Button>}
         </div></>}
         {step === 1 && preview && <fieldset disabled={busy || starting} className="contents">
             <legend className="sr-only">Choose channels</legend>
             <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto px-0.5">
+                {preview.channels.length > 0 && <div className="flex shrink-0 items-start gap-3 rounded-lg bg-muted/40 p-3 text-sm">
+                    <SlackIcon className="mt-0.5 size-5 shrink-0" />
+                    <div><p className="font-medium">{spaces.slackImportChannelsIntro(preview.channels.length).title}</p><p className="mt-0.5 text-muted-foreground">{spaces.slackImportChannelsIntro(preview.channels.length).detail}</p></div>
+                </div>}
                 <label className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium">Slack workspace domain<Input className="w-full flex-1 basis-40 sm:max-w-72" value={workspace} onChange={e => setWorkspace(e.target.value)} placeholder="team.slack.com" /></label>
                 {preview.channels.length === 0 ? <p>No supported channels were found in this export.</p> : <>
                     <div className="flex min-h-36 flex-col overflow-hidden rounded-xl border border-border bg-background [&>*:not([data-channel-list])]:shrink-0">
@@ -295,8 +320,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                                 <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                                 <Input aria-label="Search Slack channels" placeholder="Find channels…" className="bg-transparent pl-8" value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} />
                             </label>
-                            <Button variant="ghost" size="sm" disabled={!channels.length} onClick={() => setSelected(new Set([...selected, ...channels.map(c => c.id)]))}>{query ? 'Select matches' : 'Select all'}</Button>
-                            <Button variant="ghost" size="sm" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear</Button>
+                            <Button variant="ghost" size="sm" disabled={!channels.length} onClick={toggleShown}>{allShown ? (query ? 'Deselect matches' : 'Deselect all') : (query ? 'Select matches' : 'Select all')}</Button>
                         </div>
                         <div data-channel-list className="min-h-0 max-h-80 overflow-y-auto overscroll-contain">
                             <div className={`${channelColumns} sticky top-0 z-10 border-b border-border bg-[var(--rowboat-panel-soft)] px-3 py-2 text-xs font-medium text-muted-foreground sm:px-4`}>
@@ -325,6 +349,17 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                     {chosen.length > 100 && <p role="alert" className="text-sm text-destructive">Select 100 channels or fewer to start this import.</p>}
                     {append && <p className="text-xs text-muted-foreground">An organization admin can append new messages to a space they previously imported.</p>}
                 </div>}
+            </div>
+            <div className="flex shrink-0 items-center justify-between border-t border-border pt-2"><Button variant="ghost" onClick={() => setStep(0)}>Back</Button>
+                <Button disabled={!canReview} onClick={() => void reviewPeople()}>
+                    {busy ? 'Finding people…' : 'Next: People'}<ArrowRight aria-hidden />
+                </Button>
+            </div>
+        </fieldset>}
+        {step === 2 && <>
+            <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
+                <header className="shrink-0"><h3 className="text-xl font-semibold tracking-tight">People</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">Choose how the Slack authors in these channels appear in Rowboat.</p></header>
                 <fieldset className="shrink-0">
                     <legend className="mb-1 text-sm font-semibold">Profiles for this import</legend>
                     <div className="flex flex-wrap gap-x-5 gap-y-1">
@@ -335,21 +370,11 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                             </label>)}
                     </div>
                     <p className="text-xs text-muted-foreground">{linkProfiles
-                        ? 'Review email suggestions or choose a member for each sender.'
-                        : 'This skips People and keeps the original Slack authors.'}</p>
+                        ? 'Choose the links to approve when you start the import. Linked members join only channels whose exported roster includes them. Later email matches appear in Space settings → Imports.'
+                        : 'Messages keep their original Slack authors. You can link people later from a message or from Space settings → Imports.'}</p>
                 </fieldset>
-            </div>
-            <div className="flex shrink-0 items-center justify-between border-t border-border pt-2"><Button variant="ghost" onClick={() => setStep(0)}>Back</Button>
-                <Button disabled={!canReview} onClick={() => void (linkProfiles ? reviewPeople() : start())}>
-                    {busy ? 'Finding people…' : starting ? 'Starting…' : linkProfiles ? 'Review people' : 'Start import'}<ArrowRight aria-hidden />
-                </Button>
-            </div>
-        </fieldset>}
-        {step === 2 && <>
-            <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
-                <header className="shrink-0"><h3 className="text-xl font-semibold tracking-tight">Review people</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">Choose the links to approve when you start the import. Linked members join only channels whose exported roster includes them. Later email matches appear in Space settings → Imports.</p></header>
-                {people.length > 0 && <div className="flex min-h-24 flex-col overflow-hidden rounded-xl border border-border">
+                {linkProfiles && people.length === 0 && <p className="text-sm text-muted-foreground">No Slack people to link in these channels.</p>}
+                {linkProfiles && people.length > 0 && <div className="flex min-h-24 flex-col overflow-hidden rounded-xl border border-border">
                     <div aria-hidden className="flex justify-between border-b border-border bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground"><span>Slack author</span><span>After import</span></div>
                     <ul aria-label="Profile matches" className="min-h-0 max-h-80 divide-y divide-border overflow-y-auto overscroll-contain">
                     {people.slice(personPage * 50, (personPage + 1) * 50).map(person => {
@@ -371,13 +396,27 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace }: { orgId: string;
                     })}
                     </ul>
                 </div>}
-                {people.length > 50 && <div className="flex justify-between"><Button variant="ghost" size="sm" disabled={!personPage} onClick={() => setPersonPage(personPage - 1)}>Previous people</Button><Button variant="ghost" size="sm" disabled={(personPage + 1) * 50 >= people.length} onClick={() => setPersonPage(personPage + 1)}>Next people</Button></div>}
+                {linkProfiles && people.length > 50 && <div className="flex justify-between"><Button variant="ghost" size="sm" disabled={!personPage} onClick={() => setPersonPage(personPage - 1)}>Previous people</Button><Button variant="ghost" size="sm" disabled={(personPage + 1) * 50 >= people.length} onClick={() => setPersonPage(personPage + 1)}>Next people</Button></div>}
             </div>
             <div className="flex shrink-0 justify-between border-t border-border pt-2"><Button variant="ghost" disabled={starting} onClick={() => setStep(1)}>Back</Button><Button disabled={starting} onClick={() => void start()}>{starting ? 'Starting…' : 'Start import'}<ArrowRight aria-hidden /></Button></div>
         </>}
         {step === 3 && <>
-            <div className="min-h-0 space-y-2 overflow-y-auto">{jobs.map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)}</div>
-            <Button className="shrink-0 self-start" variant="outline" size="sm" onClick={() => setStep(0)}>Back to upload</Button>
+            <div className="min-h-0 space-y-2 overflow-y-auto">{(() => {
+                const current = focusJob ? jobs.find(job => job.id === focusJob) : undefined
+                if (!current) return jobs.map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)
+                const earlier = jobs.filter(job => job.id !== current.id)
+                return <>
+                    <ImportJob job={current} retry={retry} onOpenSpace={onOpenSpace} />
+                    {earlier.length > 0 && <details className="rounded-xl border border-border px-4 py-2.5 text-sm">
+                        <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Earlier imports ({earlier.length})</summary>
+                        <div className="mt-2.5 space-y-2">{earlier.map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)}</div>
+                    </details>}
+                </>
+            })()}</div>
+            <div className="flex shrink-0 items-center justify-between border-t border-border pt-2">
+                <Button variant="ghost" onClick={() => setStep(0)}>Import another export</Button>
+                <Button onClick={() => { setStep(0); setFocusJob(null); onFinish?.() }}>Finish import<Check aria-hidden /></Button>
+            </div>
         </>}
     </section>
 }

@@ -52,7 +52,7 @@ export default function SettingsScreen() {
       ) : null}
 
       {adminOrgs.length ? <Group label="Imports">
-        {adminOrgs.map((org, i) => <Row key={org.address} first={i === 0} onPress={() => router.push({ pathname: '/spaces/slack-import', params: { org: org.address, me: org.memberId } })}>
+        {adminOrgs.map((org, i) => <Row key={org.address} first={i === 0} onPress={() => router.push({ pathname: '/spaces/slack-import', params: { org: org.address, me: org.memberId, all: '1' } })}>
           <Text style={{ flex: 1, fontSize: 16, color: colors.label }}>Import from Slack{account.orgs!.length > 1 ? ` · ${org.address}` : ''}</Text>
           <Chevron />
         </Row>)}

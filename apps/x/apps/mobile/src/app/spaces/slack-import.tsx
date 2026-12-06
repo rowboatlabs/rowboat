@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { MAX_SLACK_ZIP_BYTES, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 import { spaces } from '@x/shared';
 import { PrimaryButton } from '@/components/grouped';
@@ -12,12 +12,14 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { useColors } from '@/theme/colors';
 
 export default function SlackImportScreen() {
-  const { org, me } = useLocalSearchParams<{ org: string; me: string }>();
+  const { org, me, all } = useLocalSearchParams<{ org: string; me: string; all?: string }>();
   const admin = useOrg(org)?.role === 'admin';
-  return admin ? <SlackImport key={org} org={org} me={me} /> : <Text>Only organization admins can manage Slack imports.</Text>;
+  return admin ? <SlackImport key={org} org={org} me={me} selectAll={all === '1'} /> : <Text>Only organization admins can manage Slack imports.</Text>;
 }
 
-function SlackImport({ org, me }: { org: string; me: string }) {
+// 2026-12-06: `selectAll` (the org-level entry in Settings) starts with every channel
+// selected, as the desktop's server menu does; New space starts with none.
+function SlackImport({ org, me, selectAll }: { org: string; me: string; selectAll: boolean }) {
   const client = useOrgClient(org);
   const colors = useColors();
   const [step, setStep] = useState(0);
@@ -34,6 +36,9 @@ function SlackImport({ org, me }: { org: string; me: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [append, setAppend] = useState(false);
   const [jobs, setJobs] = useState<SlackImportJob[]>([]);
+  // 2026-12-06: after Start import, Progress shows that job; earlier ones fold away, as on the desktop.
+  const [focusJob, setFocusJob] = useState<string | null>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const [operation, setOperation] = useState<'preview' | 'start' | 'retry' | null>(null);
   const busy = operation !== null;
@@ -60,6 +65,7 @@ function SlackImport({ org, me }: { org: string; me: string }) {
       const data = await file.bytes();
       const summary = await client.previewSlackImport(data);
       setBytes(await file.base64()); setPreview(summary);
+      if (selectAll) setSelected(summary.channels.map(c => c.id));
     } catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
   };
@@ -80,7 +86,7 @@ function SlackImport({ org, me }: { org: string; me: string }) {
     try {
       const job = await client.startSlackImport({ bytes, workspace: workspace.trim().toLowerCase(), channelIds: selected, links: Object.entries(links).filter(([,id]) => id).map(([userId, memberId]) => ({ userId, memberId })), existingChannels: append ? 'append' : 'skip' });
       setJobs(current => [job, ...current.filter(j => j.id !== job.id)]);
-      setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
+      setFocusJob(job.id); setShowEarlier(false); setStep(3); setPeople([]); setLinks({}); setBytes(''); setPreview(null); setSelected([]); markSpacesChanged(org);
     } catch (e) { setError(friendlyError(e)); }
     finally { setOperation(null); }
   };
@@ -93,25 +99,40 @@ function SlackImport({ org, me }: { org: string; me: string }) {
   const linkedCount = Object.values(links).filter(Boolean).length;
   const label = { color: colors.label, fontSize: 15 };
   const input = { ...label, padding: 12, borderRadius: 10, backgroundColor: colors.card };
+  // 2026-12-06: as on the desktop, the card says what is happening now and lists the channels
+  // while the job runs; once it ends they fold behind "Show channels".
   const renderJob = (job: SlackImportJob) => {
     const { status, count, detail, percent } = spaces.slackImportProgress(job);
     const active = job.status === 'queued' || job.status === 'running';
-    return <View key={job.id} style={{ gap: 8, padding: 12, borderRadius: 10, backgroundColor: colors.card }}>
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        {active && <ActivityIndicator color={colors.label} size="small" />}
-        <Text style={{ ...label, fontWeight: '600', flex: 1 }}>{status}</Text>
+    const imported = job.channels.filter(c => c.status === 'imported').length;
+    const title = spaces.slackImportJobTitle(job);
+    const showChannels = active || expandedJob === job.id;
+    return <View key={job.id} style={{ gap: 10, padding: 14, borderRadius: 12, backgroundColor: colors.card }}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        {active ? <ActivityIndicator color={colors.label} size="small" /> : <Text style={{ ...label, color: job.status === 'failed' ? colors.destructive : colors.label }}>{job.status === 'failed' ? '!' : '✓'}</Text>}
+        <View style={{ flex: 1 }}>
+          <Text style={{ ...label, fontWeight: '600' }}>{status} <Text style={{ fontWeight: '400', color: colors.secondaryLabel }}>· {title.channels}</Text></Text>
+          <Text style={{ color: colors.secondaryLabel, fontSize: 13 }}>{[job.workspace, title.started, !active && imported > 0 ? `${imported} of ${job.channels.length} imported` : ''].filter(Boolean).join(' · ')}</Text>
+        </View>
+        {active && <Text style={{ ...label, fontVariant: ['tabular-nums'] }}>{percent}%</Text>}
       </View>
-      <Text style={{ color: colors.secondaryLabel }}>{job.workspace}</Text>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={`Import progress for ${job.workspace}`} accessibilityValue={{ min: 0, max: 100, now: percent, text: [count, detail].filter(Boolean).join('. ') }} style={{ height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.separator }}>
+      {active && <View accessible accessibilityRole="progressbar" accessibilityLabel={`Import progress for ${job.workspace}`} accessibilityValue={{ min: 0, max: 100, now: percent, text: [count, detail].filter(Boolean).join('. ') }} style={{ height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.separator }}>
         <View style={{ width: `${percent}%`, height: '100%', backgroundColor: colors.accent }} />
-      </View>
-      <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryLabel }}>{count}{detail && `\n${detail}`}</Text>
+      </View>}
+      <Text accessibilityLiveRegion="polite" style={{ color: colors.secondaryLabel, fontSize: 13 }}>{detail ? `Now importing ${detail}` : count}</Text>
       {job.error && <Text style={{ color: colors.destructive }}>{job.error}</Text>}
       {job.status === 'failed' && <PrimaryButton label="Retry remaining channels" busy={busy} onPress={() => void retry(job.id)} />}
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedJob === job.id }} onPress={() => setExpandedJob(expandedJob === job.id ? null : job.id)} style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={label}>{expandedJob === job.id ? 'Hide channel details' : 'Show channel details'}</Text>
-      </Pressable>
-      {expandedJob === job.id && job.channels.map(c => <Pressable key={c.id} disabled={c.status === 'pending'} onPress={() => { markSpacesChanged(org); router.push({ pathname: '/spaces/chat', params: { org, me, space: c.spaceId, title: c.name } }); }}><Text style={label}>#{c.name} · {c.status}{c.status !== 'pending' ? ' →' : ''}</Text></Pressable>)}
+      {!active && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showChannels }} onPress={() => setExpandedJob(showChannels ? null : job.id)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={{ ...label, fontWeight: '600', color: colors.accent }}>{showChannels ? 'Hide channels' : 'Show channels'}</Text>
+      </Pressable>}
+      {showChannels && job.channels.map(c => {
+        const state = spaces.slackImportChannelState(job, c);
+        return <Pressable key={c.id} disabled={c.status === 'pending'} accessibilityRole={c.status === 'pending' ? undefined : 'link'} onPress={() => { markSpacesChanged(org); router.push({ pathname: '/spaces/chat', params: { org, me, space: c.spaceId, title: c.name } }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }}>
+          <Text numberOfLines={1} style={{ ...label, flex: 1 }}>#{c.name}</Text>
+          <Text style={{ fontSize: 13, color: state.tone === 'error' ? colors.destructive : state.tone === 'muted' ? colors.tertiaryLabel : colors.secondaryLabel }}>{state.tone === 'done' ? '✓ ' : ''}{state.label}{c.status !== 'pending' ? '  →' : ''}</Text>
+        </Pressable>;
+      })}
+      {job.warnings?.length > 0 && <Text style={{ color: colors.tertiaryLabel, fontSize: 12 }}>A few things didn’t come across, which is normal for Slack exports.</Text>}
     </View>;
   };
   return <ScrollView style={{ flex: 1, backgroundColor: colors.groupedBackground }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
@@ -124,13 +145,24 @@ function SlackImport({ org, me }: { org: string; me: string }) {
       <Text style={label}>Choose the Slack workspace and its JSON export.</Text>
       <TextInput accessibilityLabel="Slack workspace domain" placeholder="team.slack.com" placeholderTextColor={colors.tertiaryLabel} autoCapitalize="none" autoCorrect={false} style={input} value={workspace} onChangeText={setWorkspace} />
       <PrimaryButton label="Choose Slack export ZIP" busy={busy} onPress={() => void pick()} />
-      {preview && <Text style={label}>{preview.channels.length} channels · {preview.records.accepted} accepted records · {preview.records.skipped} skipped</Text>}
-      {preview?.warnings.slice(0,100).map((w,i) => <Text key={i} style={{color:colors.secondaryLabel}}>{w.path}: {w.detail}</Text>)}
+      {preview && <Text style={label}>{preview.channels.length} channels · {preview.records.accepted.toLocaleString()} records ready</Text>}
+      {preview && spaces.slackImportNotes(preview.warnings).length > 0 && <Text style={{color:colors.secondaryLabel, fontSize: 13}}>A few things won’t come across, which is normal for Slack exports. Nothing to fix.{'\n'}{spaces.slackImportNotes(preview.warnings).map(n => `${n.count.toLocaleString()} ${n.label}`).join('\n')}</Text>}
       <PrimaryButton label="Choose channels" disabled={busy || !preview || !/^[a-z0-9][a-z0-9.-]{0,127}$/i.test(workspace.trim())} onPress={() => setStep(1)} />
-      {jobs.length > 0 && <PrimaryButton label="Recent imports" onPress={() => setStep(3)} />}
+      {jobs.length > 0 && <PrimaryButton label="Recent imports" onPress={() => { setFocusJob(null); setStep(3); }} />}
     </>}
     {step === 1 && preview && <>
+      {preview.channels.length > 0 && <View style={{ padding: 14, borderRadius: 12, backgroundColor: colors.card, gap: 4 }}>
+        <Text style={{ ...label, fontWeight: '600' }}>{spaces.slackImportChannelsIntro(preview.channels.length).title}</Text>
+        <Text style={{ color: colors.secondaryLabel }}>{spaces.slackImportChannelsIntro(preview.channels.length).detail}</Text>
+      </View>}
       <TextInput accessibilityLabel="Search channels" placeholder="Search channels" placeholderTextColor={colors.tertiaryLabel} style={input} value={query} onChangeText={text => { setQuery(text); setPage(0); }} />
+      {(() => {
+        const shown = preview.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => c.id);
+        const allShown = shown.length > 0 && shown.every(id => selected.includes(id));
+        return <Pressable disabled={busy || !shown.length} accessibilityRole="button" onPress={() => setSelected(ids => allShown ? ids.filter(id => !shown.includes(id)) : [...new Set([...ids, ...shown])])}>
+          <Text style={{ ...label, fontWeight: '600', color: colors.accent }}>{allShown ? (query ? 'Deselect matches' : 'Deselect all') : (query ? 'Select matches' : 'Select all')} · {selected.length} selected</Text>
+        </Pressable>;
+      })()}
       {preview.channels.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).slice(page * 50, (page + 1) * 50).map(c => <Pressable key={c.id} disabled={busy} accessibilityRole="checkbox" accessibilityState={{ checked: selected.includes(c.id) }} onPress={() => setSelected(ids => ids.includes(c.id) ? ids.filter(id => id !== c.id) : [...ids, c.id])} style={{ padding: 12, borderRadius: 10, backgroundColor: colors.card }}>
         <Text style={label}>{selected.includes(c.id) ? '☑' : '☐'} #{c.name} · {c.messages} messages / {c.replies} replies</Text>
         <Text style={{ color: colors.secondaryLabel }}>{c.private ? 'Private' : 'Public'}{c.archived ? ' · Archived' : ''}</Text>
@@ -179,8 +211,20 @@ function SlackImport({ org, me }: { org: string; me: string }) {
       <PrimaryButton label="Start import" busy={busy} disabled={busy} onPress={() => void start()} />
       <PrimaryButton label="Back" disabled={busy} onPress={() => setStep(1)} />
     </>}
-    {step === 3 && <PrimaryButton label="Back to upload" onPress={() => setStep(0)} />}
-    {step === 3 && jobs.map(renderJob)}
+    {step === 3 && (() => {
+      const current = focusJob ? jobs.find(job => job.id === focusJob) : undefined;
+      if (!current) return jobs.map(renderJob);
+      const earlier = jobs.filter(job => job.id !== current.id);
+      return <>
+        {renderJob(current)}
+        {earlier.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showEarlier }} onPress={() => setShowEarlier(!showEarlier)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ ...label, fontWeight: '600', color: colors.accent }}>{showEarlier ? 'Hide earlier imports' : `Earlier imports (${earlier.length})`}</Text>
+        </Pressable>}
+        {showEarlier && earlier.map(renderJob)}
+      </>;
+    })()}
+    {step === 3 && <PrimaryButton label="Finish import" onPress={() => router.back()} />}
+    {step === 3 && <Pressable accessibilityRole="button" onPress={() => setStep(0)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ ...label, color: colors.accent }}>Import another export</Text></Pressable>}
   </ScrollView>;
 }
 

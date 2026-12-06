@@ -35,8 +35,8 @@ export function SlackImportGuide() {
                         <ol className="list-decimal space-y-2 pl-5">
                             <li>Open <strong>New space → Import from Slack</strong>, or <strong>Space settings → Imports</strong> to import later.</li>
                             <li>Drop the ZIP into the upload area or select Browse files to preview it.</li>
-                            <li>Read any preview warnings, then select Choose channels. Enter your Slack workspace domain and select the channels you want. Each selected channel becomes its own space, even when you start from an existing space’s settings.</li>
-                            <li>Choose Keep Slack profiles or Link Rowboat profiles to review senders. Choose the Rowboat member for each link you approve, then select Start import. You can leave this screen while it runs.</li>
+                            <li>Select Choose channels. Enter your Slack workspace domain and select the channels you want. Each selected channel becomes its own space, even when you start from an existing space’s settings.</li>
+                            <li>Select Next: People, then choose Keep Slack profiles or Link Rowboat profiles to review senders. Choose the Rowboat member for each link you approve, then select Start import. You can leave this screen while it runs.</li>
                             <li>Return to Recent imports to check progress, open imported spaces, or retry unfinished channels after a failure.</li>
                         </ol>
                     </section>

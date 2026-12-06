@@ -512,6 +512,52 @@ export function slackAccountStatus(deactivated: boolean | null) {
   return deactivated ? 'Deactivated in Slack' : 'Active in Slack';
 }
 
+// 2026-12-06: preview warnings are expected in any real export and need no action,
+// so both clients show one calm note with plain-language counts, not codes and paths.
+const SLACK_IMPORT_NOTES: Record<string, string> = {
+  unsupported_subtype: 'channel events such as joins and topic changes',
+  unknown_author: 'people from outside the workspace, kept under their Slack ID',
+  unavailable_file: 'files Slack no longer links to, kept as their names',
+  unsupported_file: 'direct messages and other files that aren’t channels',
+  missing_parent: 'replies whose thread began before the export',
+  missing_text: 'messages with no text',
+};
+
+export function slackImportNotes(warnings: readonly { code: string }[]) {
+  const counts = new Map<string, number>();
+  for (const { code } of warnings) {
+    const label = SLACK_IMPORT_NOTES[code] ?? 'other records Slack exported in a form Rowboat can’t read';
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+}
+
+// 2026-12-06: the channel step opens by saying what it lists and what importing does,
+// so the list reads as "here they are", not as a form to fill in.
+export function slackImportChannelsIntro(count: number) {
+  return {
+    title: count === 1 ? 'Here’s the channel from your Slack export' : `Here are the ${count} channels from your Slack export`,
+    detail: 'We’ll import the ones you select, each as its own space, with its messages and threads.',
+  };
+}
+
+// 2026-12-06: a job is named by its channels and start time, so two imports from the
+// same workspace never look alike in the progress list.
+export function slackImportJobTitle(job: import('@rowboat/spaces-protocol').SlackImportJob) {
+  const names = job.channels.map(channel => `#${channel.name}`);
+  const channels = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  const started = new Date(job.createdAt);
+  return { channels: channels || 'No channels', started: Number.isNaN(started.getTime()) ? '' : `Started ${started.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` };
+}
+
+// 2026-12-06: one word per channel in the progress list; "skipped" means it was imported before.
+export function slackImportChannelState(job: import('@rowboat/spaces-protocol').SlackImportJob, channel: import('@rowboat/spaces-protocol').SlackImportJob['channels'][number]) {
+  if (channel.status === 'imported') return { label: 'Imported', tone: 'done' as const };
+  if (channel.status === 'skipped') return { label: 'Already imported', tone: 'muted' as const };
+  if (job.currentChannel?.id === channel.id && job.status !== 'failed') return { label: 'Importing', tone: 'active' as const };
+  return { label: job.status === 'failed' ? 'Not imported' : 'Waiting', tone: job.status === 'failed' ? 'error' as const : 'muted' as const };
+}
+
 export function slackImportProgress(job: import('@rowboat/spaces-protocol').SlackImportJob) {
   const finished = job.channels.filter(channel => channel.status !== 'pending').length;
   const total = job.channels.length;
