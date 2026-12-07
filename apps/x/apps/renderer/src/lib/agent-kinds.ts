@@ -735,3 +735,43 @@ export function agentSetup(id: string): AgentSetup {
 export function setupFor(member: { agentKind?: string; agentConnection?: string }): AgentSetup {
     return AGENT_SETUPS.find((setup) => setup.connection === member.agentConnection && setup.kinds.includes(member.agentKind ?? '')) ?? CUSTOM_SETUP
 }
+
+/**
+ * The agent-first picker (2026-12-07, Arjun): New agent lists the agents, and
+ * under each the places it can run, instead of asking first whether Rowboat
+ * runs it or you bring it. `rowboat` is Rowboat's own Maritime (MANAGED_KINDS
+ * the org's Harbor offers); every other place is a setup that lists the kind.
+ */
+export const ROWBOAT_RUNS_IT = 'rowboat'
+const PICKER_KINDS = ['hermes', 'claude-code', 'codex', 'openclaw', 'cursor', 'opencode', 'pi', 'muse-code', 'custom'] as const
+const PICKER_BLURBS: Record<string, string> = {
+    hermes: 'A general agent with tools, memory and skills',
+    'claude-code': 'Anthropic’s coding agent',
+    codex: 'OpenAI’s coding agent',
+    openclaw: 'An open-source personal agent',
+    cursor: 'Cursor’s coding agent',
+    opencode: 'An open-source coding agent',
+    pi: 'A minimal coding agent',
+    'muse-code': 'Meta’s coding agent',
+    custom: 'Anything that speaks the agent contract',
+}
+/** A place's name on the picker, where the setup's own reads wrong under an agent's name. */
+const PLACE_LABELS: Record<string, string> = { [ROWBOAT_RUNS_IT]: 'Rowboat cloud', local: 'This computer', hermes: 'Your own server', custom: 'Set up by hand' }
+
+export type AgentChoice = { kind: string; label: string; blurb: string; places: Array<{ id: string; label: string }> }
+
+/** The picker's agents, in order, each with the places it runs; an agent with none here is left out. */
+export function agentChoices({ managedKinds, local }: { managedKinds: readonly string[]; local: boolean }): AgentChoice[] {
+    return PICKER_KINDS.map((kind) => {
+        const places = [
+            ...(managedKinds.includes(kind) ? [ROWBOAT_RUNS_IT] : []),
+            ...AGENT_SETUPS.filter((setup) => !setup.bot && (local || !setup.local) && setup.kinds.includes(kind)).map((setup) => setup.id),
+        ]
+        return {
+            kind,
+            label: kind === 'custom' ? 'Custom agent' : kindInfo(kind).label,
+            blurb: PICKER_BLURBS[kind] ?? '',
+            places: places.map((id) => ({ id, label: PLACE_LABELS[id] ?? agentSetup(id).label })),
+        }
+    }).filter((choice) => choice.places.length > 0)
+}

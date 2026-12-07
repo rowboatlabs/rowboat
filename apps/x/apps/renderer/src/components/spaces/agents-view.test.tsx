@@ -161,21 +161,20 @@ describe('AgentsView', () => {
         expect(screen.queryByRole('button', { name: 'Ro options' })).toBeNull()
     })
 
-    it('New agent asks where it runs; Cancel on the next screen closes it, Back returns to the question', async () => {
+    it('New agent lists the agents; a place leads to its form, and Cancel there closes it', async () => {
         show()
         await screen.findByText('Herald')
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
-        // The simple first screen (2026-12-05); the question is behind Advanced setup.
-        fireEvent.click(await screen.findByRole('button', { name: 'Advanced setup' }))
-        expect(await screen.findByText('Where should it run?')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: /^Connect one you already run/ }))
-        expect(await screen.findByRole('radiogroup', { name: 'How it connects' })).toBeInTheDocument()
+        // Agent first (2026-12-07): opened from here, the list has no Back.
+        expect(await screen.findByRole('heading', { name: 'Add an agent' })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Claude Code on This computer' }))
+        expect(await screen.findByRole('heading', { name: 'Claude Code on this computer' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-        expect(await screen.findByText('Where should it run?')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: /^On this computer/ }))
-        expect(await screen.findByRole('heading', { name: 'Run an agent on this computer' })).toBeInTheDocument()
+        fireEvent.click(await screen.findByRole('button', { name: 'Hermes on Your own server' }))
+        expect(await screen.findByRole('heading', { name: 'Hermes on your own server' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Run an agent on this computer' })).toBeNull())
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Hermes on your own server' })).toBeNull())
     })
 
     it('the card names the ways it offers; Rowboat runs it only when the org’s Harbor creates agents', async () => {
@@ -187,10 +186,8 @@ describe('AgentsView', () => {
         show()
         expect(await screen.findByText('On this computer, run by Rowboat, or one you already run')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Advanced setup' }))
-        fireEvent.click(await screen.findByRole('button', { name: /^Rowboat runs it/ }))
-        const kinds = await screen.findByRole('radiogroup', { name: 'Agent' })
-        expect(within(kinds).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Hermes', 'Claude Code', 'Codex'])
+        await screen.findByRole('heading', { name: 'Add an agent' })
+        await waitFor(() => expect(screen.getAllByRole('button', { name: /on Rowboat cloud$/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Hermes on Rowboat cloud', 'Claude Code on Rowboat cloud', 'Codex on Rowboat cloud']))
     })
 
     it('leaves Ro out while an admin has it off (2026-10-30)', async () => {

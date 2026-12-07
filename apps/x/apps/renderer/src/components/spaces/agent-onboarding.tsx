@@ -10,8 +10,10 @@ import { cn } from '@/lib/utils'
 // on, and Rowboat picks the rest: general work is Hermes, unnamed; coding asks
 // Codex or Claude Code, since people have a preference there, and says which
 // can use a ChatGPT subscription. Nothing is recommended or preselected. The
-// screens before it stay as they were behind Advanced setup. This file holds
-// the pieces; agents-dialog.tsx holds the screens.
+// screens before it stay as they were behind Advanced setup. Since 2026-12-07
+// New agent opens on a list of agents instead, and Rowboat cloud there leads to
+// the last two steps (agents-dialog.tsx, Agent first). This file holds the
+// pieces; agents-dialog.tsx holds the screens.
 
 /** The Rowboat mark, for what Rowboat itself runs. `BASE_URL` is `./` on the desktop and `/` on the web. */
 export function RowboatMark({ className }: { className?: string }) {

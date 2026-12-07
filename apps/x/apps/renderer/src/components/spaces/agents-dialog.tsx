@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Code2, Hash, KeyRound, Loader2, MessageSquare, Plus, Sparkles, UserRound, Zap } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, Loader2, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
 import { ConnectIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
 import { ChoiceRow, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
-import { readiness, type Funding, type PendingKey, type Purpose } from '@/lib/agent-onboarding'
+import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { applyProfileUpdate, refreshMembers, refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { AGENT_SETUPS, KINDS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, PLATFORMS, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentSetup, type Logo } from '@/lib/agent-kinds'
+import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -65,16 +65,22 @@ import { cn } from '@/lib/utils'
 // asks Codex or Claude Code. Its last screen follows the agent to ready and
 // does what is left (the key, or the ChatGPT sign-in). The chooser and forms
 // above are unchanged behind Advanced setup. Pieces in agent-onboarding.tsx.
+//
+// Agent first (2026-12-07, Arjun): New agent lists the agents (Hermes, Claude
+// Code, Codex, …) and under each the places it runs (lib/agent-kinds.ts
+// agentChoices). A place leads to that pair's form with nothing left to pick:
+// Rowboat cloud to the simple flow's last two steps, any other to Add with its
+// setup and kind fixed. It replaces both doors, the "where does it run"
+// screens and Advanced setup; environment variables stay on the agent's page.
 
-type SimpleStep = 'purpose' | 'kind' | 'funding' | 'name'
+type SimpleStep = 'funding' | 'name'
 type Screen =
     | { name: 'list' }
     | { name: 'start' }
-    | { name: 'bring' }
-    | { name: 'choose' }
     | { name: 'simple'; step: SimpleStep }
     | { name: 'ready'; agentId: string; funding: Funding; spaceNames: string[] }
-    | { name: 'add'; bot: boolean; local?: boolean }
+    // `picked`: reached from the agent list, so its setup and kind are fixed.
+    | { name: 'add'; bot: boolean; local?: boolean; picked?: boolean }
     | { name: 'create' }
     | { name: 'connect'; agentId: string; agentName: string; secret: string; setupId: string; kind: string; instance?: string }
     | { name: 'agent'; agentId: string }
@@ -119,44 +125,41 @@ function Footer({ children }: { children: ReactNode }) {
     return <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">{children}</div>
 }
 
-/**
- * One way to get an agent, on the chooser (2026-10-28): its icon, what it is
- * in a line, and the marks of what it runs.
- */
-function PathRow({ icon, title, note, logos = [], more, onClick }: {
-    icon: ReactNode
-    title: string
-    note: string
-    logos?: ReadonlyArray<Logo | undefined>
-    /** How many more it offers than the marks shown. */
-    more?: number
-    onClick: () => void
-}) {
+/** Where an agent runs, as a chip's mark: Rowboat's own, this computer, your own server, by hand, or the platform's logo. */
+function PlaceMark({ id }: { id: string }) {
+    if (id === ROWBOAT_RUNS_IT) return <RowboatMark className="size-4 rounded-xs" />
+    if (id === 'local') return <ThisComputerIcon className="size-4" />
+    if (id === 'hermes') return <Server className="size-3.5" />
+    if (id === 'custom') return <ConnectIcon className="size-4" />
+    return <AgentLogo logo={agentSetup(id).logo} className="size-4 rounded-xs" />
+}
+
+/** One agent on the New agent list (2026-12-07): its mark, what it is, and a chip for each place it runs. */
+function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (place: string) => void }) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="group flex w-full items-center gap-4 rounded-lg border border-border bg-fill-soft px-4 py-3.5 text-left transition-colors hover:border-input hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-        >
-            <span className="shrink-0 text-foreground/80">{icon}</span>
-            <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-foreground">{title}</span>
-                <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{note}</span>
-            </span>
-            {/* Overlapping marks, each whole on its own tile; the ring is the row's own grey, so they read as cut-outs. */}
-            <span className="hidden shrink-0 items-center pl-1.5 sm:flex" aria-hidden>
-                {logos.map((logo, i) => (
-                    <span
-                        key={i}
-                        className="-ml-1.5 flex size-6 items-center justify-center rounded-md bg-raised p-[3px] shadow-[0_0_0_1px_var(--border)] ring-2 ring-fill-soft transition-colors group-hover:ring-muted"
-                    >
-                        <AgentLogo logo={logo} className="size-full rounded-xs object-contain" />
-                    </span>
-                ))}
-                {more ? <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">+{more}</span> : null}
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
-        </button>
+        <li className="flex items-start gap-3 rounded-lg border border-border bg-fill-soft px-3 py-2.5">
+            <AgentLogo logo={choice.kind === 'custom' ? undefined : kindInfo(choice.kind).logo} className="size-7" />
+            <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-foreground">
+                    {choice.label}
+                    <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
+                </div>
+                <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
+                    {choice.places.map((place) => (
+                        <button
+                            key={place.id}
+                            type="button"
+                            aria-label={`${choice.label} on ${place.label}`}
+                            onClick={() => onPick(place.id)}
+                            className="flex items-center gap-1.5 rounded-md border border-border bg-raised px-2 py-1 text-xs font-medium text-foreground transition-colors hover:border-input hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                            <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
+                            {place.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </li>
     )
 }
 
@@ -373,20 +376,19 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const [anthropicKey, setAnthropicKey] = useState('')
     const [envText, setEnvText] = useState('')
     const [envOpen, setEnvOpen] = useState(false)
-    // The simple flow's answers: what it is for, what it runs on, and a key for a kind that takes it once its machine is up.
-    const [purpose, setPurpose] = useState<Purpose | null>(null)
+    // The simple flow's answers: what it runs on, and a key for a kind that takes it once its machine is up.
     const [funding, setFunding] = useState<Funding | null>(null)
     const [llmProvider, setLlmProvider] = useState<spaces.LlmProvider>('openai')
     const [llmKey, setLlmKey] = useState('')
     const [pendingKey, setPendingKey] = useState<PendingKey | null>(null)
-    // Which first screen the forms were reached from, so Back returns there.
-    const [advanced, setAdvanced] = useState(false)
     // Add bot offers the bots, Add agent the rest; until the person picks, the first, and its first kind.
     const addingBot = screen.name === 'add' && screen.bot
     // On this computer is its own path from the chooser (2026-10-28); Connect offers everything else you run.
     const addingLocal = screen.name === 'add' && screen.local === true && LOCAL_RUNTIME
+    // Picked from the agent list (2026-12-07): its one setup and kind, nothing to choose.
+    const picked = screen.name === 'add' && screen.picked === true
     // A setup card asks for one way of reaching it: only that one is offered.
-    const offered = AGENT_SETUPS.filter((k) => (request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
+    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
     const setup = offered.find((k) => k.id === chosen) ?? offered[0]!
     // An agent that is one platform instance (Agent37) runs whatever its instance runs.
     const kind = setup.bindsInstance ? instance?.kind ?? setup.kinds[0]! : chosenKind && setup.kinds.includes(chosenKind) ? chosenKind : setup.kinds[0]!
@@ -450,11 +452,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setPersonal(false)
         setProfileTitle('')
         setProfileInstructions('')
-        setPurpose(null)
         setFunding(null)
         setLlmProvider('openai')
         setLlmKey('')
-        setScreen(simple ? { name: 'simple', step: 'purpose' } : { name: 'create' })
+        setScreen(simple ? { name: 'simple', step: 'funding' } : { name: 'create' })
     }, [])
 
     // What the super agent asked for, filled in: the kind and name, its one space, no DM; the owner gives the rest.
@@ -487,7 +488,6 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     // the open agent's page, reloaded it and put it back on Overview.
     const opened = useEffectEvent(() => {
         setRequest(null)
-        setAdvanced(false)
         setPendingKey(null)
         if (startApproval) startRequest(startApproval)
         else if (startName === 'add') startAdding(startBot)
@@ -509,33 +509,39 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         if (open) opened()
     }, [open, startName, startBot, startAgentId, startApprovalId, org.id])
 
-    // Back to the chooser from one of its paths, else to the list, or out of the dialog when it was opened past the list.
+    // Back to the agent list from a form it led to, else to the list of agents you have, or out of the dialog when it was opened past it.
     const fromChooser = (screen.name === 'add' && !screen.bot) || screen.name === 'create'
     const viaStart = start?.name === 'choose' || !start
     const back = () => {
-        // The forms go back to the screen that led to them: the old chooser under Advanced setup, else the simple doors.
-        if (fromChooser && viaStart) setScreen(advanced ? { name: 'choose' } : screen.name === 'add' && LOCAL_RUNTIME ? { name: 'bring' } : { name: 'start' })
-        else if ((screen.name === 'choose' || screen.name === 'bring') && viaStart) setScreen({ name: 'start' })
-        else if (screen.name === 'simple' && viaStart) {
-            const step = screen.step
-            if (step === 'purpose') setScreen({ name: 'start' })
-            else if (step === 'kind') setScreen({ name: 'simple', step: 'purpose' })
-            else if (step === 'funding') setScreen({ name: 'simple', step: purpose === 'coding' ? 'kind' : 'purpose' })
-            else setScreen({ name: 'simple', step: 'funding' })
-        } else if (start) onOpenChange(false)
+        if ((fromChooser || (screen.name === 'simple' && screen.step === 'funding')) && viaStart) setScreen({ name: 'start' })
+        else if (screen.name === 'simple' && screen.step === 'name') setScreen({ name: 'simple', step: 'funding' })
+        else if (start) onOpenChange(false)
         else setScreen({ name: 'list' })
+    }
+    // A place on the agent list: Rowboat cloud goes to what it runs on, then a name; any other to Add, its setup and kind fixed.
+    const pick = (kind: string, place: string) => {
+        if (place === ROWBOAT_RUNS_IT) {
+            startCreating(true)
+            setCreateKind(kind)
+            // Claude Code runs only on its owner's Anthropic key.
+            setFunding(kind === 'claude-code' ? 'key' : null)
+            return
+        }
+        const local = agentSetup(place).local === true
+        startAdding(false, local)
+        setChosen(place)
+        setChosenKind(kind)
+        setScreen({ name: 'add', bot: false, picked: true, ...(local ? { local: true } : {}) })
     }
     // Cancel leaves the whole flow: out of the dialog when it was opened past the list, else to the list.
     const cancel = () => (start ? onOpenChange(false) : setScreen({ name: 'list' }))
 
     const offeredKinds = MANAGED_KINDS.filter((m) => managedKinds.includes(m.kind))
     const chosenManaged = createKind && managedKinds.includes(createKind) ? createKind : offeredKinds[0]?.kind ?? 'hermes'
-    // The simple flow never names Hermes: a general agent starts as "Assistant".
     const simple = screen.name === 'simple'
-    const createLabel = simple && purpose === 'general' ? 'Assistant' : kindInfo(chosenManaged).label
+    const createLabel = kindInfo(chosenManaged).label
     const createName = nameEdited ? name : personal ? personalAgentName(ownName, createLabel) : createLabel
-    // Codex first: it is the one a subscription covers today.
-    const codingKinds = offeredKinds.filter((m) => m.kind !== 'hermes').sort((a, b) => Number(b.kind === 'codex') - Number(a.kind === 'codex'))
+    const choices = agentChoices({ managedKinds: offeredKinds.map((m) => m.kind), local: LOCAL_RUNTIME })
     const keyProviders = LLM_PROVIDERS_FOR_KIND[chosenManaged] ?? []
     const keyProvider = keyProviders.includes(llmProvider as never) ? llmProvider : (keyProviders[0] ?? 'openai')
     // Claude Code takes its key at creation; Hermes and Codex take one once the machine is up.
@@ -670,7 +676,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {/* One column that may shrink: long setup lines wrap inside it instead of widening the dialog. */}
-            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
+            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' || screen.name === 'start' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
                 {screen.name === 'list' && (
                     <>
                         <Header
@@ -736,7 +742,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             <Button size="sm" variant="outline" onClick={() => startAdding(true)}>
                                 <Plus className="size-3.5" /> Add bot
                             </Button>
-                            <Button size="sm" onClick={() => (setAdvanced(false), setScreen({ name: 'start' }))}>
+                            <Button size="sm" onClick={() => setScreen({ name: 'start' })}>
                                 <Plus className="size-3.5" /> New agent
                             </Button>
                         </Footer>
@@ -745,127 +751,13 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
 
                 {screen.name === 'start' && (
                     <>
-                        <Header large title="Add an agent" description="An agent is a teammate you can mention in any space." {...(start?.name === 'choose' ? {} : { onBack: back })} />
+                        <Header large title="Add an agent" description="Pick an agent, then where it runs." {...(start?.name === 'choose' ? {} : { onBack: back })} />
                         <Body>
-                            <div className="flex flex-col gap-2">
-                                {offeredKinds.length > 0 && (
-                                    <PathRow
-                                        icon={<RowboatMark />}
-                                        title="Create a new agent"
-                                        note="Rowboat sets it up and runs it in the cloud. Ready in a minute or two, works from any device."
-                                        onClick={() => (setAdvanced(false), startCreating(true))}
-                                    />
-                                )}
-                                <PathRow
-                                    icon={<ConnectIcon />}
-                                    title="Bring an existing agent"
-                                    note={LOCAL_RUNTIME ? 'Connect one you already have: Claude Code or Codex on this computer, or one running elsewhere.' : 'Connect one you already run: Hermes, Replicas, Conductor, Agent37, Maritime, or a custom agent.'}
-                                    onClick={() => {
-                                        setAdvanced(false)
-                                        // On the web there is no "this computer", so there is nothing to ask.
-                                        if (LOCAL_RUNTIME) setScreen({ name: 'bring' })
-                                        else startAdding(false)
-                                    }}
-                                />
-                            </div>
-                        </Body>
-                        <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3 text-sm text-muted-foreground">
-                            <span>Know exactly what you want?</span>
-                            <button type="button" onClick={() => (setAdvanced(true), setScreen({ name: 'choose' }))} className="underline underline-offset-2 hover:text-foreground">
-                                Advanced setup
-                            </button>
-                        </div>
-                    </>
-                )}
-
-                {screen.name === 'bring' && (
-                    <>
-                        <Header large title="Bring an existing agent" description="Where does it run?" onBack={back} />
-                        <Body>
-                            <div className="flex flex-col gap-2">
-                                <PathRow
-                                    icon={<ThisComputerIcon />}
-                                    title="On this computer"
-                                    note="Your own Claude Code or Codex, signed in as you. Only you can use it, while this device is on."
-                                    logos={[KINDS['claude-code']?.logo, KINDS.codex?.logo]}
-                                    onClick={() => startAdding(false, true)}
-                                />
-                                <PathRow
-                                    icon={<ConnectIcon />}
-                                    title="Somewhere else"
-                                    note="Hermes, Replicas, Conductor, Agent37, Maritime, or a custom agent. The steps to connect it come next."
-                                    logos={[KINDS.hermes?.logo, PLATFORMS.replicas?.logo, PLATFORMS.conductor?.logo, PLATFORMS.agent37?.logo]}
-                                    more={2}
-                                    onClick={() => startAdding(false)}
-                                />
-                            </div>
-                        </Body>
-                    </>
-                )}
-
-                {screen.name === 'simple' && screen.step === 'purpose' && (
-                    <>
-                        <Header large title="Create a new agent" description="What should it help with?" onBack={back} />
-                        <Body>
-                            <div className="flex flex-col gap-2">
-                                {managedKinds.includes('hermes') && (
-                                    <ChoiceRow
-                                        icon={<Sparkles className="size-5" />}
-                                        title="General work"
-                                        note="Research, writing, summaries, follow-ups, and the apps you connect (email, calendar, docs)."
-                                        onClick={() => {
-                                            setPurpose('general')
-                                            setCreateKind('hermes')
-                                            setFunding(null)
-                                            setScreen({ name: 'simple', step: 'funding' })
-                                        }}
-                                    />
-                                )}
-                                {codingKinds.length > 0 && (
-                                    <ChoiceRow
-                                        icon={<Code2 className="size-5" />}
-                                        title="Coding"
-                                        note="Works in your repositories: reads code, makes changes, opens pull requests."
-                                        onClick={() => {
-                                            setPurpose('coding')
-                                            setScreen({ name: 'simple', step: 'kind' })
-                                        }}
-                                    />
-                                )}
-                            </div>
-                        </Body>
-                    </>
-                )}
-
-                {screen.name === 'simple' && screen.step === 'kind' && (
-                    <>
-                        <Header large title="Create a coding agent" description="Which one would you like?" onBack={back} />
-                        <Body>
-                            <div className="flex flex-col gap-2">
-                                {codingKinds.map((m) => (
-                                    <ChoiceRow
-                                        key={m.kind}
-                                        icon={<AgentLogo logo={kindInfo(m.kind).logo} className="size-7" />}
-                                        title={kindInfo(m.kind).label}
-                                        tag={m.kind === 'codex' ? 'Works with ChatGPT Plus / Pro' : 'API key'}
-                                        note={
-                                            m.kind === 'codex' ? (
-                                                <>
-                                                    OpenAI’s coding agent. <span className="font-medium text-foreground">Use your ChatGPT subscription</span>, or an OpenAI API key.
-                                                </>
-                                            ) : (
-                                                'Anthropic’s coding agent. Runs on your Anthropic API key.'
-                                            )
-                                        }
-                                        onClick={() => {
-                                            setCreateKind(m.kind)
-                                            setFunding(m.kind === 'claude-code' ? 'key' : null)
-                                            setLlmKey('')
-                                            setScreen({ name: 'simple', step: 'funding' })
-                                        }}
-                                    />
+                            <ul aria-label="Agents" className="flex flex-col gap-2">
+                                {choices.map((choice) => (
+                                    <AgentChoiceRow key={choice.kind} choice={choice} onPick={(place) => pick(choice.kind, place)} />
                                 ))}
-                            </div>
+                            </ul>
                         </Body>
                     </>
                 )}
@@ -880,8 +772,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     >
                         <Header
                             large
-                            title={purpose === 'coding' ? 'Create a coding agent' : 'Create a new agent'}
-                            description={purpose === 'coding' ? `How should ${kindInfo(chosenManaged).label} run?` : 'What should it run on?'}
+                            title={`${createLabel} on Rowboat cloud`}
+                            description="What should it run on?"
                             onBack={back}
                         />
                         <Body>
@@ -979,7 +871,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             if (createReady) void create()
                         }}
                     >
-                        <Header large title={purpose === 'coding' ? 'Create a coding agent' : 'Create a new agent'} description="Give it a name and a place to work." onBack={back} />
+                        <Header large title={`${createLabel} on Rowboat cloud`} description="Give it a name and a place to work." onBack={back} />
                         <Body>
                             <label className="flex flex-col gap-1.5">
                                 <span className="text-sm font-medium text-foreground">Name</span>
@@ -1058,42 +950,6 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         )
                     })()}
 
-                {screen.name === 'choose' && (
-                    <>
-                        <Header large title="New agent" description="Where should it run?" onBack={back} />
-                        <Body>
-                            <div className="flex flex-col gap-2">
-                                {LOCAL_RUNTIME && (
-                                    <PathRow
-                                        icon={<ThisComputerIcon />}
-                                        title="On this computer"
-                                        note="Runs locally on your Claude Code or Codex login. Only you can use it, while this device is on."
-                                        logos={[KINDS['claude-code']?.logo, KINDS.codex?.logo]}
-                                        onClick={() => startAdding(false, true)}
-                                    />
-                                )}
-                                {offeredKinds.length > 0 && (
-                                    <PathRow
-                                        icon={<RowboatMark />}
-                                        title="Rowboat runs it"
-                                        note="Set up once, use it anytime from any device. Runs in the cloud."
-                                        logos={offeredKinds.map((m) => KINDS[m.kind]?.logo)}
-                                        onClick={() => startCreating()}
-                                    />
-                                )}
-                                <PathRow
-                                    icon={<ConnectIcon />}
-                                    title="Connect one you already run"
-                                    note="Hermes, Replicas, Conductor, Agent37, Maritime, or a custom agent."
-                                    logos={[KINDS.hermes?.logo, PLATFORMS.replicas?.logo, PLATFORMS.conductor?.logo, PLATFORMS.agent37?.logo]}
-                                    more={2}
-                                    onClick={() => startAdding(false)}
-                                />
-                            </div>
-                        </Body>
-                    </>
-                )}
-
                 {screen.name === 'add' && (
                     <form
                         className="contents"
@@ -1103,18 +959,20 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title={addingBot ? 'Add a bot' : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
+                            title={addingBot ? 'Add a bot' : picked ? `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
                             description={
                                 addingBot
                                     ? 'Choose the service. It answers commands with your key for it.'
-                                    : addingLocal
+                                    : picked && !setup.local
+                                      ? setup.description
+                                      : addingLocal
                                       ? 'Runs locally on your login. Only you can use it.'
                                       : 'Choose where it runs. The steps to connect it come next.'
                             }
                             onBack={back}
                         />
                         <Body>
-                            <div role="radiogroup" aria-label={addingBot ? 'Which service' : 'How it connects'} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
+                            {!picked && <div role="radiogroup" aria-label={addingBot ? 'Which service' : 'How it connects'} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
                                 {offered.map((k) => (
                                     <SetupTile
                                         key={k.id}
@@ -1126,8 +984,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                     />
                                 ))}
-                            </div>
-                            {setup.kinds.length > 1 && !setup.bindsInstance && <KindChoice label={setup.kindChoice ?? 'Agent'} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
+                            </div>}
+                            {setup.kinds.length > 1 && !setup.bindsInstance && !picked && <KindChoice label={setup.kindChoice ?? 'Agent'} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
                             {setup.local && (
                                 <div className="mt-4">
                                     <EngineCard engine={localEngine} />
@@ -1180,7 +1038,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </label>
                             )}
                             {setup.local && <LocalAgentFields cwd={shownCwd} onCwd={setLocalCwd} policy={localPolicy} onPolicy={setLocalPolicy} />}
-                            {setup.id === 'agent37' && <InstancePicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} />}
+                            {setup.id === 'agent37' && <InstancePicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} {...(picked && chosenKind ? { defaultKind: chosenKind } : {})} />}
                             {setup.id === 'maritime' && <MaritimeAgentPicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} />}
                             <SpacePicker
                                 spaces={org.spaces}

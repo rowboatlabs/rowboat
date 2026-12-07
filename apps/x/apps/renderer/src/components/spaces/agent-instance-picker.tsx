@@ -31,8 +31,10 @@ export type InstanceChoice =
 const FROM_PER_MONTH = '$4.76'
 const NEW_KINDS = ['hermes', 'openclaw']
 
-export function InstancePicker({ orgId, credential, choice, onChoice }: {
+export function InstancePicker({ orgId, credential, choice, onChoice, defaultKind = 'hermes' }: {
     orgId: string
+    /** What a new instance runs until the person picks: the agent picked on the New agent list (2026-12-07). */
+    defaultKind?: string
     /** The Agent37 key being pasted; the picker lists what it reaches. */
     credential: string
     choice: InstanceChoice | null
@@ -56,7 +58,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
             setFound({ key, instances: list })
             const usable = list.filter((i) => i.kind)
             if (usable.length === 1) onChoice({ type: 'existing', id: usable[0]!.id, kind: usable[0]!.kind!, name: usable[0]!.name })
-            else if (usable.length === 0) onChoice({ type: 'new', kind: 'hermes', monthlyBudgetUsd: 5, autoSleep: true })
+            else if (usable.length === 0) onChoice({ type: 'new', kind: defaultKind, monthlyBudgetUsd: 5, autoSleep: true })
         } catch (err) {
             setFound(null)
             setError(err instanceof Error ? err.message : 'Could not list the instances')
@@ -67,7 +69,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
 
     const newChoice = choice?.type === 'new' ? choice : null
     const setNew = (patch: Partial<Extract<InstanceChoice, { type: 'new' }>>) =>
-        onChoice({ type: 'new', kind: newChoice?.kind ?? 'hermes', monthlyBudgetUsd: newChoice?.monthlyBudgetUsd ?? (Number(budget) || 0), autoSleep: newChoice?.autoSleep ?? true, ...patch })
+        onChoice({ type: 'new', kind: newChoice?.kind ?? defaultKind, monthlyBudgetUsd: newChoice?.monthlyBudgetUsd ?? (Number(budget) || 0), autoSleep: newChoice?.autoSleep ?? true, ...patch })
 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
