@@ -267,7 +267,7 @@ async function dispatch(
       return service.authorizeSpaceConnection(ctx, a.spaceId, a.connectionId, attribution);
     }
     case 'update_connection': {
-      const { spaceId, connectionId, ...change } = args as { spaceId: string; connectionId: string; name?: string; triggers?: Array<{ slug: string; config: Record<string, unknown> }>; filter?: boolean; paused?: boolean; agentAccess?: 'off' | 'read' | 'write' };
+      const { spaceId, connectionId, ...change } = args as { spaceId: string; connectionId: string; name?: string; triggers?: Array<{ slug: string; config: Record<string, unknown> }>; filter?: boolean; paused?: boolean; agentAccess?: 'off' | 'read' | 'write'; askBeforeChanges?: boolean };
       return { connection: await service.updateSpaceConnection(ctx, spaceId, connectionId, { ...change, ...attribution }) };
     }
     case 'delete_connection': {

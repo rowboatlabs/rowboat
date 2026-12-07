@@ -787,6 +787,39 @@ describe('agents using a connection', () => {
     await setAccess('off');
     expect(await refusal({ tool: 'LINEAR_LIST_ISSUES', arguments: {} })).toMatchObject({ code: 'forbidden' });
   });
+
+  it('runs a change at once on a connection an admin set not to ask, and says so in the space (2026-12-07)', async () => {
+    expect(c.connection.askBeforeChanges).toBe(true);
+    const setAsk = (askBeforeChanges: boolean, client = admin()) => client.post(`${base()}/${c.connection.id}`, { askBeforeChanges, actingMode: 'direct' });
+    expect((await setAsk(false, gagan())).body).toMatchObject({ code: 'forbidden' });
+    // While agents can't change the app, the switch changes nothing they can do: kept, not said.
+    const quiet = (await messages()).length;
+    expect((await setAsk(false)).body.connection).toMatchObject({ agentAccess: 'off', askBeforeChanges: false });
+    expect((await messages()).length).toBe(quiet);
+    const before = (await messages()).length;
+    await setAccess('write');
+    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this space use Linear through this connection without asking: they can look things up and make changes as the connected account, whoever asks.']);
+
+    const { rootId } = await turn();
+    const args = { team_id: 'ENG', title: 'Safari loses the cart' };
+    // Still from an agent's turn, with a reason, so the record says who asked and why.
+    expect(await refusal({ tool: 'LINEAR_CREATE_ISSUE', arguments: args })).toMatchObject({ code: 'invalid_request' });
+    expect((await gagan().post(tools('/call'), { tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'x' })).body).toMatchObject({ code: 'forbidden' });
+    const ran = backend.executions.length;
+    const posts = (await thread(rootId)).length;
+    const done = await ask({ tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'Ramnique asked me to file it' });
+    expect(done).toMatchObject({ status: 'done', successful: true, data: { id: 'ENG-500' } });
+    expect(backend.executions.slice(ran)).toEqual([{ ref: c.connection.id, customer: RAMNIQUE, accountId, tool: 'LINEAR_CREATE_ISSUE', arguments: args }]);
+    // No card.
+    expect((await thread(rootId)).length).toBe(posts);
+    expect((await callsLogged())[0]).toMatchObject({ tool: 'LINEAR_CREATE_ISSUE', readOnly: false, calledBy: scout.id, askedBy: 'ramnique', status: 'done', successful: true });
+    expect((await callsLogged())[0]!.decidedBy).toBeUndefined();
+
+    // Asking again puts the next change back on a card.
+    expect((await setAsk(true)).body.connection).toMatchObject({ askBeforeChanges: true });
+    expect((await ask({ tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'again' })).status).toBe('pending');
+    await setAccess('off');
+  });
 });
 
 describe('a server without a control plane', () => {

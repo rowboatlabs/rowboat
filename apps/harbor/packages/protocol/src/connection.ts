@@ -106,6 +106,13 @@ export const SpaceConnection = z.object({
   paused: z.boolean(),
   /** What agents may do with the connected app; `off` from a server that predates tools. */
   agentAccess: ConnectionAgentAccess.default('off'),
+  /**
+   * With `agentAccess` `write`: whether each change waits on an approval card
+   * (true), or runs as soon as an agent asks (false), which an org admin
+   * chooses for a connection whose agents should act on their own, such as a
+   * space's browser (2026-12-07). True from a server that predates it.
+   */
+  askBeforeChanges: z.boolean().default(true),
   /** Who connected it; what it uses bills to their Rowboat account. */
   createdBy: MemberId,
   createdAt: z.string(),

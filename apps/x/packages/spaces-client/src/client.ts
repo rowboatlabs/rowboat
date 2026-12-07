@@ -471,7 +471,7 @@ export class SpacesClient {
   async updateSpaceConnection(
     spaceId: string,
     connectionId: string,
-    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess },
+    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess; askBeforeChanges?: boolean },
   ): Promise<SpaceConnection> {
     return (await this.request('POST', this.connection(spaceId, connectionId, ''), routes.updateSpaceConnection.response, { ...input, actingMode: 'direct' })).connection;
   }

@@ -660,6 +660,8 @@ export const routes = {
       paused: z.boolean().optional(),
       /** What agents may do with the connected app (tools, 2026-12-01); needs the connection `active` to turn on. */
       agentAccess: ConnectionAgentAccess.optional(),
+      /** Whether each change an agent makes waits on a person's OK (2026-12-07). */
+      askBeforeChanges: z.boolean().optional(),
       actingMode: ActingMode,
       agentName: z.string().max(64).optional(),
     }),

@@ -3990,6 +3990,7 @@ export const ipcSchemas = {
       filter: z.boolean().optional(),
       paused: z.boolean().optional(),
       agentAccess: z.enum(['off', 'read', 'write']).optional(),
+      askBeforeChanges: z.boolean().optional(),
     }),
     res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>() }),
   },

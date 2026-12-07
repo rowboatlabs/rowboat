@@ -43,7 +43,7 @@ export function systemPrompt(input: {
     `Other agents here: ${agents.map((m) => `${token(m)}${m.agentKind ? ` (${m.agentKind}${m.personal ? ', personal' : ''})` : ''}`).join('; ') || 'none'}.`,
   ];
   if (input.connections.length > 0) {
-    lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : 'you can read it and ask to change it'})`).join('; ')}.`);
+    lines.push(`Connected apps: ${input.connections.map((c) => `${c.name} (${c.app.name}; ${c.agentAccess === 'off' ? 'agents can’t use it' : c.agentAccess === 'read' ? 'you can read it' : c.askBeforeChanges === false ? 'you can read and change it' : 'you can read it and ask to change it'})`).join('; ')}.`);
   }
   if (agent.instructions) lines.push('', 'Your instructions from your owner. Follow them in everything you do here:', agent.instructions.trim());
   return lines.join('\n');

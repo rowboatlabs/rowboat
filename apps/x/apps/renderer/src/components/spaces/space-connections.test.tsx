@@ -18,7 +18,7 @@ const LINEAR = { slug: 'linear', name: 'Linear', logo: 'https://logos.test/linea
 const CAL = { slug: 'cal', name: 'Cal.com' }
 const space = { id: 'S1', name: 'eng', createdAt: '2026-11-28T00:00:00.000Z', kind: 'shared', visibility: 'private', isDefault: false, archived: false } as spaces.Space
 const connection = (over: Partial<spaces.SpaceConnection> = {}): spaces.SpaceConnection => ({
-    id: 'C1', spaceId: 'S1', memberId: 'conn-1', app: LINEAR, name: 'Linear – Eng', status: 'active', triggers: [], filter: true, paused: false, agentAccess: 'off',
+    id: 'C1', spaceId: 'S1', memberId: 'conn-1', app: LINEAR, name: 'Linear – Eng', status: 'active', triggers: [], filter: true, paused: false, agentAccess: 'off', askBeforeChanges: true,
     createdBy: 'arjun', createdAt: '2026-11-28T00:00:00.000Z', posted: 0, skipped: 0, ...over,
 })
 const ISSUE = 'LINEAR_ISSUE_CREATED_TRIGGER'
@@ -69,13 +69,14 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
         }
         case 'spaces:updateSpaceConnection': {
             const current = server.connections[at]!
-            const { triggers, name, filter, paused, agentAccess } = args as { triggers?: spaces.ConnectionTriggerInput[]; name?: string; filter?: boolean; paused?: boolean; agentAccess?: spaces.ConnectionAgentAccess }
+            const { triggers, name, filter, paused, agentAccess, askBeforeChanges } = args as { triggers?: spaces.ConnectionTriggerInput[]; name?: string; filter?: boolean; paused?: boolean; agentAccess?: spaces.ConnectionAgentAccess; askBeforeChanges?: boolean }
             server.connections[at] = {
                 ...current,
                 ...(name !== undefined ? { name } : {}),
                 ...(filter !== undefined ? { filter } : {}),
                 ...(paused !== undefined ? { paused } : {}),
                 ...(agentAccess !== undefined ? { agentAccess } : {}),
+                ...(askBeforeChanges !== undefined ? { askBeforeChanges } : {}),
                 ...(triggers ? { triggers: triggers.map((t) => ({ slug: t.slug, name: TYPES.find((type) => type.slug === t.slug)!.name, config: t.config })) } : {}),
             }
             return { connection: server.connections[at] }
@@ -475,6 +476,31 @@ describe('what agents may do with a connection', () => {
 
         fireEvent.click(choice(editor, 'Can’t use it'))
         expect(await within(listed).findByText('Posts: Issue created')).toBeInTheDocument()
+    })
+
+    it('with change allowed, offers to stop asking first, and the row says so (2026-12-07)', async () => {
+        server.connections = [connection({ agentAccess: 'read' })]
+        const editor = await edit()
+        expect(within(editor).queryByRole('switch', { name: 'Ask before each change' })).not.toBeInTheDocument()
+        fireEvent.click(choice(editor, 'Can read it, and change it with approval'))
+        const ask = await within(editor).findByRole('switch', { name: 'Ask before each change' })
+        expect(ask).toBeChecked()
+        fireEvent.click(ask)
+        await waitFor(() => expect(sent('spaces:updateSpaceConnection').at(-1)).toEqual({ orgId, spaceId: 'S1', connectionId: 'C1', askBeforeChanges: false }))
+        expect(await within(await row('Linear – Eng')).findByText(/Agents can read and change it without asking/)).toBeInTheDocument()
+        expect(within(editor).getByText(/Anyone who can ask an agent here can have it make changes\./)).toBeInTheDocument()
+    })
+
+    it('the browser offers to open itself again to log in, while it is active (2026-12-07)', async () => {
+        server.connections = [connection({ app: { slug: 'rowboat_browser', name: 'Browser' }, name: 'Browser' })]
+        show()
+        const listed = await row('Browser')
+        fireEvent.click(within(listed).getByRole('button', { name: 'Open browser to log in' }))
+        await waitFor(() => expect(sent('spaces:authorizeSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }]))
+        cleanup()
+        server.connections = [connection()]
+        show()
+        expect(within(await row('Linear – Eng')).queryByRole('button', { name: 'Open browser to log in' })).not.toBeInTheDocument()
     })
 
     it('cannot be turned on before the app is authorised, and says so', async () => {
