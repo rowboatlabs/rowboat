@@ -34,14 +34,14 @@ const PAGE = 'bg-background'
 const CARD = 'border-input bg-fill-soft shadow-xs dark:border-border'
 const CARD_BG = 'ring-fill-soft'
 const FACES = [
-    'bg-identity-1/15 text-identity-1',
-    'bg-identity-2/15 text-identity-2',
-    'bg-identity-3/15 text-identity-3',
-    'bg-identity-4/15 text-identity-4',
-    'bg-identity-5/15 text-identity-5',
-    'bg-identity-6/15 text-identity-6',
-    'bg-identity-7/15 text-identity-7',
-    'bg-identity-8/15 text-identity-8',
+    'bg-identity-1/15 text-identity-1-ink',
+    'bg-identity-2/15 text-identity-2-ink',
+    'bg-identity-3/15 text-identity-3-ink',
+    'bg-identity-4/15 text-identity-4-ink',
+    'bg-identity-5/15 text-identity-5-ink',
+    'bg-identity-6/15 text-identity-6-ink',
+    'bg-identity-7/15 text-identity-7-ink',
+    'bg-identity-8/15 text-identity-8-ink',
 ] as const
 
 function faceClass(id: string): string {

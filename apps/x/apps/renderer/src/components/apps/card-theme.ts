@@ -3,12 +3,13 @@
 // are the theme's eight identity roles, taken in turn (2026-12-07, theme
 // migration), so the cards follow styles/theme.css.
 
-export type CardTheme = { hue: string; glow: string }
+export type CardTheme = { hue: string; hueInk: string; glow: string }
 
 // Ordered so the first five keep roughly the hues the grid had before.
 const HUES = [6, 2, 7, 4, 3, 8, 1, 5]
 const THEMES: CardTheme[] = HUES.map((n) => ({
   hue: `var(--identity-${n})`,
+  hueInk: `var(--identity-${n}-ink)`,
   glow: `color-mix(in srgb, var(--identity-${n}) 42%, transparent)`,
 }))
 const PATTERNS = ['dots', 'grid', 'diagonal', 'radial', 'waves', 'mesh', 'cross', 'rings', 'zigzag', 'plus', 'checker', 'beams']

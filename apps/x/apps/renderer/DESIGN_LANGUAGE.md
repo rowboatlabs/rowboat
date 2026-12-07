@@ -102,7 +102,7 @@ writes a `dark:` variant for colour.
 | `progress` | An agent or a run at work |
 | `voice` | Live voice: listening, speaking |
 | `pointer` | The assistant's laser pointer drawn over your screen |
-| `identity-1` … `identity-8` | One hue per person or agent, picked by a hash of their id (`avatarIndex`, `lib/spaces-presentation.ts`): avatars, the huddle orb, agent faces |
+| `identity-1` … `identity-8` | One hue per person or agent, picked by a hash of their id (`avatarIndex`, `lib/spaces-presentation.ts`): avatars, the huddle orb, agent faces. Deep enough for white initials at 4.5:1. As text (a name, a speaker), `identity-N-ink`, which lightens toward the ink in the dark |
 | `chart-1` … `chart-5`, `--graph-*` | Data: chart series, the space graph's kinds of node |
 | `--stream-*` | Spaces' own dialect (§6, Spaces) |
 

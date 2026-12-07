@@ -31,7 +31,8 @@ export const agentTint = (agentId: string): AgentTint => TINTS[avatarIndex(agent
 
 /** The agent's accent, for styles/huddle.css: its identity hue, which the theme sets for both appearances. */
 export function huddleAccent(agentId: string): CSSProperties {
-    return { '--huddle-accent': `var(--identity-${avatarIndex(agentId) + 1})` } as CSSProperties
+    const n = avatarIndex(agentId) + 1
+    return { '--huddle-accent': `var(--identity-${n})`, '--huddle-accent-text': `var(--identity-${n}-ink)` } as CSSProperties
 }
 
 const VERTEX = 'attribute vec2 a;varying vec2 u;void main(){u=a;gl_Position=vec4(a,0.,1.);}'

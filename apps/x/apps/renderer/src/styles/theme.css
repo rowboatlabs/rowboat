@@ -106,15 +106,19 @@
   --bubble-foreground: #ffffff;
 
   /* Identity: one hue per person or agent, picked by a hash of their id
-     (avatars, the huddle orb, agent faces). Eight that stay apart. */
-  --identity-1: oklch(58.8% 0.158 241.966);
-  --identity-2: oklch(64.6% 0.222 41.116);
-  --identity-3: oklch(60% 0.118 184.704);
-  --identity-4: oklch(76.9% 0.188 70.08);
+     (avatars, the huddle orb, agent faces). Eight that stay apart, each deep
+     enough for white initials at 4.5:1 (2026-12-07, "avatar colours" in
+     rowboat: sky, orange, teal, amber and emerald were a step lighter).
+     As text, name its -ink role. */
+  --identity-1: oklch(50% 0.134 242.749);
+  --identity-2: oklch(55.3% 0.195 38.402);
+  --identity-3: oklch(51.1% 0.096 186.391);
+  --identity-4: oklch(55.5% 0.163 48.998);
   --identity-5: oklch(51.1% 0.262 276.966);
   --identity-6: oklch(58.6% 0.253 17.585);
-  --identity-7: oklch(59.6% 0.145 163.225);
+  --identity-7: oklch(50.8% 0.118 165.612);
   --identity-8: oklch(54.1% 0.281 293.009);
+  --identity-ink-strength: 100%;
 
   /* Data: chart series (six, chosen to stay apart for colour-blind readers),
      the space graph's six kinds of node, and the badge of each kind of file. */
@@ -202,14 +206,15 @@
   --bubble: #303030;
   --bubble-foreground: #ececec;
 
-  --identity-1: oklch(58.8% 0.158 241.966);
-  --identity-2: oklch(64.6% 0.222 41.116);
-  --identity-3: oklch(60% 0.118 184.704);
-  --identity-4: oklch(76.9% 0.188 70.08);
+  --identity-1: oklch(50% 0.134 242.749);
+  --identity-2: oklch(55.3% 0.195 38.402);
+  --identity-3: oklch(51.1% 0.096 186.391);
+  --identity-4: oklch(55.5% 0.163 48.998);
   --identity-5: oklch(51.1% 0.262 276.966);
   --identity-6: oklch(58.6% 0.253 17.585);
-  --identity-7: oklch(59.6% 0.145 163.225);
+  --identity-7: oklch(50.8% 0.118 165.612);
   --identity-8: oklch(54.1% 0.281 293.009);
+  --identity-ink-strength: 60%;
 
   --chart-1: #3987e5;
   --chart-2: #008300;
@@ -249,6 +254,18 @@
    bg-content-paper. */
 :root,
 .dark {
+  /* An identity hue as text (a name, an agent's face, a speaker): the hue
+     itself in the light, mixed toward the ink in the dark, where the deep
+     tile colours would read at under 3:1. */
+  --identity-1-ink: color-mix(in oklab, var(--identity-1) var(--identity-ink-strength), var(--foreground));
+  --identity-2-ink: color-mix(in oklab, var(--identity-2) var(--identity-ink-strength), var(--foreground));
+  --identity-3-ink: color-mix(in oklab, var(--identity-3) var(--identity-ink-strength), var(--foreground));
+  --identity-4-ink: color-mix(in oklab, var(--identity-4) var(--identity-ink-strength), var(--foreground));
+  --identity-5-ink: color-mix(in oklab, var(--identity-5) var(--identity-ink-strength), var(--foreground));
+  --identity-6-ink: color-mix(in oklab, var(--identity-6) var(--identity-ink-strength), var(--foreground));
+  --identity-7-ink: color-mix(in oklab, var(--identity-7) var(--identity-ink-strength), var(--foreground));
+  --identity-8-ink: color-mix(in oklab, var(--identity-8) var(--identity-ink-strength), var(--foreground));
+
   /* The corner base: every rounded-* step is an offset from it (section 3). */
   --radius: 10px;
 
@@ -421,6 +438,14 @@ html {
   --color-identity-6: var(--identity-6);
   --color-identity-7: var(--identity-7);
   --color-identity-8: var(--identity-8);
+  --color-identity-1-ink: var(--identity-1-ink);
+  --color-identity-2-ink: var(--identity-2-ink);
+  --color-identity-3-ink: var(--identity-3-ink);
+  --color-identity-4-ink: var(--identity-4-ink);
+  --color-identity-5-ink: var(--identity-5-ink);
+  --color-identity-6-ink: var(--identity-6-ink);
+  --color-identity-7-ink: var(--identity-7-ink);
+  --color-identity-8-ink: var(--identity-8-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
