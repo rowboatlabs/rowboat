@@ -256,7 +256,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 
     if (selectedOrg) {
 
-        return <div className="spaces-surface flex min-h-0 flex-1">
+        // The warm canvas (2026-12-07, "warm grey" in rowboat): the rail sits on it and
+        // the conversation is one white sheet inset on it (spaces.css).
+        return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1">
             <SpaceRail
                 org={selectedOrg}
                 onOpenBrowse={onOpenBrowse}
@@ -290,7 +292,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 // In a space the header's "Show sidebar" button is the way back; the server pages keep the edge sliver.
                 edgeless={!!selectedSpace}
             />
-            <div className="flex min-w-0 min-h-0 flex-1 flex-col">
+            <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
             {/* A failed refresh keeps the last listing and says so here; the store retries on its own (2026-11-19). */}
             {selectedOrg.reconnecting && (
                 <div role="status" title={selectedOrg.reconnecting} className="flex shrink-0 items-center justify-center gap-2 border-b bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">

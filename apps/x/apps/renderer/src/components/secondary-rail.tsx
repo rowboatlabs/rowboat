@@ -168,7 +168,8 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
                 // A step lighter than the main sidebar so the two rails read as
                 // distinct layers; at this subtle a shift the hairline to the
                 // canvas earns its place. Floating, the panel inside carries it.
-                open ? cn('z-10 overflow-hidden', !floating && 'bg-[var(--rowboat-panel-soft)]') : 'overflow-visible bg-background',
+                // A floating rail takes its host's surface when it sets one (Spaces' warm canvas, 2026-12-07).
+                open ? cn('z-10 overflow-hidden', !floating && 'bg-[var(--rowboat-panel-soft)]') : cn('overflow-visible', floating ? 'bg-[var(--rowboat-floating-bg,var(--background))]' : 'bg-background'),
                 // The drawer rides over the content's own sticky layers (z-20).
                 !open && (peek ? 'z-30' : 'z-10'),
                 className,
@@ -177,7 +178,7 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
             {persistent}
             {open ? (
                 <>
-                    {floating ? <div className="rowboat-floating-rail my-2 ml-2 flex min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--rowboat-panel-soft)]">{body}</div> : body}
+                    {floating ? <div className="rowboat-floating-rail my-2 ml-2 flex min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--rowboat-floating-bg,var(--rowboat-panel-soft))]">{body}</div> : body}
                     {/* Docked: drag the right edge to resize. */}
                     <div
                         onMouseDown={startWidthResize}
@@ -205,7 +206,8 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
                             inert={!peek}
                             style={{ width: floating ? width - FLOAT_INSET : width }}
                             className={cn(
-                                'absolute overflow-hidden bg-[var(--rowboat-panel-soft)] transition-[translate,box-shadow] duration-200 ease-[cubic-bezier(0.2,0,0,1)]',
+                                'absolute overflow-hidden transition-[translate,box-shadow] duration-200 ease-[cubic-bezier(0.2,0,0,1)]',
+                                floating ? 'bg-[var(--rowboat-floating-bg,var(--rowboat-panel-soft))]' : 'bg-[var(--rowboat-panel-soft)]',
                                 floating ? 'bottom-2 left-2 top-2 rounded-2xl border border-border' : 'bottom-1.5 left-0 top-1.5 rounded-r-xl border border-border',
                                 // The shadow only while out (2026-10-22): hidden off the edge, it
                                 // still spilled ~50px onto the content as a grey band.

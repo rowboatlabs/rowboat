@@ -1101,7 +1101,7 @@ export function GeneralStream({
                 {writable && card.latest && card.conversation !== STREAM_CARD && (
                     <div className="spaces-inline-card-foot">
                         <button type="button" onClick={() => replyInConversation(conversation)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground/80 hover:border-[var(--stream-link)] hover:text-[var(--stream-link)]">
+                            className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground/80 hover:text-[var(--stream-link)]">
                             <MessageSquare className="size-3.5" aria-hidden />
                             Reply
                         </button>

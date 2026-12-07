@@ -7352,7 +7352,7 @@ function App() {
           void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
         }
       }}>
-        <div className="rowboat-shell flex h-svh w-full overflow-hidden">
+        <div className="rowboat-shell flex h-svh w-full overflow-hidden" data-app-mode={appMode}>
           {/* Left navigation (2026-11-06): Local shows the panel sidebar,
               always open; in Spaces the space's own sidebar (SpacesView) is
               the one sidebar — the thin Rowboat rail beside it went on

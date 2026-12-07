@@ -47,6 +47,8 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
         {({ togglePin }) => <SpaceRailSections>
             <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
                 <ServerSwitcher org={org} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
+                {/* The toggle keeps to the rail's right edge, however short the server's name (2026-12-07). */}
+                <span className="flex-1" />
                 {/* Docked: the close. Peeked: the lock. The lock lives here, in the drawer, because
                     the drawer slides out over the header's own button (2026-11-09, the sidebar beside
                     the content), so that button can preview the rail but not dock it. */}
