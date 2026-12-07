@@ -151,18 +151,29 @@ describe('the chat list', () => {
         expect(openBrowse).toHaveBeenCalledWith(org.id)
     })
 
-    it('lists the open space\'s five most active threads under it, and its Threads page (2026-12-07)', () => {
+    it('lists the open space\'s five most active threads I am in under it, and its Threads page (2026-12-07)', async () => {
+        const by = (memberId: string) => ({ memberId, actingMode: 'direct' })
         stream.messages = [
-            { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
-            { id: 'lonely', body: 'No replies', replyCount: 0, postedAt: '2026-09-09T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+            { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, replyAuthors: ['me'], mentions: [], lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: by('p0') },
+            { id: 'lonely', body: 'No replies', replyCount: 0, replyAuthors: [], mentions: [], postedAt: '2026-09-09T00:00:00.000Z', author: by('me') },
+            { id: 'others', body: 'Not mine', replyCount: 3, replyAuthors: ['p1'], mentions: ['p1'], lastReplyAt: '2026-09-10T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: by('p0') },
+            { id: 'named', body: 'Named me', replyCount: 1, replyAuthors: ['p1'], mentions: ['me'], lastReplyAt: '2026-09-08T12:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: by('p0') },
         ]
+        // Harbor's myThreads covers what the roots can't say: here, a reply that mentioned me in Discussion 2.
+        vi.mocked(window.ipc.invoke).mockImplementation((async (channel: string) => channel === 'spaces:myThreads'
+            ? { threads: [{ spaceId: 'main', root: { id: 'root2' } }] }
+            : { threads: [], spaces: [] }) as never)
+        const started = topics[1]
+        topics[1] = { ...started, rootMessage: { id: 'root0', author: by('me'), replyAuthors: [], mentions: [] } } as never
         const openThread = vi.fn()
         const openAll = vi.fn()
         try {
             nav({ onOpenThread: openThread, onOpenSpaceThreads: openAll })
+            await act(async () => {})
             const tree = () => [...document.querySelectorAll('.spaces-thread-tree button')].map((b) => b.textContent)
-            // A plain root counts once it has replies; the archived discussion and a root without replies don't.
-            expect(tree()).toEqual(['Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'Discussion 0', 'All threads'])
+            // Mine: replied in, named in the root, listed by Harbor, started. Not: a thread of others, the archived
+            // discussion, a root without replies.
+            expect(tree()).toEqual(['Hot plain thread', 'Named me', 'Discussion 2', 'Discussion 0', 'All threads'])
             // Only the open space has a tree.
             expect(document.querySelectorAll('.spaces-thread-tree')).toHaveLength(1)
             fireEvent.click(screen.getByRole('button', { name: 'Discussion 2' }))
@@ -170,12 +181,13 @@ describe('the chat list', () => {
             fireEvent.click(screen.getByRole('button', { name: 'All threads' }))
             expect(openAll).toHaveBeenCalledWith('main')
             cleanup()
-            // The thread in the main pane is the lit row, and its space steps back.
+            // The thread in the main pane is the lit row, listed even when not mine, and its space steps back.
             nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
             expect(screen.getByRole('button', { name: 'Discussion 1' })).toHaveAttribute('aria-current', 'page')
             expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
         } finally {
             stream.messages = []
+            topics[1] = started
         }
     })
 

@@ -519,6 +519,21 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
     </div>
 }
 
+/**
+ * Whether I am in a thread, for the rail's tree (2026-12-07, "filter it to
+ * threads where the user was involved" in rowboat): I started it, replied in
+ * it, or its root names me, read off the root the stream already holds; or
+ * Harbor lists it among my threads (myThreads), which also covers a reply
+ * that mentioned me, since a mention follows you in. The root's own fields
+ * answer at once after I post; myThreads catches up on its next fetch.
+ */
+function involvesMe(row: { rootMessageId: string; root?: { author: { memberId: string }; replyAuthors?: readonly string[]; mentions?: readonly string[] } }, selfMemberId: string, mine: ReadonlySet<string>): boolean {
+    if (mine.has(row.rootMessageId)) return true
+    const root = row.root
+    if (!root) return false
+    return root.author.memberId === selfMemberId || !!root.replyAuthors?.includes(selfMemberId) || !!root.mentions?.includes(selfMemberId)
+}
+
 /** Threads listed under the open space before "All threads" (2026-12-07). */
 const TREE_THREADS = 5
 
@@ -527,8 +542,10 @@ const TREE_THREADS = 5
  * navigation" in rowboat): its five most active, Zulip's topic list under a
  * channel. They are the Threads page's own rows (named discussions and
  * loaded roots with replies), each with the rail's badge, which counts only
- * threads you follow. The one open in the main pane stays listed even when
- * older. "All threads" is that space's Threads page.
+ * threads you follow. Only threads you are in are listed (2026-12-07,
+ * "filter it to threads where the user was involved" in rowboat; see
+ * `involvesMe`). The one open in the main pane stays listed even when
+ * older. "All threads" is that space's Threads page, every thread.
  */
 function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadId, onOpen, onOpenAll }: {
     orgId: string
@@ -549,8 +566,11 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     // Unfollowed threads are out of my world (2026-12-07): not listed, unless it is the one open.
     const unfollowed = useUnfollowedThreads(orgId, spaceId)
     const allRows = useMemo(() => threadRows(feed.topics, roots, [], 'all', false, selfMemberId), [feed.topics, roots, selfMemberId])
-    const rows = useMemo(() => allRows.filter((row) => !unfollowed.has(row.rootMessageId)), [allRows, unfollowed])
-    if (rows.length === 0) return null
+    const { threads: mine } = useMyThreads(orgId)
+    const mineHere = useMemo(() => new Set(mine.filter((t) => t.spaceId === spaceId).map((t) => t.root.id)), [mine, spaceId])
+    const rows = useMemo(() => allRows.filter((row) => !unfollowed.has(row.rootMessageId) && involvesMe(row, selfMemberId, mineHere)), [allRows, unfollowed, selfMemberId, mineHere])
+    // A space with threads but none of mine still offers "All threads" (2026-12-07).
+    if (allRows.length === 0) return null
     const shown = rows.slice(0, TREE_THREADS)
     const selected = selectedThreadId && !shown.some((row) => row.rootMessageId === selectedThreadId) ? allRows.find((row) => row.rootMessageId === selectedThreadId) : undefined
     if (selected) shown.push(selected)
