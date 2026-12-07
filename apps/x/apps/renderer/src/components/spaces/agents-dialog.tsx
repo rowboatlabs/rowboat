@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, Loader2, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
 import { ConnectIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
-import { ChoiceRow, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
+import { ChoiceRow, ChoiceTag, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -142,6 +142,7 @@ function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (plac
             <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-foreground">
                     {choice.label}
+                    {choice.tag && <ChoiceTag>{choice.tag}</ChoiceTag>}
                     <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
                 </div>
                 <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">

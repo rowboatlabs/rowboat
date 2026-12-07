@@ -895,6 +895,9 @@ describe('AgentsDialog', () => {
         expect(places('Claude Code')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime', 'Conductor'])
         expect(places('Codex')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime'])
         expect(places('OpenClaw')).toEqual(['Agent37'])
+        // Claude Code and Codex run on your own plan with Anthropic or OpenAI (2026-12-07, Arjun).
+        expect(screen.getByRole('group', { name: 'Where Codex runs' }).parentElement).toHaveTextContent('Bring your own subscription')
+        expect(screen.getByRole('group', { name: 'Where Hermes runs' }).parentElement).not.toHaveTextContent('Bring your own subscription')
         expect(places('Cursor')).toEqual(['Replicas'])
         expect(places('Custom agent')).toEqual(['Set up by hand'])
         expect(screen.queryByRole('button', { name: 'Advanced setup' })).toBeNull()

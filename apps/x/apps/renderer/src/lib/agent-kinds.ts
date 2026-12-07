@@ -758,7 +758,10 @@ const PICKER_BLURBS: Record<string, string> = {
 /** A place's name on the picker, where the setup's own reads wrong under an agent's name. */
 const PLACE_LABELS: Record<string, string> = { [ROWBOAT_RUNS_IT]: 'Rowboat cloud', local: 'This computer', hermes: 'Your own server', custom: 'Set up by hand' }
 
-export type AgentChoice = { kind: string; label: string; blurb: string; places: Array<{ id: string; label: string }> }
+/** Agents that run on the person's own plan with their provider (2026-12-07, Arjun): the picker says so beside the name. */
+const BRING_YOUR_OWN = new Set(['claude-code', 'codex'])
+
+export type AgentChoice = { kind: string; label: string; blurb: string; tag?: string; places: Array<{ id: string; label: string }> }
 
 /** The picker's agents, in order, each with the places it runs; an agent with none here is left out. */
 export function agentChoices({ managedKinds, local }: { managedKinds: readonly string[]; local: boolean }): AgentChoice[] {
@@ -771,6 +774,7 @@ export function agentChoices({ managedKinds, local }: { managedKinds: readonly s
             kind,
             label: kind === 'custom' ? 'Custom agent' : kindInfo(kind).label,
             blurb: PICKER_BLURBS[kind] ?? '',
+            ...(BRING_YOUR_OWN.has(kind) ? { tag: 'Bring your own subscription' } : {}),
             places: places.map((id) => ({ id, label: PLACE_LABELS[id] ?? agentSetup(id).label })),
         }
     }).filter((choice) => choice.places.length > 0)
