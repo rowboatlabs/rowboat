@@ -135,11 +135,9 @@ describe('AgentActivity', () => {
         )
         const rows = container.querySelectorAll('[data-agent-at-work]')
         expect(rows).toHaveLength(2)
-        expect(rows[0]!.textContent).toContain('Echo')
-        expect(rows[0]!.textContent).toContain('Running a command')
+        expect(rows[0]!.textContent).toBe('Echo is running a command')
         expect(rows[0]!.textContent).not.toContain('git show')
-        expect(rows[1]!.textContent).toContain('Claude')
-        expect(rows[1]!.textContent).toContain('Starting')
+        expect(rows[1]!.textContent).toBe('Claude is starting')
     })
 
     it('offers Stop to an admin only when the agent can stop', async () => {

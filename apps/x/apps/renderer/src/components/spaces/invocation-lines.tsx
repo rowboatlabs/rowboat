@@ -2,7 +2,6 @@ import { useContext, useMemo, useState, useLayoutEffect, useRef, type ReactNode 
 import { AlertCircle, Ban, ExternalLink, Hand, Square, XCircle } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { useMemberNames } from '@/components/spaces/member-text'
-import { MemberAvatar } from '@/components/spaces/atoms'
 import { InvocationsContext, RUNNING, atWork, plainActivity, sentence, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
 import { cn } from '@/lib/utils'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -12,8 +11,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 // since 2026-12-07 ("improve agent activity display" in rowboat):
 //
 // - At the end of the thread, one row per agent at work there (AgentActivity):
-//   its avatar, the typing dots, what it is doing in plain words, and Open and
-//   Stop on hover. That is where its reply will land, so that is where people
+//   a status line, "Claude Code is reading flat-space.png", with Open and Stop
+//   on hover. That is where its reply will land, so that is where people
 //   look. Before, the line hung under the message that asked, and a thread
 //   with a follow-up showed two lines mid-thread.
 // - Under a message, only what needs a person or went wrong (InvocationLines):
@@ -76,13 +75,12 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     const name = names.get(invocation.agentId) ?? 'The agent'
     const act = useInvocationAct([invocation])(invocation)
     const stop = act?.stops ? act : null
-    const text = invocation.state === 'working' ? plainActivity(invocation.activity) : invocation.state === 'pending' ? 'Starting' : 'Up next'
+    // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
+    // read as the agent's next message; one quiet line at the text's edge, a shimmer running across it.
     return (
-        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-3 text-[13px] text-muted-foreground">
-            <span className="flex w-9 shrink-0 justify-center"><MemberAvatar id={invocation.agentId} name={name} size="sm" /></span>
-            <span className="shrink-0 font-medium text-foreground/80">{name}</span>
-            <TypingDots />
-            <ActivityPopover invocation={invocation} name={name}><span className="min-w-0 truncate">{text}</span></ActivityPopover>
+        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-2 pl-12 text-[13px] text-muted-foreground">
+            <span aria-hidden="true" className="spaces-agent-spinner" />
+            <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
             <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {invocation.link && (
                     <button type="button" title="Open where it runs" aria-label="Open" onClick={() => window.open(invocation.link)}
@@ -99,6 +97,15 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
             </span>
         </div>
     )
+}
+
+/** "Claude Code is reading flat-space.png": the agent's name, then what it is doing, as one sentence. */
+function statusLine(invocation: spaces.Invocation, name: string): string {
+    if (invocation.state === 'pending') return `${name} is starting`
+    if (invocation.state === 'queued') return `${name} is up next`
+    if (!invocation.activity) return `${name} is working`
+    const doing = plainActivity(invocation.activity)
+    return /^\w+ing\b/.test(doing) ? `${name} is ${doing.charAt(0).toLowerCase()}${doing.slice(1)}` : `${name} · ${doing}`
 }
 
 /** In a message's ⋯ menu: cancel what it asked an agent for, while the agent hasn't picked it up. */
@@ -154,17 +161,6 @@ function ActivityHistory({ invocation, name }: { invocation: spaces.Invocation; 
             {entries.length === 0 && <li>{sentence(invocation.activity) || 'Working'}</li>}
         </ol>
     </div>
-}
-
-/** The same three pulsing dots as a person typing (TypingIndicator). */
-function TypingDots() {
-    return (
-        <span aria-hidden="true" className="inline-flex w-3.5 shrink-0 items-center justify-center gap-0.5">
-            <span className="size-1 rounded-full bg-current opacity-70 animate-pulse" />
-            <span className="size-1 rounded-full bg-current opacity-70 animate-pulse [animation-delay:150ms]" />
-            <span className="size-1 rounded-full bg-current opacity-70 animate-pulse [animation-delay:300ms]" />
-        </span>
-    )
 }
 
 function attention(invocation: spaces.Invocation, name: string): { Icon: typeof Hand; text: string; tone: string } {
