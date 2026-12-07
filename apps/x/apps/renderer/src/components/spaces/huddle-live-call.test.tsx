@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     starts: [] as Array<{ instructions: string; history?: Array<{ role: string; text: string }> }>,
     startFails: false,
     connected: true,
+    step: 'mic' as 'mic' | 'calling' | 'joining' | 'starting',
     stopped: 0,
     asked: [] as string[],
     answer: Promise.resolve(''),
@@ -51,6 +52,7 @@ vi.mock('@/hooks/use-huddle-live', () => ({
             },
             setMuted: vi.fn(),
             connected: h.connected,
+            step: h.step,
             getMicLevel: () => 0,
             getVoiceLevel: () => 0,
         }
@@ -75,6 +77,7 @@ beforeEach(() => {
     h.starts = []
     h.startFails = false
     h.connected = true
+    h.step = 'mic'
     h.stopped = 0
     h.drops = 0
     h.asked = []
@@ -235,6 +238,33 @@ describe('HuddleLiveCall', () => {
         say('you', 'Thanks.', 0, 400)
         fireEvent.click(screen.getByRole('button', { name: /Hang up/ }))
         expect(onHangUp.mock.calls[0]![0]).toEqual([{ who: 'you', text: 'Add a task to fix login.' }, { who: 'you', text: 'Thanks.' }])
+    })
+
+    it('says which connect step it is on, each for long enough to read, and shows the call the moment it is up', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        try {
+            const props = { orgId: 'org-1', spaceId: 'S1', agentId: 'A1', agentName: 'Atlas', briefing: '', onHangUp: vi.fn() }
+            const { rerender } = render(<HuddleLiveCall {...props} />)
+            expect(screen.getByRole('status').textContent).toBe('Getting your mic…')
+            // The mic came at once: its words stay up a moment before the next step's.
+            h.step = 'calling'
+            rerender(<HuddleLiveCall {...props} />)
+            expect(screen.getByRole('status').textContent).toBe('Getting your mic…')
+            await act(async () => { await vi.advanceTimersByTimeAsync(700) })
+            expect(screen.getByRole('status').textContent).toBe('Calling Atlas…')
+            h.step = 'joining'
+            rerender(<HuddleLiveCall {...props} />)
+            await act(async () => { await vi.advanceTimersByTimeAsync(700) })
+            expect(screen.getByRole('status').textContent).toBe('Joining…')
+            // Up: no waiting on the words.
+            h.step = 'starting'
+            rerender(<HuddleLiveCall {...props} />)
+            emit({ type: 'session.started', session: { id: 'live_1' } })
+            await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+            expect(screen.getByRole('status').textContent).toBe('Listening')
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('keeps the voice picked before the call for the whole of it', async () => {

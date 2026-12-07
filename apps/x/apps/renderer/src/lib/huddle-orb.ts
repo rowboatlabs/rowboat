@@ -6,7 +6,7 @@ import { avatarIndex } from '@/lib/spaces-presentation'
 // by one fragment shader. It takes the agent's avatar colour, and everything
 // it shows is eased, so a state change is never a jump.
 
-export type OrbMode = 'idle' | 'listening' | 'thinking' | 'speaking'
+export type OrbMode = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking'
 
 type Rgb = readonly [number, number, number]
 /** `silk`: the orb's colour, and the one that drifts through it. */
@@ -96,6 +96,11 @@ void main(){
   gl_FragColor=vec4(clamp(col,0.,1.)*mask+uTint*glow,mask+glow);
 }`
 
+// The breath: how much of a voice it borrows, and one in and out every BREATH_S seconds.
+const BREATH_SPEAK = 0.8
+const BREATH_S = 1.8
+const breath = (s: number) => 0.15 + 0.65 * (0.5 - 0.5 * Math.cos((2 * Math.PI * s) / BREATH_S))
+
 const UNIFORMS = ['uT', 'uSpin', 'uLevel', 'uHear', 'uSpeak', 'uThink', 'uLight', 'uPx', 'uTint', 'uDrift'] as const
 
 export type OrbInput = {
@@ -166,10 +171,15 @@ export class LiquidOrb {
         const dt = this.last === null ? 0.016 : Math.min(0.05, Math.max(0, s - this.last))
         this.last = s
         const toward = (from: number, to: number, seconds: number) => from + (to - from) * (1 - Math.exp(-dt / seconds))
-        now.speak = toward(now.speak, input.mode === 'speaking' ? 1 : 0, 0.28)
+        // Connecting, it breathes: a slow swell and glow, as if it spoke softly, so the wait looks alive
+        // rather than frozen (2026-12-07, Gagan: "pulsating … so that the user doesn't feel waiting").
+        const connecting = input.mode === 'connecting'
+        now.speak = toward(now.speak, input.mode === 'speaking' ? 1 : connecting ? BREATH_SPEAK : 0, 0.28)
         now.hear = toward(now.hear, input.mode === 'listening' && !input.muted ? 1 : 0, 0.28)
         now.think = toward(now.think, input.mode === 'thinking' ? 1 : 0, 0.28)
-        const level = input.still || input.mode === 'idle' || input.mode === 'thinking' ? 0 : Math.min(1, Math.max(0, input.level))
+        const level = input.still || input.mode === 'idle' || input.mode === 'thinking' ? 0
+            : connecting ? breath(s)
+            : Math.min(1, Math.max(0, input.level))
         // Up at once with a voice, down slowly after it.
         now.level = toward(now.level, level, level > now.level ? 0.07 : 0.22)
         now.light = now.light < 0 ? (input.light ? 1 : 0) : toward(now.light, input.light ? 1 : 0, 0.2)
