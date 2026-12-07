@@ -306,7 +306,7 @@ export function HuddleDoneLine({ message, titles, name, onOpen }: { message: spa
     return (
         <div data-mid={message.id} className="px-5 py-1.5" style={huddleAccent(message.author.memberId)}>
             <button type="button" onClick={onOpen} title="Show the reply" className="huddle-agent flex w-full items-center gap-2.5 text-left text-sm leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
-                <Check className="mx-[11px] size-3.5 shrink-0 text-[var(--huddle-accent)]" strokeWidth={3} />
+                <Check className="mx-[11px] size-3.5 shrink-0 text-[var(--huddle-accent-text)]" strokeWidth={3} />
                 <span className="min-w-0 flex-1 truncate">{name} finished <span className="text-foreground">{titles.join(', ')}</span></span>
                 <span className="shrink-0">{formatFeedTime(message.postedAt)}</span>
             </button>

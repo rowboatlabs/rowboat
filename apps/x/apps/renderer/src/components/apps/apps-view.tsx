@@ -108,7 +108,7 @@ const CARD_CSS = `
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .ma-footer { margin-top:auto; padding-top:clamp(14px,2cqw,22px); display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue-ink); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
   width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);
@@ -142,7 +142,7 @@ function Card({ app, index, onOpen, isPinned, onTogglePin }: {
           onClick={onOpen}
           title={invalid ? app.manifestError : undefined}
           className={`ma-card ma-pat-${pattern}`}
-          style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as React.CSSProperties}
+          style={{ '--ma-hue': theme.hue, '--ma-hue-ink': theme.hueInk, '--ma-glow': theme.glow } as React.CSSProperties}
         >
           <div className="ma-top">
             {invalid && <span className="ma-badge err">INVALID</span>}

@@ -34,7 +34,7 @@ function speakerColor(speaker: string): string {
   for (let i = 0; i < speaker.length; i++) {
     hash = speaker.charCodeAt(i) + ((hash << 5) - hash)
   }
-  return `var(--identity-${(Math.abs(hash) % 8) + 1})`
+  return `var(--identity-${(Math.abs(hash) % 8) + 1}-ink)`
 }
 
 function TranscriptBlockView({ node, getPos, editor }: {
