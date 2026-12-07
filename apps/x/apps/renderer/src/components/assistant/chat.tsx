@@ -67,7 +67,7 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
       ? createPortal(<div data-chat-header className="flex min-w-0 flex-1 items-center">{headerContent}</div>, headerHost)
       : <header data-chat-header className="rowboat-header titlebar-no-drag flex shrink-0 items-center border-b border-border px-1">{headerContent}</header>}
     <FileCardProvider onOpenKnowledgeFile={p.onOpenKnowledgeFile ?? (() => {})} onOpenFile={p.onOpenFile}>
-      {session.error && <div role="alert" className="px-4 py-2 text-sm text-destructive">{session.error}</div>}
+      {session.error && <div role="alert" className="px-4 py-2 text-base text-destructive">{session.error}</div>}
       <div className="relative min-h-0 flex-1">
         <ChatSessionPane tab={tab} isActive={visible} tabState={state} viewportAnchor={p.viewportAnchors?.[tab.id]}
           onPickPrompt={setPreset} isToolOpenForTab={(id, tool) => p.isToolOpenForTab?.(id, tool)}

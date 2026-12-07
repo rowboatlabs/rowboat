@@ -35,10 +35,10 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-1 text-base font-semibold">Install {preview.name} v{preview.version}?</div>
-        {preview.description && <p className="mb-3 text-sm text-muted-foreground">{preview.description}</p>}
+        <div className="mb-1 text-lg font-semibold">Install {preview.name} v{preview.version}?</div>
+        {preview.description && <p className="mb-3 text-base text-muted-foreground">{preview.description}</p>}
 
-        <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+        <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3 text-base">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium">
             <ShieldAlert className="size-4 text-warning" /> This app will be able to:
           </div>
@@ -60,14 +60,14 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
         </div>
 
         {preview.updateSource === 'none' && (
-          <p className="mb-3 text-xs text-warning">Installed from a direct URL — updates will be unavailable.</p>
+          <p className="mb-3 text-sm text-warning">Installed from a direct URL — updates will be unavailable.</p>
         )}
 
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancel} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Cancel</button>
+            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Cancel</button>
           <button type="button" onClick={onConfirm} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
             {busy ? 'Installing…' : 'Install'}
           </button>
         </div>
@@ -97,17 +97,17 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-1 flex items-center gap-2 text-base font-semibold">
+        <div className="mb-1 flex items-center gap-2 text-lg font-semibold">
           <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
         </div>
-        <p className="mb-3 text-sm text-muted-foreground">
+        <p className="mb-3 text-base text-muted-foreground">
           {appName} ships {names.length === 1 ? 'an agent' : 'agents'} that keep{names.length === 1 ? 's' : ''} its
           data fresh on a schedule, using your connected accounts and AI models. {names.length === 1 ? 'It is' : 'They are'} currently off.
         </p>
-        <ul className="mb-3 list-inside list-disc text-sm text-muted-foreground">
+        <ul className="mb-3 list-inside list-disc text-base text-muted-foreground">
           {names.map((n) => <li key={n}>{n}</li>)}
         </ul>
-        <label className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+        <label className="mb-3 flex items-center gap-2 text-base text-muted-foreground">
           Run with
           <div className="min-w-0 flex-1">
             <ModelSelector
@@ -120,9 +120,9 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
         </label>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onSkip} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Not now</button>
+            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Not now</button>
           <button type="button" onClick={() => onEnable(selected)} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
             {busy ? 'Turning on…' : 'Turn on & run now'}
           </button>
         </div>
@@ -297,26 +297,26 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
             value={query}
             onChange={(e) => void search(e.target.value)}
             placeholder="Search the catalog…"
-            className="w-full rounded-lg border border-transparent bg-muted py-2 pl-8 pr-3 text-sm outline-none focus:border-border"
+            className="w-full rounded-lg border border-transparent bg-muted py-2 pl-8 pr-3 text-base outline-none focus:border-border"
           />
         </div>
         <button type="button" title="Install from URL"
           onClick={() => setUrlDialog(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-accent">
+          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-base font-medium hover:bg-accent">
           <Link2 className="size-4" /> From URL
         </button>
         {stale && (
           <button type="button" onClick={() => void load(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium">
+            className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-base font-medium">
             <RefreshCw className="size-4" /> Stale — refresh
           </button>
         )}
       </div>
 
-      {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</div>}
 
       {records.length === 0 ? (
-        <div className="py-16 text-center text-sm text-muted-foreground">
+        <div className="py-16 text-center text-base text-muted-foreground">
           {query ? 'No apps match your search.' : 'No apps in the catalog yet — be the first to publish one.'}
         </div>
       ) : (
@@ -345,7 +345,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   <button type="button"
                     title={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
                     onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}
-                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium hover:bg-accent ${starred[r.repo] ? 'text-warning' : 'text-muted-foreground'}`}>
+                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-sm font-medium hover:bg-accent ${starred[r.repo] ? 'text-warning' : 'text-muted-foreground'}`}>
                     <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current' : ''}`} />
                     {stars[r.repo] ?? '—'}
                   </button>
@@ -358,13 +358,13 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   {installedFolder ? (
                     <button type="button" title="Installed — open it"
                       onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}
-                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-success hover:bg-success/10">
+                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-base font-medium text-success hover:bg-success/10">
                       <BadgeCheck className="size-4" /> Open
                     </button>
                   ) : (
                     <button type="button"
                       onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}
-                      className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">
+                      className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">
                       <Download className="size-4" /> Install
                     </button>
                   )}
@@ -378,19 +378,19 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
       {urlDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
           <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-            <div className="mb-2 text-base font-semibold">Install from URL</div>
-            <p className="mb-3 text-sm text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
+            <div className="mb-2 text-lg font-semibold">Install from URL</div>
+            <p className="mb-3 text-base text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://github.com/owner/repo/releases/download/v1.0.0/name.rowboat-app"
-              className="mb-3 w-full rounded-lg border border-transparent bg-muted px-3 py-2 font-mono text-xs outline-none focus:border-border"
+              className="mb-3 w-full rounded-lg border border-transparent bg-muted px-3 py-2 font-mono text-sm outline-none focus:border-border"
             />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setUrlDialog(false)}
-                className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Cancel</button>
+                className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Cancel</button>
               <button type="button" onClick={() => void startUrlPreview()} disabled={!url.trim().startsWith('https://')}
-                className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
                 Preview
               </button>
             </div>

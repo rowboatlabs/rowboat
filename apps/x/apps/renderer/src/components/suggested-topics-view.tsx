@@ -76,25 +76,25 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
   return (
     <div className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-all">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-semibold leading-snug text-foreground">
+        <h3 className="text-base font-semibold leading-snug text-foreground">
           {topic.title}
         </h3>
         {topic.category && (
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${getCategoryColor(topic.category)}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium ${getCategoryColor(topic.category)}`}
           >
             {topic.category}
           </span>
         )}
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
+      <p className="text-sm leading-relaxed text-muted-foreground">
         {topic.description}
       </p>
       <button
         type="button"
         onClick={onTrack}
         disabled={isRemoving}
-        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isRemoving ? (
           <>
@@ -211,7 +211,7 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
         <div className="rounded-full bg-muted p-3">
           <Lightbulb className="size-6 text-muted-foreground" />
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           {error ?? 'No suggested topics yet. Check back once your knowledge graph has more data.'}
         </p>
       </div>
@@ -223,9 +223,9 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
       <div className="shrink-0 border-b border-border px-6 py-5">
         <div className="flex items-center gap-2">
           <Lightbulb className="size-5 text-primary" />
-          <h2 className="text-base font-semibold text-foreground">Suggested Topics</h2>
+          <h2 className="text-lg font-semibold text-foreground">Suggested Topics</h2>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Suggested notes surfaced from your knowledge graph. Track one to start a tracking note.
         </p>
       </div>

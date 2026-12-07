@@ -469,7 +469,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
       <div className="shrink-0 border-b border-border pr-4 py-2 flex items-center gap-3">
         <Popover>
           <PopoverTrigger asChild>
-            <button className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+            <button className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
               <ListFilter className="size-3.5" />
               Properties
             </button>
@@ -503,13 +503,13 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
         <Popover onOpenChange={(open) => { if (!open) setFilterCategory(null) }}>
           <PopoverTrigger asChild>
             <button className={cn(
-              'inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground',
+              'inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground',
               filters.length > 0 && 'text-foreground',
             )}>
               <Filter className="size-3.5" />
               Filter
               {filters.length > 0 && (
-                <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-[10px] font-medium leading-tight">
+                <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-2xs font-medium leading-tight">
                   {filters.length}
                 </span>
               )}
@@ -520,11 +520,11 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
               {/* Left: categories */}
               <div className={cn('overflow-auto', filterCategory ? 'w-[160px] border-r border-border' : 'flex-1')}>
                 <div className="flex items-center justify-between px-2 py-1.5">
-                  <span className="text-[13px] text-muted-foreground">Attributes</span>
+                  <span className="text-sm text-muted-foreground">Attributes</span>
                   {filters.length > 0 && (
                     <button
                       onClick={clearFilters}
-                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                      className="text-2xs text-muted-foreground hover:text-foreground"
                     >
                       Reset
                     </button>
@@ -538,14 +538,14 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
                       key={cat}
                       onClick={() => setFilterCategory(cat)}
                       className={cn(
-                        'w-full flex items-center gap-1.5 px-2 py-1.5 text-xs text-left hover:bg-accent transition-colors',
+                        'w-full flex items-center gap-1.5 px-2 py-1.5 text-sm text-left hover:bg-accent transition-colors',
                         isSelected && 'bg-accent text-foreground',
                         !isSelected && 'text-muted-foreground',
                       )}
                     >
                       <span className="flex-1 truncate">{toTitleCase(cat)}</span>
                       {activeCount > 0 && (
-                        <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-[10px] font-medium leading-tight shrink-0">
+                        <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-2xs font-medium leading-tight shrink-0">
                           {activeCount}
                         </span>
                       )}
@@ -582,7 +582,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
         <button
           onClick={toggleSearch}
           className={cn(
-            'inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0',
+            'inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground shrink-0',
             searchOpen && 'text-foreground',
           )}
         >
@@ -598,10 +598,10 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search notes..."
-              className="flex-1 min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
             />
             {searchQuery && (
-              <span className="text-[10px] text-muted-foreground shrink-0">
+              <span className="text-2xs text-muted-foreground shrink-0">
                 {searchMatchPaths ? `${searchMatchPaths.size} matches` : '...'}
               </span>
             )}
@@ -618,7 +618,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
         <button
           onClick={handleSaveClick}
-          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground shrink-0"
         >
           <Save className="size-3.5" />
           {isDefaultBase ? 'Save As' : 'Save'}
@@ -629,21 +629,21 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
       {filters.length > 0 && (
         <div className="shrink-0 border-b border-border px-4 py-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-muted-foreground shrink-0">
+            <span className="text-sm text-muted-foreground shrink-0">
               {sortedNotes.length} of {enrichedNotes.length} notes
             </span>
             {filters.map((f) => (
               <button
                 key={`${f.category}:${f.value}`}
                 onClick={() => toggleFilter(f.category, f.value)}
-                className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[11px] font-medium"
+                className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-xs font-medium"
               >
                 <span className="text-primary-foreground/60">{f.category}:</span>
                 {f.value}
                 <X className="size-3" />
               </button>
             ))}
-            <button onClick={clearFilters} className="text-xs text-muted-foreground hover:text-foreground">
+            <button onClick={clearFilters} className="text-sm text-muted-foreground hover:text-foreground">
               Clear all
             </button>
           </div>
@@ -652,7 +652,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full text-base" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             {visibleColumns.map((col) => (
               <col key={col} style={{ width: getColWidth(col) }} />
@@ -702,7 +702,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Pagination */}
       <div className="shrink-0 border-t border-border px-4 py-2 flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {sortedNotes.length === 0
             ? '0 notes'
             : `${clampedPage * PAGE_SIZE + 1}\u2013${Math.min((clampedPage + 1) * PAGE_SIZE, sortedNotes.length)} of ${sortedNotes.length}`}
@@ -716,7 +716,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             >
               <ChevronLeft className="size-4" />
             </button>
-            <span className="text-xs text-muted-foreground px-2">
+            <span className="text-sm text-muted-foreground px-2">
               Page {clampedPage + 1} of {totalPages}
             </span>
             <button
@@ -744,20 +744,20 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             onChange={(e) => setSaveName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleSaveConfirm() }}
             placeholder="e.g. Contacts, Projects..."
-            className="w-full rounded-md border border-transparent bg-muted px-3 py-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
+            className="w-full rounded-md border border-transparent bg-muted px-3 py-2 text-base outline-none focus:border-border focus:ring-1 focus:ring-ring"
             autoFocus
           />
           <DialogFooter>
             <button
               onClick={() => setSaveDialogOpen(false)}
-              className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+              className="rounded-md px-3 py-1.5 text-base text-muted-foreground hover:text-foreground"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveConfirm}
               disabled={!saveName.trim()}
-              className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="rounded-md bg-primary px-3 py-1.5 text-base text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               Save
             </button>
@@ -901,7 +901,7 @@ function NoteRow({
                 if (e.key === 'Escape') setIsRenaming(false)
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-transparent text-sm font-medium outline-none ring-1 ring-ring rounded px-1"
+              className="w-full bg-transparent text-base font-medium outline-none ring-1 ring-ring rounded px-1"
             />
           ) : (
             <CellRenderer
@@ -961,7 +961,7 @@ function CategoryBadge({
     <Badge
       variant={active ? 'default' : 'secondary'}
       className={cn(
-        'text-[10px] px-1.5 py-0 cursor-pointer',
+        'text-2xs px-1.5 py-0 cursor-pointer',
         !active && 'hover:bg-primary hover:text-primary-foreground',
       )}
       onClick={(e) => {

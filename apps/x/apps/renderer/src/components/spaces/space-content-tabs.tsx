@@ -182,7 +182,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
                     {folded.map((tab) => {
                         const Icon = ICONS[tab.id]
                         return <DropdownMenuItem key={tab.id} aria-current={current === tab.id ? 'page' : undefined}
-                            className={cn('text-[13px]', current === tab.id && 'bg-accent font-medium')}
+                            className={cn('text-sm', current === tab.id && 'bg-accent font-medium')}
                             onSelect={() => onSelect(tab.go)}>
                             {Icon && <Icon />}
                             <span className="flex-1">{tab.label}</span>

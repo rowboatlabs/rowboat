@@ -95,7 +95,7 @@ export function VersionHistoryPanel({
     <div className="flex flex-col w-[280px] shrink-0 border-l border-border bg-background">
       {/* Header */}
       <div className="rowboat-header flex items-center justify-between px-3 border-b border-border shrink-0">
-        <span className="text-sm font-medium text-foreground">Version history</span>
+        <span className="text-base font-medium text-foreground">Version history</span>
         <button
           type="button"
           onClick={onClose}
@@ -109,15 +109,15 @@ export function VersionHistoryPanel({
       {/* Commit list */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {loading ? (
-          <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+          <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
             Loading...
           </div>
         ) : error ? (
-          <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+          <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
             {error}
           </div>
         ) : commits.length === 0 ? (
-          <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+          <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
             No history available
           </div>
         ) : (
@@ -143,12 +143,12 @@ export function VersionHistoryPanel({
                     {!isLatest && (
                       <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
                     )}
-                    <span className="text-sm text-foreground">
+                    <span className="text-base text-foreground">
                       {date} &middot; {time}
                     </span>
                   </div>
                   {isLatest && (
-                    <div className="text-xs text-muted-foreground mt-0.5">
+                    <div className="text-sm text-muted-foreground mt-0.5">
                       Current version
                     </div>
                   )}

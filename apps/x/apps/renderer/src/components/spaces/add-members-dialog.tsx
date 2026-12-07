@@ -75,21 +75,21 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
-                    <DialogTitle className="text-sm">Add people to #{space.name}</DialogTitle>
-                    <DialogDescription className="text-xs">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>
+                    <DialogTitle className="text-base">Add people to #{space.name}</DialogTitle>
+                    <DialogDescription className="text-sm">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
                     <Input
                         autoFocus
                         value={query}
                         placeholder="Search by name"
-                        className="h-8 text-sm"
+                        className="h-8 text-base"
                         onChange={(e) => setQuery(e.target.value)}
                     />
                 </div>
                 <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
                     {candidates.length === 0 ? (
-                        <div className="px-2 py-6 text-center text-xs text-muted-foreground">
+                        <div className="px-2 py-6 text-center text-sm text-muted-foreground">
                             {query.trim() ? 'No one matches.' : `Everyone in ${org.name} is already in #${space.name}.`}
                         </div>
                     ) : (
@@ -102,7 +102,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                                     role="checkbox"
                                     aria-checked={on}
                                     onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60', on && 'bg-accent')}
+                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}
                                 >
                                     <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{m.displayName}</span>

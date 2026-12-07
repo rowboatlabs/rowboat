@@ -67,8 +67,8 @@ export function BackgroundTaskDetail({
             <Bot className="size-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-semibold truncate">{name}</h1>
-            <p className="text-sm text-muted-foreground">Background Agent</p>
+            <h1 className="text-2xl font-semibold truncate">{name}</h1>
+            <p className="text-base text-muted-foreground">Background Agent</p>
           </div>
         </div>
       </div>
@@ -78,20 +78,20 @@ export function BackgroundTaskDetail({
         {/* Description */}
         {description && (
           <section>
-            <h2 className="text-sm font-medium text-muted-foreground mb-2">Description</h2>
-            <p className="text-sm">{description}</p>
+            <h2 className="text-base font-medium text-muted-foreground mb-2">Description</h2>
+            <p className="text-base">{description}</p>
           </section>
         )}
 
         {/* Schedule */}
         <section>
-          <h2 className="text-sm font-medium text-muted-foreground mb-2">Schedule</h2>
+          <h2 className="text-base font-medium text-muted-foreground mb-2">Schedule</h2>
           <div className="bg-muted/50 rounded-lg p-4 space-y-2">
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-muted-foreground" />
-              <span className="text-sm font-medium capitalize">{schedule.type} Schedule</span>
+              <span className="text-base font-medium capitalize">{schedule.type} Schedule</span>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               {formatScheduleDescription(schedule)}
             </p>
           </div>
@@ -100,24 +100,24 @@ export function BackgroundTaskDetail({
         {/* Enabled Toggle - hide for completed one-time schedules */}
         {status === "triggered" ? (
           <section>
-            <h2 className="text-sm font-medium text-muted-foreground mb-2">Status</h2>
+            <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
             <div className="bg-muted/50 rounded-lg p-4">
               <div className="flex items-center gap-2">
                 <CheckCircle className="size-4 text-success" />
-                <p className="text-sm font-medium">Completed</p>
+                <p className="text-base font-medium">Completed</p>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 This one-time agent has finished running and will not run again.
               </p>
             </div>
           </section>
         ) : (
           <section>
-            <h2 className="text-sm font-medium text-muted-foreground mb-2">Status</h2>
+            <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
             <div className="flex items-center justify-between bg-muted/50 rounded-lg p-4">
               <div>
-                <p className="text-sm font-medium">{enabled ? "Enabled" : "Disabled"}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-base font-medium">{enabled ? "Enabled" : "Disabled"}</p>
+                <p className="text-sm text-muted-foreground">
                   {enabled ? "This agent will run according to its schedule" : "This agent is paused and will not run"}
                 </p>
               </div>
@@ -131,15 +131,15 @@ export function BackgroundTaskDetail({
 
         {/* Run Statistics */}
         <section>
-          <h2 className="text-sm font-medium text-muted-foreground mb-2">Run History</h2>
+          <h2 className="text-base font-medium text-muted-foreground mb-2">Run History</h2>
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-muted/50 rounded-lg p-4">
-              <p className="text-2xl font-semibold">{runCount}</p>
-              <p className="text-xs text-muted-foreground">Total Runs</p>
+              <p className="text-3xl font-semibold">{runCount}</p>
+              <p className="text-sm text-muted-foreground">Total Runs</p>
             </div>
             <div className="bg-muted/50 rounded-lg p-4">
-              <p className="text-sm font-medium">{formatDateTime(lastRunAt)}</p>
-              <p className="text-xs text-muted-foreground">Last Run</p>
+              <p className="text-base font-medium">{formatDateTime(lastRunAt)}</p>
+              <p className="text-sm text-muted-foreground">Last Run</p>
             </div>
           </div>
         </section>
@@ -147,11 +147,11 @@ export function BackgroundTaskDetail({
         {/* Next Run */}
         {nextRunAt && schedule.type !== "once" && (
           <section>
-            <h2 className="text-sm font-medium text-muted-foreground mb-2">Next Scheduled Run</h2>
+            <h2 className="text-base font-medium text-muted-foreground mb-2">Next Scheduled Run</h2>
             <div className="bg-muted/50 rounded-lg p-4">
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-muted-foreground" />
-                <span className="text-sm">{formatDateTime(nextRunAt)}</span>
+                <span className="text-base">{formatDateTime(nextRunAt)}</span>
               </div>
             </div>
           </section>
@@ -160,11 +160,11 @@ export function BackgroundTaskDetail({
         {/* Last Error */}
         {lastError && (
           <section>
-            <h2 className="text-sm font-medium text-destructive mb-2">Last Error</h2>
+            <h2 className="text-base font-medium text-destructive mb-2">Last Error</h2>
             <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-4">
               <div className="flex items-start gap-2">
                 <AlertCircle className="size-4 text-destructive mt-0.5 shrink-0" />
-                <p className="text-sm text-destructive">{lastError}</p>
+                <p className="text-base text-destructive">{lastError}</p>
               </div>
             </div>
           </section>

@@ -1001,7 +1001,7 @@ function RecipientField({
 
   return (
     <div
-      className="flex items-start gap-2 border-b border-border px-3 py-1.5 text-sm"
+      className="flex items-start gap-2 border-b border-border px-3 py-1.5 text-base"
       data-suggestions-open={showSuggestions || undefined}
     >
       <span className="min-w-7 pt-1.5 text-muted-foreground">{label}</span>
@@ -1009,7 +1009,7 @@ function RecipientField({
         {value.map((token, index) => (
           <span
             key={`${token}-${index}`}
-            className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 pr-1 text-xs text-foreground"
+            className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 pr-1 text-sm text-foreground"
             title={extractAddress(token)}
           >
             <span className="max-w-[240px] truncate">{recipientLabel(token)}</span>
@@ -1026,7 +1026,7 @@ function RecipientField({
         ))}
         <input
           ref={inputRef}
-          className="h-6 min-w-[80px] flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-6 min-w-[80px] flex-1 border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
           value={draft}
           onChange={(event) => {
             const next = event.target.value
@@ -1065,7 +1065,7 @@ function RecipientField({
                   role="option"
                   aria-selected={idx === activeIndex}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm transition-colors',
+                    'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
                     idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
                   )}
                   onMouseDown={(event) => {
@@ -1076,7 +1076,7 @@ function RecipientField({
                   onMouseEnter={() => setActiveIndex(idx)}
                 >
                   <span
-                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-xs font-semibold uppercase text-on-color"
+                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-sm font-semibold uppercase text-on-color"
                     style={{ background: avatarColor(c.email) }}
                     aria-hidden="true"
                   >
@@ -1087,7 +1087,7 @@ function RecipientField({
                       <HighlightedText text={c.name || c.email} query={queryShown} />
                     </span>
                     {c.name && (
-                      <span className="mt-0.5 truncate text-xs text-muted-foreground">
+                      <span className="mt-0.5 truncate text-sm text-muted-foreground">
                         <HighlightedText text={c.email} query={queryShown} />
                       </span>
                     )}
@@ -1805,14 +1805,14 @@ const ComposeBox = memo(function ComposeBox({
             {!showCc && (
               <button
                 type="button"
-                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                className="text-sm text-muted-foreground hover:text-foreground hover:underline"
                 onClick={() => setShowCc(true)}
               >Cc</button>
             )}
             {!showBcc && (
               <button
                 type="button"
-                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                className="text-sm text-muted-foreground hover:text-foreground hover:underline"
                 onClick={() => setShowBcc(true)}
               >Bcc</button>
             )}
@@ -1875,10 +1875,10 @@ const ComposeBox = memo(function ComposeBox({
         ))}
       </div>
       {(isModal || mode === 'forward') && (
-        <div className="flex min-h-8 items-center gap-2 border-b border-border px-3 text-sm">
+        <div className="flex min-h-8 items-center gap-2 border-b border-border px-3 text-base">
           <span className="text-muted-foreground">Subject</span>
           <input
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
           />
@@ -1903,7 +1903,7 @@ const ComposeBox = memo(function ComposeBox({
           {attachments.map((att) => (
             <div
               key={att.id}
-              className="inline-flex max-w-60 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs text-foreground"
+              className="inline-flex max-w-60 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-sm text-foreground"
               title={att.filename}
             >
               <Paperclip className="size-3 shrink-0" />
@@ -1926,7 +1926,7 @@ const ComposeBox = memo(function ComposeBox({
         >
           <Input
             ref={linkInputRef}
-            className="h-7 flex-1 text-xs"
+            className="h-7 flex-1 text-sm"
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
             placeholder="https://example.com"
@@ -2021,7 +2021,7 @@ const ComposeBox = memo(function ComposeBox({
           }}
         >
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
-            <DialogTitle className="flex-1 text-sm font-medium text-foreground">{modeLabel}</DialogTitle>
+            <DialogTitle className="flex-1 text-base font-medium text-foreground">{modeLabel}</DialogTitle>
             <Button
               type="button"
               variant="ghost"
@@ -2045,7 +2045,7 @@ const ComposeBox = memo(function ComposeBox({
       onKeyDown={onComposerKeyDown}
     >
       <div className="flex h-8 items-center justify-between border-b border-border px-3">
-        <span className="text-xs font-medium text-muted-foreground">{modeLabel}</span>
+        <span className="text-sm font-medium text-muted-foreground">{modeLabel}</span>
         <Button
           type="button"
           variant="ghost"
@@ -2527,8 +2527,8 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="font-sans sm:max-w-[560px]">
-        <DialogTitle className="text-base font-semibold">Email agent instructions</DialogTitle>
-        <p className="text-sm text-muted-foreground">
+        <DialogTitle className="text-lg font-semibold">Email agent instructions</DialogTitle>
+        <p className="text-base text-muted-foreground">
           Standing instructions for how your email is labeled, prioritized, and how draft replies are written.
           The agent follows these over its defaults, on every new email. You can also define your own labels
           here — e.g. “Create a label Clients for emails from active client accounts.”
@@ -2548,7 +2548,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
             '- Payment failure alerts are important; other billing emails are receipts.\n' +
             '- Create a label "Customers" for emails from paying customers.'
           }
-          className="min-h-[220px] font-sans text-sm leading-relaxed"
+          className="min-h-[220px] font-sans text-base leading-relaxed"
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -2563,7 +2563,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
 function ShortcutKey({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-[11px] font-medium text-foreground">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
       {children}
     </kbd>
   )
@@ -2574,12 +2574,12 @@ function ShortcutKey({ children }: { children: React.ReactNode }) {
 function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; label: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1">
-      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-base text-muted-foreground">{label}</span>
       <span className="flex shrink-0 items-center gap-1">
         {combo.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
         {alt && (
           <>
-            <span className="px-0.5 text-xs text-muted-foreground">or</span>
+            <span className="px-0.5 text-sm text-muted-foreground">or</span>
             {alt.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
           </>
         )}
@@ -2591,7 +2591,7 @@ function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; l
 function ShortcutSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 text-[13px] text-muted-foreground">{title}</div>
+      <div className="mb-1.5 text-sm text-muted-foreground">{title}</div>
       {children}
     </div>
   )
@@ -2604,7 +2604,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="font-sans sm:max-w-[620px]">
-        <DialogTitle className="text-base font-semibold">Keyboard shortcuts</DialogTitle>
+        <DialogTitle className="text-lg font-semibold">Keyboard shortcuts</DialogTitle>
         <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
           <ShortcutSection title="Inbox">
             <ShortcutRow combo={['J']} alt={['↓']} label="Next thread" />
@@ -3992,7 +3992,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-1.5 text-base font-medium text-foreground transition-colors hover:bg-accent"
             >
               <Mail size={15} />
               {needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}

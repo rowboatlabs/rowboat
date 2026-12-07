@@ -22,8 +22,8 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-accent/30 p-4">
             <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint}`}>{icon}</span>
             <div className="flex flex-1 flex-col gap-1">
-                <span className="text-sm font-semibold">{title}</span>
-                <span className="text-xs leading-relaxed text-muted-foreground">{hint}</span>
+                <span className="text-base font-semibold">{title}</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">{hint}</span>
             </div>
             {action}
         </div>
@@ -31,9 +31,9 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
     return (
         <section aria-label="Get this space going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
             <div className="flex flex-col gap-2">
-                <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-2xl font-bold text-muted-foreground">#</span>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight">Welcome to #{space.name}</h2>
-                <p className="text-sm leading-relaxed text-muted-foreground">It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for.</p>
+                <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-3xl font-bold text-muted-foreground">#</span>
+                <h2 className="mt-1 text-3xl font-bold tracking-tight">Welcome to #{space.name}</h2>
+                <p className="text-base leading-relaxed text-muted-foreground">It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for.</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
                 {card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',

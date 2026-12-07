@@ -20,7 +20,7 @@ export function RowboatMark({ className }: { className?: string }) {
 
 /** A fact about a choice, beside its name ("Works with ChatGPT Plus / Pro"). Never a recommendation. */
 export function ChoiceTag({ children }: { children: ReactNode }) {
-    return <span className="ml-1.5 rounded-full border border-border px-1.5 py-px align-[1px] text-[10px] font-medium text-muted-foreground">{children}</span>
+    return <span className="ml-1.5 rounded-full border border-border px-1.5 py-px align-[1px] text-2xs font-medium text-muted-foreground">{children}</span>
 }
 
 /**
@@ -49,11 +49,11 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
             >
                 <span className="flex size-7 shrink-0 items-center justify-center text-foreground/80">{icon}</span>
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-medium text-foreground">
+                    <span className="block text-sm font-medium text-foreground">
                         {title}
                         {tag && <ChoiceTag>{tag}</ChoiceTag>}
                     </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{note}</span>
+                    <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{note}</span>
                 </span>
                 {radio ? (
                     <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full border', selected ? 'border-foreground bg-foreground text-background' : 'border-border')}>
@@ -123,14 +123,14 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
 
     if (keyError) {
         return (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-sm text-destructive">
                 {agent.displayName} is up, but its key was not saved: {keyError}. Add it again on {pageLink(`${agent.displayName}'s page`)}.
             </p>
         )
     }
     if (state === 'failed') {
         return (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-sm text-destructive">
                 {agent.displayName} could not be set up: {hosting?.error ?? 'no reason was given'}. Delete it from the Agents page and create it again.
             </p>
         )
@@ -141,25 +141,25 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                     <div className="h-full w-1/3 animate-pulse rounded-full bg-foreground/70" />
                 </div>
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Loader2 className="size-3 animate-spin" />
                     {state === 'adding-key' ? 'Adding your key…' : 'Setting up its machine…'}
                 </p>
-                {pendingKey && state === 'setting-up' && <p className="text-[11px] text-muted-foreground">Keep this open: your key is added as soon as the machine is up.</p>}
-                {funding === 'chatgpt' && <p className="text-[11px] text-muted-foreground">The ChatGPT sign-in comes next, right here.</p>}
+                {pendingKey && state === 'setting-up' && <p className="text-xs text-muted-foreground">Keep this open: your key is added as soon as the machine is up.</p>}
+                {funding === 'chatgpt' && <p className="text-xs text-muted-foreground">The ChatGPT sign-in comes next, right here.</p>}
             </div>
         )
     }
     if (state === 'sign-in') {
         return (
             <div className="flex flex-col gap-2.5">
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Check className="size-3.5 text-success" /> Its machine is set up
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                     <ChatGptSignIn orgId={orgId} agent={agent} plan={false} ready autoStart onSignedIn={onChanged} />
                 </div>
-                <p className="text-[11px] text-muted-foreground">Rather use an OpenAI API key? Add it on {pageLink(`${agent.displayName}'s page`)}.</p>
+                <p className="text-xs text-muted-foreground">Rather use an OpenAI API key? Add it on {pageLink(`${agent.displayName}'s page`)}.</p>
             </div>
         )
     }
@@ -167,10 +167,10 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
         <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-accent/40 px-4 py-3">
             <Check className="mt-0.5 size-4 shrink-0 text-success" />
             <div className="min-w-0">
-                <p className="text-[13px] font-medium text-foreground">
+                <p className="text-sm font-medium text-foreground">
                     Ready. {agent.displayName} is{where || ' set up'}
                 </p>
-                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">Mention @{agent.displayName} in a message, or send it a direct message.</p>
+                <p className="mt-0.5 text-sm leading-snug text-muted-foreground">Mention @{agent.displayName} in a message, or send it a direct message.</p>
             </div>
         </div>
     )

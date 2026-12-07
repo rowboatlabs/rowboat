@@ -55,9 +55,9 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                             <span className="absolute left-1 top-1 size-6 rounded-md border border-foreground/20 bg-muted" />
                             <span className="absolute left-0.5 top-0.5 size-6 rounded-md border border-foreground/25 bg-muted" />
                         </span>}
-                        <OrgMonogram org={org} className="relative size-6 rounded-md text-[10px] font-medium" />
+                        <OrgMonogram org={org} className="relative size-6 rounded-md text-2xs font-medium" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-base font-bold tracking-[-0.01em]">{org.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-lg font-bold tracking-[-0.01em]">{org.name}</span>
                     {/* A menu opens below: a down caret says so (2026-12-07, "a down caret only" in rowboat). */}
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>

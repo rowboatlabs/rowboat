@@ -41,9 +41,9 @@ export function SuperAgentSection({ orgId, agent, isAdmin, ownerName, onChanged 
         if (!current) return null
         return (
             <div className="flex flex-col gap-0.5">
-                <h3 className="text-sm font-semibold text-foreground">Super agent</h3>
-                <p className="text-xs leading-snug text-muted-foreground">{intro}</p>
-                <ul className="mt-1 flex flex-col gap-0.5 text-xs text-foreground">
+                <h3 className="text-base font-semibold text-foreground">Super agent</h3>
+                <p className="text-sm leading-snug text-muted-foreground">{intro}</p>
+                <ul className="mt-1 flex flex-col gap-0.5 text-sm text-foreground">
                     <li>{CREATE_LABEL}: {current.askBeforeCreate ? 'on' : 'off'}</li>
                     <li>{DELETE_LABEL}: {current.askBeforeDelete ? 'on' : 'off'}</li>
                 </ul>
@@ -67,8 +67,8 @@ function Toggle({ label, note, checked, disabled, onChange }: { label: string; n
     return (
         <label className="flex items-start justify-between gap-3">
             <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-semibold text-foreground">{label}</span>
-                {note && <span className="text-xs leading-snug text-muted-foreground">{note}</span>}
+                <span className="text-base font-semibold text-foreground">{label}</span>
+                {note && <span className="text-sm leading-snug text-muted-foreground">{note}</span>}
             </span>
             <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
         </label>

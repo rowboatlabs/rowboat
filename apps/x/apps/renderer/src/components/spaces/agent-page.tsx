@@ -185,7 +185,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                         )}
                         {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
                             </p>
                         )}
@@ -284,8 +284,8 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
     }
     return (
         <div className="flex flex-col gap-0.5">
-            <h3 className="text-sm font-semibold text-foreground">Who can use it</h3>
-            <p className="text-xs leading-snug text-muted-foreground">
+            <h3 className="text-base font-semibold text-foreground">Who can use it</h3>
+            <p className="text-sm leading-snug text-muted-foreground">
                 {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
             </p>
         </div>
@@ -361,7 +361,7 @@ function HostingOverview({ orgId, agent, hosting, canManage, state, onChanged }:
                 <ScreenHeader title="Machine" note="Rowboat created this agent on its own Maritime account and runs each turn inside its VM, with the Spaces tools. Nothing to set up." />
                 {hosting.status === 'ready' && canManage && <MachineBlock orgId={orgId} agentId={agent.id} state={state} />}
                 {hosting.status === 'ready' && canManage && hosting.billed && <SizeBlock orgId={orgId} agentId={agent.id} />}
-                <p role="status" className={`text-[11px] ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                <p role="status" className={`text-xs ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {moving && <Loader2 className="mr-1 inline size-3 animate-spin align-[-2px]" />}
                     {hostingLine(hosting)}
                 </p>
@@ -444,16 +444,16 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
             <div className="flex flex-wrap items-center gap-1.5">
                 {providers.length > 1 ? (
-                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-xs">
+                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
                         {providers.map((p) => (
                             <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                         ))}
                     </select>
                 ) : (
-                    <span className="text-xs text-foreground">{info.label}</span>
+                    <span className="text-sm text-foreground">{info.label}</span>
                 )}
-                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-xs" autoComplete="off" autoFocus />
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-xs" />
+                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-sm" autoComplete="off" autoFocus />
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-sm" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
                     {busy && <Loader2 className="size-3.5 animate-spin" />}
                     Use this key
@@ -462,7 +462,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     Cancel
                 </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
                 The key goes to {agent.displayName}'s environment on Maritime and nowhere else; Rowboat keeps its last characters.{' '}
                 {hosting.funding === 'trial' ? 'The trial ends the moment it is saved.' : hosting.funding === 'credits' ? 'From then on the model is on your provider, not your Rowboat credits.' : plan ? `${agent.displayName} is signed out of ChatGPT first; the key is what it runs on from then on.` : ''}
             </p>
@@ -474,10 +474,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
                 <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${llm ? 'border-border' : 'border-destructive/40 bg-destructive/5'}`}>
                     <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-sm font-semibold text-foreground">
+                        <p className="text-base font-semibold text-foreground">
                             {plan ? 'Runs on your ChatGPT plan' : llm ? `Runs on your ${LLM_PROVIDER_INFO[llm.provider].label} key${llm.keyHint ? ` ${llm.keyHint}` : ''}` : 'No model access'}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {plan
                                 ? `Signed in with ChatGPT. Your plan covers the model; ${machinePays}.${thisMonth}`
                                 : llm
@@ -506,8 +506,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
                     <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-sm font-semibold text-foreground">Runs on your Rowboat credits</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
+                        <p className="text-xs text-muted-foreground">
                             Model calls and the machine draw from your Rowboat plan, the same credits as the desktop app.{thisMonth} Add your own key and the model is on your provider instead.
                         </p>
                     </div>
@@ -528,8 +528,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         <div role="group" aria-label="Model access" className="flex flex-col gap-2">
             <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${closed ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
                 <div className="min-w-0 flex-1 basis-56">
-                    <p className="text-sm font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
+                    <p className="text-xs text-muted-foreground">
                         {closed
                             ? `${agent.displayName} answers nothing until you ${signInKind ? 'sign in with ChatGPT or add an OpenAI key' : 'add your own API key'}.`
                             : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
@@ -620,14 +620,14 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             <div className="flex flex-col gap-2">
                 {state.options.map((option) =>
                     option.type === 'select' ? (
-                        <label key={option.key} className="flex items-center justify-between gap-3 text-xs">
+                        <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <select
                                 aria-label={`Default ${option.label}`}
                                 value={String(state.defaults[option.key] ?? '')}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.value)}
-                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-xs disabled:opacity-60"
+                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
                             >
                                 <option value="">No default (ask)</option>
                                 {option.choices.map((choice) => (
@@ -636,7 +636,7 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                             </select>
                         </label>
                     ) : (
-                        <label key={option.key} className="flex items-center justify-between gap-3 text-xs">
+                        <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <input
                                 type="checkbox"
@@ -707,7 +707,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         <>
             <ScreenHeader title="Alerts" note={url ? `This is the only time this address is shown. ${note}` : note} />
             {hook && !url && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     Posting to #{spaceName(hook.spaceId)} since {when(hook.setAt)}. A new address stops the old one.
                 </p>
             )}
@@ -719,7 +719,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
-                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-xs disabled:opacity-60"
+                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
                     >
                         <option value="">Pick a space {agent.displayName} is in</option>
                         {org.spaces.map((s) => (
@@ -766,7 +766,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
         }
     }
     return (
-        <div className="mt-1 flex flex-col gap-1 text-[11px]">
+        <div className="mt-1 flex flex-col gap-1 text-xs">
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
                     {platform} key {credential.hint}
@@ -792,7 +792,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         onChange={(e) => setSecret(e.target.value)}
                         placeholder={`New ${platform} key`}
                         aria-label={`New ${platform} key`}
-                        className="h-7 text-xs"
+                        className="h-7 text-sm"
                         autoFocus
                     />
                     <Button type="submit" size="sm" className="h-7" disabled={!secret.trim() || saving}>

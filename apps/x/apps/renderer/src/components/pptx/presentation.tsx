@@ -184,7 +184,7 @@ export function PresentationOverlay({
         <ControlButton label="Previous slide" onClick={() => step(-1)} disabled={index === 0}>
           <ChevronLeftIcon className="size-4" />
         </ControlButton>
-        <span className="px-1.5 text-xs tabular-nums text-ink-secondary">
+        <span className="px-1.5 text-sm tabular-nums text-ink-secondary">
           {index + 1} of {slides.length}
         </span>
         <ControlButton label="Next slide" onClick={() => step(1)} disabled={index === last}>

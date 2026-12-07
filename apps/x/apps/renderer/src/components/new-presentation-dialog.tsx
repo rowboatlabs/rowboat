@@ -61,7 +61,7 @@ function PaletteSwatch({
           ))}
         </div>
       </div>
-      <div className="mt-1.5 text-xs font-medium">{palette.name}</div>
+      <div className="mt-1.5 text-sm font-medium">{palette.name}</div>
     </button>
   )
 }
@@ -75,7 +75,7 @@ function PaletteRow({
 }) {
   return (
     <div className="grid gap-2">
-      <span className="text-sm font-medium">Theme</span>
+      <span className="text-base font-medium">Theme</span>
       {/* Nine palettes: a grid, not a row. */}
       <div className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-1">
         {DECK_PALETTES.map((palette) => (
@@ -167,7 +167,7 @@ export function NewPresentationDialog({
         <div className="grid gap-4">
           <div className="grid gap-4">
             <div className="grid gap-2">
-              <label htmlFor="presentation-name" className="text-sm font-medium">Name</label>
+              <label htmlFor="presentation-name" className="text-base font-medium">Name</label>
               <Input
                 id="presentation-name"
                 value={name}
@@ -186,7 +186,7 @@ export function NewPresentationDialog({
             <PaletteRow paletteId={paletteId} onSelect={setPaletteId} />
           </div>
           {error && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-base text-destructive">
               {error}
             </div>
           )}

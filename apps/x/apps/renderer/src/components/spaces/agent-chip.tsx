@@ -139,8 +139,8 @@ function AgentOptionsPanel({ agentId, name, options, usual, picked, picks }: {
     return (
         <div className="flex flex-col gap-3" data-agent-options={agentId}>
             <div className="flex flex-col gap-0.5">
-                <div className="text-sm font-semibold">{name}</div>
-                <p className="text-xs leading-4 text-muted-foreground">
+                <div className="text-base font-semibold">{name}</div>
+                <p className="text-sm leading-4 text-muted-foreground">
                     If it&apos;s working on something here, this message steers it. Change a setting to send it as a turn of its own.
                 </p>
             </div>
@@ -156,7 +156,7 @@ function AgentOptionsPanel({ agentId, name, options, usual, picked, picks }: {
                                 aria-pressed={on}
                                 onClick={() => setMany({ [option.key]: !on })}
                                 className={cn(
-                                    'flex h-7 w-fit items-center rounded-full px-2.5 text-xs font-medium transition-colors',
+                                    'flex h-7 w-fit items-center rounded-full px-2.5 text-sm font-medium transition-colors',
                                     on ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                 )}
                             >
@@ -198,7 +198,7 @@ function AgentOptionsPanel({ agentId, name, options, usual, picked, picks }: {
                 })}
             </div>
             {changed && (
-                <button type="button" onClick={() => setMany(Object.fromEntries(Object.keys(picked).map((k) => [k, undefined])))} className="w-fit text-xs text-muted-foreground hover:text-foreground hover:underline">
+                <button type="button" onClick={() => setMany(Object.fromEntries(Object.keys(picked).map((k) => [k, undefined])))} className="w-fit text-sm text-muted-foreground hover:text-foreground hover:underline">
                     Back to the usual settings
                 </button>
             )}

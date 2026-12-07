@@ -118,7 +118,7 @@ export function ScreenPointerOverlay() {
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               padding: '5px 12px',
-              fontSize: 13,
+              fontSize: 'var(--text-sm)',
               fontWeight: 500,
               animation: 'sp-label-in 0.25s ease-out',
             }}

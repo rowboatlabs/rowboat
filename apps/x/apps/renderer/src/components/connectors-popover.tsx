@@ -62,13 +62,13 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
             {icon}
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-sm font-medium truncate">{displayName}</span>
+            <span className="text-base font-medium truncate">{displayName}</span>
             {state.isLoading ? (
-              <span className="text-xs text-muted-foreground">Checking...</span>
+              <span className="text-sm text-muted-foreground">Checking...</span>
             ) : needsReconnect ? (
-              <span className="text-xs text-warning">Needs reconnect</span>
+              <span className="text-sm text-warning">Needs reconnect</span>
             ) : (
-              <span className="text-xs text-muted-foreground truncate">{description}</span>
+              <span className="text-sm text-muted-foreground truncate">{description}</span>
             )}
           </div>
         </div>
@@ -80,7 +80,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               variant="default"
               size="sm"
               onClick={() => c.handleReconnect(provider)}
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-sm"
             >
               Reconnect
             </Button>
@@ -89,7 +89,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               variant="outline"
               size="sm"
               onClick={() => c.handleDisconnect(provider)}
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-sm"
             >
               {provider === 'rowboat' ? 'Log Out' : 'Disconnect'}
             </Button>
@@ -99,7 +99,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               size="sm"
               onClick={() => c.handleConnect(provider)}
               disabled={state.isConnecting}
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-sm"
             >
               {state.isConnecting ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -184,13 +184,13 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
         className="w-80 p-0"
       >
         <div className="p-4 border-b">
-          <h4 className="font-semibold text-sm flex items-center gap-1.5">
+          <h4 className="font-semibold text-base flex items-center gap-1.5">
             {isUnconnectedMode ? "Connect Accounts" : "Connected accounts"}
             {!isUnconnectedMode && c.hasProviderError && (
               <AlertTriangle className="size-3 text-warning/80 animate-pulse" />
             )}
           </h4>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             {isUnconnectedMode ? "Add new account connections" : "Connect accounts to sync data"}
           </p>
         </div>
@@ -201,8 +201,8 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
             </div>
           ) : allConnected ? (
             <div className="flex flex-col items-center py-6 px-4 gap-2">
-              <p className="text-sm text-muted-foreground text-center">All accounts connected</p>
-              <p className="text-xs text-muted-foreground text-center">
+              <p className="text-base text-muted-foreground text-center">All accounts connected</p>
+              <p className="text-sm text-muted-foreground text-center">
                 Manage your connections in Settings
               </p>
             </div>
@@ -216,7 +216,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                 return (
                   <>
                     <div className="px-2 py-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">Account</span>
+                      <span className="text-sm font-medium text-muted-foreground">Account</span>
                     </div>
                     {renderOAuthProvider('rowboat', 'Rowboat', <User className="size-4" />, 'Log in to your Rowboat account')}
                     <Separator className="my-2" />
@@ -228,7 +228,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               {(c.useComposioForGoogle || c.useComposioForGoogleCalendar || c.providers.includes('google')) && hasUnconnectedEmailCalendar && (
                 <>
                   <div className="px-2 py-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">
+                    <span className="text-sm font-medium text-muted-foreground">
                       Email & Calendar
                     </span>
                   </div>
@@ -241,11 +241,11 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             <Mail className="size-4" />
                           </div>
                           <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-medium truncate">Gmail</span>
+                            <span className="text-base font-medium truncate">Gmail</span>
                             {c.gmailLoading ? (
-                              <span className="text-xs text-muted-foreground">Checking...</span>
+                              <span className="text-sm text-muted-foreground">Checking...</span>
                             ) : (
-                              <span className="text-xs text-muted-foreground truncate">
+                              <span className="text-sm text-muted-foreground truncate">
                                 Sync emails
                               </span>
                             )}
@@ -259,7 +259,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                               variant="outline"
                               size="sm"
                               onClick={c.handleDisconnectGmail}
-                              className="h-7 px-2 text-xs"
+                              className="h-7 px-2 text-sm"
                             >
                               Disconnect
                             </Button>
@@ -269,7 +269,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                               size="sm"
                               onClick={c.handleConnectGmail}
                               disabled={c.gmailConnecting}
-                              className="h-7 px-2 text-xs"
+                              className="h-7 px-2 text-sm"
                             >
                               {c.gmailConnecting ? (
                                 <Loader2 className="size-3 animate-spin" />
@@ -291,11 +291,11 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                           <Calendar className="size-4" />
                         </div>
                         <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium truncate">Google Calendar</span>
+                          <span className="text-base font-medium truncate">Google Calendar</span>
                           {c.googleCalendarLoading ? (
-                            <span className="text-xs text-muted-foreground">Checking...</span>
+                            <span className="text-sm text-muted-foreground">Checking...</span>
                           ) : (
-                            <span className="text-xs text-muted-foreground truncate">
+                            <span className="text-sm text-muted-foreground truncate">
                               Sync calendar events
                             </span>
                           )}
@@ -309,7 +309,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             variant="outline"
                             size="sm"
                             onClick={c.handleDisconnectGoogleCalendar}
-                            className="h-7 px-2 text-xs"
+                            className="h-7 px-2 text-sm"
                           >
                             Disconnect
                           </Button>
@@ -319,7 +319,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             size="sm"
                             onClick={c.handleConnectGoogleCalendar}
                             disabled={c.googleCalendarConnecting}
-                            className="h-7 px-2 text-xs"
+                            className="h-7 px-2 text-sm"
                           >
                             {c.googleCalendarConnecting ? (
                               <Loader2 className="size-3 animate-spin" />
@@ -339,7 +339,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               {hasUnconnectedMeetingNotes && (
                 <>
                   <div className="px-2 py-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">Meeting Notes</span>
+                    <span className="text-sm font-medium text-muted-foreground">Meeting Notes</span>
                   </div>
 
                   {/* Fireflies */}

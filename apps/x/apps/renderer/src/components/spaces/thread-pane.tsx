@@ -1105,7 +1105,7 @@ export function ThreadPane({
                 {showBack && (
                     <>
                         <button type="button" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
-                            className="flex min-w-0 max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-[15px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                            className="flex min-w-0 max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-base text-muted-foreground hover:bg-accent/60 hover:text-foreground">
                             {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
                             <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
                         </button>
@@ -1124,15 +1124,15 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-72 min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-sm text-foreground outline-none"
+                            className="w-72 min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-base text-foreground outline-none"
                         />
                     ) : (
-                        <span className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={paneTitle}>
+                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
-                    {kindLabel && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{kindLabel}</span>}
-                    {groups.length > 0 && <span className="shrink-0 text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
+                    {kindLabel && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{kindLabel}</span>}
+                    {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
                     // The org projects the link as an id even while the file is
@@ -1144,7 +1144,7 @@ export function ThreadPane({
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
                             title={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
-                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
+                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
                         >
                             <FileText className="size-3 shrink-0" />
                             <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : 'linked file'}</span>
@@ -1196,7 +1196,7 @@ export function ThreadPane({
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
                 )}
-                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
+                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" aria-label="Thread options" className="size-8 shrink-0 text-muted-foreground"><MoreHorizontal className="size-4" /></Button>
@@ -1320,7 +1320,7 @@ export function ThreadPane({
                 }}
             >
                 <div ref={contentRef}>
-                {!loaded && !root && <div className="px-2 py-2 text-sm text-muted-foreground">Loading…</div>}
+                {!loaded && !root && <div className="px-2 py-2 text-base text-muted-foreground">Loading…</div>}
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (
@@ -1330,14 +1330,14 @@ export function ThreadPane({
                         className="mb-2 flex w-full items-start gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left hover:border-foreground/20"
                     >
                         <Anchor className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1 text-xs">
-                            <div className="text-[12.5px]">
+                        <div className="min-w-0 flex-1 text-sm">
+                            <div className="text-sm">
                                 <span className="font-semibold">{attributionLabel(anchorChange.attribution, memberNames)}</span>
-                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-[11.5px]">{anchorChange.assetPath}</code>
+                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-sm">{anchorChange.assetPath}</code>
                                 <span className="text-muted-foreground"> · {formatFeedTime(anchorChange.committedAt)} · v{anchorChange.resultVersion}</span>
                             </div>
                             {anchorChange.reason && <div className="mt-0.5 text-muted-foreground">“{anchorChange.reason}”</div>}
-                            <div className="mt-1 text-[11px] text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
+                            <div className="mt-1 text-xs text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
                         </div>
                     </button>
                 )}
@@ -1349,9 +1349,9 @@ export function ThreadPane({
                             </button>
                         </MemberProfilePopover>
                         <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1.5 text-xs">
+                            <div className="flex items-baseline gap-1.5 text-sm">
                                 <MemberProfilePopover id={root.author.memberId}>
-                                    <button type="button" className="cursor-pointer text-[15px] font-bold hover:underline">{parentName}</button>
+                                    <button type="button" className="cursor-pointer text-base font-bold hover:underline">{parentName}</button>
                                 </MemberProfilePopover>
                                 <AgentMark id={root.author.memberId} />
                                 {root.author.actingMode !== 'direct' && (
@@ -1391,14 +1391,14 @@ export function ThreadPane({
                 />
 
                 <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-[11px] font-medium text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                         {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
                     </span>
                     <span className="h-px flex-1 bg-border" />
                     {hasMore && (
                         <button
                             type="button"
-                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
@@ -1415,7 +1415,7 @@ export function ThreadPane({
                             type="button"
                             onClick={() => void openTopicSession()}
                             title="Open the agent session to review the request"
-                            className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/20"
+                            className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 text-sm font-medium text-warning hover:bg-warning/20"
                         >
                             <ShieldAlert className="size-3" />
                             Your Rowboat needs permission — {permissionWait[0]}
@@ -1432,12 +1432,12 @@ export function ThreadPane({
                             const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
                                         <Loader2 className="size-3 animate-spin" />{label}
                                         <span className="font-medium text-[var(--stream-link)]">Open chat</span>
                                     </button>
                                     <button
-                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
+                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
                                         title="Stop your Rowboat"
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
@@ -1446,7 +1446,7 @@ export function ThreadPane({
                                     </button>
                                 </span>
                             ) : (
-                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground"><Bot className="size-3" />{label}</span>
+                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-sm text-muted-foreground"><Bot className="size-3" />{label}</span>
                             )
                         })}
                     </div>
@@ -1458,7 +1458,7 @@ export function ThreadPane({
                 <button
                     type="button"
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-xs font-medium text-warning shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
                 >
                     <ArrowUp className="size-3" />
                     {newCount} new — jump to unread
@@ -1471,7 +1471,7 @@ export function ThreadPane({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
                 >
                     {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />

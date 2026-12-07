@@ -48,12 +48,12 @@ export function OrgLogoDialog({ org, onClose }: { org: { id: string; name: strin
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>Organization logo</DialogTitle><DialogDescription>Everyone in {org.name} sees this.</DialogDescription></DialogHeader>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <fieldset disabled={busy} className="flex items-center gap-4 disabled:opacity-60">
                 {preview ? <img src={preview} alt="Logo preview" className="size-20 shrink-0 rounded-2xl object-cover" /> : <OrgMonogram org={{ name: org.name, address: org.address }} size="xl" className="size-20" />}
                 <div className="space-y-2">
-                    <label className="block text-sm font-medium">Logo<Input aria-label="Logo" type="file" accept={IMAGE_TYPES.join(',')} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} /></label>
-                    <p className="text-xs text-muted-foreground">PNG, JPEG, WebP, or GIF. You can crop it to a square.</p>
+                    <label className="block text-base font-medium">Logo<Input aria-label="Logo" type="file" accept={IMAGE_TYPES.join(',')} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} /></label>
+                    <p className="text-sm text-muted-foreground">PNG, JPEG, WebP, or GIF. You can crop it to a square.</p>
                     {(next || (next !== null && hasLogo)) && <Button type="button" variant="ghost" size="sm" onClick={() => setNext(null)}>Remove logo</Button>}
                 </div>
             </fieldset>

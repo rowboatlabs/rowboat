@@ -148,13 +148,13 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
-        <span className="flex-1 truncate text-sm font-semibold">{manifest?.name ?? folder}</span>
+        <span className="flex-1 truncate text-base font-semibold">{manifest?.name ?? folder}</span>
         <button type="button" onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
           <X className="size-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-sm">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
         {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">{error}</div>}
         {notice && <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground">{notice}</div>}
         {!app ? (
@@ -162,9 +162,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
         ) : (
           <div className="space-y-5">
             <section className="space-y-1.5">
-              <div className="text-[13px] text-muted-foreground">App</div>
+              <div className="text-sm text-muted-foreground">App</div>
               {app.status === 'invalid' && (
-                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   Invalid manifest: {app.manifestError}
                 </div>
               )}
@@ -175,11 +175,11 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
             </section>
 
             <section className="space-y-1.5">
-              <div className="text-[13px] text-muted-foreground">Capabilities</div>
+              <div className="text-sm text-muted-foreground">Capabilities</div>
               {manifest && manifest.capabilities.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {manifest.capabilities.map((c) => (
-                    <span key={c} className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{c}</span>
+                    <span key={c} className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-muted-foreground">{c}</span>
                   ))}
                 </div>
               ) : (
@@ -188,7 +188,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
             </section>
 
             <section className="space-y-1.5">
-              <div className="text-[13px] text-muted-foreground">Source</div>
+              <div className="text-sm text-muted-foreground">Source</div>
               {app.kind === 'installed' && app.install ? (
                 <>
                   <InfoRow k="Installed from" v={app.install.repo ?? app.install.sourceUrl ?? 'unknown'} mono />
@@ -214,7 +214,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                 {app.kind === 'installed' && app.install?.repo && (
                   <button type="button" disabled={busyAction !== null}
                     onClick={() => void (updateInfo?.updateAvailable ? doUpdate() : checkForUpdate())}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
                     <ArrowUpCircle className="size-3.5" />
                     {busyAction === 'check' || busyAction === 'update' ? 'Working…'
                       : updateInfo?.updateAvailable ? `Update to v${updateInfo.latest}` : 'Check for update'}
@@ -222,24 +222,24 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                 )}
                 {rollback && (
                   <button type="button" disabled={busyAction !== null} onClick={() => void doRollback()}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
                     <RotateCcw className="size-3.5" /> Roll back
                   </button>
                 )}
                 {app.kind === 'local' && (
                   <button type="button" disabled={busyAction !== null} onClick={() => setShowPublish(true)}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
                     <UploadCloud className="size-3.5" /> {app.publish ? 'Publish update' : 'Publish'}
                   </button>
                 )}
                 {app.kind === 'installed' ? (
                   <button type="button" disabled={busyAction !== null} onClick={() => void doUninstall()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
                     <Trash2 className="size-3.5" /> Uninstall
                   </button>
                 ) : (
                   <button type="button" disabled={busyAction !== null} onClick={() => void doDelete()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
                     <Trash2 className="size-3.5" /> Delete
                   </button>
                 )}
@@ -247,14 +247,14 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
             </section>
 
             <section className="space-y-2">
-              <div className="text-[13px] text-muted-foreground">Background agents</div>
+              <div className="text-sm text-muted-foreground">Background agents</div>
               {agents.length === 0 ? (
                 <p className="text-muted-foreground">No bundled agents.</p>
               ) : agents.map((a) => (
                 <div key={a.slug} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{a.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate text-base font-medium">{a.name}</div>
+                    <div className="truncate text-sm text-muted-foreground">
                       {a.lastRunError ? `Failed: ${a.lastRunError}` : a.lastRunAt ? `Last run ${new Date(a.lastRunAt).toLocaleString()}` : 'Never run'}
                     </div>
                   </div>
@@ -281,8 +281,8 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
 
             {readme && (
               <section className="space-y-1.5">
-                <div className="text-[13px] text-muted-foreground">README</div>
-                <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-xs leading-relaxed">{readme}</pre>
+                <div className="text-sm text-muted-foreground">README</div>
+                <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-sm leading-relaxed">{readme}</pre>
               </section>
             )}
           </div>
@@ -304,18 +304,18 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
 function InfoRow({ k, v, mono, link }: { k: string; v: string; mono?: boolean; link?: string }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className="w-28 shrink-0 text-xs text-muted-foreground">{k}</span>
+      <span className="w-28 shrink-0 text-sm text-muted-foreground">{k}</span>
       {link ? (
         <a
           href={link}
           target="_blank"
           rel="noreferrer"
-          className={`min-w-0 truncate text-primary hover:underline ${mono ? 'font-mono text-xs' : ''}`}
+          className={`min-w-0 truncate text-primary hover:underline ${mono ? 'font-mono text-sm' : ''}`}
         >
           {v}
         </a>
       ) : (
-        <span className={`min-w-0 truncate ${mono ? 'font-mono text-xs' : ''}`}>{v}</span>
+        <span className={`min-w-0 truncate ${mono ? 'font-mono text-sm' : ''}`}>{v}</span>
       )}
     </div>
   )

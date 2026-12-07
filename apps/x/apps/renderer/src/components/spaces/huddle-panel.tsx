@@ -50,7 +50,7 @@ export function HuddleTaskList({ tasks, dropped, onEdit, onRemove, onPutBack, on
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {tasks.map((t, i) => <TaskRow key={t.id} n={i + 1} task={t} onEdit={(patch) => onEdit(t.id, patch)} onRemove={() => onRemove(t.id)} />)}
                 {dropped.map((t) => (
-                    <div key={t.id} className="flex items-center gap-3 border-t text-[13px] text-muted-foreground">
+                    <div key={t.id} className="flex items-center gap-3 border-t text-sm text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate" title={t.title}>Removed “{t.title}”</span>
                         <button type="button" onClick={() => onPutBack(t.id)} aria-label={`Put back: ${t.title}`} className="h-11 shrink-0 px-1 font-medium text-foreground transition-opacity hover:opacity-70">
                             Undo
@@ -65,11 +65,11 @@ export function HuddleTaskList({ tasks, dropped, onEdit, onRemove, onPutBack, on
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); add() } }}
                         placeholder="Add a task"
                         aria-label="Add a task"
-                        className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
                     />
                 </label>
             </div>
-            <p className="shrink-0 pb-3.5 pt-2.5 text-xs text-muted-foreground">You approve these after the call.</p>
+            <p className="shrink-0 pb-3.5 pt-2.5 text-sm text-muted-foreground">You approve these after the call.</p>
         </div>
     )
 }
@@ -88,9 +88,9 @@ function TaskRow({ n, task, onEdit, onRemove }: { n: number; task: HuddleLiveTas
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
                     onBlur={() => { if (!task.title.trim()) onEdit({ title: was }) }}
                     aria-label={`Task ${n} title`}
-                    className="field-sizing-content block w-full resize-none rounded-sm bg-transparent text-[15px] font-medium leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="field-sizing-content block w-full resize-none rounded-sm bg-transparent text-base font-medium leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 />
-                <p className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-muted-foreground">{task.detail || (task.quote ? `“${task.quote}”` : 'Added by you')}</p>
+                <p className="mt-0.5 line-clamp-2 text-sm leading-[18px] text-muted-foreground">{task.detail || (task.quote ? `“${task.quote}”` : 'Added by you')}</p>
             </div>
             <KindPill n={n} kind={task.kind} onChange={(kind) => onEdit({ kind })} />
             <button

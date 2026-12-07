@@ -91,7 +91,7 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     }
     const row = 'flex items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-accent hover:text-foreground disabled:opacity-50'
     return (
-        <div className="flex flex-col gap-1 border-t border-border p-2 text-xs text-muted-foreground">
+        <div className="flex flex-col gap-1 border-t border-border p-2 text-sm text-muted-foreground">
             {canSetRole && (member.role === 'admin' ? (
                 <button type="button" disabled={busy} className={row} onClick={() => void setRole('member')}>
                     <ShieldOff className="size-3 shrink-0" /> {self ? 'Step down as admin' : 'Remove admin'}

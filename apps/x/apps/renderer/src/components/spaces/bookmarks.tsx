@@ -44,12 +44,12 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
             >
                 <MemberAvatar id={authorId} name={authorName} size="sm" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-1.5 text-[11px]">
+                    <span className="flex items-baseline gap-1.5 text-xs">
                         <span className="font-semibold text-foreground">{authorName}</span>
                         <span className="text-muted-foreground">{formatFeedTime(postedAt)}</span>
                         <span className="min-w-0 truncate text-muted-foreground">· {topicLabel}</span>
                     </span>
-                    <span className="block truncate text-xs text-foreground/90">{excerpt}</span>
+                    <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
                 </span>
             </button>
             {onRemove && (
@@ -126,7 +126,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                         type="button"
                         onClick={() => setTab(t)}
                         className={cn(
-                            'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs capitalize',
+                            'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-sm capitalize',
                             tab === t ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
                         )}
                     >
@@ -138,7 +138,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 {loading && tab === 'pinned' ? (
                     <Loader2 className="size-3 animate-spin text-muted-foreground" />
                 ) : (
-                    <span className="pr-1 text-[11px] text-muted-foreground">{count}</span>
+                    <span className="pr-1 text-xs text-muted-foreground">{count}</span>
                 )}
             </div>
             <div className="max-h-80 overflow-y-auto">
@@ -159,7 +159,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                         />
                     ))}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
-                    <div className="px-2 py-4 text-xs text-muted-foreground">
+                    <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
                     </div>
                 )}
@@ -180,7 +180,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                         />
                     ))}
                 {tab === 'saved' && saved.length === 0 && (
-                    <div className="px-2 py-4 text-xs text-muted-foreground">
+                    <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing saved. Save a message from its ⋯ menu — saved items are just for you.
                     </div>
                 )}

@@ -20,8 +20,8 @@ Every colour and font the renderer draws comes from `src/styles/theme.css` (2026
 `var(--ground)` — and never a value, so changing the look is an edit to that one file.
 `src/theme.test.ts` fails on a hex value, a colour function, a Tailwind palette class
 (`bg-red-500`, `text-neutral-400`, `bg-white`), a named colour, a faint fill mixed from
-the ink (`bg-foreground/5`) or a font stack written anywhere else, and names the file
-and line.
+the ink (`bg-foreground/5`), a font stack or a font size written anywhere else, and
+names the file and line.
 
 ### 1.1 How it is built
 
@@ -138,16 +138,28 @@ The stacks are the theme's: `--font-ui` and `--font-code` (`font-sans` and `font
 Tailwind). Nothing else writes a `font-family`, except a document that carries its own
 fonts (slides).
 
-| Role | Size/Line | Weight | Tracking | Used for |
-|---|---|---|---|---|
-| Display | 28/34 | 600 | -0.015em | Settings page title ("General") |
-| Title | 20/26 | 600 | -0.01em | Dialog titles |
-| Headline | 15/20 | 600 | 0 | Section subheads ("Permissions"), popover headers ("Environment") |
-| Body | 16/26 | 400 | 0 | Chat prose. 1.6 line-height is load-bearing — it's what makes answers feel calm |
-| UI | 14/20 | 400 (500 emphasized) | 0 | Sidebar rows, buttons, settings row titles, top-bar title |
-| Small | 13/18 | 400 | 0 | Descriptions, timestamps, section labels, keyboard shortcuts |
-| Mono | 13/20 | 400 | 0 | Inline code chips |
-| Mono small | 12/16 | 400 | 0 | Paths in settings rows |
+**Sizes are one scale, in the theme** (2026-12-07, "fonts" in rowboat). Tailwind's own size
+names are redefined in `src/styles/theme.css`, each to one size and the line height it is
+set on, so `text-sm` means the same thing everywhere and a change to it is one line. CSS
+names a step with `var(--text-sm)`. The test fails on any other size written in px, rem or
+pt; a size relative to its parent (`0.85em`) is free.
+
+`text-base` is the main text, and the other steps sit around it:
+
+| Step | Used for |
+|---|---|
+| `text-2xs` | Unread counts, keycaps, the initials in a small avatar |
+| `text-xs` | Small print: timestamps, section labels, metadata, helper lines under a field |
+| `text-sm` | App chrome: rows, menus, buttons, lists. The most common step |
+| `text-base` | The main text: messages, chat, inputs, dialogs |
+| `text-lg` | Long-form reading: a note, a document |
+| `text-xl`, `text-2xl` | Dialog and section titles |
+| `text-3xl` | Page titles |
+| `text-4xl` and up | Big numbers, a huddle's title, a call's avatar |
+
+`2xs` is ours, below Tailwind's smallest. Small print stays a step below the rows it
+describes, so the hierarchy reads. Weights are Tailwind's (`font-medium`,
+`font-semibold`); there is no step between them.
 
 Numerals: `font-variant-numeric: tabular-nums` on diff badges, shortcuts, and any column
 of digits. Section labels are **not** uppercased — sentence case at tertiary ink instead

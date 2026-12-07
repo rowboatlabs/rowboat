@@ -331,7 +331,7 @@ function ShapeView({
         className="flex select-none items-center justify-center gap-1.5 rounded-sm border border-dashed border-muted-foreground/60 bg-fill-soft"
       >
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate text-[11px] text-muted-foreground">{label}</span>
+        <span className="truncate text-xs text-muted-foreground">{label}</span>
       </div>
     )
   }
@@ -898,7 +898,7 @@ export function SlideCanvas({
       )}
 
       {gesture?.moved && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-md border border-border bg-background/90 px-2 py-1 text-[11px] tabular-nums text-muted-foreground shadow-sm backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-md border border-border bg-background/90 px-2 py-1 text-xs tabular-nums text-muted-foreground shadow-sm backdrop-blur">
           x {inches(gesture.rect.x)}″ · y {inches(gesture.rect.y)}″ · w {inches(gesture.rect.w)}″ · h{' '}
           {inches(gesture.rect.h)}″
         </div>

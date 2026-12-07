@@ -68,7 +68,7 @@ export function SearchMenu({
         >
           <Globe className="h-4 w-4 shrink-0" />
           {searchAvailable && searchEnabled && showLabel && (
-            <span className="ml-1.5 whitespace-nowrap text-xs font-medium">Search</span>
+            <span className="ml-1.5 whitespace-nowrap text-sm font-medium">Search</span>
           )}
         </button>
       </DropdownMenuTrigger>

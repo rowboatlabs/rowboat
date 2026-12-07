@@ -38,10 +38,10 @@ function CreditUsageBar({ label, bucket, helper }: {
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          {helper ? <p className="text-[11px] text-muted-foreground">{helper}</p> : null}
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          {helper ? <p className="text-xs text-muted-foreground">{helper}</p> : null}
         </div>
-        <p className="shrink-0 text-xs font-medium tabular-nums">
+        <p className="shrink-0 text-sm font-medium tabular-nums">
           {pct}%
         </p>
       </div>
@@ -154,8 +154,8 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           <User className="size-7 text-muted-foreground" />
         </div>
         <div className="text-center space-y-1">
-          <p className="text-sm font-medium">Not logged in</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-base font-medium">Not logged in</p>
+          <p className="text-sm text-muted-foreground">
             {spacesOnlySession
               ? 'Your Rowboat account is connected for Spaces. Log in to use it for premium features too.'
               : 'Log in to your Rowboat account to access premium features'}
@@ -178,10 +178,10 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
             <User className="size-6 text-primary" />
           </div>
           <div className="space-y-0.5">
-            <p className="text-sm font-medium">
+            <p className="text-base font-medium">
               {billing?.userEmail ?? 'Loading...'}
             </p>
-            <p className="text-xs text-muted-foreground">Rowboat Account</p>
+            <p className="text-sm text-muted-foreground">Rowboat Account</p>
           </div>
         </div>
       </div>
@@ -192,11 +192,11 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <CreditCard className="size-4 text-muted-foreground" />
-          <h4 className="text-sm font-medium">Plan</h4>
+          <h4 className="text-base font-medium">Plan</h4>
         </div>
 
         {billingLoading ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 text-base text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />
             Loading plan details...
           </div>
@@ -204,21 +204,21 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           <div className="rounded-lg border p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium capitalize">
+                <p className="text-base font-medium capitalize">
                   {currentPlan?.displayName ?? (billing.subscriptionPlanId ? 'Unknown' : 'No plan')}
                 </p>
                 {billing.subscriptionStatus === 'trialing' && billing.trialExpiresAt ? (() => {
                   const days = Math.max(0, Math.ceil((new Date(billing.trialExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
                   return (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       Trial · {days === 0 ? 'expires today' : days === 1 ? '1 day left' : `${days} days left`}
                     </p>
                   )
                 })() : billing.subscriptionStatus ? (
-                  <p className="text-xs text-muted-foreground capitalize">{billing.subscriptionStatus}</p>
+                  <p className="text-sm text-muted-foreground capitalize">{billing.subscriptionStatus}</p>
                 ) : null}
                 {!billing.subscriptionPlanId && (
-                  <p className="text-xs text-muted-foreground">Subscribe to access AI features</p>
+                  <p className="text-sm text-muted-foreground">Subscribe to access AI features</p>
                 )}
               </div>
               <Button variant="outline" size="sm" onClick={() => appUrl && window.open(`${appUrl}?intent=upgrade`)}>
@@ -235,7 +235,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
             </div>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">Unable to load plan details</p>
+          <p className="text-sm text-muted-foreground">Unable to load plan details</p>
         )}
       </div>
 
@@ -250,9 +250,9 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <CreditCard className="size-4 text-muted-foreground" />
-          <h4 className="text-sm font-medium">Payment</h4>
+          <h4 className="text-base font-medium">Payment</h4>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Manage invoices, payment methods, and billing details.
         </p>
         <Button
@@ -266,7 +266,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           Manage in Stripe
         </Button>
         {!hasPaidSubscription && (
-          <p className="text-[11px] text-muted-foreground">Upgrade to a paid plan first</p>
+          <p className="text-xs text-muted-foreground">Upgrade to a paid plan first</p>
         )}
       </div>
 
@@ -276,9 +276,9 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <LogOut className="size-4 text-muted-foreground" />
-          <h4 className="text-sm font-medium">Log Out</h4>
+          <h4 className="text-base font-medium">Log Out</h4>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Logging out will remove access to synced data and Rowboat-provided models.
         </p>
         <AlertDialog>

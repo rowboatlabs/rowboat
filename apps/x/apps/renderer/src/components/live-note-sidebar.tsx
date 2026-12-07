@@ -274,7 +274,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
         <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
           <Radio className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate text-sm font-semibold">{noteTitle}</span>
+          <span className="truncate text-base font-semibold">{noteTitle}</span>
           <span className="ml-auto" />
           <button
             type="button"
@@ -286,14 +286,14 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           </button>
         </div>
         {error && (
-          <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
           </div>
         )}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <Radio className="size-8 text-muted-foreground/40" />
-          <div className="text-sm font-medium text-foreground">This note is passive</div>
-          <div className="text-xs text-muted-foreground max-w-[260px]">
+          <div className="text-base font-medium text-foreground">This note is passive</div>
+          <div className="text-sm text-muted-foreground max-w-[260px]">
             Make it live to have an agent keep its body up to date — describe what you want it to track and how often.
           </div>
           <Button size="sm" onClick={handleEditWithCopilot} className="mt-2">
@@ -312,8 +312,8 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
         <Radio
           className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
-        <span className="truncate text-sm font-semibold">{noteTitle}</span>
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+        <span className="truncate text-base font-semibold">{noteTitle}</span>
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium ${
           paused
             ? 'bg-muted text-muted-foreground'
             : 'bg-success/10 text-success'
@@ -339,13 +339,13 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       </div>
 
       {error && (
-        <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
           <Loader2 className="size-3 animate-spin" /> Loading…
         </div>
       )}
@@ -356,8 +356,8 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           <div className="shrink-0 border-b border-border px-4 py-3">
             <div className="grid grid-cols-2 gap-4">
               <div className="min-w-0">
-                <div className="text-[13px] text-muted-foreground">Last run</div>
-                <div className="mt-0.5 truncate text-xs text-foreground">
+                <div className="text-sm text-muted-foreground">Last run</div>
+                <div className="mt-0.5 truncate text-sm text-foreground">
                   {live.lastRunAt
                     ? <>
                         {formatRelativeTime(live.lastRunAt)} ago
@@ -367,8 +367,8 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="text-[13px] text-muted-foreground">Triggers</div>
-                <div className="mt-0.5 truncate text-xs text-foreground">{summarizeSchedule(live.triggers)}</div>
+                <div className="text-sm text-muted-foreground">Triggers</div>
+                <div className="mt-0.5 truncate text-sm text-foreground">{summarizeSchedule(live.triggers)}</div>
               </div>
             </div>
           </div>
@@ -429,7 +429,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
             <div className="flex shrink-0 items-center gap-2 border-t border-border bg-muted/20 px-4 py-2.5">
               {isRunning ? (
                 <>
-                  <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                     <Loader2 className="size-3 animate-spin" />
                     Running
                   </span>
@@ -488,7 +488,7 @@ function TabButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`relative px-3 py-2.5 text-xs font-medium transition-colors ${
+      className={`relative px-3 py-2.5 text-sm font-medium transition-colors ${
         active
           ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-foreground'
           : disabled
@@ -540,7 +540,7 @@ function ObjectiveTab({
           onKeyDown={onKeyDown}
           spellCheck
           placeholder="Keep this note updated with…"
-          className="flex-1 resize-none rounded-none border-0 border-transparent bg-transparent px-4 py-4 font-mono text-[12.5px] leading-relaxed shadow-none focus-visible:ring-0"
+          className="flex-1 resize-none rounded-none border-0 border-transparent bg-transparent px-4 py-4 font-mono text-sm leading-relaxed shadow-none focus-visible:ring-0"
         />
       </div>
     )
@@ -553,7 +553,7 @@ function ObjectiveTab({
           {draft.objective}
         </Streamdown>
       ) : (
-        <p className="text-sm italic text-muted-foreground">No objective yet. Click Edit to write one.</p>
+        <p className="text-base italic text-muted-foreground">No objective yet. Click Edit to write one.</p>
       )}
     </div>
   )
@@ -597,7 +597,7 @@ function DetailsTab({
         <button
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex w-full items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+          className="flex w-full items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           aria-expanded={showAdvanced}
         >
           {showAdvanced ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
@@ -605,7 +605,7 @@ function DetailsTab({
         </button>
         {showAdvanced && (
           <div className="mt-3">
-            <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-xs">
+            <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-sm">
               <span className="pt-2 text-muted-foreground">Model</span>
               <ModelSelector
                 variant="field"
@@ -618,7 +618,7 @@ function DetailsTab({
             </div>
             <div className="mt-4">
               {confirmingDelete ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-base">
                   <span className="text-destructive">Convert to static note?</span>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
@@ -634,7 +634,7 @@ function DetailsTab({
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(true)}
-                  className="text-xs font-medium text-destructive hover:underline"
+                  className="text-sm font-medium text-destructive hover:underline"
                 >
                   Convert to static note →
                 </button>
@@ -652,7 +652,7 @@ function SectionRegion({ label, children }: { label?: string; children: React.Re
   return (
     <div className="border-b border-border px-4 py-4 last:border-b-0">
       {label && (
-        <div className="mb-3 text-[13px] text-muted-foreground">
+        <div className="mb-3 text-sm text-muted-foreground">
           {label}
         </div>
       )}
@@ -674,7 +674,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
   if (!runId) {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12 text-center">
-        <p className="text-xs text-muted-foreground max-w-[240px]">
+        <p className="text-sm text-muted-foreground max-w-[240px]">
           No run yet. Click <span className="font-medium text-foreground">Run now</span> below to see the agent's full transcript here.
         </p>
       </div>
@@ -689,14 +689,14 @@ function LastRunTab({ live }: { live: LiveNote }) {
       {/* Summary header — timestamp + summary markdown / error. */}
       <div>
         {live.lastRunAt && (
-          <div className="mb-2 font-mono text-[10.5px] text-muted-foreground">
+          <div className="mb-2 font-mono text-xs text-muted-foreground">
             {formatRunAt(live.lastRunAt)} · {formatRelativeTime(live.lastRunAt)} ago
           </div>
         )}
         {isError && (
           <div className="mb-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2">
             <AlertCircle className="size-3.5 shrink-0 mt-0.5 text-destructive" />
-            <code className="break-all font-mono text-[11px] leading-relaxed text-destructive">
+            <code className="break-all font-mono text-xs leading-relaxed text-destructive">
               {live.lastRunError}
             </code>
           </div>
@@ -707,7 +707,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </Streamdown>
         )}
         {!isError && !live.lastRunSummary && (
-          <p className="text-xs italic text-muted-foreground">No summary recorded.</p>
+          <p className="text-sm italic text-muted-foreground">No summary recorded.</p>
         )}
       </div>
 
@@ -716,21 +716,21 @@ function LastRunTab({ live }: { live: LiveNote }) {
 
       {/* Full transcript */}
       <div>
-        <div className="mb-2 text-[13px] text-muted-foreground">
+        <div className="mb-2 text-sm text-muted-foreground">
           Transcript
         </div>
         {loadingRun && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-3 animate-spin" /> Loading…
           </div>
         )}
         {fetchError && !loadingRun && (
-          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             Couldn't load transcript: {fetchError}
           </div>
         )}
         {transcript && !loadingRun && items.length === 0 && (
-          <p className="text-xs italic text-muted-foreground">No messages or tool calls recorded.</p>
+          <p className="text-sm italic text-muted-foreground">No messages or tool calls recorded.</p>
         )}
         {transcript && !loadingRun && items.length > 0 && (
           <TurnConversation items={items} />
@@ -773,7 +773,7 @@ function TriggersEditor({
   return (
     <div className="grid grid-cols-[74px_1fr] items-start gap-x-3 gap-y-4">
       {/* Cron */}
-      <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
         <Repeat className="size-3.5" /> Cron
       </div>
       <div>
@@ -784,7 +784,7 @@ function TriggersEditor({
                 value={triggers.cronExpr ?? ''}
                 onChange={(e) => updateTriggers({ cronExpr: e.target.value })}
                 placeholder="0 * * * *"
-                className="h-7 max-w-[160px] font-mono text-xs"
+                className="h-7 max-w-[160px] font-mono text-sm"
               />
               <button
                 type="button"
@@ -796,14 +796,14 @@ function TriggersEditor({
               </button>
             </div>
             {triggers.cronExpr && (
-              <div className="text-[11px] text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
+              <div className="text-xs text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
             )}
           </div>
         ) : (
           <button
             type="button"
             onClick={() => updateTriggers({ cronExpr: '0 * * * *' })}
-            className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <Plus className="size-3" /> Cron
           </button>
@@ -811,7 +811,7 @@ function TriggersEditor({
       </div>
 
       {/* Windows */}
-      <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
         <Clock className="size-3.5" /> Windows
       </div>
       <div>
@@ -827,9 +827,9 @@ function TriggersEditor({
                     updateTriggers({ windows: next })
                   }}
                   placeholder="09:00"
-                  className={`h-7 w-20 font-mono text-xs ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
+                  className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
                 />
-                <span className="text-xs text-muted-foreground">–</span>
+                <span className="text-sm text-muted-foreground">–</span>
                 <Input
                   value={w.endTime}
                   onChange={(e) => {
@@ -838,7 +838,7 @@ function TriggersEditor({
                     updateTriggers({ windows: next })
                   }}
                   placeholder="12:00"
-                  className={`h-7 w-20 font-mono text-xs ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
+                  className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
                 />
                 <button
                   type="button"
@@ -858,7 +858,7 @@ function TriggersEditor({
               onClick={() => updateTriggers({
                 windows: [...(triggers.windows ?? []), { startTime: '13:00', endTime: '15:00' }],
               })}
-              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
               <Plus className="size-3" /> Window
             </button>
@@ -867,7 +867,7 @@ function TriggersEditor({
           <button
             type="button"
             onClick={() => updateTriggers({ windows: [{ startTime: '09:00', endTime: '12:00' }] })}
-            className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <Plus className="size-3" /> Window
           </button>
@@ -875,7 +875,7 @@ function TriggersEditor({
       </div>
 
       {/* Events */}
-      <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
         <Zap className="size-3.5" /> Events
       </div>
       <div>
@@ -888,13 +888,13 @@ function TriggersEditor({
                 rows={5}
                 autoFocus
                 placeholder="Emails or calendar events about…"
-                className="text-xs"
+                className="text-sm"
               />
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingEvents(false)}
-                  className="text-[11px] font-medium text-foreground hover:underline"
+                  className="text-xs font-medium text-foreground hover:underline"
                 >
                   Done
                 </button>
@@ -904,19 +904,19 @@ function TriggersEditor({
                     updateTriggers({ eventMatchCriteria: undefined })
                     setEditingEvents(false)
                   }}
-                  className="text-[11px] text-muted-foreground hover:text-destructive"
+                  className="text-xs text-muted-foreground hover:text-destructive"
                 >
                   Remove
                 </button>
               </div>
             </div>
           ) : (
-            <div className="text-xs leading-relaxed text-foreground/85">
+            <div className="text-sm leading-relaxed text-foreground/85">
               {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
               <button
                 type="button"
                 onClick={() => setEditingEvents(true)}
-                className="ml-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                className="ml-1 text-xs font-medium text-muted-foreground hover:text-foreground"
               >
                 {triggers.eventMatchCriteria ? 'Edit rule →' : 'Add →'}
               </button>
@@ -929,7 +929,7 @@ function TriggersEditor({
               updateTriggers({ eventMatchCriteria: '' })
               setEditingEvents(true)
             }}
-            className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <Plus className="size-3" /> Event rule
           </button>

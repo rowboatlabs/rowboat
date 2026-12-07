@@ -190,7 +190,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         if (renamingId === space.id) {
             return <SidebarMenuItem key={space.id}>
                 <div className="flex items-center gap-1 px-1 py-0.5">
-                    <Input autoFocus value={renameValue} className="h-7 text-xs"
+                    <Input autoFocus value={renameValue} className="h-7 text-sm"
                         onChange={(event) => setRenameValue(event.target.value)}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter') void renameSpace(space.id)
@@ -288,9 +288,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     // A section: a plain label, and on the right, shown on hover, one quiet action.
     const sectionHead = (label: string, action?: { label: string; text: string; onClick: () => void; always?: boolean }) => (
         <div className="flex items-center gap-0.5">
-            <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+            <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
             {action && <button type="button" onClick={action.onClick} aria-label={action.label} title={action.label} data-always={action.always || undefined}
-                className="spaces-sec-add flex h-6 shrink-0 items-center rounded-md px-1.5 text-[11px] text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+                className="spaces-sec-add flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
                 {action.text}
             </button>}
         </div>
@@ -379,14 +379,14 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     {shownAgents.map(directRow)}
                     {onOpenAgents
                         ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
-                        : agentChats.length === 0 && <li className="px-2 py-2 text-xs text-muted-foreground">No agents yet.</li>}
+                        : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (
                         <SidebarMenuItem>
                             <SidebarMenuButton isActive={agentsActive} onClick={() => onOpenAgents(org.id)} aria-label="View all agents" title="View all agents"
                                 className="spaces-rail-row text-muted-foreground">
                                 <ChevronRight className="size-3.5 shrink-0" />
                                 <span className="flex-1 truncate">View all</span>
-                                {agentChats.length > shownAgents.length && <span className="text-xs tabular-nums">{agentChats.length}</span>}
+                                {agentChats.length > shownAgents.length && <span className="text-sm tabular-nums">{agentChats.length}</span>}
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     )}
@@ -471,7 +471,7 @@ function MyTasksRow({ orgId, active, onOpen }: { orgId: string; active: boolean;
         <SidebarMenuButton isActive={active} onClick={onOpen} className="spaces-rail-row">
             <ListTodo className="size-4 shrink-0 text-muted-foreground" />
             <span className="flex-1 truncate">My tasks</span>
-            {tasks.length > 0 && <span className="shrink-0 text-[11.5px] font-medium leading-4 tabular-nums text-muted-foreground" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length > 99 ? '99+' : tasks.length}</span>}
+            {tasks.length > 0 && <span className="shrink-0 text-sm font-medium leading-4 tabular-nums text-muted-foreground" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length > 99 ? '99+' : tasks.length}</span>}
         </SidebarMenuButton>
     </SidebarMenuItem>
 }
@@ -544,13 +544,13 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
             // Followed discussions only: one you are not in never bolds or counts.
             const badge = threadBadge(orgId, spaceId, topic.rootMessageId, false)
             return <button key={topic.id} type="button" onClick={() => onSelect({ kind: 'thread', rootMessageId: topic.rootMessageId })}
-                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded px-2 text-left text-[13px] hover:bg-accent/50', topic.archived && 'opacity-60')}>
+                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded px-2 text-left text-sm hover:bg-accent/50', topic.archived && 'opacity-60')}>
                 <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && 'font-semibold')}>{topic.title}</span>
                 <UnreadBadge badge={badge} />
             </button>
         })}
-        {count > 3 && <button type="button" className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
+        {count > 3 && <button type="button" className="h-7 px-2 text-sm text-muted-foreground hover:text-foreground" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
             {showAll ? 'Show less' : 'View all'}
         </button>}
     </div>
@@ -601,13 +601,13 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
                 onClick={() => onOpen(row.rootMessageId)}
                 // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).
-                className={cn('spaces-rail-row flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground/85 hover:bg-sidebar-accent hover:text-foreground',
+                className={cn('spaces-rail-row flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-base text-foreground/85 hover:bg-sidebar-accent hover:text-foreground',
                     on && 'bg-sidebar-accent text-foreground')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
                 {!on && <UnreadBadge badge={badge} />}
             </button>
         })}
-        {onOpenAll && <button type="button" onClick={onOpenAll} className="h-6.5 px-2 text-left text-xs text-muted-foreground hover:text-foreground hover:underline">All threads</button>}
+        {onOpenAll && <button type="button" onClick={onOpenAll} className="h-6.5 px-2 text-left text-sm text-muted-foreground hover:text-foreground hover:underline">All threads</button>}
     </div>
 }
 

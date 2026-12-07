@@ -103,7 +103,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
                 </DialogHeader>
                 <div className="space-y-3">{children}</div>
                 <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">{footerLeft}</div>
+                    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{footerLeft}</div>
                     <div className="flex shrink-0 gap-2">{footerRight}</div>
                 </div>
             </DialogContent>
@@ -113,7 +113,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
 
 function FooterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" onClick={onClick} className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+        <button type="button" onClick={onClick} className="truncate text-sm text-muted-foreground hover:text-foreground hover:underline">
             {children}
         </button>
     )
@@ -124,7 +124,7 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 // the page, and comes back to it.
 function BrowserWait() {
     return (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Loader2 className="size-3 animate-spin" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
         </div>
     )
@@ -210,12 +210,12 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             }
         >
             {needsSignIn ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-base text-muted-foreground">
                     Sign in with your Rowboat account first — the chat is yours, so it needs to know who you are. Any servers you already belong to appear right after.
                 </p>
             ) : (
                 <div>
-                    <label htmlFor="server-name" className="text-xs font-medium text-muted-foreground">Organization name</label>
+                    <label htmlFor="server-name" className="text-sm font-medium text-muted-foreground">Organization name</label>
                     <Input
                         id="server-name"
                         autoFocus
@@ -225,7 +225,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
                         onKeyDown={(e) => e.key === 'Enter' && void create()}
                     />
                     {apexDomain === null && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">Spaces isn’t available for this environment yet.</p>
+                        <p className="mt-1.5 text-sm text-muted-foreground">Spaces isn’t available for this environment yet.</p>
                     )}
                 </div>
             )}
@@ -350,7 +350,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         >
             {editing ? (
                 <div>
-                    <label htmlFor="invite-link" className="text-xs font-medium text-muted-foreground">Invite link</label>
+                    <label htmlFor="invite-link" className="text-sm font-medium text-muted-foreground">Invite link</label>
                     <Input
                         id="invite-link"
                         autoFocus
@@ -359,19 +359,19 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                         placeholder="https://org.example/join/…"
                         onKeyDown={(e) => e.key === 'Enter' && void join()}
                     />
-                    <p className="mt-1 text-xs text-muted-foreground">Paste the link someone sent you.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Paste the link someone sent you.</p>
                 </div>
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
-                <div className="rounded-md border px-3 py-2.5 text-sm">
+                <div className="rounded-md border px-3 py-2.5 text-base">
                     <div>
                         You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
                     {preview.spaces.length > 0 && (
-                        <div className="text-xs text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
+                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
                     )}
-                    {preview.invitedBy && <div className="text-xs text-muted-foreground">Invited by {preview.invitedBy}</div>}
+                    {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
                 </div>
             ) : resolving ? (
                 <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4" aria-busy="true" aria-label="Checking the invite">
@@ -383,7 +383,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>
             )}
             {signedOut && url.trim() && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     {LOCAL_RUNTIME ? 'Joining signs you in with your Rowboat account in the browser.' : 'Joining signs you in with your Rowboat account first.'}
                 </p>
             )}
@@ -429,7 +429,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
             }
         >
             <div>
-                <label htmlFor="server-address" className="text-xs font-medium text-muted-foreground">Server address</label>
+                <label htmlFor="server-address" className="text-sm font-medium text-muted-foreground">Server address</label>
                 <Input
                     id="server-address"
                     autoFocus
@@ -438,7 +438,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
                     placeholder="acme.spaces.example or just the slug"
                     onKeyDown={(e) => e.key === 'Enter' && void add()}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
+                <p className="mt-1 text-sm text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
             </div>
             {busy && <BrowserWait />}
         </Shell>
@@ -479,11 +479,11 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
             }
         >
             <div>
-                <label htmlFor="dev-server-url" className="text-xs font-medium text-muted-foreground">Server URL</label>
+                <label htmlFor="dev-server-url" className="text-sm font-medium text-muted-foreground">Server URL</label>
                 <Input id="dev-server-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:4272" />
             </div>
             <div>
-                <label htmlFor="dev-member-id" className="text-xs font-medium text-muted-foreground">Member id</label>
+                <label htmlFor="dev-member-id" className="text-sm font-medium text-muted-foreground">Member id</label>
                 <Input
                     id="dev-member-id"
                     value={memberId}

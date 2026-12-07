@@ -235,8 +235,8 @@ export function CodeView({
       {!selectedSession && (
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 text-center">
           <FolderOpen className="size-10 text-muted-foreground/40" />
-          <div className="text-sm font-medium">Your projects</div>
-          <p className="max-w-sm px-6 text-xs text-muted-foreground">
+          <div className="text-base font-medium">Your projects</div>
+          <p className="max-w-sm px-6 text-sm text-muted-foreground">
             Open a folder and start a conversation. Enable Harness to work with Claude Code or Codex.
           </p>
           {projects.length === 0 ? (
@@ -247,7 +247,7 @@ export function CodeView({
               New thread in {projectLabel(projects[0])}
             </Button>
           ) : (
-            <p className="text-xs text-muted-foreground">Pick a session on the left, or start one from a project's + button.</p>
+            <p className="text-sm text-muted-foreground">Pick a session on the left, or start one from a project's + button.</p>
           )}
         </div>
       )}

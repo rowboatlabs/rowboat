@@ -501,23 +501,23 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
   return (
     <div ref={containerRef} className="graph-view relative h-full w-full">
 {error ? (
-        <div className="absolute inset-0 z-10 flex items-center justify-center text-sm text-destructive">
+        <div className="absolute inset-0 z-10 flex items-center justify-center text-base text-destructive">
           {error}
         </div>
       ) : null}
 
       {!error && nodes.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex items-center justify-center text-base text-muted-foreground">
           No notes found.
         </div>
       ) : null}
 
       {legendItems.length > 0 ? (
         <div
-          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-xs text-foreground shadow-[var(--rowboat-shadow-soft)]"
+          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-[var(--rowboat-shadow-soft)]"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div className="mb-2 text-[13px] text-muted-foreground">
+          <div className="mb-2 text-sm text-muted-foreground">
             Folders
           </div>
           <div className="grid gap-1">
@@ -668,7 +668,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                 <text
                   y={node.radius + 16}
                   textAnchor="middle"
-                  className="text-[10px]"
+                  className="text-2xs"
                   style={{
                     fill: 'var(--muted-foreground)',
                     fontWeight: 500,
@@ -697,7 +697,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
           />
           <div className="absolute right-3 flex items-center gap-2">
             {searchMatchingNodes && (
-              <span className="text-xs text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 {searchMatchingNodes.directMatches.size}
               </span>
             )}

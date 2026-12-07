@@ -26,7 +26,7 @@ export function MemberDirectory({ members, here, selfId }: {
         <Tabs.Root defaultValue="people">
             <Tabs.List aria-label="Member type" className="flex gap-1 border-b border-border p-1">
                 {groups.map(({ id, label, icon: Icon, members: group }) => (
-                    <Tabs.Trigger key={id} value={id} aria-label={`${label} ${group.length}`} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-foreground">
+                    <Tabs.Trigger key={id} value={id} aria-label={`${label} ${group.length}`} className="flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:text-foreground">
                         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                         {label}
                         <span className="tabular-nums text-muted-foreground">{group.length}</span>
@@ -35,7 +35,7 @@ export function MemberDirectory({ members, here, selfId }: {
             </Tabs.List>
             {groups.map(({ id, members: group, empty }) => (
                 <Tabs.Content key={id} value={id} className="max-h-72 overflow-y-auto py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {group.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{empty}</p>}
+                    {group.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{empty}</p>}
                     {group.map((m) => {
                         // A connection is never here or away: it posts when its app does.
                         const isHere = here.has(m.id) && !isConnectionMember(m)
@@ -43,13 +43,13 @@ export function MemberDirectory({ members, here, selfId }: {
                             <MemberProfilePopover key={m.id} id={m.id}>
                                 <button type="button" className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent/60">
                                     <MemberAvatar id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} online={m.kind === 'human' ? isHere : undefined} />
-                                    <span className="min-w-0 flex-1 truncate text-sm">
+                                    <span className="min-w-0 flex-1 truncate text-base">
                                         {m.displayName}
                                         {m.id === selfId && <span className="text-muted-foreground"> (you)</span>}
                                     </span>
                                     <MemberKindBadge member={m} />
-                                    {m.role === 'admin' && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">admin</span>}
-                                    {isHere && <span className="shrink-0 text-[10.5px] text-success">here</span>}
+                                    {m.role === 'admin' && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs font-medium text-muted-foreground">admin</span>}
+                                    {isHere && <span className="shrink-0 text-xs text-success">here</span>}
                                 </button>
                             </MemberProfilePopover>
                         )

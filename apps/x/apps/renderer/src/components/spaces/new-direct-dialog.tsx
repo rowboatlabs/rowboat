@@ -85,15 +85,15 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
-                    <DialogTitle className="text-sm">New message</DialogTitle>
-                    <DialogDescription className="text-xs">A private conversation with someone in {org.name}.</DialogDescription>
+                    <DialogTitle className="text-base">New message</DialogTitle>
+                    <DialogDescription className="text-sm">A private conversation with someone in {org.name}.</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
                     <Input
                         autoFocus
                         value={query}
                         placeholder="To: a teammate's name"
-                        className="h-8 text-sm"
+                        className="h-8 text-base"
                         onChange={(e) => {
                             setQuery(e.target.value)
                             setActive(0)
@@ -115,7 +115,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                 </div>
                 <div ref={listRef} className="max-h-72 overflow-y-auto border-t border-border p-1.5">
                     {candidates.length === 0 ? (
-                        <div className="px-2 py-6 text-center text-xs text-muted-foreground">
+                        <div className="px-2 py-6 text-center text-sm text-muted-foreground">
                             {roster.length === 0
                                 ? `Nobody else is in ${org.name} yet — you can still message yourself.`
                                 : 'No one matches.'}
@@ -129,7 +129,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 onMouseEnter={() => setActive(i)}
                                 onClick={() => void pick(m.id)}
                                 className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
+                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base',
                                     i === active && 'bg-accent',
                                 )}
                             >
@@ -142,7 +142,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 {opening === m.id ? (
                                     <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
                                 ) : existing.has(m.id) ? (
-                                    <span className="shrink-0 text-[10.5px] text-muted-foreground">open</span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">open</span>
                                 ) : null}
                             </button>
                         ))

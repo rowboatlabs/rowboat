@@ -120,7 +120,7 @@
   outline: none;
   background: transparent;
   color: var(--gm-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   letter-spacing: 0.01em;
 }
 
@@ -235,7 +235,7 @@
   background: var(--gm-bg);
   border-bottom: 1px solid var(--gm-border);
   color: var(--gm-text-faint);
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -247,7 +247,7 @@
   gap: 10px;
   padding: 12px 24px 4px;
   color: var(--gm-text-faint);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -413,7 +413,7 @@
 .gmail-row-sender,
 .gmail-row-content strong,
 .gmail-row-date {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   letter-spacing: -0.005em;
 }
@@ -441,7 +441,7 @@
   display: flex;
   gap: 8px;
   color: var(--gm-text-faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* The bold lead (summary or subject) may shrink — with ellipsis — but only
@@ -477,7 +477,7 @@
   border: 1px solid var(--gm-border);
   border-radius: 999px;
   color: var(--gm-text-faint);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -506,7 +506,7 @@
 .gmail-caughtup {
   padding: 18px 24px;
   color: var(--gm-text-faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Category filter pills under the "Everything else" header. */
@@ -529,7 +529,7 @@
   background: transparent;
   color: var(--gm-text-muted);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 18px;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
@@ -651,7 +651,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--gm-text-strong);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 500;
   letter-spacing: -0.01em;
 }
@@ -671,7 +671,7 @@
   display: block;
   margin-bottom: 6px;
   color: var(--gm-text-faint);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -680,7 +680,7 @@
 .gmail-thread-summary-text {
   display: block;
   color: var(--gm-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.55;
 }
 
@@ -701,7 +701,7 @@
   border-radius: 999px;
   background: var(--gm-bg-pill);
   color: var(--gm-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
@@ -748,7 +748,7 @@
 .gmail-message-snippet {
   margin-top: 2px;
   color: var(--gm-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -767,7 +767,7 @@
   border-radius: 50%;
   color: var(--on-color);
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0.02em;
 }
 
@@ -797,7 +797,7 @@
 }
 
 .gmail-message-from strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--gm-text-strong);
   letter-spacing: -0.005em;
@@ -808,7 +808,7 @@
 .gmail-message-cc,
 .gmail-message-date {
   color: var(--gm-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .gmail-message-date {
@@ -865,7 +865,7 @@
   background: var(--gm-bg-pill);
   color: var(--gm-text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
@@ -902,7 +902,7 @@
   background: var(--gm-bg-pill);
   color: var(--gm-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -923,7 +923,7 @@
 .gmail-attachment-size {
   flex-shrink: 0;
   color: var(--gm-text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -944,7 +944,7 @@
   background: var(--gm-bg-pill);
   color: var(--gm-text-body);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
@@ -961,7 +961,7 @@
   padding: 12px;
   background: transparent;
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-base);
   line-height: 1.6;
 }
 
@@ -1015,7 +1015,7 @@
   border-radius: 3px;
   background: var(--muted);
   font-family: var(--font-code);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .compose-content p.is-editor-empty:first-child::before {
@@ -1034,7 +1034,7 @@
   min-height: 0;
   background: transparent;
   color: var(--gm-text-faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 @layer base {
@@ -1103,7 +1103,7 @@
   border-radius: 8px;
   background: var(--destructive);
   color: var(--on-color);
-  font-size: 9.5px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -1144,7 +1144,7 @@
   background: var(--bubble);
   color: var(--bubble-foreground);
   border-radius: 9px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
   z-index: 40;
@@ -1156,7 +1156,7 @@
 }
 
 .rowboat-dock-tip-status {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 400;
   color: color-mix(in oklab, var(--bubble-foreground) 72%, transparent);
   white-space: nowrap;
@@ -1310,13 +1310,13 @@
     @apply my-2 first:mt-0 last:mb-0;
   }
   [data-slot="message-content"] h1 {
-    @apply my-4 text-2xl font-bold first:mt-0;
+    @apply my-4 text-3xl font-bold first:mt-0;
   }
   [data-slot="message-content"] h2 {
-    @apply my-3 text-xl font-semibold first:mt-0;
+    @apply my-3 text-2xl font-semibold first:mt-0;
   }
   [data-slot="message-content"] h3 {
-    @apply my-3 text-lg font-semibold first:mt-0;
+    @apply my-3 text-xl font-semibold first:mt-0;
   }
   [data-slot="message-content"] h4,
   [data-slot="message-content"] h5,
@@ -1324,7 +1324,7 @@
     @apply my-2 font-semibold first:mt-0;
   }
   [data-slot="message-content"] code:not(pre code) {
-    @apply rounded-[6px] bg-muted px-1.5 py-0.5 font-mono text-[13px];
+    @apply rounded-[6px] bg-muted px-1.5 py-0.5 font-mono text-sm;
   }
   [data-slot="message-content"] pre {
     @apply my-3 overflow-x-auto rounded-lg;

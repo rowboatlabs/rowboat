@@ -224,8 +224,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <f.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="w-20 shrink-0 font-mono text-[11px]">{f.token}</span>
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{f.label}</span>
+                        <span className="w-20 shrink-0 font-mono text-xs">{f.token}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{f.label}</span>
                     </>
                 ),
             })),
@@ -246,8 +246,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="text-xs font-medium">me</span>
-                        <span className="text-xs text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
+                        <span className="text-sm font-medium">me</span>
+                        <span className="text-sm text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
                     </>
                 ),
             })
@@ -260,7 +260,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="truncate text-xs font-medium">{m.displayName}</span>
+                        <span className="truncate text-sm font-medium">{m.displayName}</span>
                     </>
                 ),
             })
@@ -275,8 +275,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
             row: (
                 <>
                     <h.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="w-20 shrink-0 font-mono text-[11px]">has:{h.value}</span>
-                    <span className="text-xs text-muted-foreground">Messages with {h.label}</span>
+                    <span className="w-20 shrink-0 font-mono text-xs">has:{h.value}</span>
+                    <span className="text-sm text-muted-foreground">Messages with {h.label}</span>
                 </>
             ),
         }))
@@ -298,7 +298,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
             row: (
                 <>
                     <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground">Show more {noun}</span>
+                    <span className="text-sm text-muted-foreground">Show more {noun}</span>
                 </>
             ),
         }]
@@ -321,16 +321,16 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
-                            <span className="truncate text-xs font-medium">
+                            <span className="truncate text-sm font-medium">
                                 {names.get(m.author.memberId) ?? m.author.memberId}
                                 {m.author.agentName ? <span className="font-normal text-muted-foreground"> · {m.author.agentName}</span> : null}
                             </span>
                             {m.topicTitle
-                                ? <span className="truncate text-[11px] text-muted-foreground">in {mark(m.topicTitle)}</span>
-                                : !isRoot && <span className="shrink-0 text-[11px] text-muted-foreground">in a thread</span>}
-                            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(m.postedAt)}</span>
+                                ? <span className="truncate text-xs text-muted-foreground">in {mark(m.topicTitle)}</span>
+                                : !isRoot && <span className="shrink-0 text-xs text-muted-foreground">in a thread</span>}
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(m.postedAt)}</span>
                         </span>
-                        <span className="line-clamp-2 text-xs text-muted-foreground">{mark(m.snippet)}</span>
+                        <span className="line-clamp-2 text-sm text-muted-foreground">{mark(m.snippet)}</span>
                     </span>
                 </>
             ),
@@ -344,9 +344,9 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 <Hash className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                        <span className="truncate text-xs font-medium">{mark(t.topic.title)}</span>
-                        {t.topic.archived && <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">archived</span>}
-                        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
+                        <span className="truncate text-sm font-medium">{mark(t.topic.title)}</span>
+                        {t.topic.archived && <span className="shrink-0 rounded bg-muted px-1 text-2xs text-muted-foreground">archived</span>}
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
                     </span>
                 </span>
             </>
@@ -364,10 +364,10 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                         : <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
-                            <span className="truncate font-mono text-[11px]">{mark(a.path)}</span>
-                            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(a.updatedAt)}</span>
+                            <span className="truncate font-mono text-xs">{mark(a.path)}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(a.updatedAt)}</span>
                         </span>
-                        {a.snippet && <span className="line-clamp-1 text-xs text-muted-foreground">{mark(a.snippet)}</span>}
+                        {a.snippet && <span className="line-clamp-1 text-sm text-muted-foreground">{mark(a.snippet)}</span>}
                     </span>
                 </>
             ),
@@ -428,7 +428,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 className={cn(
                     // The theme's recessed fill (2026-12-07, "consistent-ui" in rowboat), the
                     // same as the tab track beside it; a ring on hover, white while typing.
-                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted px-2.5 text-[13px] text-muted-foreground',
+                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted px-2.5 text-sm text-muted-foreground',
                     'transition-colors hover:border-input focus-within:border-foreground/25 focus-within:bg-background',
                 )}
                 title={`Search this space (${chord('K', { shift: true })})`}
@@ -445,7 +445,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     spellCheck={false}
                     className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
                 />
-                {!focused && <kbd className="rounded border border-border bg-background px-1 text-[10px]">{chord('K', { shift: true })}</kbd>}
+                {!focused && <kbd className="rounded border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
             </label>
             {open && (sections.length > 0 || status) && (
                 // Spaces redesign (2026-10-21): the box sits at the header's right edge now,
@@ -457,7 +457,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                             at += s.items.length
                             return (
                                 <div key={s.label}>
-                                    <div className="flex items-baseline justify-between gap-2 px-2 pb-0.5 pt-1.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground/80">
+                                    <div className="flex items-baseline justify-between gap-2 px-2 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/80">
                                         {s.label}
                                         {s.note && <span className="truncate normal-case tracking-normal">{s.note}</span>}
                                     </div>
@@ -483,9 +483,9 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                                 </div>
                             )
                         })}
-                        {status && <div className="px-2 py-3 text-center text-xs text-muted-foreground">{status}</div>}
+                        {status && <div className="px-2 py-3 text-center text-sm text-muted-foreground">{status}</div>}
                     </div>
-                    <div className="border-t border-border px-3 py-1 text-[10.5px] text-muted-foreground/80">
+                    <div className="border-t border-border px-3 py-1 text-xs text-muted-foreground/80">
                         {hasResults ? '↑↓ to move · ↵ to open · esc to clear' : '↑↓ to move · ↵ or tab to pick · from: in: has: mentions: narrow a search'}
                     </div>
                 </div>

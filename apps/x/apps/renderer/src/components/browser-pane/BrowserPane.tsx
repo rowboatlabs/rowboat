@@ -228,7 +228,7 @@ function BrowserScreenSharePickerDialog({
             {source.appIconDataUrl ? (
               <img src={source.appIconDataUrl} alt="" className="size-3.5 shrink-0" />
             ) : null}
-            <span className="truncate text-xs text-foreground">{source.name}</span>
+            <span className="truncate text-sm text-foreground">{source.name}</span>
           </div>
         </button>
       ))}
@@ -247,13 +247,13 @@ function BrowserScreenSharePickerDialog({
         <div className="flex max-h-[50vh] flex-col gap-3 overflow-y-auto pr-1">
           {screens.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Screens</span>
+              <span className="text-sm font-medium text-muted-foreground">Screens</span>
               {renderSources(screens)}
             </div>
           )}
           {windows.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Windows</span>
+              <span className="text-sm font-medium text-muted-foreground">Windows</span>
               {renderSources(windows)}
             </div>
           )}
@@ -261,7 +261,7 @@ function BrowserScreenSharePickerDialog({
         <DialogFooter className="items-center sm:justify-between">
           <label
             className={cn(
-              'flex items-center gap-2 text-xs',
+              'flex items-center gap-2 text-sm',
               audioAvailable ? 'text-foreground' : 'text-muted-foreground/60',
             )}
           >
@@ -714,7 +714,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
               }}
               placeholder="Enter URL or search..."
               className={cn(
-                'h-7 w-full rounded-md border border-transparent bg-background px-3 text-sm text-foreground',
+                'h-7 w-full rounded-md border border-transparent bg-background px-3 text-base text-foreground',
                 'placeholder:text-muted-foreground/60',
                 'focus:border-border focus:outline-hidden',
               )}

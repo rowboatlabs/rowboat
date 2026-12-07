@@ -66,20 +66,20 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
     return <Dialog open onOpenChange={open => { if (!open && !saving && !reading) onClose() }}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>Edit profile</DialogTitle><DialogDescription>Your profile in {orgName ?? 'this organization'}.</DialogDescription></DialogHeader>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             {!member ? <div>{error ? <Button onClick={() => { setError(''); setLoadAttempt(n => n + 1) }}>Try again</Button> : <p role="status">Loading profile…</p>}</div> :
                 <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (name.trim() && !saving && !reading) void save() }}>
                     <fieldset disabled={saving || reading} className="space-y-5 disabled:opacity-60">
                         <div className="flex items-center gap-4">
-                            <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-2xl font-semibold">{src ? <img src={src} alt="Profile preview" className="size-full object-cover" /> : initials(name)}</div>
+                            <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-3xl font-semibold">{src ? <img src={src} alt="Profile preview" className="size-full object-cover" /> : initials(name)}</div>
                             <div className="space-y-2">
-                                <label className="block text-sm font-medium">Profile photo<Input aria-label="Profile photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { pick(e.target.files?.[0]); e.target.value = '' }} /></label>
-                                <p className="text-xs text-muted-foreground">PNG, JPEG, WebP, or GIF. You can crop it to a square.</p>
+                                <label className="block text-base font-medium">Profile photo<Input aria-label="Profile photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => { pick(e.target.files?.[0]); e.target.value = '' }} /></label>
+                                <p className="text-sm text-muted-foreground">PNG, JPEG, WebP, or GIF. You can crop it to a square.</p>
                                 {(photo || (photo !== null && member.avatarUrl)) && <Button type="button" variant="ghost" size="sm" onClick={() => setPhoto(null)}>Remove photo</Button>}
                             </div>
                         </div>
-                        <label className="block space-y-2 text-sm font-medium"><span>Display name</span><Input value={name} required maxLength={128} onChange={e => setName(e.target.value)} /></label>
-                        <label className="block space-y-2 text-sm font-medium"><span>Job title</span><Input value={title} maxLength={128} placeholder="What do you do?" onChange={e => setTitle(e.target.value)} /></label>
+                        <label className="block space-y-2 text-base font-medium"><span>Display name</span><Input value={name} required maxLength={128} onChange={e => setName(e.target.value)} /></label>
+                        <label className="block space-y-2 text-base font-medium"><span>Job title</span><Input value={title} maxLength={128} placeholder="What do you do?" onChange={e => setTitle(e.target.value)} /></label>
                     </fieldset>
                     <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving || reading} onClick={onClose}>Cancel</Button><Button type="submit" disabled={saving || reading || !name.trim()}>{saving ? 'Saving…' : 'Save changes'}</Button></div>
                 </form>}

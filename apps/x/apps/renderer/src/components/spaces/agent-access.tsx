@@ -70,7 +70,7 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
 }) {
     return (
         <div className={cn('flex flex-col gap-1.5', className)}>
-            <span className="text-xs font-medium text-foreground">Who can use it</span>
+            <span className="text-sm font-medium text-foreground">Who can use it</span>
             <div role="radiogroup" aria-label="Who can use it" className="grid grid-cols-2 gap-2">
                 {OPTIONS.map((o) => (
                     <button
@@ -86,12 +86,12 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
                             o.value === personal ? 'border-foreground/50 bg-accent' : 'border-border hover:bg-accent/50',
                         )}
                     >
-                        <span className="text-xs font-medium text-foreground">{o.label}</span>
-                        <span className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{o.description}</span>
+                        <span className="text-sm font-medium text-foreground">{o.label}</span>
+                        <span className="mt-0.5 text-xs leading-snug text-muted-foreground">{o.description}</span>
                     </button>
                 ))}
             </div>
-            {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
+            {note && <span className="text-xs text-muted-foreground">{note}</span>}
         </div>
     )
 }

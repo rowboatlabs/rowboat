@@ -93,7 +93,7 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
     const more = entry.attendees.length - 1
     return (
         <span data-entry={entry.id} className="space-calendar-event">
-            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-[3px] text-[8px]" />
+            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-[3px] text-2xs" />
             {more > 0 && <span className="space-calendar-event-more">+{more}</span>}
             {/* The week and day views say the hour in their gutter; in a narrow column the chip's own "9 AM" cost a third of the title. */}
             {!info.event.allDay && info.event.start && info.isStart && !info.view.type.startsWith('timeGrid') && <span className="space-calendar-event-time">{shortTime(info.event.start)}</span>}
@@ -305,9 +305,9 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     <Button variant="ghost" size="icon" className="size-8" aria-label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></Button>
                     <Button variant="ghost" size="icon" className="size-8" aria-label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></Button>
                 </div>
-                <h2 aria-live="polite" className="min-w-0 truncate text-[17px] font-semibold">{title}</h2>
+                <h2 aria-live="polite" className="min-w-0 truncate text-lg font-semibold">{title}</h2>
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
-                {loaded && !hasEvents && writable && <span className="hidden text-xs text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
+                {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
                 <div className="min-w-0 flex-1" />
                 <Segmented value={view} options={VIEWS} onChange={chooseView} />
                 {writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
@@ -350,7 +350,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 {shown && (
                     <PopoverContent side="right" align="start" collisionPadding={12} className="w-[340px] rounded-xl p-4" aria-label={shown.title}>
                         <EventSummary entry={shown} {...(details?.occurrence && shown.recurrence ? { occurrence: details.occurrence } : {})} />
-                        <p className="mt-3 text-xs text-muted-foreground">Added by {names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
+                        <p className="mt-3 text-sm text-muted-foreground">Added by {names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
                         {shown.threadRoot ? (
                             <Button variant="outline" size="sm" className="mt-3 w-full justify-center" onClick={() => { const root = shown.threadRoot!; setDetails(null); onOpenThread(root) }}>
                                 <MessageSquare className="size-3.5" />Open thread
@@ -358,7 +358,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                         ) : writable && !shown.deletedAt ? (
                             // No thread yet: the first update starts it, with the event's card as its first message.
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
-                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" className="h-8 text-sm" onChange={(e) => setUpdate(e.target.value)} />
+                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" className="h-8 text-base" onChange={(e) => setUpdate(e.target.value)} />
                                 <Button type="submit" size="icon" className="size-8 shrink-0" aria-label="Post" disabled={!update.trim() || posting}>
                                     {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                                 </Button>

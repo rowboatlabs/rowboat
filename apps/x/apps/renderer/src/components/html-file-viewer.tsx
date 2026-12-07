@@ -72,9 +72,9 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground">
         <AlertCircleIcon className="size-6 text-destructive" />
-        <p className="text-sm font-medium text-foreground">Could not load preview</p>
-        <p className="max-w-md text-xs">{state.message}</p>
-        <p className="text-xs opacity-60">{path}</p>
+        <p className="text-base font-medium text-foreground">Could not load preview</p>
+        <p className="max-w-md text-sm">{state.message}</p>
+        <p className="text-sm opacity-60">{path}</p>
       </div>
     )
   }
@@ -83,7 +83,7 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
         <FileTextIcon className="size-6" />
-        <p className="text-sm">This file is empty</p>
+        <p className="text-base">This file is empty</p>
       </div>
     )
   }
@@ -92,8 +92,8 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileTextIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">File too large to preview</p>
-        <p className="text-xs">
+        <p className="text-base font-medium text-foreground">File too large to preview</p>
+        <p className="text-sm">
           {state.sizeMB.toFixed(1)} MB — preview limit is {(MAX_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB.
         </p>
         <button
@@ -101,7 +101,7 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
           <ExternalLinkIcon className="size-3.5" />
           Open in system
@@ -136,7 +136,7 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
       {(state.kind === 'loading' || !iframeLoaded) && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
           <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-sm">Rendering preview…</p>
+          <p className="text-base">Rendering preview…</p>
         </div>
       )}
     </div>

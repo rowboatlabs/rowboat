@@ -71,7 +71,7 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Jev is TypeSafe's System One model: it answers typed questions rather than chat, so it does not appear in the
         model pickers above. A key adds an Auto toggle beside @rowboat in a space's composer, which lets Jev decide
         whether a message starts something new or replies to an open thread, and a /find command that jumps to the
@@ -87,21 +87,21 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </p>
       {configured && !editing ? (
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-sm text-success">
+          <div className="flex items-center gap-1.5 text-base text-success">
             <CheckCircle2 className="size-4" />
             API key configured
           </div>
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             Change
           </button>
           <button
             type="button"
             onClick={() => void remove()}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             Remove
           </button>
@@ -128,10 +128,10 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
       )}
       {/* Per install, like the Auto mode; off also skips the questions' tokens. Only with a key, like the pill. */}
       {configured && (
-      <label className="flex items-center justify-between gap-4 pt-2 text-sm">
+      <label className="flex items-center justify-between gap-4 pt-2 text-base">
         <span>
           Suggest people to tag
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-sm text-muted-foreground">
             In Auto previews of a stream message, offer @mentions judged from recent messages here. Nothing is added until you click.
           </span>
         </span>

@@ -383,7 +383,7 @@ export function ChatSessionComposer({
           {queued.map((entry) => (
             <div
               key={entry.queueId}
-              className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground"
+              className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-sm text-muted-foreground"
             >
               <Clock className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
               <button
@@ -394,7 +394,7 @@ export function ChatSessionComposer({
               >
                 {queuedMessageText(entry.message) || 'Attachment'}
               </button>
-              <span className="shrink-0 text-[13px] text-muted-foreground">Queued</span>
+              <span className="shrink-0 text-sm text-muted-foreground">Queued</span>
               <button
                 type="button"
                 onClick={() => onRemoveQueued?.(entry.queueId)}

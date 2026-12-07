@@ -21,7 +21,7 @@
 .tiptap-editor .ProseMirror {
   --editor-line-height: 1.45;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: var(--editor-line-height);
   color: var(--foreground);
   max-width: 720px;
@@ -83,19 +83,19 @@
    Kept above the :first-child reset so that reset still wins at equal
    specificity. */
 [data-split-pane] .tiptap-editor .ProseMirror h1 {
-  font-size: 21px;
+  font-size: var(--text-2xl);
   line-height: 1.25;
   margin-top: 1.5em;
 }
 
 [data-split-pane] .tiptap-editor .ProseMirror h2 {
-  font-size: 17px;
+  font-size: var(--text-lg);
   line-height: 1.3;
   margin-top: 1.25em;
 }
 
 [data-split-pane] .tiptap-editor .ProseMirror h3 {
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 1.3;
   margin-top: 1.1em;
 }
@@ -188,7 +188,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: var(--text-sm);
   margin: 8px 0;
 }
 
@@ -330,7 +330,7 @@
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background-color: var(--background);
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--foreground);
 }
 
@@ -344,7 +344,7 @@
   border: none;
   cursor: pointer;
   color: color-mix(in srgb, var(--foreground) 60%, transparent);
-  font-size: 12px;
+  font-size: var(--text-sm);
   user-select: none;
 }
 
@@ -380,7 +380,7 @@
 .frontmatter-key {
   flex-shrink: 0;
   width: 110px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 60%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -398,7 +398,7 @@
   border: none;
   border-bottom: 1px solid transparent;
   padding: 2px 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--foreground);
   outline: none;
 }
@@ -449,7 +449,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
 }
 
@@ -470,7 +470,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 18px;
   padding: 0 6px;
   border-radius: 9999px;
@@ -505,7 +505,7 @@
   background: none;
   border: none;
   outline: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--foreground);
   width: 60px;
   padding: 2px 0;
@@ -679,7 +679,7 @@
 }
 
 .tiptap-editor .ProseMirror .task-block-instruction {
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.4;
   color: var(--foreground);
 }
@@ -688,7 +688,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
 }
 
@@ -864,7 +864,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
 }
 
@@ -876,7 +876,7 @@
 
 .tiptap-editor .ProseMirror .image-block-caption {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
   text-align: center;
 }
@@ -886,7 +886,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Embed block */
@@ -922,7 +922,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--primary);
   text-decoration: none;
   word-break: break-all;
@@ -930,7 +930,7 @@
 
 .tiptap-editor .ProseMirror .embed-block-caption {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
   text-align: center;
 }
@@ -940,7 +940,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Iframe block */
@@ -951,7 +951,7 @@
 }
 
 .tiptap-editor .ProseMirror .iframe-block-title {
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--foreground);
   padding-right: 28px;
@@ -1001,7 +1001,7 @@
 }
 
 .tiptap-editor .ProseMirror .iframe-block-loading-copy {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   letter-spacing: 0.01em;
 }
@@ -1028,7 +1028,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 @keyframes iframe-block-loading-sweep {
@@ -1042,7 +1042,7 @@
 
 /* Chart block */
 .tiptap-editor .ProseMirror .chart-block-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
   margin-bottom: 8px;
   color: var(--foreground);
@@ -1054,7 +1054,7 @@
   align-items: center;
   justify-content: center;
   height: 120px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 45%, transparent);
 }
 
@@ -1063,7 +1063,7 @@
   align-items: center;
   justify-content: center;
   height: 120px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--destructive);
 }
 
@@ -1072,12 +1072,12 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Table block */
 .tiptap-editor .ProseMirror .table-block-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
   margin-bottom: 8px;
   color: var(--foreground);
@@ -1090,7 +1090,7 @@
 .tiptap-editor .ProseMirror .table-block-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .tiptap-editor .ProseMirror .table-block-table th {
@@ -1123,12 +1123,12 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Calendar block – Google Calendar style */
 .tiptap-editor .ProseMirror .calendar-block-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   margin-bottom: 4px;
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
@@ -1141,7 +1141,7 @@
   align-items: center;
   justify-content: center;
   height: 60px;
-  font-size: 14px;
+  font-size: var(--text-base);
   color: color-mix(in srgb, var(--foreground) 45%, transparent);
 }
 
@@ -1150,7 +1150,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .tiptap-editor .ProseMirror .calendar-block-list {
@@ -1186,7 +1186,7 @@
 }
 
 .tiptap-editor .ProseMirror .calendar-block-weekday {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: color-mix(in srgb, var(--foreground) 45%, transparent);
   line-height: 1;
@@ -1195,7 +1195,7 @@
 }
 
 .tiptap-editor .ProseMirror .calendar-block-day {
-  font-size: 26px;
+  font-size: var(--text-3xl);
   font-weight: 400;
   line-height: 1;
   color: color-mix(in srgb, var(--foreground) 65%, transparent);
@@ -1246,14 +1246,14 @@
 }
 
 .tiptap-editor .ProseMirror .calendar-block-event-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--on-color);
   line-height: 1.3;
 }
 
 .tiptap-editor .ProseMirror .calendar-block-event-time {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--on-color) 85%, transparent);
   line-height: 1.3;
 }
@@ -1272,7 +1272,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 8px 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--on-color);
   background: color-mix(in srgb, var(--on-color) 20%, transparent);
@@ -1333,7 +1333,7 @@
   gap: 5px;
   white-space: nowrap;
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--on-color);
   background: none;
@@ -1352,7 +1352,7 @@
   gap: 5px;
   margin-top: 6px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--on-color);
   background: color-mix(in srgb, var(--on-color) 20%, transparent);
@@ -1401,7 +1401,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--on-color);
   flex-shrink: 0;
@@ -1425,7 +1425,7 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-sender {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--foreground);
   white-space: nowrap;
@@ -1434,14 +1434,14 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-date {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .tiptap-editor .ProseMirror .email-gmail-bottom-row {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
   white-space: nowrap;
   overflow: hidden;
@@ -1478,7 +1478,7 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-subject {
-  font-size: 18px;
+  font-size: var(--text-lg);
   font-weight: 400;
   color: var(--foreground);
   line-height: 1.35;
@@ -1499,7 +1499,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 500;
   color: var(--on-color);
   flex-shrink: 0;
@@ -1514,13 +1514,13 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-sender {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--foreground);
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-to-date {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
   display: flex;
   flex-wrap: wrap;
@@ -1554,7 +1554,7 @@
 
 /* Email body */
 .tiptap-editor .ProseMirror .email-gmail-exp-body {
-  font-size: 14px;
+  font-size: var(--text-base);
   color: color-mix(in srgb, var(--foreground) 80%, transparent);
   white-space: pre-wrap;
   line-height: 1.6;
@@ -1570,7 +1570,7 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-history-label {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -1578,7 +1578,7 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-exp-history-body {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
   line-height: 1.55;
   white-space: pre-wrap;
@@ -1604,19 +1604,19 @@
 }
 
 .tiptap-editor .ProseMirror .email-gmail-compose-to-label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .email-gmail-compose-to-addr {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
 }
 
 .tiptap-editor .ProseMirror .email-gmail-compose-body {
   width: 100%;
-  font-size: 14px;
+  font-size: var(--text-base);
   color: var(--foreground);
   background: none;
   border: none;
@@ -1654,7 +1654,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 12px;
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--foreground);
   background: transparent;
@@ -1688,7 +1688,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 
 /* Reply / Forward pill buttons (in expanded view) */
@@ -1703,7 +1703,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 20px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: color-mix(in srgb, var(--foreground) 65%, transparent);
   background: transparent;
@@ -1729,7 +1729,7 @@
    inbox block matches the rest of the Rowboat UI. */
 
 .tiptap-editor .ProseMirror .email-inbox-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   margin-bottom: 4px;
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
@@ -1777,7 +1777,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--on-color);
   flex-shrink: 0;
@@ -1800,7 +1800,7 @@
 }
 
 .tiptap-editor .ProseMirror .email-inbox-sender {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--foreground);
   white-space: nowrap;
@@ -1809,14 +1809,14 @@
 }
 
 .tiptap-editor .ProseMirror .email-inbox-date {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .tiptap-editor .ProseMirror .email-inbox-bottom-row {
-  font-size: 13px;
+  font-size: var(--text-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1856,7 +1856,7 @@
   gap: 6px;
   width: 100%;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: color-mix(in srgb, var(--foreground) 60%, transparent);
   background: none;
@@ -1888,7 +1888,7 @@
 }
 
 .tiptap-editor .ProseMirror .transcript-entry {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -1902,7 +1902,7 @@
 }
 
 .tiptap-editor .ProseMirror .transcript-raw {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
   white-space: pre-wrap;
@@ -1914,7 +1914,7 @@
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Meeting event banner */
@@ -1931,7 +1931,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: color-mix(in srgb, var(--foreground) 65%, transparent);
   background-color: var(--muted);
@@ -1993,13 +1993,13 @@
 }
 
 .meeting-event-dropdown-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--foreground);
 }
 
 .meeting-event-dropdown-time {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
 }
 
@@ -2008,7 +2008,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--foreground);
   background: none;
   border: 1px solid var(--border);

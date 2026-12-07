@@ -40,7 +40,7 @@ export function ChatInputBar({ onSubmit, onOpen }: ChatInputBarProps) {
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
           placeholder="Ask anything..."
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
         <Button
           size="icon"

@@ -712,7 +712,7 @@ export function QuickAskBar() {
                   <button
                     type="button"
                     style={noDragRegion}
-                    className={`flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-[11px] font-medium ring-1 ring-inset transition ${CHIP_SURFACE} ${CHIP_INK_LABELLED}`}
+                    className={`flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-xs font-medium ring-1 ring-inset transition ${CHIP_SURFACE} ${CHIP_INK_LABELLED}`}
                   >
                     <MessageCircle className="h-3 w-3 shrink-0" />
                     <span className="max-w-[220px] truncate">{chatContext?.activeTitle ?? 'New chat'}</span>
@@ -732,7 +732,7 @@ export function QuickAskBar() {
                 <Anchor className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-medium">Command Center</span>
                 {chatContext?.activeTitle === 'Command Center' && (
-                  <span className="shrink-0 text-[10px] text-muted-foreground">current</span>
+                  <span className="shrink-0 text-2xs text-muted-foreground">current</span>
                 )}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -742,7 +742,7 @@ export function QuickAskBar() {
                     {r.title}
                   </span>
                   {r.id === chatContext?.activeRunId && (
-                    <span className="shrink-0 text-[10px] text-muted-foreground">current</span>
+                    <span className="shrink-0 text-2xs text-muted-foreground">current</span>
                   )}
                 </DropdownMenuItem>
               ))}
@@ -863,10 +863,10 @@ export function QuickAskBar() {
           <div
             ref={panelScrollRef}
             style={noDragRegion}
-            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-sm leading-relaxed text-foreground"
+            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-base leading-relaxed text-foreground"
           >
             {showHistory && historyData === null && (
-              <div className="mb-2 animate-pulse text-xs text-muted-foreground">Loading history…</div>
+              <div className="mb-2 animate-pulse text-sm text-muted-foreground">Loading history…</div>
             )}
             {/* Peeked history and the live exchange are the SAME two turn
                 shapes in the same order — the only thing between them is the
@@ -877,7 +877,7 @@ export function QuickAskBar() {
             {showHistory && earlierItems !== null && (
               <div className="mb-1">
                 {earlierItems.length === 0 ? (
-                  <div className="mb-2 text-xs text-muted-foreground">No earlier messages in this chat.</div>
+                  <div className="mb-2 text-sm text-muted-foreground">No earlier messages in this chat.</div>
                 ) : (
                   earlierItems.map((m, i) =>
                     m.role === 'user' ? (
@@ -1352,7 +1352,7 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
  */
 const PANEL_PROSE =
   'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
-  ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-[11px] [&_code]:text-[11px]' +
+  ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-xs [&_code]:text-xs' +
   ' [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 
 function AssistantTurn({ children }: { children: string }) {
@@ -1367,7 +1367,7 @@ function AssistantTurn({ children }: { children: string }) {
 function UserTurn({ children }: { children: string }) {
   return (
     <div className="mt-3 mb-2 flex justify-end first:mt-0">
-      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-2.5 py-1.5 text-left text-sm text-foreground">
+      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-2.5 py-1.5 text-left text-base text-foreground">
         {children}
       </span>
     </div>
@@ -1377,7 +1377,7 @@ function UserTurn({ children }: { children: string }) {
 /** Hairline rule with a word in it — where the peeked past stops. */
 function TurnDivider({ children }: { children: React.ReactNode }) {
   return (
-    <div className="my-2 flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+    <div className="my-2 flex items-center gap-2 text-2xs uppercase tracking-wider text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
       {children}
       <span className="h-px flex-1 bg-border" />
@@ -1477,20 +1477,20 @@ function PinnedPill({
               </span>
             </div>
           )}
-          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-[10px] text-foreground">
+          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-2xs text-foreground">
             You
           </span>
           {/* Persistent consent badge — the user must always be able to see
               at a glance that their screen is going out. Muted pauses frame
               capture while keeping the share stream open, so say so. */}
           {state.screenSharing && (
-            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-voice/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color">
+            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-voice/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
               <span className={`block h-1.5 w-1.5 rounded-full bg-on-color ${state.micMuted ? '' : 'animate-pulse'}`} />
               {state.micMuted ? 'Sharing paused' : 'Sharing screen'}
             </span>
           )}
           {state.micMuted && (
-            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color">
+            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
               <MicOff className="h-2.5 w-2.5" />
               Muted
             </span>
@@ -1527,11 +1527,11 @@ function PinnedPill({
             size={voiceOnly ? 96 : 84}
             hat="cowboy"
           />
-          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-[10px] text-foreground">
+          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-2xs text-foreground">
             Rowboat
           </span>
           {statusDisplay && (
-            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-scrim px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-scrim px-1.5 py-0.5 text-2xs font-medium text-foreground">
               {/* Muted overrides the listening/PTT states — the green pulse
                   (or the "hold to talk" invite) would be a lie. */}
               {state.micMuted && (state.status === 'listening' || state.status === 'idle') ? (
@@ -1556,7 +1556,7 @@ function PinnedPill({
             <button
               type="button"
               onClick={() => sendAction('stop-speaking')}
-              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color hover:bg-destructive"
+              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color hover:bg-destructive"
               style={noDragRegion}
               aria-label="Stop the assistant"
               title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
@@ -1582,7 +1582,7 @@ function PinnedPill({
           onPointerUp={() => sendAction('ptt-up')}
           onPointerCancel={() => sendAction('ptt-up')}
           disabled={state.micMuted}
-          className={`flex h-6 select-none items-center gap-1 rounded-full px-2 text-[10px] font-medium transition-colors ${
+          className={`flex h-6 select-none items-center gap-1 rounded-full px-2 text-2xs font-medium transition-colors ${
             state.status === 'listening' || state.pttLocked
               ? 'bg-success text-on-color hover:bg-success/85'
               : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
@@ -1809,12 +1809,12 @@ function StatusLane({
       ) : kind === 'thinking' ? (
         <span className="flex min-w-0 items-center gap-2">
           <Loader className="qa-spin h-3.5 w-3.5 flex-none text-voice" />
-          <span className="qa-shimmer min-w-0 truncate text-[12.5px] font-medium">
+          <span className="qa-shimmer min-w-0 truncate text-sm font-medium">
             {activity ?? 'Thinking…'}
           </span>
         </span>
       ) : (
-        <span className="truncate whitespace-nowrap text-[12px] text-muted-foreground">
+        <span className="truncate whitespace-nowrap text-sm text-muted-foreground">
           Hold {PTT_LABEL}
         </span>
       )}

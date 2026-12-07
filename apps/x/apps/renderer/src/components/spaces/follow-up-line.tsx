@@ -19,22 +19,22 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
 }) {
     return (
         <div className="shrink-0 px-[16px] pt-2">
-            <div role="status" className="flex items-center gap-1.5 px-1 text-xs leading-5 text-muted-foreground">
+            <div role="status" className="flex items-center gap-1.5 px-1 text-sm leading-5 text-muted-foreground">
                 {peopleOnly ? (
                     <>
-                        <span className="text-xs">To people only</span>
-                        <span aria-hidden className="text-xs text-muted-foreground/60">·</span>
+                        <span className="text-sm">To people only</span>
+                        <span aria-hidden className="text-sm text-muted-foreground/60">·</span>
                         <button
                             type="button"
                             onClick={() => onPeopleOnly(false)}
-                            className="text-xs text-foreground hover:underline"
+                            className="text-sm text-foreground hover:underline"
                         >
                             Include {agentName}
                         </button>
                     </>
                 ) : (
                     <>
-                        <span className="text-xs">
+                        <span className="text-sm">
                             {verb} <span className="font-medium text-foreground">{agentName}</span>
                         </span>
                         <AgentOptionsCaret agentId={agentId} className="relative flex items-center rounded p-0.5 hover:bg-accent hover:text-foreground data-[changed]:text-foreground" />

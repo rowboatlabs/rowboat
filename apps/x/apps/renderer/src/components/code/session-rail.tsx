@@ -56,7 +56,7 @@ function SessionMenuItems({ context = false, done, onSetDone, onDelete, baseChan
         <GitBranch className="size-4" />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span>Change base branch</span>
-          <span className="max-w-64 whitespace-normal text-xs text-muted-foreground">{baseChange.description}</span>
+          <span className="max-w-64 whitespace-normal text-sm text-muted-foreground">{baseChange.description}</span>
         </span>
       </Item>}
       <Item onSelect={() => onSetDone(!done)}>
@@ -99,7 +99,7 @@ function ProjectMenuItems({ context = false, projectId, agentsStatus, onNewSessi
       {onSwitchBranch && <Item onSelect={() => onSwitchBranch(projectId)} aria-label="Change branch">
         <GitBranch className="size-4" />
         <span className="flex min-w-0 flex-col gap-0.5"><span>Change branch</span>
-          <span className="max-w-64 truncate font-mono text-xs text-muted-foreground">{branch ?? 'detached HEAD'}</span>
+          <span className="max-w-64 truncate font-mono text-sm text-muted-foreground">{branch ?? 'detached HEAD'}</span>
         </span>
       </Item>}
       <Item onSelect={() => onRemoveProject(projectId)}>
@@ -199,13 +199,13 @@ function SessionRow({
           <StatusDot status={done ? 'idle' : status} />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className={cn('min-w-0 flex-1 truncate text-[13px] leading-5', selected ? 'font-medium' : 'text-foreground/90')}>
+              <span className={cn('min-w-0 flex-1 truncate text-sm leading-5', selected ? 'font-medium' : 'text-foreground/90')}>
                 {prefix && <span className="text-muted-foreground">{prefix} · </span>}
                 {workspaceTitle}
               </span>
               <UnreadBadge badge={{ unread: unreadCount, forYou: unreadCount }} direct />
             </div>
-            <div className="flex items-baseline gap-1 truncate text-[11px] leading-4 text-muted-foreground/70">
+            <div className="flex items-baseline gap-1 truncate text-xs leading-4 text-muted-foreground/70">
               <span className="truncate">{detail}</span>
               <span className="shrink-0 tabular-nums">· {when}</span>
             </div>
@@ -341,7 +341,7 @@ export function SessionRail({
   const body = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="rowboat-header flex shrink-0 items-center justify-between border-b border-border pl-3 pr-1.5">
-        <span className="text-[13px] text-muted-foreground">Projects</span>
+        <span className="text-sm text-muted-foreground">Projects</span>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-muted-foreground" onClick={onAddProject}>
@@ -357,7 +357,7 @@ export function SessionRail({
         {projects.length === 0 && (
           <div className="flex flex-col items-center gap-3 px-3 py-10 text-center">
             <FolderGit2 className="size-8 text-muted-foreground/50" />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Open a folder to start a project conversation.
             </p>
             <Button size="sm" variant="outline" onClick={onAddProject}>
@@ -403,7 +403,7 @@ export function SessionRail({
                           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                         >
                           <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium" dir="rtl">
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium" dir="rtl">
                             {/* Right-to-left truncation: when the label doesn't fit,
                                 the leaf folder — the part that tells packages apart —
                                 survives and the ellipsis eats the root end. */}
@@ -419,7 +419,7 @@ export function SessionRail({
                           <UnreadBadge badge={{ unread: projectUnreadCount, forYou: projectUnreadCount }} direct />
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent side="right" className="max-w-[420px] break-all font-mono text-xs">
+                      <TooltipContent side="right" className="max-w-[420px] break-all font-mono text-sm">
                         {project.path}
                       </TooltipContent>
                     </Tooltip>
@@ -456,7 +456,7 @@ export function SessionRail({
                 <button
                   type="button"
                   onClick={() => onNewSession(project.id)}
-                  className="ml-6 flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  className="ml-6 flex h-7 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 >
                   <Plus className="size-3" />
                   New thread
@@ -497,7 +497,7 @@ export function SessionRail({
           <button
             type="button"
             onClick={() => setDoneOpen((v) => !v)}
-            className="flex h-9 w-full shrink-0 items-center gap-1.5 px-2 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            className="flex h-9 w-full shrink-0 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
             aria-expanded={doneOpen}
           >
             {doneOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
@@ -529,7 +529,7 @@ export function SessionRail({
                 <button
                   type="button"
                   onClick={() => setShowAllDone(true)}
-                  className="mt-1 flex h-7 w-full items-center rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  className="mt-1 flex h-7 w-full items-center rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 >
                   Show all {done.length}
                 </button>

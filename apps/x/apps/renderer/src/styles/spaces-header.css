@@ -56,7 +56,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   white-space: nowrap;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -93,7 +93,7 @@
   flex-shrink: 0;
   padding: 0 8px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted-foreground);
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
@@ -124,7 +124,7 @@
   padding: 6px 10px;
   border-radius: 7px;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition: background-color 100ms ease;
 }
@@ -133,8 +133,8 @@
 .spaces-menu-row > svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--muted-foreground); }
 .spaces-menu-row--danger { color: var(--destructive); }
 .spaces-menu-row--danger > svg { color: currentColor; }
-.spaces-menu-hint { margin-left: auto; font-size: 11.5px; color: var(--muted-foreground); }
-.spaces-menu-label { padding: 6px 10px 2px; font-size: 11.5px; color: var(--muted-foreground); }
+.spaces-menu-hint { margin-left: auto; font-size: var(--text-sm); color: var(--muted-foreground); }
+.spaces-menu-label { padding: 6px 10px 2px; font-size: var(--text-sm); color: var(--muted-foreground); }
 .spaces-menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
 
 /* A popover that swaps to a sub-view (bookmarks, invite) slides it in. */

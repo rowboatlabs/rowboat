@@ -106,11 +106,11 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
             <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0">
-                        <h1 className="flex items-baseline gap-2.5 text-2xl font-semibold tracking-tight">
+                        <h1 className="flex items-baseline gap-2.5 text-3xl font-semibold tracking-tight">
                             Agents
-                            <span className="text-base font-normal tabular-nums text-muted-foreground">{agents.length}</span>
+                            <span className="text-lg font-normal tabular-nums text-muted-foreground">{agents.length}</span>
                         </h1>
-                        <p className="mt-1 text-sm text-ink-secondary">Every agent in {org.name}, what it runs on, and who added it.</p>
+                        <p className="mt-1 text-base text-ink-secondary">Every agent in {org.name}, what it runs on, and who added it.</p>
                     </div>
                     <Segmented
                         label="Show"
@@ -145,7 +145,7 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
         <section aria-label={title} className="mt-10">
-            <h2 className="mb-3 flex items-baseline gap-2 text-[13px] font-medium text-muted-foreground">
+            <h2 className="mb-3 flex items-baseline gap-2 text-sm font-medium text-muted-foreground">
                 {title}
                 {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
             </h2>
@@ -170,7 +170,7 @@ function Segmented<T extends string>({ label, value, onChange, options }: {
                     aria-checked={value === o.value}
                     onClick={() => onChange(o.value)}
                     className={cn(
-                        'rounded-md px-3 py-1 text-xs transition-colors',
+                        'rounded-md px-3 py-1 text-sm transition-colors',
                         value === o.value
                             ? 'bg-chip font-medium text-foreground shadow-xs'
                             : 'text-muted-foreground hover:text-foreground',
@@ -188,7 +188,7 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-base font-semibold select-none', faceClass(agent.id))}>
+            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
                 {initials(agent.displayName)}
             </span>
             {/* `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx). */}
@@ -321,20 +321,20 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                         aria-label="Agent name"
                         maxLength={128}
                         autoFocus
-                        className="relative z-10 -mx-2 h-7 px-2 text-sm font-medium"
+                        className="relative z-10 -mx-2 h-7 px-2 text-base font-medium"
                     />
                 ) : (
-                    <div className="truncate text-sm font-medium" title={shownName}>{shownName}</div>
+                    <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
                 )}
-                <div className="mt-0.5 truncate text-xs text-ink-secondary">
+                <div className="mt-0.5 truncate text-sm text-ink-secondary">
                     {agentLabel(agent.agentKind, agent.agentConnection)}
                     {offline && <span className="text-muted-foreground"> · Offline</span>}
                 </div>
                 {/* Its description, from its owner (2026-10-29). */}
-                {agent.title && <p className="mt-1.5 line-clamp-2 text-xs leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
+                {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
             </div>
 
-            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-xs text-muted-foreground">
+            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
                 <span className="flex min-w-0 items-center gap-1.5">
                     {owner === 'you' ? (
                         <span>Yours</span>
@@ -385,13 +385,13 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
             <button
                 type="button"
                 onClick={onNew}
-                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
                 <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft [.dark_&]:border-border [.dark_&]:bg-transparent">
                     <Plus className="size-4" />
                 </span>
                 New agent
-                <span className="max-w-[16rem] px-4 text-center text-[11px] leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
+                <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
             </button>
         </li>
     )

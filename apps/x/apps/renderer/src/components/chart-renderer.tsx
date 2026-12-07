@@ -14,7 +14,7 @@ const TOOLTIP_STYLE = {
   backgroundColor: 'var(--popover)',
   border: '1px solid var(--border)',
   borderRadius: 6,
-  fontSize: 12,
+  fontSize: 'var(--text-sm)',
 }
 
 interface ChartRendererProps {
@@ -62,7 +62,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
   // showing the streaming placeholder forever.
   if (invalid || (config && (!config.data || config.data.length === 0))) {
     return (
-      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-xs text-muted-foreground">
+      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-sm text-muted-foreground">
         <BarChart3 className="size-3.5" />
         {invalid ? 'Chart config invalid — ask me to redraw it' : 'Chart has no data'}
       </div>
@@ -70,7 +70,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
   }
   if (!config) {
     return (
-      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-xs text-muted-foreground">
+      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-sm text-muted-foreground">
         <BarChart3 className="size-3.5" />
         Preparing chart…
       </div>
@@ -81,14 +81,14 @@ export function ChartRenderer({ source }: ChartRendererProps) {
   const series = blocks.chartSeries(config)
   const axisProps = {
     stroke: 'var(--ink-secondary)',
-    tick: { fill: 'var(--ink-secondary)', fontSize: 11 },
+    tick: { fill: 'var(--ink-secondary)', fontSize: 'var(--text-xs)' },
     tickLine: false,
   }
 
   return (
     <div className="my-2 rounded-md border border-border bg-card p-3">
       {config.title && (
-        <div className="mb-2 text-sm font-medium text-foreground">{config.title}</div>
+        <div className="mb-2 text-base font-medium text-foreground">{config.title}</div>
       )}
       <ResponsiveContainer width="100%" height={260}>
         {config.chart === 'line' ? (
@@ -97,7 +97,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
             <XAxis dataKey={config.x} {...axisProps} />
             <YAxis {...axisProps} width={44} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
-            {series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+            {series.length > 1 && <Legend wrapperStyle={{ fontSize: 'var(--text-sm)' }} />}
             {series.map((key, i) => (
               <Line
                 key={key}
@@ -115,7 +115,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
             <XAxis dataKey={config.x} {...axisProps} />
             <YAxis {...axisProps} width={44} />
             <Tooltip cursor={{ fill: 'var(--accent)' }} contentStyle={TOOLTIP_STYLE} />
-            {series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
+            {series.length > 1 && <Legend wrapperStyle={{ fontSize: 'var(--text-sm)' }} />}
             {series.map((key, i) => (
               <Bar
                 key={key}
@@ -129,7 +129,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
         ) : (
           <PieChart>
             <Tooltip contentStyle={TOOLTIP_STYLE} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Legend wrapperStyle={{ fontSize: 'var(--text-sm)' }} />
             <Pie
               data={data}
               dataKey={series[0]}

@@ -714,8 +714,8 @@ function ChatInputInner({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-xs leading-tight text-muted-foreground">{attachmentType}</span>
+                  <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                  <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
                 </span>
                 <button
                   type="button"
@@ -761,7 +761,7 @@ function ChatInputInner({
             <VoiceWaveform audioLevelsRef={audioLevelsRef} />
             <div
               className={cn(
-                'min-h-5 truncate text-sm leading-5',
+                'min-h-5 truncate text-base leading-5',
                 recordingText?.trim() ? 'text-foreground' : 'text-muted-foreground'
               )}
             >
@@ -792,7 +792,7 @@ function ChatInputInner({
       {contextChip && (
         <div className="px-4 pt-3">
           <div className="flex items-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground">
               {contextChip.icon === 'reply' ? <MessageCircle className="h-3 w-3" /> : <ListTodo className="h-3 w-3" />}
               {contextChip.label}
               <button
@@ -808,7 +808,7 @@ function ChatInputInner({
           {contextChip.quote && (
             /* WhatsApp-style quoted context: what you're replying to, right
                above where you type. */
-            <div className="mt-1.5 line-clamp-2 border-l-2 border-border pl-2 text-xs text-muted-foreground">
+            <div className="mt-1.5 line-clamp-2 border-l-2 border-border pl-2 text-sm text-muted-foreground">
               {contextChip.quote}
             </div>
           )}
@@ -857,8 +857,8 @@ function ChatInputInner({
                     <div className="flex h-auto items-center gap-2 rounded-[9px] px-2.5 py-2 text-muted-foreground">
                       <FolderCheck className="size-4 shrink-0" />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-sm">{currentWorkDirLabel}</span>
-                        <span className="truncate text-xs">Pinned by the coding session</span>
+                        <span className="truncate text-base">{currentWorkDirLabel}</span>
+                        <span className="truncate text-sm">Pinned by the coding session</span>
                       </span>
                     </div>
                   </TooltipTrigger>
@@ -872,7 +872,7 @@ function ChatInputInner({
                   <FolderCog className="size-4" />
                   <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                     <span>Set working directory</span>
-                    <span className="min-w-0 max-w-[110px] truncate text-xs text-muted-foreground">
+                    <span className="min-w-0 max-w-[110px] truncate text-sm text-muted-foreground">
                       {currentWorkDirLabel}
                     </span>
                   </span>
@@ -885,8 +885,8 @@ function ChatInputInner({
                         <div className="mb-1 flex items-center gap-2 rounded-[9px] bg-muted px-2.5 py-2 text-muted-foreground">
                           <FolderCheck className="size-4 shrink-0" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-sm font-medium">{currentWorkDirLabel}</span>
-                            <span className="truncate text-xs text-muted-foreground/70">
+                            <span className="truncate text-base font-medium">{currentWorkDirLabel}</span>
+                            <span className="truncate text-sm text-muted-foreground/70">
                               {currentWorkDirPath}
                             </span>
                           </span>
@@ -907,7 +907,7 @@ function ChatInputInner({
 
                   {visibleRecentWorkDirs.length > 0 && (
                     <>
-                      <div className="px-2.5 pb-1 pt-2 text-[13px] font-normal text-muted-foreground">
+                      <div className="px-2.5 pb-1 pt-2 text-sm font-normal text-muted-foreground">
                         Recent
                       </div>
                       {visibleRecentWorkDirs.map((entry) => {
@@ -922,7 +922,7 @@ function ChatInputInner({
                               >
                                 <FolderClock className="size-4" />
                                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                                {when && <span className="shrink-0 text-xs text-muted-foreground">{when}</span>}
+                                {when && <span className="shrink-0 text-sm text-muted-foreground">{when}</span>}
                               </DropdownMenuItem>
                             </TooltipTrigger>
                             <TooltipContent side="right">{entry.path}</TooltipContent>
@@ -956,7 +956,7 @@ function ChatInputInner({
             <TooltipTrigger asChild>
               {/* Level 4: hide the name while keeping the copy action accessible. */}
               <div className={cn(
-                "group flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-xs text-muted-foreground transition-colors",
+                "group flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-sm text-muted-foreground transition-colors",
                 !isCodeLocked && "hover:bg-muted hover:text-foreground",
                 collapseLevel >= 4 ? "px-2" : "max-w-[180px] pl-2.5 pr-2"
               )}>
@@ -1018,7 +1018,7 @@ function ChatInputInner({
               }}
               disabled={Boolean(runId)}
               className={cn(
-                "flex h-7 shrink-0 items-center gap-1.5 rounded-full text-xs font-medium transition-colors",
+                "flex h-7 shrink-0 items-center gap-1.5 rounded-full text-sm font-medium transition-colors",
                 collapseLevel >= 2 ? "w-7 justify-center" : "px-2.5",
                 permissionMode === 'auto'
                   ? "bg-secondary text-foreground hover:bg-secondary/70"

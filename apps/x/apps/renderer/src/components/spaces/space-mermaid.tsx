@@ -74,7 +74,7 @@ export function SpaceMermaid({ source }: { source: string }) {
             </div>
             {clipped && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-gradient-to-t from-background via-background/80 to-transparent pb-2">
-                    <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-muted-foreground shadow-sm">Click to expand</span>
+                    <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-sm text-muted-foreground shadow-sm">Click to expand</span>
                 </div>
             )}
             <Dialog open={expanded} onOpenChange={setExpanded}>
@@ -182,10 +182,10 @@ function ExpandedDiagram({ source }: { source: string }) {
     return (
         <>
             <div className="flex items-center gap-1 pr-8">
-                <DialogTitle className="mr-auto text-sm font-medium text-muted-foreground">Diagram</DialogTitle>
-                <span className="mr-2 text-xs text-muted-foreground">Scroll to zoom · drag to move</span>
+                <DialogTitle className="mr-auto text-base font-medium text-muted-foreground">Diagram</DialogTitle>
+                <span className="mr-2 text-sm text-muted-foreground">Scroll to zoom · drag to move</span>
                 <button type="button" className={btn} aria-label="Zoom out" title="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus className="size-4" /></button>
-                <button type="button" className="min-w-14 rounded px-2 py-1 text-xs tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setView(null)}>
+                <button type="button" className="min-w-14 rounded px-2 py-1 text-sm tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setView(null)}>
                     {view === null ? 'Fit' : `${Math.round(view.s * 100)}%`}
                 </button>
                 <button type="button" className={btn} aria-label="Zoom in" title="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus className="size-4" /></button>

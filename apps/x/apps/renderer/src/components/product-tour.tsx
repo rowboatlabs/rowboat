@@ -708,10 +708,10 @@ export function ProductTour({
             >
               <X className="h-3.5 w-3.5" />
             </button>
-            <p className="pr-6 text-sm font-semibold">{step.title}</p>
-            <p className="mt-1.5 text-sm text-muted-foreground">{step.text}</p>
+            <p className="pr-6 text-base font-semibold">{step.title}</p>
+            <p className="mt-1.5 text-base text-muted-foreground">{step.text}</p>
             <div className="mt-3 flex items-center justify-between">
-              <span className="text-xs tabular-nums text-muted-foreground">
+              <span className="text-sm tabular-nums text-muted-foreground">
                 {stepIndex + 1} / {TOUR_STEPS.length}
               </span>
               <div className="flex items-center gap-1.5">
@@ -804,7 +804,7 @@ function TourMiniMap({ total, current, arrived }: { total: number; current: numb
       style={{ transform: 'rotate(-1.2deg)' }}
       aria-hidden="true"
     >
-      <p className="mb-0.5 px-1 text-[9px] font-semibold uppercase tracking-[0.22em] text-[#6B5138]">
+      <p className="mb-0.5 px-1 text-2xs font-semibold uppercase tracking-[0.22em] text-[#6B5138]">
         Voyage chart
       </p>
       <svg width={MW} height={MH} viewBox={`0 0 ${MW} ${MH}`}>

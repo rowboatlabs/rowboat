@@ -118,7 +118,7 @@ export function BrowserTabRail({
           ))}
           <div className="w-px flex-1 bg-border/70" />
           {tabs.length > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[9.5px] font-semibold text-background tabular-nums">
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-2xs font-semibold text-background tabular-nums">
               {tabs.length}
             </span>
           )}
@@ -127,7 +127,7 @@ export function BrowserTabRail({
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
           <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
-            <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">Tabs</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
             <button
               type="button"
               onClick={onNewTab}
@@ -158,7 +158,7 @@ export function BrowserTabRail({
                       onClick={() => onSwitchTab(tab.id)}
                       title={title}
                       className={cn(
-                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-[13.5px]',
+                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm',
                         tab.id === activeTabId
                           ? 'bg-selected font-medium text-foreground'
                           : 'text-foreground/90 hover:bg-accent',
@@ -205,7 +205,7 @@ export function BrowserTabRail({
             <button
               type="button"
               onClick={onNewTab}
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-[13.5px] text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
             >
               <Plus className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">New tab</span>

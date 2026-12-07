@@ -40,8 +40,8 @@ function TextAttachmentPreview({ src }: { src: string }) {
         })()
         return () => controller.abort()
     }, [src])
-    if (error) return <p className="p-6 text-sm text-muted-foreground">Could not load this preview. Close and reopen to try again, or download the file.</p>
-    if (!content) return <div role="status" className="flex items-center gap-2 p-6 text-sm"><Loader2 className="size-4 animate-spin" /> Loading preview…</div>
-    if (content.text !== undefined) return <div>{content.truncated && <p className="px-4 text-xs text-muted-foreground">Showing the first 1 MB. Download to read the full file.</p>}<pre className="overflow-auto whitespace-pre-wrap break-words p-4 text-xs">{content.text}</pre></div>
-    return <p className="p-6 text-sm text-muted-foreground">Preview isn’t available for this file type. Download it to open it on your device.</p>
+    if (error) return <p className="p-6 text-base text-muted-foreground">Could not load this preview. Close and reopen to try again, or download the file.</p>
+    if (!content) return <div role="status" className="flex items-center gap-2 p-6 text-base"><Loader2 className="size-4 animate-spin" /> Loading preview…</div>
+    if (content.text !== undefined) return <div>{content.truncated && <p className="px-4 text-sm text-muted-foreground">Showing the first 1 MB. Download to read the full file.</p>}<pre className="overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{content.text}</pre></div>
+    return <p className="p-6 text-base text-muted-foreground">Preview isn’t available for this file type. Download it to open it on your device.</p>
 }

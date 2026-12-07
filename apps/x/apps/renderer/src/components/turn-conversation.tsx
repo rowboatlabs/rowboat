@@ -204,7 +204,7 @@ export function TurnConversation({
                       {files.map((filePath, index) => (
                         <span
                           key={index}
-                          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground"
+                          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-foreground"
                         >
                           @{wikiLabel(filePath)}
                         </span>
@@ -340,7 +340,7 @@ export function TurnConversation({
           />
           <ToolContent>
             {item.streamingOutput ? (
-              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-xs whitespace-pre-wrap text-foreground/90">
+              <AutoScrollPre className="max-h-80 overflow-auto py-1 font-mono text-sm whitespace-pre-wrap text-foreground/90">
                 <TerminalOutput raw={item.streamingOutput} />
               </AutoScrollPre>
             ) : (
@@ -381,7 +381,7 @@ export function TurnConversation({
             align="start"
           />
           {item.reasoningEffort && (
-            <span className="ml-1 text-xs text-muted-foreground/70">
+            <span className="ml-1 text-sm text-muted-foreground/70">
               {REASONING_EFFORT_LABELS[item.reasoningEffort]}
             </span>
           )}
@@ -397,7 +397,7 @@ export function TurnConversation({
       return (
         <Message key={item.id} from="assistant" data-message-id={item.id}>
           <MessageContent className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-destructive">
-            <pre className="whitespace-pre-wrap font-mono text-xs">{item.message}</pre>
+            <pre className="whitespace-pre-wrap font-mono text-sm">{item.message}</pre>
           </MessageContent>
         </Message>
       )

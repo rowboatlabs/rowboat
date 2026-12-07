@@ -79,21 +79,21 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
     const choiceButtons = <div className="mt-3 flex flex-wrap items-center gap-2">{choices}</div>
 
     return (
-        <div className="mt-0.5 max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-sm">
+        <div className="mt-0.5 max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-base">
             <div className="flex items-center gap-2 font-medium text-foreground">
                 <ShieldAlert className="size-4 shrink-0 text-warning" />
                 <span className="min-w-0 flex-1">{shown.title}</span>
             </div>
             {/* An agent's detail is the exact action (a command, a diff); a super agent's request is Harbor's own sentence (2026-11-02). */}
             {shown.detail.trim() && (shown.action ? (
-                <p className="mt-2 text-xs leading-snug text-foreground">{shown.detail}</p>
+                <p className="mt-2 text-sm leading-snug text-foreground">{shown.detail}</p>
             ) : (
-                <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground">
+                <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-2.5 py-2 font-mono text-sm leading-relaxed text-foreground">
                     {shown.detail}
                 </pre>
             ))}
             {tool && <ToolArguments args={tool.arguments} />}
-            {shown.reason && <p className="mt-2 text-xs leading-snug text-muted-foreground">Why: {shown.reason}</p>}
+            {shown.reason && <p className="mt-2 text-sm leading-snug text-muted-foreground">Why: {shown.reason}</p>}
 
             {shown.state === 'open' ? (
                 denying ? (
@@ -108,7 +108,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             }}
                             maxLength={1000}
                             placeholder={`Tell ${agentName} why (optional)`}
-                            className="h-8 min-w-48 flex-1 rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-foreground/40"
+                            className="h-8 min-w-48 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-foreground/40"
                         />
                         <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}
@@ -126,7 +126,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                                 </div>
                                 {/* Or in the chat (2026-12-02): the key as a secret for the agent, which finishes the card with it. */}
                                 {spaces.setupTakesKeyInChat(agentAction) && (
-                                    <p className="mt-2 text-xs text-muted-foreground">Or reply here with the key as a secret that mentions {agentName}, and it finishes the setup.</p>
+                                    <p className="mt-2 text-sm text-muted-foreground">Or reply here with the key as a secret that mentions {agentName}, and it finishes the setup.</p>
                                 )}
                             </>
                         ) : (
@@ -155,7 +155,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
 function OwnerOnly({ orgId, agentId, selfMemberId, memberNames, setup, children }: { orgId: string; agentId: string; selfMemberId?: string; memberNames: Map<string, string>; setup: boolean; children: ReactNode }) {
     const ownerId = useOrgRoster(orgId, []).find((m) => m.id === agentId)?.ownerId
     if (!ownerId || ownerId === selfMemberId) return <>{children}</>
-    return <p className="mt-3 text-xs text-muted-foreground">Waiting for {memberNames.get(ownerId) ?? 'its owner'} to {setup ? 'set it up' : 'decide'}.</p>
+    return <p className="mt-3 text-sm text-muted-foreground">Waiting for {memberNames.get(ownerId) ?? 'its owner'} to {setup ? 'set it up' : 'decide'}.</p>
 }
 
 /** Opens the Agents form for what the super agent asked, filled in; adding the agent there completes the card. */
@@ -175,10 +175,10 @@ function SetUpButton({ orgId, approval, disabled }: { orgId: string; approval: s
 function ActionOutcome({ approval, action, memberNames }: { approval: spaces.Approval; action: AgentAction; memberNames: Map<string, string> }) {
     const name = action.kind === 'create_agent' ? action.displayName : memberNames.get(action.agentId) ?? 'the agent'
     const verb = action.kind === 'create_agent' ? (spaces.ownerSetsUp(action) ? 'add' : 'create') : 'delete'
-    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
-    if (approval.outcome?.error) return <p className="mt-1.5 text-xs text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
-    if (action.kind === 'delete_agent') return <p className="mt-1.5 text-xs text-muted-foreground">Deleted {name}.</p>
-    return <p className="mt-1.5 text-xs text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
+    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
+    if (approval.outcome?.error) return <p className="mt-1.5 text-sm text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
+    if (action.kind === 'delete_agent') return <p className="mt-1.5 text-sm text-muted-foreground">Deleted {name}.</p>
+    return <p className="mt-1.5 text-sm text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
 }
 
 /** How many of an action's arguments, and how much of each value, a card shows before it is asked for the rest. */
@@ -194,12 +194,12 @@ const VALUE_SHOWN = 160
 function ToolArguments({ args }: { args: Record<string, unknown> }) {
     const [all, setAll] = useState(false)
     const entries = Object.entries(args).map(([key, value]) => [key, argumentText(value)] as const)
-    if (entries.length === 0) return <p className="mt-2 text-xs text-muted-foreground">It takes no arguments.</p>
+    if (entries.length === 0) return <p className="mt-2 text-sm text-muted-foreground">It takes no arguments.</p>
     const more = entries.length - ARGUMENTS_SHOWN
     const cut = entries.slice(0, ARGUMENTS_SHOWN).some(([, text]) => text.length > VALUE_SHOWN)
     return (
         <div className="mt-2 rounded-md border border-border/60 bg-background px-2.5 py-2">
-            <dl aria-label="What it will run with" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-xs leading-relaxed">
+            <dl aria-label="What it will run with" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-sm leading-relaxed">
                 {(all ? entries : entries.slice(0, ARGUMENTS_SHOWN)).map(([key, text]) => (
                     <Fragment key={key}>
                         <dt className="text-muted-foreground">{key}</dt>
@@ -208,7 +208,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <button type="button" aria-expanded={all} className="mt-1.5 text-xs text-link hover:underline" onClick={() => setAll((v) => !v)}>
+                <button type="button" aria-expanded={all} className="mt-1.5 text-sm text-link hover:underline" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
                 </button>
             )}
@@ -220,11 +220,11 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
 function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: ConnectionToolAction }) {
     // No outcome yet: allowed, and Harbor is running it, unless that was so long ago that Harbor has given up on it.
     if (!approval.outcome) {
-        if (toolRunStalled(approval)) return <p className="mt-1.5 text-xs text-destructive">It was allowed but did not run.</p>
-        return <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Running…</p>
+        if (toolRunStalled(approval)) return <p className="mt-1.5 text-sm text-destructive">It was allowed but did not run.</p>
+        return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Running…</p>
     }
-    if (approval.outcome.error) return <p className="mt-1.5 text-xs text-destructive">{action.appName} refused it: {approval.outcome.error}</p>
-    return <p className="mt-1.5 text-xs text-muted-foreground">Ran on {action.connectionName}.</p>
+    if (approval.outcome.error) return <p className="mt-1.5 text-sm text-destructive">{action.appName} refused it: {approval.outcome.error}</p>
+    return <p className="mt-1.5 text-sm text-muted-foreground">Ran on {action.connectionName}.</p>
 }
 
 function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spaces.Approval; agentName: string; nameOf: (id?: string) => string; setup?: boolean }) {
@@ -239,7 +239,7 @@ function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spa
         const denied = approval.state === 'denied'
         const Icon = denied ? X : Check
         return (
-            <div className={cn('mt-3 flex items-start gap-1.5 text-xs', denied ? 'text-destructive' : 'text-foreground')}>
+            <div className={cn('mt-3 flex items-start gap-1.5 text-sm', denied ? 'text-destructive' : 'text-foreground')}>
                 <Icon className="mt-px size-3.5 shrink-0" />
                 <span>
                     {setup && !denied ? 'Set up' : DECIDED[approval.decision ?? (denied ? 'deny' : 'allow_once')]} by {nameOf(approval.decidedBy)}
@@ -252,7 +252,7 @@ function Outcome({ approval, agentName, nameOf, setup = false }: { approval: spa
     const expired = approval.state === 'expired'
     const Icon = expired ? Clock : Ban
     return (
-        <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
             <Icon className="size-3.5 shrink-0" />
             <span>
                 {expired ? `Expired: ${agentName} stopped waiting` : 'Cancelled'}

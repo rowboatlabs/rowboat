@@ -49,7 +49,7 @@ function PromptBlockView({ node, extension }: {
   if (!prompt) {
     return (
       <NodeViewWrapper data-type="prompt-block">
-        <div className="my-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+        <div className="my-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-base text-destructive">
           Invalid prompt block — expected YAML with <code>label</code> and <code>instruction</code>.
         </div>
       </NodeViewWrapper>
@@ -71,10 +71,10 @@ function PromptBlockView({ node, extension }: {
           <Sparkles className="h-5 w-5 text-muted-foreground" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="truncate text-sm font-medium">{prompt.label}</div>
-          <div className="truncate text-xs text-muted-foreground">{truncate(prompt.instruction, 80)}</div>
+          <div className="truncate text-base font-medium">{prompt.label}</div>
+          <div className="truncate text-sm text-muted-foreground">{truncate(prompt.instruction, 80)}</div>
         </div>
-        <Button variant="outline" size="sm" className="shrink-0 text-xs h-8 rounded-lg pointer-events-none">
+        <Button variant="outline" size="sm" className="shrink-0 text-sm h-8 rounded-lg pointer-events-none">
           Run
         </Button>
       </div>

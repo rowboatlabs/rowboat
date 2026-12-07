@@ -60,7 +60,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 text-base text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
         Loading...
       </div>
@@ -69,7 +69,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info.running || !info.token) {
     return (
-      <div className="text-sm text-muted-foreground">
+      <div className="text-base text-muted-foreground">
         The connection server isn&apos;t running. Restart Rowboat and try again.
       </div>
     )
@@ -89,8 +89,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium">Allow connections from your network</div>
-          <div className="text-xs text-muted-foreground mt-0.5">
+          <div className="text-base font-medium">Allow connections from your network</div>
+          <div className="text-sm text-muted-foreground mt-0.5">
             Lets your phone reach this Mac over Wi-Fi or Tailscale. Anyone with the
             pairing code below can read your notes and chat as you — only turn this
             on for networks you trust.
@@ -102,8 +102,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
       {info.lanEnabled ? (
         <div className="space-y-3">
           <div>
-            <h4 className="text-sm font-medium">Pair your phone</h4>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <h4 className="text-base font-medium">Pair your phone</h4>
+            <p className="text-sm text-muted-foreground mt-0.5">
               Open the Rowboat app on your phone and scan this code. Both devices need
               to be on the same network.
             </p>
@@ -114,23 +114,23 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
           </div>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Turn on network access to show the pairing code.
         </p>
       )}
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium">Manual pairing</h4>
-        <p className="text-xs text-muted-foreground">
+        <h4 className="text-base font-medium">Manual pairing</h4>
+        <p className="text-sm text-muted-foreground">
           For the iOS simulator or if scanning fails, enter these in the phone app.
         </p>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-sm">
           <code className="rounded bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
           <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Server address", primaryUrl)}>
             <Copy className="size-3.5" />
           </Button>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-sm">
           <code className="rounded bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
           <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Pairing token", token)}>
             <Copy className="size-3.5" />
@@ -139,8 +139,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium">Reset pairing</h4>
-        <p className="text-xs text-muted-foreground">
+        <h4 className="text-base font-medium">Reset pairing</h4>
+        <p className="text-sm text-muted-foreground">
           Creates a new pairing code. Every paired phone is disconnected and has to
           pair again — use this if the code may have leaked.
         </p>

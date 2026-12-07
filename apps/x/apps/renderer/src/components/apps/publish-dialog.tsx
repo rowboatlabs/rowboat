@@ -110,35 +110,35 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-3 flex items-center gap-2 text-base font-semibold">
+        <div className="mb-3 flex items-center gap-2 text-lg font-semibold">
           <Github className="size-5" /> Publish {appName}
         </div>
 
-        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-base text-destructive">
           {error}
-          {error.includes('name_taken') && <div className="mt-1 text-xs">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
+          {error.includes('name_taken') && <div className="mt-1 text-sm">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
         </div>}
 
         {phase === 'auth' && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             <p className="text-muted-foreground">Publishing creates a public GitHub repo under your account, uploads the app as a release, and lists it in the Rowboat catalog. A generated MIT LICENSE is added if your app has none.</p>
             <button type="button" onClick={() => void startSignIn()}
-              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+              className="w-full rounded-md bg-primary py-2 text-base font-medium text-primary-foreground hover:opacity-90">
               Sign in with GitHub
             </button>
           </div>
         )}
 
         {phase === 'device' && (
-          <div className="space-y-3 text-center text-sm">
+          <div className="space-y-3 text-center text-base">
             <p className="text-muted-foreground">Enter this code on the GitHub page that just opened:</p>
-            <div className="select-all rounded-lg border border-border bg-muted/40 py-3 font-mono text-2xl font-bold tracking-widest">{userCode}</div>
+            <div className="select-all rounded-lg border border-border bg-muted/40 py-3 font-mono text-3xl font-bold tracking-widest">{userCode}</div>
             <p className="flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for authorization…</p>
           </div>
         )}
 
         {phase === 'confirm' && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             <p className="text-muted-foreground">
               Signed in as <span className="font-medium text-foreground">@{login}</span>.{' '}
               {published
@@ -149,7 +149,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
               <label className="flex items-center gap-2 text-muted-foreground">
                 Version bump
                 <select value={increment} onChange={(e) => setIncrement(e.target.value as Increment)}
-                  className="rounded-md border border-border bg-background px-2 py-1 text-sm">
+                  className="rounded-md border border-border bg-background px-2 py-1 text-base">
                   <option value="patch">patch</option>
                   <option value="minor">minor</option>
                   <option value="major">major</option>
@@ -157,14 +157,14 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
               </label>
             )}
             <button type="button" onClick={() => void publish()}
-              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+              className="w-full rounded-md bg-primary py-2 text-base font-medium text-primary-foreground hover:opacity-90">
               {published ? 'Publish update' : 'Publish'}
             </button>
           </div>
         )}
 
         {published && (phase === 'publishing' || phase === 'done' || phase === 'error') && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             {phase === 'publishing' && (
               <p className="flex items-center gap-2 text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" /> Publishing update…
@@ -173,14 +173,14 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
             {phase === 'done' && result && (
               <div className="space-y-1">
                 <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-success" /> Published v{result.version}</p>
-                <div className="text-xs">Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
+                <div className="text-sm">Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
               </div>
             )}
           </div>
         )}
 
         {!published && (phase === 'publishing' || phase === 'done' || phase === 'error') && (
-          <div className="space-y-1.5 text-sm">
+          <div className="space-y-1.5 text-base">
             {Object.entries(STEP_LABELS).map(([key, label]) => {
               const doneStep = steps.includes(key) || phase === 'done'
               const active = phase === 'publishing' && !doneStep && steps[steps.length - 1] !== key
@@ -197,7 +197,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
               )
             })}
             {phase === 'done' && result && (
-              <div className="mt-3 space-y-1 text-xs">
+              <div className="mt-3 space-y-1 text-sm">
                 <div>Repo: <a className="text-primary underline" href={result.repoUrl} target="_blank" rel="noreferrer">{result.repoUrl}</a></div>
                 <div>Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
                 {result.status === 'pending' && result.prUrl && (
@@ -210,7 +210,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
 
         <div className="mt-4 flex justify-end">
           <button type="button" onClick={onClose}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">
+            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">
             {phase === 'done' ? 'Done' : 'Close'}
           </button>
         </div>

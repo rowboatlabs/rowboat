@@ -327,14 +327,14 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileSpreadsheetIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot open {fileName}</p>
-        <p className="max-w-md text-xs">{error}</p>
+        <p className="text-base font-medium text-foreground">Cannot open {fileName}</p>
+        <p className="max-w-md text-sm">{error}</p>
         <button
           type="button"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
         >
           <ExternalLinkIcon className="size-3.5" />
           Open in system app
@@ -347,7 +347,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2Icon className="size-6 animate-spin" />
-        <p className="text-sm">Loading spreadsheet…</p>
+        <p className="text-base">Loading spreadsheet…</p>
       </div>
     )
   }
@@ -393,7 +393,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
   const renderGridRow = (absRow: number, rowValues: Array<string | number | boolean | null>, rowDisplay: Array<string | null> | undefined, pinned: boolean) => (
     <tr key={pinned ? 'pinned' : absRow}>
       <td
-        className={`sticky left-0 border-b border-r border-border bg-muted px-2 py-1 text-right text-xs text-muted-foreground ${pinned ? 'top-7 z-30' : 'z-10'}`}
+        className={`sticky left-0 border-b border-r border-border bg-muted px-2 py-1 text-right text-sm text-muted-foreground ${pinned ? 'top-7 z-30' : 'z-10'}`}
       >
         {(absRow + 1).toLocaleString()}
       </td>
@@ -421,8 +421,8 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     <div className="flex h-full w-full flex-col bg-background">
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
         <FileSpreadsheetIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate text-sm font-medium text-foreground">{fileName}</span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+        <span className="truncate text-base font-medium text-foreground">{fileName}</span>
+        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-2xs font-medium text-muted-foreground">
           <EyeIcon className="size-3" />
           View only
         </span>
@@ -446,9 +446,9 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 }
               }}
               placeholder="Find in sheet…"
-              className="w-36 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              className="w-36 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
-            <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
               {findResult && findQuery.trim()
                 ? findResult.matches.length === 0
                   ? '0'
@@ -487,7 +487,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
             type="button"
             onClick={() => setFindOpen(true)}
             title="Find in sheet (Ctrl+F)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             <SearchIcon className="size-3.5" />
             Find
@@ -497,7 +497,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           type="button"
           onClick={() => setPinHeader((v) => !v)}
           title={pinHeader ? 'Unpin first row' : 'Pin first row as header'}
-          className={`inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-accent ${
+          className={`inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium transition-colors hover:bg-accent ${
             pinHeader ? 'bg-accent text-foreground' : 'bg-background text-muted-foreground'
           }`}
         >
@@ -509,7 +509,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-sm font-medium text-foreground transition-colors hover:bg-accent"
         >
           <ExternalLinkIcon className="size-3.5" />
           Open in system app
@@ -517,7 +517,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
       </div>
 
       {selection && (
-        <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-xs fade-in slide-in-from-top-1 duration-200">
+        <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-sm fade-in slide-in-from-top-1 duration-200">
           <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{selectionLabel}</span>
           <span className="max-h-20 min-w-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words py-0.5 text-foreground">
             {focusDisplay}
@@ -537,18 +537,18 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
 
       <div className="relative min-h-0 flex-1 overflow-auto">
         {data.totalRows === 0 ? (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center text-base text-muted-foreground">
             This sheet is empty
           </div>
         ) : (
-          <table className="border-collapse text-sm">
+          <table className="border-collapse text-base">
             <thead>
               <tr>
-                <th className="sticky left-0 top-0 z-40 h-7 min-w-12 border-b border-r border-border bg-muted px-2 py-1 text-right text-xs font-normal text-muted-foreground" />
+                <th className="sticky left-0 top-0 z-40 h-7 min-w-12 border-b border-r border-border bg-muted px-2 py-1 text-right text-sm font-normal text-muted-foreground" />
                 {Array.from({ length: shownColumns }, (_, c) => (
                   <th
                     key={c}
-                    className="sticky top-0 z-30 h-7 min-w-24 border-b border-r border-border bg-muted px-2 py-1 text-center text-xs font-medium text-muted-foreground"
+                    className="sticky top-0 z-30 h-7 min-w-24 border-b border-r border-border bg-muted px-2 py-1 text-center text-sm font-medium text-muted-foreground"
                   >
                     {columnLetter(c)}
                   </th>
@@ -586,7 +586,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                     setSelection(null)
                   }
                 }}
-                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-accent text-foreground'
                     : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
@@ -599,7 +599,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         </div>
       )}
 
-      <div className="flex items-center gap-2 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 border-t border-border px-4 py-1.5 text-sm text-muted-foreground">
         <span>
           {data.totalRows === 0
             ? 'No rows'
@@ -627,7 +627,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setGotoValue('')
               }}
               placeholder="#"
-              className="w-14 rounded border border-transparent bg-muted px-1.5 py-0.5 text-xs text-foreground outline-none transition-colors focus:border-border"
+              className="w-14 rounded border border-transparent bg-muted px-1.5 py-0.5 text-sm text-foreground outline-none transition-colors focus:border-border"
             />
           </div>
         )}

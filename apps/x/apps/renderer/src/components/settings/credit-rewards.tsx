@@ -51,18 +51,18 @@ export function CreditRewards({ store }: CreditRewardsProps) {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <Gift className="size-4 text-muted-foreground" />
-        <h4 className="text-sm font-medium">Earn credits</h4>
+        <h4 className="text-base font-medium">Earn credits</h4>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Try these for the first time and we&apos;ll add bonus credits to your account.
       </p>
       <div className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-2.5">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {earnedCount} of {totalCount} earned
           </p>
           {store && (
-            <p className="text-xs font-medium tabular-nums">
+            <p className="text-sm font-medium tabular-nums">
               {formatCreditsAsDollars(store.availableCredits)} bonus credits available
             </p>
           )}
@@ -85,16 +85,16 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className={cn("text-sm font-medium", activity.claimed && "text-muted-foreground")}>
+                  <p className={cn("text-base font-medium", activity.claimed && "text-muted-foreground")}>
                     {activity.title}
                   </p>
                   {activity.description && (
-                    <p className="text-xs text-muted-foreground">{activity.description}</p>
+                    <p className="text-sm text-muted-foreground">{activity.description}</p>
                   )}
                 </div>
                 <span
                   className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
                     activity.claimed
                       ? "bg-success/15 text-success"
                       : "bg-muted text-foreground",
@@ -120,23 +120,23 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className={cn("text-sm font-medium", inviteSlotsLeft === 0 && "text-muted-foreground")}>
+                <p className={cn("text-base font-medium", inviteSlotsLeft === 0 && "text-muted-foreground")}>
                   Invite friends
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {inviteSlotsLeft === 0
                     ? `All ${referral.maxClaims} invites used`
                     : `You each get ${formatCreditsAsDollars(referral.referrerCredits)} when a friend signs up with your code · ${referral.claimsUsed} of ${referral.maxClaims} joined`}
                 </p>
                 {inviteSlotsLeft > 0 && (
                   <div className="mt-1.5 flex items-center gap-2">
-                    <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs tracking-wider">
+                    <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm tracking-wider">
                       {referral.code}
                     </code>
                     <button
                       type="button"
                       onClick={copyInviteCode}
-                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
                       {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
                       {copied ? "Copied" : "Copy"}
@@ -146,7 +146,7 @@ export function CreditRewards({ store }: CreditRewardsProps) {
               </div>
               <span
                 className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
                   inviteSlotsLeft === 0
                     ? "bg-success/15 text-success"
                     : "bg-muted text-foreground",

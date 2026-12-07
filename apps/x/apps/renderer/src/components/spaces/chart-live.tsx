@@ -182,7 +182,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
             {palette && <ChartPalette orgId={org.id} members={roster} onDragStart={startDrag} onDragEnd={endDrag} onAddRoot={addRoot} onOpenAgents={onOpenAgents} />}
             {draft.positions.length === 0 ? (
                 // An empty chart: a position dropped here is the first, at the top.
-                <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
+                <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-base text-muted-foreground"
                     onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                     onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
                     {empty}
@@ -201,7 +201,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                             <DialogTitle>{words.title}</DialogTitle>
                             <DialogDescription>It is applied at once. Undo puts the chart back, but not who joined a channel, a manual copied or a task moved.</DialogDescription>
                         </DialogHeader>
-                        <ul className="flex flex-col gap-1 text-[13.5px] leading-snug">{sentences.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
+                        <ul className="flex flex-col gap-1 text-sm leading-snug">{sentences.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
                         <DialogFooter className="gap-2">
                             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
                             <Button type="button" size="sm" disabled={busy} onClick={async () => {

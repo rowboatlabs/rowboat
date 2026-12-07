@@ -17,7 +17,7 @@
   padding: 10px 12px;
   background: transparent;
   color: var(--foreground);
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
   word-break: break-word;
 }
@@ -38,7 +38,7 @@
 .space-composer .ProseMirror h2,
 .space-composer .ProseMirror h3 {
   margin: 4px 0 2px;
-  font-size: 1rem;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
@@ -85,7 +85,7 @@
   border-radius: 3px;
   background: var(--muted);
   font-family: var(--font-code);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .space-composer .ProseMirror pre {
@@ -94,7 +94,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   line-height: 1.45;
   white-space: pre-wrap;
 }

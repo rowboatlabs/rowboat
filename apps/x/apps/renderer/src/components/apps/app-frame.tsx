@@ -56,12 +56,12 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-base text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           Apps
         </button>
-        <span className="flex-1 truncate text-sm font-medium">{title}</span>
+        <span className="flex-1 truncate text-base font-medium">{title}</span>
         <button
           type="button"
           title="Reload"
@@ -84,7 +84,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
               type="button"
               title={`Published as ${app.publish.repo} — view details`}
               onClick={() => setShowDetail(true)}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-success hover:bg-success/10"
+              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-base font-medium text-success hover:bg-success/10"
             >
               <BadgeCheck className="size-4" /> Published
             </button>
@@ -93,7 +93,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
               type="button"
               title="Publish this app"
               onClick={() => setShowPublish(true)}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-base font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <UploadCloud className="size-4" /> Publish
             </button>
@@ -121,7 +121,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
             className="h-full w-full border-0 bg-background"
           />
           {loadState === 'stuck' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/95 text-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/95 text-base">
               <div className="text-muted-foreground">
                 {serverDown ? 'The Rowboat apps server is still starting up.' : 'This app is taking too long to load.'}
               </div>
@@ -132,10 +132,10 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
               >
                 Retry
               </button>
-              <div className="max-w-xs text-center text-xs text-muted-foreground">
+              <div className="max-w-xs text-center text-sm text-muted-foreground">
                 If it still doesn&apos;t load, go back to Apps and open it again.
               </div>
-              <div className="font-mono text-xs text-muted-foreground">{app.origin}</div>
+              <div className="font-mono text-sm text-muted-foreground">{app.origin}</div>
             </div>
           )}
         </div>

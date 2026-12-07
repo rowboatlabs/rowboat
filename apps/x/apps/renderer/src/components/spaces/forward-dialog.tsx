@@ -111,14 +111,14 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 <DialogTitle className="flex items-center gap-2">
                     <Forward className="size-4" /> Forward message
                 </DialogTitle>
-                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground focus-within:border-foreground/30">
+                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm text-muted-foreground focus-within:border-foreground/30">
                     <Search className="size-3" />
                     <input
                         autoFocus
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Search topics and spaces…"
-                        className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
                     />
                 </label>
                 <div className="max-h-56 overflow-y-auto rounded-md border border-border p-1">
@@ -130,7 +130,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                                 type="button"
                                 onClick={() => setPicked(d)}
                                 className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]',
+                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
                                     active ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
                                 )}
                             >
@@ -140,18 +140,18 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                                     <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground" />
                                 )}
                                 <span className="min-w-0 flex-1 truncate">{d.label}</span>
-                                <span className="shrink-0 text-[11px] text-muted-foreground">{d.sub}</span>
+                                <span className="shrink-0 text-xs text-muted-foreground">{d.sub}</span>
                             </button>
                         )
                     })}
-                    {shown.length === 0 && <div className="px-2 py-3 text-xs text-muted-foreground">No destination matches.</div>}
+                    {shown.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">No destination matches.</div>}
                 </div>
                 <Textarea
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="Add a note (optional)"
                     rows={2}
-                    className="text-sm"
+                    className="text-base"
                 />
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>

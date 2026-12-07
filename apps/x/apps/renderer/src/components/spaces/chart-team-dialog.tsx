@@ -97,9 +97,9 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
     }
 
     const radio = (value: Choice | 'keep', label: string, hint: string) => (
-        <label className="flex items-start gap-2 text-sm">
+        <label className="flex items-start gap-2 text-base">
             <input type="radio" name="team-channel" className="mt-1" checked={choice === value} onChange={() => setChoice(value)} />
-            <span>{label}<span className="block text-xs text-muted-foreground">{hint}</span></span>
+            <span>{label}<span className="block text-sm text-muted-foreground">{hint}</span></span>
         </label>
     )
 
@@ -116,16 +116,16 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                 </DialogHeader>
                 <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); submit() }}>
                     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
-                        <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                        <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                             Name
-                            <Input autoFocus value={name} maxLength={128} placeholder="Team name" className="h-9 text-sm font-normal text-foreground" onChange={(e) => setName(e.target.value)} />
+                            <Input autoFocus value={name} maxLength={128} placeholder="Team name" className="h-9 text-base font-normal text-foreground" onChange={(e) => setName(e.target.value)} />
                         </label>
-                        <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                        <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                             What it is for
-                            <Textarea value={purpose} maxLength={1000} rows={2} placeholder="What this team owns, in a line or two" className="text-sm font-normal text-foreground" onChange={(e) => setPurpose(e.target.value)} />
+                            <Textarea value={purpose} maxLength={1000} rows={2} placeholder="What this team owns, in a line or two" className="text-base font-normal text-foreground" onChange={(e) => setPurpose(e.target.value)} />
                         </label>
                         <fieldset className="flex flex-col gap-2">
-                            <legend className="mb-1 text-xs font-medium text-muted-foreground">Channel</legend>
+                            <legend className="mb-1 text-sm font-medium text-muted-foreground">Channel</legend>
                             {team
                                 ? radio('keep', `Keep #${team.spaceName}`, 'Its people, files and tasks stay where they are.')
                                 : <>
@@ -138,7 +138,7 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                             {sharing && (
                                 <div className="ml-6">
                                     <Select value={pick} onValueChange={setPick}>
-                                        <SelectTrigger aria-label="Channel to share" className="h-9 w-full text-sm"><SelectValue placeholder="Pick a team or a space" /></SelectTrigger>
+                                        <SelectTrigger aria-label="Channel to share" className="h-9 w-full text-base"><SelectValue placeholder="Pick a team or a space" /></SelectTrigger>
                                         <SelectContent>
                                             {shareable.teams.length > 0 && <SelectGroup><SelectLabel>Teams</SelectLabel>{shareable.teams.map((t) => <SelectItem key={t.id} value={`team:${t.id}`}>{t.name}{t.spaceName !== t.name ? ` (in #${t.spaceName})` : ''}</SelectItem>)}</SelectGroup>}
                                             {shareable.spaces.length > 0 && <SelectGroup><SelectLabel>Spaces</SelectLabel>{shareable.spaces.map((s) => <SelectItem key={s.id} value={`space:${s.id}`}>#{s.name}</SelectItem>)}</SelectGroup>}
@@ -150,15 +150,15 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                         {/* Who can find a channel is asked only of one of its own: a shared one keeps its space's settings, changed in them. */}
                         {((!team && !sharing) || (own && choice === 'keep')) && (
                             <fieldset className="flex flex-col gap-2">
-                                <legend className="mb-1 text-xs font-medium text-muted-foreground">Who can find its channel</legend>
-                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'open'} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can read it and join, and sees its positions on the chart.</span></span></label>
-                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only its members read it, and only they see its positions on the chart.</span></span></label>
-                                {own && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} />Autonomous</label>}
+                                <legend className="mb-1 text-sm font-medium text-muted-foreground">Who can find its channel</legend>
+                                <label className="flex items-start gap-2 text-base"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'open'} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can read it and join, and sees its positions on the chart.</span></span></label>
+                                <label className="flex items-start gap-2 text-base"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only its members read it, and only they see its positions on the chart.</span></span></label>
+                                {own && <label className="flex items-center gap-2 text-base"><input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} />Autonomous</label>}
                             </fieldset>
                         )}
                     </div>
                     <div className="flex shrink-0 flex-col gap-3 border-t border-border px-6 py-4">
-                        {problem && <p data-team-problem className="text-xs text-[var(--stream-you-ink)]">{problem}</p>}
+                        {problem && <p data-team-problem className="text-sm text-[var(--stream-you-ink)]">{problem}</p>}
                         <DialogFooter className="gap-2">
                             {team && <Button type="button" variant="outline" size="sm" className="mr-auto" onClick={() => onSubmit((d) => unnameTeam(d, team.id))}>Take the name off</Button>}
                             <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>

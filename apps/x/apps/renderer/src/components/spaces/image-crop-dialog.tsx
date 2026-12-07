@@ -38,12 +38,12 @@ export function ImageCropDialog({ file, title, round, onCancel, onCropped }: {
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Drag to position, and zoom to fit the square.</DialogDescription></DialogHeader>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <div className="relative h-72 w-full overflow-hidden rounded-lg bg-muted">
                 {src && <Cropper image={src} crop={crop} zoom={zoom} aspect={1} cropShape={round ? 'round' : 'rect'} showGrid={false}
                     onCropChange={setCrop} onZoomChange={setZoom} onCropComplete={(_, pixels) => setArea(pixels)} />}
             </div>
-            <label className="flex items-center gap-3 text-sm text-muted-foreground">
+            <label className="flex items-center gap-3 text-base text-muted-foreground">
                 Zoom
                 <input type="range" aria-label="Zoom" min={1} max={3} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1" />
             </label>

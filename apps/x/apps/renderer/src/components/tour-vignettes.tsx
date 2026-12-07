@@ -99,7 +99,7 @@ export function MascotVignette({ kind, playDing }: { kind: MascotVignetteKind; p
             >
               <div className="flex items-center gap-1.5">
                 <span
-                  className="flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-[#17171B] text-[8px] font-bold text-[#17171B]"
+                  className="flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-[#17171B] text-2xs font-bold text-[#17171B]"
                   style={{ background: b.avatar }}
                 >
                   {b.initial || (

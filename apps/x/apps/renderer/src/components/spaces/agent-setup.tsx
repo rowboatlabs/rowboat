@@ -55,7 +55,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                     () => toast('Could not copy', 'error'),
                 )
             }
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-accent"
         >
             {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
             {copied ? 'Copied' : 'Copy'}
@@ -73,10 +73,10 @@ function CodeBlock({ text, caption, label, secret }: { text: string; caption: st
     return (
         <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-muted/50">
             <div className="flex items-center justify-between gap-2 border-b border-border py-1 pr-1 pl-3">
-                <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">{caption}</span>
+                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{caption}</span>
                 <CopyButton text={text} label={label} />
             </div>
-            <div className="px-3 py-2 font-mono text-[11px] leading-[1.7] text-foreground">
+            <div className="px-3 py-2 font-mono text-xs leading-[1.7] text-foreground">
                 {lines.map((line, i) => (
                     <div key={i} className="-indent-4 pl-4 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {line}
@@ -91,8 +91,8 @@ function CodeBlock({ text, caption, label, secret }: { text: string; caption: st
 export function CopyField({ value }: { value: SetupValue }) {
     return (
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/50 py-1 pr-1 pl-3">
-            {value.label && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{value.label}</span>}
-            <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">{value.secret ? shortened(value.text) : value.text}</code>
+            {value.label && <span className="shrink-0 font-mono text-xs text-muted-foreground">{value.label}</span>}
+            <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{value.secret ? shortened(value.text) : value.text}</code>
             <CopyButton text={value.text} label={`Copy ${value.label ?? value.text}`} />
         </div>
     )
@@ -101,11 +101,11 @@ export function CopyField({ value }: { value: SetupValue }) {
 function Step({ n, title, note, children }: { n: number; title: string; note?: string; children?: ReactNode }) {
     return (
         <li className="flex min-w-0 gap-3">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">{n}</span>
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">{n}</span>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 pb-1">
                 {/* The same heading and note sizes as every agent-page section (ScreenHeader, 2026-11-13). */}
-                <div className="text-sm font-semibold text-foreground">{title}</div>
-                {note && <div className="text-xs leading-snug text-muted-foreground">{note}</div>}
+                <div className="text-base font-semibold text-foreground">{title}</div>
+                {note && <div className="text-sm leading-snug text-muted-foreground">{note}</div>}
                 {children}
             </div>
         </li>
@@ -135,7 +135,7 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the space list's ids, not its identity
     }, [org.id, agentId, spaceIds])
 
-    if (org.spaces.length === 0) return <div className="text-xs text-muted-foreground">No spaces yet. Create one, then add {agentName} from its Add people.</div>
+    if (org.spaces.length === 0) return <div className="text-sm text-muted-foreground">No spaces yet. Create one, then add {agentName} from its Add people.</div>
     const known = inSpaces?.agentId === agentId ? inSpaces.ids : null
 
     const add = async (spaceId: string, spaceName: string) => {
@@ -159,16 +159,16 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
                 return (
                     <li key={space.id} className="flex items-center gap-2 border-b border-border px-2.5 py-1.5 last:border-b-0">
                         <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate text-xs text-foreground">{space.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{space.name}</span>
                         {added ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Check className="size-3" /> Added</span>
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> Added</span>
                         ) : (
                             <button
                                 type="button"
                                 aria-label={`Add ${agentName} to #${space.name}`}
                                 disabled={!known || adding !== null}
                                 onClick={() => void add(space.id, space.name)}
-                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                             >
                                 {adding === space.id ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />} Add
                             </button>
@@ -191,7 +191,7 @@ function StepBody({ step }: { step: SetupStep }) {
                     label={step.code.copyLabel ?? (step.code.text.includes('\n') ? 'Copy the commands' : `Copy ${step.code.text}`)}
                 />
             )}
-            {step.valuesNote && <div className="pt-1 text-xs text-muted-foreground">{step.valuesNote}</div>}
+            {step.valuesNote && <div className="pt-1 text-sm text-muted-foreground">{step.valuesNote}</div>}
             {step.values?.map((value, i) => <CopyField key={i} value={value} />)}
         </>
     )
@@ -231,7 +231,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
 
     if (!homeReady) {
         return (
-            <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" /> Preparing the {kind.label} setup…
             </div>
         )
@@ -251,7 +251,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                             aria-checked={r.id === route.id}
                             onClick={() => setRouteId(r.id)}
                             className={cn(
-                                'rounded-md px-2.5 py-1 text-xs',
+                                'rounded-md px-2.5 py-1 text-sm',
                                 r.id === route.id ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
@@ -272,7 +272,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                     </Step>
                 )}
             </ol>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>Long values are shortened on screen; Copy copies them in full.</span>
                 {kind.docsUrl && (
                     <button

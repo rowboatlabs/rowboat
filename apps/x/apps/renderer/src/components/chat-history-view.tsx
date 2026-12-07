@@ -123,7 +123,7 @@ function SpaceDot({ color, className }: { color: string; className?: string }) {
 function SpaceChip({ facet }: { facet: SpaceFacet }) {
   return (
     <span
-      className="inline-flex max-w-[280px] shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+      className="inline-flex max-w-[280px] shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
       title={facet.orgName ? `${facet.label} · ${facet.orgName}` : facet.label}
     >
       <SpaceDot color={spaceColor(facet.key)} />
@@ -153,7 +153,7 @@ function HistoryTabs({
         aria-selected={selected}
         onClick={() => onChange(id)}
         className={cn(
-          'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors',
+          'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors',
           selected
             ? 'bg-background text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground',
@@ -161,7 +161,7 @@ function HistoryTabs({
       >
         {label}
         {count !== undefined && (
-          <span className={cn('rounded-full px-1.5 py-px text-[11px] tabular-nums', selected ? 'bg-muted text-muted-foreground' : 'bg-muted/60 text-muted-foreground')}>
+          <span className={cn('rounded-full px-1.5 py-px text-xs tabular-nums', selected ? 'bg-muted text-muted-foreground' : 'bg-muted/60 text-muted-foreground')}>
             {count}
           </span>
         )}
@@ -192,14 +192,14 @@ function FacetChip({
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        'inline-flex max-w-[260px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition-colors',
+        'inline-flex max-w-[260px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors',
         selected
           ? 'border-foreground/80 bg-foreground text-background'
           : 'border-border/70 bg-background text-foreground hover:bg-accent',
       )}
     >
       <SpaceDot color={spaceColor(facet.key)} className={cn(selected && 'ring-1 ring-background/60')} />
-      {facet.isDirect && <span className={cn('text-[10px] uppercase tracking-wide', selected ? 'text-background/70' : 'text-muted-foreground')}>DM</span>}
+      {facet.isDirect && <span className={cn('text-2xs uppercase tracking-wide', selected ? 'text-background/70' : 'text-muted-foreground')}>DM</span>}
       <span className="truncate font-medium">{facet.label}</span>
       {facet.orgName && (
         <span className={cn('truncate', selected ? 'text-background/70' : 'text-muted-foreground')}>· {facet.orgName}</span>
@@ -332,7 +332,7 @@ export function ChatHistoryView({
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Chat history</h1>
+          <h1 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Chat history</h1>
           <div className="flex items-center gap-2">
             {hasThreads && <HistoryTabs value={showMentions ? 'mentions' : 'chats'} mentionCount={threadRuns.length} onChange={changeTab} />}
             {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
@@ -340,7 +340,7 @@ export function ChatHistoryView({
               <button
                 type="button"
                 onClick={onOpenSearch}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-base text-foreground transition-colors hover:bg-accent"
               >
                 <SearchIcon className="size-4" />
                 <span>Search</span>
@@ -354,7 +354,7 @@ export function ChatHistoryView({
             )}
           </div>
         </div>
-        <p className="mt-1 text-[14px] text-muted-foreground">{subtitle}</p>
+        <p className="mt-1 text-base text-muted-foreground">{subtitle}</p>
 
         {showMentions && facets.length > 1 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
@@ -363,7 +363,7 @@ export function ChatHistoryView({
               onClick={() => setSpaceFilter(null)}
               aria-pressed={effectiveFilter === null}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors',
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-medium transition-colors',
                 effectiveFilter === null
                   ? 'border-foreground/80 bg-foreground text-background'
                   : 'border-border/70 bg-background text-foreground hover:bg-accent',
@@ -387,12 +387,12 @@ export function ChatHistoryView({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
           {visibleRuns.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
               {emptyMessage}
             </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-              <div className="flex items-center border-b border-border/60 bg-muted/30 px-4 py-3 text-[13px] text-muted-foreground">
+              <div className="flex items-center border-b border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
                 <div className="min-w-0 flex-1">{showMentions ? 'Thread' : 'Conversation'}</div>
                 <div className="w-28 shrink-0 text-right">Last modified</div>
                 <div className="w-7 shrink-0" />
@@ -431,7 +431,7 @@ export function ChatHistoryView({
                                 }
                               }}
                               onBlur={() => commitRename(run.id)}
-                              className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
+                              className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2 text-base outline-none focus:border-border focus:ring-1 focus:ring-ring"
                             />
                           </div>
                         ) : (
@@ -445,14 +445,14 @@ export function ChatHistoryView({
                                   onSelectRun(run.id)
                                 }
                               }}
-                              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm"
+                              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-base"
                             >
                               <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                                 {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
                               </span>
-                              {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded bg-accent px-2 py-0.5 text-xs text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
+                              {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
                               {facet && <SpaceChip facet={facet} />}
-                              <span className="w-28 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                              <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
                                 {formatRelativeTime(run.modifiedAt)}
                               </span>
                               <span className="w-7 shrink-0" />

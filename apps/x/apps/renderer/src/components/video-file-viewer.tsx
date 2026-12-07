@@ -22,8 +22,8 @@ export function VideoFileViewer({ path }: VideoFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileVideoIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot play this video</p>
-        <p className="max-w-md text-xs">
+        <p className="text-base font-medium text-foreground">Cannot play this video</p>
+        <p className="max-w-md text-sm">
           The codec or container format isn&apos;t supported by Chromium (e.g. WMV, AVI, or some MKV files).
         </p>
         <button
@@ -31,7 +31,7 @@ export function VideoFileViewer({ path }: VideoFileViewerProps) {
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
           <ExternalLinkIcon className="size-3.5" />
           Open in system
