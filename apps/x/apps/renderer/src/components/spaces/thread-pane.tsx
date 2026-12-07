@@ -1172,7 +1172,9 @@ export function ThreadPane({
                                 ? 'Follow: show this thread in your messages and sidebar again'
                                 : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
                         >
-                            {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />} {followState === 'unfollowed' ? 'Follow' : 'Following'}
+                            {/* The button's gap spaces icon and word; no text space beside it (2026-12-07, "alignments are off" in rowboat). */}
+                            {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
+                            <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
                         </Button>
                         <Button
                             variant="ghost"
