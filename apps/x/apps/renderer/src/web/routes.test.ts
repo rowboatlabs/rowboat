@@ -15,6 +15,7 @@ describe('web routes', () => {
         { kind: 'tasks' },
         { kind: 'tasks', taskId: '01ARZ3NDEKTSV4RRFFQ69G5FAZ' },
         { kind: 'thread', rootMessageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+        { kind: 'thread', rootMessageId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', focus: true },
         { kind: 'file', assetId: '01ARZ3NDEKTSV4RRFFQ69G5FAW' },
         { kind: 'whiteboard', assetId: '01ARZ3NDEKTSV4RRFFQ69G5FAX' },
     ]

@@ -12,7 +12,8 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
 // (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
-const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
+const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
+    stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
     org: {
         id: 'server', name: 'Our server', memberId: 'me', directLabels: {},
         spaces: [{ id: 'main', name: 'main', createdAt: '2026-09-01' }, { id: 'founders', name: 'founders', createdAt: '2026-09-02' }],
@@ -26,13 +27,14 @@ const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
     activity: {} as Record<string, string>,
     permissions: { role: 'admin' },
 }))
-vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), openSelfDirect: vi.fn() }))
+vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn() }))
 // The unread map is the ONE thing both surfaces read; here it is built from the
 // real org-owned read state, so a mark moving in the store must move both.
 vi.mock('@/hooks/use-space-chat', async () => {
     const read = await vi.importActual<typeof import('@/lib/spaces-read-state')>('@/lib/spaces-read-state')
     return {
         prefetchStream: vi.fn(),
+        useStream: () => stream,
         spaceLastActivityAt: (_orgId: string, spaceId: string) => activity[spaceId] ?? null,
         useSpacesUnreadCounts: () => {
             read.useReadStateVersion()
@@ -122,18 +124,59 @@ describe('the chat list', () => {
         expect(names('People')).not.toContain(gone.name)
     })
 
-    it('leads with New space, then Activity, Threads and the Agents section, and pins your link to the foot', () => {
+    it('leads with Activity and Threads, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
         nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = [/^New space$/, 'Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        const order = ['Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        fireEvent.click(order[1])
+        // New space and New message are their sections' last rows, once each; the button above and its "…" went.
+        expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Spaces options' })).toBeNull()
+        expect(screen.getByRole('region', { name: 'Spaces' })).toContainElement(screen.getByRole('button', { name: /New space/ }))
+        fireEvent.click(order[0])
         expect(openActivity).toHaveBeenCalledWith(org.id)
-        fireEvent.click(order[3])
+        fireEvent.click(order[2])
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
+    })
+
+    it('puts Browse on the Spaces heading, always shown (2026-12-07)', () => {
+        const openBrowse = vi.fn()
+        nav({ onOpenBrowse: openBrowse })
+        const browse = within(screen.getByRole('region', { name: 'Spaces' })).getByRole('button', { name: 'Browse spaces' })
+        expect(browse).toHaveAttribute('data-always')
+        fireEvent.click(browse)
+        expect(openBrowse).toHaveBeenCalledWith(org.id)
+    })
+
+    it('lists the open space\'s five most active threads under it, and its Threads page (2026-12-07)', () => {
+        stream.messages = [
+            { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+            { id: 'lonely', body: 'No replies', replyCount: 0, postedAt: '2026-09-09T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+        ]
+        const openThread = vi.fn()
+        const openAll = vi.fn()
+        try {
+            nav({ onOpenThread: openThread, onOpenSpaceThreads: openAll })
+            const tree = () => [...document.querySelectorAll('.spaces-thread-tree button')].map((b) => b.textContent)
+            // A plain root counts once it has replies; the archived discussion and a root without replies don't.
+            expect(tree()).toEqual(['Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'Discussion 0', 'All threads'])
+            // Only the open space has a tree.
+            expect(document.querySelectorAll('.spaces-thread-tree')).toHaveLength(1)
+            fireEvent.click(screen.getByRole('button', { name: 'Discussion 2' }))
+            expect(openThread).toHaveBeenCalledWith('main', 'root2')
+            fireEvent.click(screen.getByRole('button', { name: 'All threads' }))
+            expect(openAll).toHaveBeenCalledWith('main')
+            cleanup()
+            // The thread in the main pane is the lit row, and its space steps back.
+            nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
+            expect(screen.getByRole('button', { name: 'Discussion 1' })).toHaveAttribute('aria-current', 'page')
+            expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
+        } finally {
+            stream.messages = []
+        }
     })
 
     it('offers My tasks beside Activity and Threads, with how many there are (2026-12-01)', async () => {

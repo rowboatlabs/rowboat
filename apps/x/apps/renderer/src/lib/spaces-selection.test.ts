@@ -15,6 +15,12 @@ describe('space collection navigation', () => {
         expect(railKey(selected)).not.toBe(railKey({ kind: 'discussions', rootMessageId: 'root-2' }))
         expect(readRailSelection({ kind: 'discussions', rootMessageId: 42 })).toEqual({ kind: 'discussions' })
     })
+    it('keeps a thread opened alone from the rail apart from one beside the stream (2026-12-07)', () => {
+        const focused = { kind: 'thread', rootMessageId: 'root-1', focus: true } as const
+        expect(readRailSelection(JSON.parse(JSON.stringify(focused)))).toEqual(focused)
+        expect(railKey(focused)).not.toBe(railKey({ kind: 'thread', rootMessageId: 'root-1' }))
+        expect(readRailSelection({ kind: 'thread', rootMessageId: 'root-1', focus: 'yes' })).toEqual({ kind: 'thread', rootMessageId: 'root-1' })
+    })
     it('keeps the event a calendar selection opens on, and drops one that is not an id', () => {
         const onEvent = { kind: 'calendar', entryId: 'entry-1' } as const
         expect(readRailSelection(JSON.parse(JSON.stringify(onEvent)))).toEqual(onEvent)

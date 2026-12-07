@@ -120,6 +120,17 @@ describe('Threads list and pane navigation', () => {
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
         expect(screen.getByRole('region', { name: 'Threads' }).scrollTop).toBe(240)
     })
+    it('opens a thread from the rail alone in the main pane, and beside the stream otherwise (2026-12-07)', () => {
+        fixture.inline = true
+        const view = (rail: RailSelection) => <SpacesView selection={{ orgId: 'org', spaceId: 'space' }} railSelection={rail} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />
+        const { rerender } = render(view({ kind: 'thread', rootMessageId: 'one', focus: true }))
+        expect(screen.getByTestId('thread')).toHaveTextContent('one')
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
+        expect(screen.queryByRole('separator', { name: 'Resize thread pane' })).toBeNull()
+        rerender(view({ kind: 'thread', rootMessageId: 'one' }))
+        expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
+        expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
+    })
     it('returns from a narrow thread pane to the same list', () => {
         width = 600
         render(<App />)
