@@ -57,33 +57,38 @@
   --content-paper: #ffffff;
 
   /* Ink, strongest first: text, secondary (icons, meta), tertiary
-     (placeholders, timestamps), faint (disabled); inverse sits on --primary. */
+     (placeholders, timestamps), faint (disabled); inverse sits on --primary.
+     Tertiary is small text, so it holds 4.5:1 on paper, ground and muted
+     (2026-12-07, "theme contrast" in rowboat; it was 2.8:1 on the rails). */
   --foreground: #0d0d0d;
-  --ink-secondary: #5d5d5d;
-  --muted-foreground: #8f8f8f;
+  --ink-secondary: #525252;
+  --muted-foreground: #6b6b6b;
   --ink-faint: #b4b4b4;
   --ink-inverse: #ffffff;
 
   /* Lines and washes are ink at low strength, so they work on any surface. */
   --border: color-mix(in srgb, var(--foreground) 7%, transparent);
   --input: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --accent: color-mix(in srgb, var(--foreground) 5%, transparent);
-  --selected: color-mix(in srgb, var(--foreground) 6%, transparent);
+  /* Hover and selected a clear step apart (1.11:1; they were 1.02:1). */
+  --accent: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --selected: color-mix(in srgb, var(--foreground) 9%, transparent);
   --scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 30%, transparent);
   --scrim: rgb(0 0 0 / 0.5);
   --scrim-strong: rgb(0 0 0 / 0.8); /* behind a photo or a video, which wants the dark */
 
-  /* Hues, one job each. Text on a solid hue is --on-color. */
+  /* Hues, one job each. Text on a solid hue is --on-color, except on warning,
+     whose dark value is too light for white: --warning-foreground. */
   --link: #3478f6; /* links, focus, toggles; never a button */
   --success: #1ea446; /* done, online, added */
   --destructive: #e5484d; /* errors, removals, destructive actions */
-  --warning: oklch(66.6% 0.179 58.318); /* needs attention, needs you */
+  --warning: oklch(55.5% 0.163 48.998); /* needs attention, needs you; 5:1 as text and under white */
   --progress: #8b5cf6; /* an agent or a run at work */
   --voice: oklch(68.5% 0.169 237.323); /* live voice: listening, speaking */
   --pointer: oklch(63.7% 0.237 25.331); /* the assistant's laser pointer over the screen */
   --flash: rgba(250, 204, 21, 0.3); /* the row a jump or a link lands on, briefly */
   --on-color: #ffffff;
+  --warning-foreground: var(--on-color);
 
   /* Spaces' own dialect (team chat): its link ink, the mention and "you"
      washes, and the red dot that means someone wants you. */
@@ -151,16 +156,18 @@
   --ground: #1a1a18;
   --raised: #2a2a2a;
 
-  /* In the dark, fills step toward the ink (lighter), not toward the ground. */
-  --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  /* In the dark, fills step toward the ink (lighter), not toward the ground.
+     Muted clears raised, so a field still reads inside a menu or a dialog
+     (1.14:1; it was 1.05:1), and the chip clears the muted track. */
+  --muted: color-mix(in srgb, var(--foreground) 9%, var(--background));
   --fill-soft: color-mix(in srgb, var(--foreground) 4%, var(--background));
-  --chip: color-mix(in srgb, var(--foreground) 12%, var(--background));
+  --chip: color-mix(in srgb, var(--foreground) 16%, var(--background));
   --card-surface: var(--raised);
   --content-paper: #ffffff;
 
   --foreground: #ececec;
-  --ink-secondary: #a6a6a6;
-  --muted-foreground: #8a8a8a;
+  --ink-secondary: #b0b0b0;
+  --muted-foreground: #949494; /* 4.5:1 on paper and on raised */
   --ink-faint: #666666;
   --ink-inverse: #0d0d0d;
 
@@ -182,6 +189,7 @@
   --pointer: oklch(63.7% 0.237 25.331);
   --flash: rgba(250, 204, 21, 0.22);
   --on-color: #ffffff;
+  --warning-foreground: var(--ink-inverse);
 
   --stream-link: #1d9bd1;
   --stream-mention-wash: rgba(29, 155, 209, 0.2);
@@ -395,6 +403,7 @@ html {
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-progress: var(--progress);
   --color-voice: var(--voice);
   --color-pointer: var(--pointer);
