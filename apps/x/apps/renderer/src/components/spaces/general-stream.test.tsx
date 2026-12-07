@@ -395,6 +395,19 @@ describe('inline view (2026-10-25)', () => {
         expect(replyBar()).toHaveTextContent('Replying to Release notes')
     })
 
+    it('marks the thread the box replies in and drops its own Reply (2026-12-07)', async () => {
+        renderInline([root, msg(3), reply(4, 'root'), reply(5, 'other')], { threadRoots: new Map([['other', { ...msg(2), id: 'other', body: 'Other thread' } as spaces.Message]]) })
+        await screen.findByText('body 5')
+        const cardOf = (id: string) => document.querySelector(`[data-mid="${id}"]`)!.closest('.spaces-inline-card')!
+        expect(cardOf('r4').querySelector('.spaces-inline-card-foot button')).not.toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Reply to r4' }))
+        expect(cardOf('r4')).toHaveAttribute('data-replying')
+        expect(cardOf('r4').querySelector('.spaces-inline-card-foot')).toBeNull()
+        // Another thread keeps its Reply and its plain band.
+        expect(cardOf('r5')).not.toHaveAttribute('data-replying')
+        expect(cardOf('r5').querySelector('.spaces-inline-card-foot button')).not.toBeNull()
+    })
+
     it('reads each thread up to its newest reply on screen', async () => {
         renderInline([root, reply(4, 'root'), reply(5, 'root'), reply(6, 'other')])
         await screen.findByText('body 6')

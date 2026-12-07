@@ -22,6 +22,8 @@ import {
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
 import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf } from '@/lib/spaces-conventions'
+import { requestJump } from '@/lib/spaces-jump'
+import { cn } from '@/lib/utils'
 import { useStreamView } from '@/lib/spaces-stream-view'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
 import { PollDialogHost } from '@/components/spaces/poll-dialog'
@@ -198,6 +200,28 @@ export function GeneralStream({
     // The thread open in the pane is replied to there, never implicitly here.
     const implicitTo = !replyingTo && candidateRoot !== undefined && candidateRoot !== openThreadId && followUp !== undefined ? candidateRoot : undefined
     const replyRoot = replyingTo?.rootMessageId ?? implicitTo
+    // The box and its thread, linked (2026-12-07, "how do we show what it is
+    // linking to?" in rowboat): the thread's runs in the stream wear the box's
+    // blue band (spaces.css). When its latest run is off screen, the box's band
+    // also says what was said last there, with a jump back to it.
+    const [targetOffscreen, setTargetOffscreen] = useState(false)
+    useEffect(() => {
+        const root = scrollRef.current
+        if (!inline || replyRoot === undefined || !root || typeof IntersectionObserver === 'undefined') { setTargetOffscreen(false); return }
+        const card = root.querySelector('.spaces-inline-card[data-replying][data-latest]')
+        if (!card) { setTargetOffscreen(true); return }
+        const io = new IntersectionObserver(([entry]) => setTargetOffscreen(!entry!.isIntersecting), { root, threshold: 0.01 })
+        io.observe(card)
+        return () => io.disconnect()
+    }, [inline, replyRoot, stream.messages])
+    const targetLast = useMemo(() => {
+        if (replyRoot === undefined) return undefined
+        for (let i = stream.messages.length - 1; i >= 0; i--) {
+            const m = stream.messages[i]!
+            if (!m.pending && !m.failed && !m.deletedAt && (m.id === replyRoot || m.threadRoot === replyRoot)) return m
+        }
+        return stream.threadRoots.get(replyRoot)
+    }, [replyRoot, stream.messages, stream.threadRoots])
     // Alone with the space's agent (2026-12-02, "agent onboarding" in
     // rowboat): a new message in the stream goes to it, as in a DM, so a new
     // org's founder talks to it before learning mentions. Harbor decides the
@@ -1091,14 +1115,16 @@ export function GeneralStream({
         if (!card) return
         const conversation = card.conversation
         rows.push(
-            <div key={`card:${card.key}`} className="spaces-inline-card">
+            <div key={`card:${card.key}`} className="spaces-inline-card"
+                data-replying={writable && conversation === replyRoot ? '' : undefined} data-latest={card.latest ? '' : undefined}>
                 {card.header}
                 {card.rows}
                 {/* Always there (2026-12-05, "reply link subtle and always
                     visible" in rowboat): the thread's Reply at the foot of its
                     latest card on screen, one per conversation as Zulip has one
                     reply target. The space's card has no one thread. */}
-                {writable && card.latest && card.conversation !== STREAM_CARD && (
+                {/* Not for the thread the box is already in (2026-12-07): its blue band says so. */}
+                {writable && card.latest && card.conversation !== STREAM_CARD && conversation !== replyRoot && (
                     <div className="spaces-inline-card-foot">
                         <button type="button" onClick={() => replyInConversation(conversation)}
                             className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground/80 hover:text-[var(--stream-link)]">
@@ -1425,7 +1451,18 @@ export function GeneralStream({
                 // joins it below (spaces.css), so you type at the card's foot.
                 <div className="spaces-reply-header flex items-center gap-2 text-xs text-muted-foreground">
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground"><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
+                    <span className={cn('min-w-0 truncate text-[14px] font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
+                    {targetOffscreen && targetLast && (
+                        <button type="button" title="Go to the thread's latest message"
+                            onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}
+                            className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left hover:bg-background/70">
+                            <span className="min-w-0 truncate">
+                                <span className="font-medium text-foreground/80">{memberNames.get(targetLast.author.memberId) ?? targetLast.author.memberId}:</span>{' '}
+                                {resolveMentions(threadLabelOf(targetLast.body), memberNames, spaceNames)}
+                            </span>
+                            <ArrowUp className="size-3.5 shrink-0" aria-hidden />
+                        </button>
+                    )}
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
                             <span aria-hidden className="text-muted-foreground/60">·</span>
