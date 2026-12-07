@@ -1383,11 +1383,11 @@
   0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--progress) 45%, transparent); }
   60%, 100% { box-shadow: 0 0 0 5px transparent; }
 }
-.code-working-dot {
+.working-dot {
   animation: code-dot-ripple 2.4s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .code-working-dot { animation: none; }
+  .working-dot { animation: none; }
 }
 
 

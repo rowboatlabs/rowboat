@@ -1047,7 +1047,7 @@ export function SidebarContentPanel({
                 <span className="flex-1 truncate">Projects</span>
                 <span className="sb-meta flex items-center gap-2">
                   {hasWorkingProjectSession && (
-                    <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-progress" />
+                    <span role="status" aria-label="Project session working" className="working-dot size-2 shrink-0 rounded-full bg-progress" />
                   )}
                   <UnreadBadge badge={{ unread: unreadProjectCount, forYou: unreadProjectCount }} direct />
                 </span>

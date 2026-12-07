@@ -263,10 +263,10 @@ function PickSheet({ visible, title, options, chosen, onChange, onClose }: {
   );
 }
 
-/** Grey when idle, amber when it needs you, green while an agent works; the words sit beside it. */
+/** Grey when idle, amber when it needs you, violet while an agent works, as on the desktop (2026-12-07); the words sit beside it. */
 export function StatusDot({ status }: { status: ThreadStatus }) {
   const colors = useColors();
-  const tint = status === 'needs_you' ? '#f59e0b' : status === 'working' ? '#10b981' : colors.tertiaryLabel;
+  const tint = status === 'needs_you' ? '#f59e0b' : status === 'working' ? '#8b5cf6' : colors.tertiaryLabel;
   return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tint }} />;
 }
 
