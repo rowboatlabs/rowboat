@@ -36,13 +36,13 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
                 <p className="text-sm leading-relaxed text-muted-foreground">It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for.</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-                {card(<UserPlus className="size-4" />, 'bg-primary/10 text-primary', 'Add people',
+                {card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',
                     'Pick from the people you already know, or share this space’s link.',
                     <Button size="sm" onClick={onAddPeople} disabled={!onAddPeople}>Add people</Button>)}
-                {card(<Sparkles className="size-4" />, 'bg-violet-500/15 text-violet-400', 'Add an agent',
+                {card(<Sparkles className="size-4" />, 'bg-progress/15 text-progress', 'Add an agent',
                     'Your agents can join and take work from this space; you choose who may ask them here.',
                     <Button size="sm" variant="outline" onClick={onAddPeople} disabled={!onAddPeople}>Choose an agent</Button>)}
-                {card(<FilePlus2 className="size-4" />, 'bg-emerald-500/15 text-emerald-400', 'Add a file',
+                {card(<FilePlus2 className="size-4" />, 'bg-success/15 text-success', 'Add a file',
                     'Drop a doc, a board or a plan here. Agents read what the space holds.',
                     <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>Open files</Button>)}
             </div>

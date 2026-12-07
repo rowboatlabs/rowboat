@@ -27,8 +27,8 @@ function StatusPill({ status }: { status: CodeSessionStatus }) {
       className={cn(
         'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium',
         working
-          ? 'bg-[color-mix(in_oklab,var(--rowboat-git)_12%,transparent)] text-[var(--rowboat-git)]'
-          : 'bg-[color-mix(in_oklab,var(--rowboat-attention)_12%,transparent)] text-[var(--rowboat-attention)]',
+          ? 'bg-[color-mix(in_oklab,var(--progress)_12%,transparent)] text-progress'
+          : 'bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive',
       )}
     >
       <span className={cn('size-1.5 rounded-full bg-current', !working && 'animate-pulse')} />
@@ -66,7 +66,7 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
             aria-label="Copy worktree path"
             className={cn(
               'flex size-4 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/wt:opacity-100',
-              copied && 'opacity-100 text-[var(--rowboat-git)]',
+              copied && 'opacity-100 text-progress',
             )}
           >
             {copied ? <Check className="size-3" /> : <Copy className="size-3" />}

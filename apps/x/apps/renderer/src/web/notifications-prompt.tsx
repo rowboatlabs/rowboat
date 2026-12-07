@@ -12,7 +12,7 @@ export function NotificationsPrompt() {
     const show = useSyncExternalStore(subscribeNotificationState, shouldPromptForNotifications)
     if (!show) return null
     return (
-        <div role="region" aria-label="Notifications" className="flex shrink-0 items-center justify-center gap-3 border-b border-border bg-[var(--rowboat-panel-soft)] px-4 py-1.5 text-sm">
+        <div role="region" aria-label="Notifications" className="flex shrink-0 items-center justify-center gap-3 border-b border-border bg-ground-soft px-4 py-1.5 text-sm">
             <Bell className="size-4 text-muted-foreground" />
             <span>Get notified about mentions and direct messages.</span>
             <Button size="sm" className="h-7" onClick={() => void turnOnNotifications()}>Turn on</Button>

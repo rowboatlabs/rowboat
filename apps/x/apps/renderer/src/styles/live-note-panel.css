@@ -4,14 +4,17 @@
    the sidebar's detail-view layout.
    ============================================================= */
 
+/* The trigger's accent is a theme role (2026-12-07, consistent-ui theme):
+   neutral ink for manual, link for scheduled, progress for event-driven,
+   faint ink when paused. */
 .track-modal-content {
-  --track-accent: #64748b;
+  --track-accent: var(--ink-secondary);
 }
 
-.track-modal-content[data-trigger="scheduled"] { --track-accent: #6366f1; }
-.track-modal-content[data-trigger="event"]     { --track-accent: #a855f7; }
-.track-modal-content[data-trigger="manual"]    { --track-accent: #64748b; }
-.track-modal-content[data-active="false"]      { --track-accent: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.track-modal-content[data-trigger="scheduled"] { --track-accent: var(--link); }
+.track-modal-content[data-trigger="event"]     { --track-accent: var(--progress); }
+.track-modal-content[data-trigger="manual"]    { --track-accent: var(--ink-secondary); }
+.track-modal-content[data-active="false"]      { --track-accent: var(--ink-faint); }
 
 /* Header */
 .track-modal-header {
@@ -53,7 +56,7 @@
   font-size: 16px;
   font-weight: 600;
   color: var(--foreground);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-code);
 }
 
 .track-modal-subtitle {
@@ -194,10 +197,10 @@
 }
 
 .track-modal-dl code {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-code);
   font-size: 12px;
   padding: 1px 6px;
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: var(--muted);
   border-radius: 3px;
 }
 
@@ -233,7 +236,7 @@
 }
 
 .track-modal-textarea {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-code);
   font-size: 12px;
   line-height: 1.5;
   min-height: 200px;
@@ -249,17 +252,17 @@
 .track-modal-danger-zone {
   margin-top: 20px;
   padding-top: 14px;
-  border-top: 1px dashed color-mix(in srgb, var(--destructive, #ef4444) 20%, transparent);
+  border-top: 1px dashed color-mix(in srgb, var(--destructive) 20%, transparent);
 }
 
 .track-modal-delete-btn {
-  color: color-mix(in srgb, var(--destructive, #ef4444) 85%, var(--foreground));
-  border-color: color-mix(in srgb, var(--destructive, #ef4444) 30%, transparent);
+  color: color-mix(in srgb, var(--destructive) 85%, var(--foreground));
+  border-color: color-mix(in srgb, var(--destructive) 30%, transparent);
 }
 
 .track-modal-delete-btn:hover {
-  background: color-mix(in srgb, var(--destructive, #ef4444) 10%, transparent);
-  color: var(--destructive, #ef4444);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  color: var(--destructive);
 }
 
 .track-modal-confirm {
@@ -268,8 +271,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px;
-  background: color-mix(in srgb, var(--destructive, #ef4444) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--destructive, #ef4444) 25%, transparent);
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--destructive) 25%, transparent);
   border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
@@ -287,9 +290,9 @@
   margin: 0 20px 14px 20px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--destructive, #ef4444) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--destructive, #ef4444) 25%, transparent);
-  color: var(--destructive, #ef4444);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--destructive) 25%, transparent);
+  color: var(--destructive);
   font-size: 12px;
 }
 
@@ -300,16 +303,16 @@
   gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  background: var(--fill-soft);
 }
 
 .track-modal-run-btn {
   background: var(--track-accent);
-  color: white;
+  color: var(--on-color);
 }
 
 .track-modal-run-btn:hover {
-  background: color-mix(in srgb, var(--track-accent) 85%, black);
+  background: color-mix(in srgb, var(--track-accent) 85%, var(--foreground));
 }
 
 /* =============================================================
@@ -326,9 +329,9 @@
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: var(--background, #fff);
+  background: var(--background);
   border-left: 1px solid var(--border);
-  box-shadow: -8px 0 24px -12px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--rowboat-shadow-soft);
   overflow: hidden;
 }
 
@@ -356,7 +359,7 @@
 
 .track-sidebar-back:hover,
 .track-sidebar-close:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: var(--accent);
 }
 
 .track-sidebar-title {
@@ -403,7 +406,7 @@
 }
 
 .track-sidebar-row {
-  --track-accent: #64748b;
+  --track-accent: var(--ink-secondary);
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -417,13 +420,13 @@
   transition: background-color 0.12s ease;
 }
 
-.track-sidebar-row[data-trigger="scheduled"] { --track-accent: #6366f1; }
-.track-sidebar-row[data-trigger="event"]     { --track-accent: #a855f7; }
-.track-sidebar-row[data-trigger="manual"]    { --track-accent: #64748b; }
+.track-sidebar-row[data-trigger="scheduled"] { --track-accent: var(--link); }
+.track-sidebar-row[data-trigger="event"]     { --track-accent: var(--progress); }
+.track-sidebar-row[data-trigger="manual"]    { --track-accent: var(--ink-secondary); }
 .track-sidebar-row[data-active="false"]      { opacity: 0.65; }
 
 .track-sidebar-row:hover {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background: var(--accent);
 }
 
 .track-sidebar-row-icon {
@@ -464,14 +467,14 @@
 }
 
 .track-sidebar-detail {
-  --track-accent: #64748b;
+  --track-accent: var(--ink-secondary);
   flex: 1;
   overflow: auto;
   display: flex;
   flex-direction: column;
 }
 
-.track-sidebar-detail[data-trigger="scheduled"] { --track-accent: #6366f1; }
-.track-sidebar-detail[data-trigger="event"]     { --track-accent: #a855f7; }
-.track-sidebar-detail[data-trigger="manual"]    { --track-accent: #64748b; }
-.track-sidebar-detail[data-active="false"]      { --track-accent: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.track-sidebar-detail[data-trigger="scheduled"] { --track-accent: var(--link); }
+.track-sidebar-detail[data-trigger="event"]     { --track-accent: var(--progress); }
+.track-sidebar-detail[data-trigger="manual"]    { --track-accent: var(--ink-secondary); }
+.track-sidebar-detail[data-active="false"]      { --track-accent: var(--ink-faint); }

@@ -93,7 +93,7 @@ export function BrowserTabRail({
         'relative z-10 shrink-0 min-h-0 overflow-hidden flex flex-col',
         // Same layering as the Spaces rail: a step lighter than the main
         // sidebar when open, flush with the canvas when collapsed.
-        open ? 'border-r border-border bg-[var(--rowboat-panel-soft)]' : 'border-r border-border bg-background',
+        open ? 'border-r border-border bg-ground-soft' : 'border-r border-border bg-background',
       )}
     >
       {!open ? (
@@ -160,8 +160,8 @@ export function BrowserTabRail({
                       className={cn(
                         'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-[13.5px]',
                         tab.id === activeTabId
-                          ? 'bg-accent font-medium text-foreground'
-                          : 'text-foreground/90 hover:bg-accent/50',
+                          ? 'bg-selected font-medium text-foreground'
+                          : 'text-foreground/90 hover:bg-accent',
                       )}
                     >
                       <TabFavicon tab={tab} />
@@ -175,7 +175,7 @@ export function BrowserTabRail({
                             e.stopPropagation()
                             onCloseTab(tab.id)
                           }}
-                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-foreground/10"
+                          className="flex shrink-0 items-center justify-center rounded-sm p-0.5 opacity-0 transition-all group-hover/tab:opacity-60 hover:opacity-100! hover:bg-selected"
                         >
                           <X className="size-3" />
                         </span>

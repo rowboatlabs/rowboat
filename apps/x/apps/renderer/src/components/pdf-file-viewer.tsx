@@ -42,7 +42,7 @@ function PdfPreview({ path }: PdfFileViewerProps) {
     <div className="relative h-full w-full">
       <iframe
         src={src}
-        className="h-full w-full border-0 bg-white"
+        className="h-full w-full border-0 bg-background"
         title="PDF preview"
         onLoad={() => setState('ready')}
         onError={() => setState('error')}

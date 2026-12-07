@@ -174,7 +174,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
       {/* Profile Section */}
       <div className="space-y-4">
         <div className="flex items-center gap-4">
-          <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+          <div className="flex size-12 items-center justify-center rounded-full bg-muted">
             <User className="size-6 text-primary" />
           </div>
           <div className="space-y-0.5">

@@ -244,7 +244,7 @@ path: ${currentRelativePath}
           aria-label={isRecording ? 'Stop recording' : 'New voice note'}
         >
           {isRecording ? (
-            <Square className="size-4 fill-red-500 text-red-500 animate-pulse" />
+            <Square className="size-4 fill-destructive text-destructive animate-pulse" />
           ) : (
             <Mic className="size-4" />
           )}

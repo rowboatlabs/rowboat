@@ -1314,7 +1314,7 @@ export const PromptInputTextarea = ({
             segment.highlighted ? (
               <span
                 key={`mention-${index}`}
-                className="rounded bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15),-3px_0_0_hsl(var(--primary)/0.2),3px_0_0_hsl(var(--primary)/0.2),0_-2px_0_hsl(var(--primary)/0.2),0_2px_0_hsl(var(--primary)/0.2)]"
+                className="rounded bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_15%,transparent),-3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_-2px_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_2px_0_color-mix(in_srgb,var(--primary)_20%,transparent)]"
               >
                 {segment.text}
               </span>

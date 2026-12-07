@@ -78,7 +78,7 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
                 {tasks.map((t) => {
                     const on = t.n === current
                     return (
-                        <span key={t.n} className={cn('relative h-1 flex-1 overflow-hidden rounded-full transition-colors duration-500', t.done ? 'bg-[var(--huddle-accent)]' : on && progress.kind === 'needs' ? 'bg-amber-400' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_32%,transparent)]' : 'bg-foreground/10')}>
+                        <span key={t.n} className={cn('relative h-1 flex-1 overflow-hidden rounded-full transition-colors duration-500', t.done ? 'bg-[var(--huddle-accent)]' : on && progress.kind === 'needs' ? 'bg-warning' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_32%,transparent)]' : 'bg-selected')}>
                             {on && progress.kind === 'working' && !t.done && <span className="huddle-seg absolute inset-y-0 left-0 w-2/5 rounded-full bg-[var(--huddle-accent)]" />}
                         </span>
                     )
@@ -173,7 +173,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
         const allow = shown.choices.find((c) => c !== 'deny')
         return (
             <div className="mt-4">
-                {shown.detail.trim() && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-foreground/5 px-3.5 py-3 font-mono text-[13px] leading-[18px]">{shown.detail}</pre>}
+                {shown.detail.trim() && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-accent px-3.5 py-3 font-mono text-[13px] leading-[18px]">{shown.detail}</pre>}
                 <div className="mt-3 flex gap-2">
                     {allow && (
                         <button type="button" disabled={busy !== null} onClick={() => void decide(allow)} className={cn(PILL, 'flex-1 bg-foreground font-semibold text-background')}>
@@ -181,7 +181,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
                         </button>
                     )}
                     {shown.choices.includes('deny') && (
-                        <button type="button" disabled={busy !== null} onClick={() => void decide('deny')} className={cn(PILL, 'flex-1 bg-foreground/10 font-medium')}>
+                        <button type="button" disabled={busy !== null} onClick={() => void decide('deny')} className={cn(PILL, 'flex-1 bg-selected font-medium')}>
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}Deny
                         </button>
                     )}
@@ -192,7 +192,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
     if ((progress.kind === 'failed' || progress.kind === 'ended') && writable && message.threadRoot !== undefined) {
         return (
             <div className="mt-4 flex">
-                <button type="button" disabled={posting} onClick={() => void carryOn()} className={cn(PILL, 'bg-foreground/10 font-medium')}>
+                <button type="button" disabled={posting} onClick={() => void carryOn()} className={cn(PILL, 'bg-selected font-medium')}>
                     {posting && <Loader2 className="size-3.5 animate-spin" />}{progress.kind === 'failed' ? 'Try again' : 'Carry on'}
                 </button>
             </div>
@@ -216,7 +216,7 @@ function Row({ task, on, needs, open, onToggle }: { task: HuddleTaskStatus; on: 
                 {task.done ? (
                     <span role="img" aria-label="Done" className="grid size-[22px] shrink-0 place-items-center rounded-full bg-[var(--huddle-accent)] text-[var(--huddle-accent-ink)]"><Check className="size-3.5" strokeWidth={3.2} /></span>
                 ) : (
-                    <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full text-xs font-semibold', on && needs ? 'bg-amber-400/20 text-amber-600 dark:text-amber-400' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_20%,transparent)] text-[var(--huddle-accent)]' : 'bg-foreground/[.08] text-muted-foreground')}>{task.n}</span>
+                    <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full text-xs font-semibold', on && needs ? 'bg-warning/20 text-warning' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_20%,transparent)] text-[var(--huddle-accent)]' : 'bg-selected text-muted-foreground')}>{task.n}</span>
                 )}
                 <button
                     type="button"
@@ -277,7 +277,7 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
             />
             {title.trim() && (
                 <>
-                    <button type="button" onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`} className="h-[26px] shrink-0 rounded-full bg-foreground/10 px-2.5 text-xs transition-opacity hover:opacity-75">
+                    <button type="button" onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`} className="h-[26px] shrink-0 rounded-full bg-selected px-2.5 text-xs transition-opacity hover:opacity-75">
                         {kind === 'pr' ? 'PR' : 'Issue'}
                     </button>
                     <button type="submit" disabled={posting} className="h-9 shrink-0 text-[13px] font-semibold transition-opacity hover:opacity-70">Add</button>

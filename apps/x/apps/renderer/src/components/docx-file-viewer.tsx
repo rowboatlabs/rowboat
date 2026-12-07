@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
+import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
@@ -349,12 +350,3 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
   )
 }
 
-function GoogleDocsIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
-      <path fill="#4285F4" d="M6 2h8l5 5v15H6V2Z" />
-      <path fill="#AECBFA" d="M14 2v5h5l-5-5Z" />
-      <path fill="#FFFFFF" d="M8.5 11h7v1.2h-7V11Zm0 2.6h7v1.2h-7v-1.2Zm0 2.6h5.2v1.2H8.5v-1.2Z" />
-    </svg>
-  )
-}

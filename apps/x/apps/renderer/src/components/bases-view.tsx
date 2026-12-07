@@ -744,7 +744,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             onChange={(e) => setSaveName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleSaveConfirm() }}
             placeholder="e.g. Contacts, Projects..."
-            className="w-full rounded-md border border-transparent bg-[var(--rowboat-wash)] px-3 py-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
+            className="w-full rounded-md border border-transparent bg-muted px-3 py-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
             autoFocus
           />
           <DialogFooter>
@@ -884,7 +884,7 @@ function NoteRow({
 
   const row = (
     <tr
-      className="border-b border-black/10 dark:border-border/50 hover:bg-accent/50 cursor-pointer transition-colors"
+      className="border-b border-border hover:bg-accent/50 cursor-pointer transition-colors"
       onClick={() => onSelectNote(note.path)}
     >
       {visibleColumns.map((col) => (

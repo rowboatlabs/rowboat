@@ -536,7 +536,7 @@ function createWindow(options: { startHidden?: boolean } = {}) {
     minWidth: 600,
     minHeight: 480,
     show: false, // Don't show until ready
-    backgroundColor: "#252525", // Prevent white flash (matches dark mode)
+    backgroundColor: "#212121", // Prevent white flash: the dark theme's --background (renderer styles/theme.css)
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 12, y: 12 },
     icon: process.platform !== "darwin" ? path.join(__dirname, "../../icons/icon.png") : undefined,

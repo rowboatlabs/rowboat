@@ -32,7 +32,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         </h1>
         {/* Logo with ambient glow */}
         <div className="relative shrink-0">
-          <div className="absolute inset-0 size-12 rounded-2xl bg-primary/10 blur-xl scale-[2.5]" />
+          <div className="absolute inset-0 size-12 rounded-2xl bg-selected blur-xl scale-[2.5]" />
           <img src="/logo-only.png" alt="Rowboat" className="relative size-12" />
         </div>
       </motion.div>
@@ -44,7 +44,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         transition={{ delay: 0.15 }}
         className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3.5 py-1.5 text-xs font-medium text-muted-foreground mb-6"
       >
-        <span className="size-1.5 rounded-full bg-[var(--rowboat-success)] animate-pulse" />
+        <span className="size-1.5 rounded-full bg-success animate-pulse" />
         Your team of AI coworkers
       </motion.div>
 
@@ -59,7 +59,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         </p>
         {connected ? (
           <>
-            <p role="status" className="flex items-center justify-center gap-1.5 text-sm font-medium text-[var(--rowboat-success)]">
+            <p role="status" className="flex items-center justify-center gap-1.5 text-sm font-medium text-success">
               <CheckCircle2 className="size-4" />
               Signed in to Rowboat
             </p>

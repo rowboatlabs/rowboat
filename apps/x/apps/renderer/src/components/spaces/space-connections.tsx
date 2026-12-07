@@ -293,7 +293,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                     <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                     <span>Waiting for you to authorise {app}…</span>
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Open the authorisation page again</Button>
-                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-xs text-[var(--rowboat-link)] hover:underline">The page did not open? Use this link.</a>}
+                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-xs text-link hover:underline">The page did not open? Use this link.</a>}
                 </div>
             )}
             {connection.status === 'failed' && (
@@ -305,7 +305,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
                 <p className="mt-3 text-sm text-muted-foreground sm:ml-12">
-                    {app} is authorised. <button type="button" className="text-[var(--rowboat-link)] hover:underline" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</button>
+                    {app} is authorised. <button type="button" className="text-link hover:underline" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</button>
                 </p>
             )}
             {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
@@ -586,7 +586,7 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                                 <label htmlFor={inputId} className="mb-1 block text-xs font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
                                 {field.kind === 'enum' ? (
                                     <select id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
-                                        className="h-8 w-full rounded-[10px] border border-transparent bg-[var(--rowboat-wash)] px-2 text-sm disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
+                                        className="h-8 w-full rounded-[10px] border border-transparent bg-muted px-2 text-sm disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
                                         <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
                                         {(field.options ?? []).map((option, index) => <option key={index} value={String(index)}>{typeof option === 'string' ? option : JSON.stringify(option)}</option>)}
                                     </select>
@@ -656,7 +656,7 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
                                 {showScore && event.score !== undefined && (
                                     <span className="tabular-nums text-muted-foreground" title="Jev’s estimate that this was worth a post">{Math.round(event.score * 100)}% likely to matter</span>
                                 )}
-                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-[var(--rowboat-link)] hover:underline">Open in {connection.app.name}</a>}
+                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">Open in {connection.app.name}</a>}
                             </li>
                         )
                     })}

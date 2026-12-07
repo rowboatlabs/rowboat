@@ -84,7 +84,7 @@ export const MessageContent = ({
       // user messages are ink-dark bubbles (radius 22, max 75% wide);
       // assistant messages are plain prose on the canvas.
       "is-user:dark flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-[15px]",
-      "group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[22px] group-[.is-user]:bg-[var(--rowboat-bubble)] group-[.is-user]:px-4 group-[.is-user]:py-2.5 group-[.is-user]:text-[var(--rowboat-bubble-foreground)]",
+      "group-[.is-user]:ml-auto group-[.is-user]:max-w-[75%] group-[.is-user]:rounded-[22px] group-[.is-user]:bg-[var(--bubble)] group-[.is-user]:px-4 group-[.is-user]:py-2.5 group-[.is-user]:text-[var(--bubble-foreground)]",
       "group-[.is-assistant]:w-full group-[.is-assistant]:text-foreground",
       className
     )}

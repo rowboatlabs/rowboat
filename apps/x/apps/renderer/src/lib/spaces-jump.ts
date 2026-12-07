@@ -61,8 +61,10 @@ export function scrollToMessage(container: HTMLElement, messageId: string): bool
     const el = container.querySelector<HTMLElement>(`[data-mid="${CSS.escape(messageId)}"]`)
     if (!el) return false
     el.scrollIntoView({ block: 'center' })
+    // The animation takes a colour, not a variable (2026-12-07, "consistent-ui" in rowboat).
+    const flash = getComputedStyle(el).getPropertyValue('--flash').trim()
     el.animate(
-        [{ backgroundColor: 'rgba(250, 204, 21, 0.3)' }, { backgroundColor: 'transparent' }],
+        [{ backgroundColor: flash }, { backgroundColor: 'transparent' }],
         { duration: 1800, easing: 'ease-out' },
     )
     return true

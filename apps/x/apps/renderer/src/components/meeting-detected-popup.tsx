@@ -112,10 +112,13 @@ export function MeetingDetectedPopup() {
   // The preview emulates that frame with its own rounding/shadow.
   // No drag region: draggable areas swallow mouse events, which would keep
   // the hover-revealed × from ever showing while over the card body.
+  // Always dark, like a system notification, whatever the app's appearance:
+  // `dark` here makes every role inside resolve to the dark palette
+  // (2026-12-07, theme migration).
   const popup = (
     <div
-      className={`group relative flex items-center gap-3 pl-4 pr-2 bg-[#1d1d1d] overflow-hidden ${
-        isPreview ? 'rounded-xl shadow-[0_8px_28px_rgba(0,0,0,0.45)]' : 'h-screen w-screen'
+      className={`dark group relative flex items-center gap-3 pl-4 pr-2 bg-background overflow-hidden ${
+        isPreview ? 'rounded-xl shadow-[var(--rowboat-shadow)]' : 'h-screen w-screen'
       }`}
       style={isPreview ? { width: 376, height: 48 } : undefined}
       onMouseEnter={() => { hoveredRef.current = true }}
@@ -124,33 +127,33 @@ export function MeetingDetectedPopup() {
       {/* Close — top-left corner, revealed on hover */}
       <button
         onClick={() => act('dismiss')}
-        className="absolute left-1 top-1 z-10 flex size-5 items-center justify-center rounded-full bg-neutral-800 border border-neutral-600 text-neutral-200 shadow-md hover:bg-neutral-700 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute left-1 top-1 z-10 flex size-5 items-center justify-center rounded-full bg-secondary border border-input text-foreground shadow-md hover:bg-secondary/80 opacity-0 group-hover:opacity-100 transition-opacity"
         aria-label="Dismiss"
       >
         <X className="size-3" strokeWidth={2.5} />
       </button>
 
       <div className="flex-1 min-w-0 transition-[padding] group-hover:pl-6">
-        <div className="text-sm font-semibold text-white leading-tight truncate">
+        <div className="text-sm font-semibold text-foreground leading-tight truncate">
           {payload?.title ?? 'Meeting detected'}
         </div>
-        <div className="text-[13px] text-neutral-400 leading-tight truncate mt-0.5">
+        <div className="text-[13px] text-muted-foreground leading-tight truncate mt-0.5">
           {payload?.message ?? ''}
         </div>
       </div>
       <button
         onClick={() => act('take-notes')}
-        className="flex h-8.5 shrink-0 items-center gap-1.5 rounded-lg bg-neutral-800/90 border border-neutral-700 pl-1.5 pr-2.5 hover:bg-neutral-700 transition-colors"
+        className="flex h-8.5 shrink-0 items-center gap-1.5 rounded-lg bg-secondary border border-border pl-1.5 pr-2.5 hover:bg-secondary/80 transition-colors"
       >
         <span className="flex size-6 items-center justify-center">
           <img src={SAIL_ICON} alt="" className="size-4.5 invert" />
         </span>
-        <span className="text-[13px] font-semibold text-white">Take notes</span>
+        <span className="text-[13px] font-semibold text-foreground">Take notes</span>
       </button>
 
       {/* Time-left line: drains toward dismissal, frozen while hovered */}
       <div
-        className="absolute bottom-0 left-0 h-[2px] bg-white/25 transition-[width] duration-100 ease-linear"
+        className="absolute bottom-0 left-0 h-[2px] bg-ink-faint transition-[width] duration-100 ease-linear"
         style={{ width: `${remainingFrac * 100}%` }}
       />
     </div>
@@ -158,7 +161,7 @@ export function MeetingDetectedPopup() {
 
   if (!isPreview) return popup
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-sky-200 via-indigo-200 to-rose-200 p-6">
+    <div className="min-h-screen w-full bg-ground p-6">
       {popup}
     </div>
   )

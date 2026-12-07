@@ -162,7 +162,7 @@ export function ModelRecommendationUpdateModal({
                 <input
                   type="checkbox"
                   aria-label="Background tasks"
-                  className="size-4 shrink-0 cursor-pointer accent-[#2383E2]"
+                  className="size-4 shrink-0 cursor-pointer accent-link"
                   checked={tasksChecked === taskRows.length}
                   ref={(el) => {
                     if (el) el.indeterminate = tasksChecked > 0 && tasksChecked < taskRows.length
@@ -244,7 +244,7 @@ function RowLine({
         id={id}
         type="checkbox"
         aria-label={label}
-        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-[#2383E2]"
+        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-link"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -267,7 +267,7 @@ function Pill({ tone, title, children }: { tone: "current" | "next"; title: stri
       title={title}
       className={
         tone === "next"
-          ? "inline-block max-w-[14rem] truncate rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+          ? "inline-block max-w-[14rem] truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground"
           : "inline-block max-w-[14rem] truncate rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
       }
     >

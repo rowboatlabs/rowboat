@@ -813,7 +813,7 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
 
 function NowBadge() {
   return (
-    <span className="shrink-0 rounded bg-[var(--rowboat-success)] px-1.5 py-px text-[10px] font-bold leading-[1.5] text-white">
+    <span className="shrink-0 rounded bg-success px-1.5 py-px text-[10px] font-bold leading-[1.5] text-on-color">
       Now
     </span>
   )
@@ -927,24 +927,16 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
       align="start"
       side="bottom"
       sideOffset={6}
-      className="w-[min(380px,calc(100vw-32px))] rounded-lg p-0 shadow-xl"
-      style={{
-        backgroundColor: 'var(--muted, #f4f4f5)',
-        borderColor: 'var(--border, #e4e4e7)',
-        color: 'var(--popover-foreground, #09090b)',
-      }}
+      className="w-[min(380px,calc(100vw-32px))] rounded-lg bg-muted p-0 text-popover-foreground shadow-xl"
     >
-      <div className="flex items-center justify-end gap-1 border-b px-3 py-2" style={{ borderColor: 'var(--border, #e4e4e7)' }}>
+      <div className="flex items-center justify-end gap-1 border-b border-border px-3 py-2">
         {event.htmlLink ? (
           <button
             type="button"
             onClick={() => window.open(event.htmlLink!, '_blank')}
-            className="inline-flex size-8 items-center justify-center rounded-md transition-colors"
-            style={{ color: 'var(--muted-foreground, #71717a)' }}
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background"
             aria-label="Open in Google Calendar"
             title="Open in Google Calendar"
-            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--background, #ffffff)' }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
           >
             <ExternalLink className="size-4" />
           </button>
@@ -952,12 +944,9 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex size-8 items-center justify-center rounded-md transition-colors"
-          style={{ color: 'var(--muted-foreground, #71717a)' }}
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background"
           aria-label="Close event details"
           title="Close"
-          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--background, #ffffff)' }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
         >
           <X className="size-4" />
         </button>
@@ -966,11 +955,10 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
         <div className="flex gap-3">
           <span
             aria-hidden
-            className="mt-1.5 h-3 w-3 shrink-0 rounded-sm"
-            style={{ background: 'var(--primary, #18181b)' }}
+            className="mt-1.5 h-3 w-3 shrink-0 rounded-sm bg-primary"
           />
           <div className="min-w-0">
-            <h4 className="break-words text-[20px] font-normal leading-6" style={{ color: 'var(--foreground, #09090b)' }}>
+            <h4 className="break-words text-[20px] font-normal leading-6 text-foreground">
               {event.summary}
             </h4>
           </div>
@@ -988,7 +976,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
 
         {event.conferenceLink ? (
           <div className="flex gap-3">
-            <Video className="mt-1 size-4 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }} />
+            <Video className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={() => handleMeetingCapture(true)}>
                 Join & take notes
@@ -1000,7 +988,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
           </div>
         ) : (
           <div className="flex gap-3">
-            <Mic className="mt-1 size-4 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }} />
+            <Mic className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <Button type="button" size="sm" variant="outline" onClick={() => handleMeetingCapture(false)}>
               Take notes
             </Button>
@@ -1010,7 +998,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
         {descriptionParts.length > 0 ? (
           <div className="flex gap-3">
             <span className="mt-1 size-4 shrink-0" />
-            <div className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm leading-5" style={{ color: 'var(--foreground, #27272a)' }}>
+            <div className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm leading-5 text-foreground">
               {descriptionParts.map((part, index) => {
                 if (part.type === 'text') return <span key={index}>{part.text}</span>
                 return (
@@ -1021,8 +1009,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
                       e.preventDefault()
                       window.open(part.href, '_blank')
                     }}
-                    className="underline underline-offset-2"
-                    style={{ color: 'var(--primary, #18181b)' }}
+                    className="text-primary underline underline-offset-2"
                   >
                     {part.text}
                   </a>
@@ -1039,8 +1026,8 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
 function EventDetailRow({ icon, value }: { icon: React.ReactNode; value: string }) {
   return (
     <div className="flex gap-3 text-sm leading-5">
-      <span className="mt-0.5 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }}>{icon}</span>
-      <span className="min-w-0 break-words" style={{ color: 'var(--foreground, #27272a)' }}>{value}</span>
+      <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
+      <span className="min-w-0 break-words text-foreground">{value}</span>
     </div>
   )
 }
@@ -1254,10 +1241,10 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
   const isRecording = meetingState === 'recording'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#f8f8f9] dark:bg-[#0b0b0d]">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-[#0d0e11] dark:text-[#f4f5f7]">Meetings</h2>
+          <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Meetings</h2>
           <Button
             type="button"
             size="sm"
@@ -1275,7 +1262,7 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
             {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
           </Button>
 	        </div>
-        <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">
+        <p className="mt-1 text-[14px] text-muted-foreground">
           Upcoming events and meeting notes.
         </p>
       </div>

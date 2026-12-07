@@ -55,7 +55,7 @@ export function CaffeinateToggle() {
           aria-label={enabled ? "Caffeinate is on — click to turn off" : "Caffeinate — keep your Mac awake"}
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent",
-            enabled ? "text-amber-500 hover:text-amber-600" : "text-muted-foreground hover:text-foreground",
+            enabled ? "text-warning hover:text-warning/80" : "text-muted-foreground hover:text-foreground",
           )}
         >
           <Coffee className={cn("size-[17px]", enabled && "caffeinate-steam")} strokeWidth={1.5} />

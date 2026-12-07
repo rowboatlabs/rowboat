@@ -66,7 +66,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
             {state.isLoading ? (
               <span className="text-xs text-muted-foreground">Checking...</span>
             ) : needsReconnect ? (
-              <span className="text-xs text-amber-600">Needs reconnect</span>
+              <span className="text-xs text-warning">Needs reconnect</span>
             ) : (
               <span className="text-xs text-muted-foreground truncate">{description}</span>
             )}
@@ -187,7 +187,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
           <h4 className="font-semibold text-sm flex items-center gap-1.5">
             {isUnconnectedMode ? "Connect Accounts" : "Connected accounts"}
             {!isUnconnectedMode && c.hasProviderError && (
-              <AlertTriangle className="size-3 text-amber-500/80 animate-pulse" />
+              <AlertTriangle className="size-3 text-warning/80 animate-pulse" />
             )}
           </h4>
           <p className="text-xs text-muted-foreground mt-1">

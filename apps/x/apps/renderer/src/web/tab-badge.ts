@@ -50,10 +50,12 @@ async function setTabIcon(dot: 'for-you' | 'unread' | null, icon: string = ICON)
     ctx.drawImage(await loadIcon(icon), 0, 0, size, size)
     ctx.beginPath()
     ctx.arc(size - 14, 14, 13, 0, Math.PI * 2)
-    ctx.fillStyle = dot === 'for-you' ? '#e5484d' : '#8b8d98'
+    // A canvas takes colours, not variables (2026-12-07, "consistent-ui" in rowboat): the theme's roles, read as the icon is drawn.
+    const role = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+    ctx.fillStyle = role(dot === 'for-you' ? '--stream-alert' : '--muted-foreground')
     ctx.fill()
     ctx.lineWidth = 4
-    ctx.strokeStyle = '#ffffff'
+    ctx.strokeStyle = role('--on-color')
     ctx.stroke()
     link.href = canvas.toDataURL('image/png')
 }

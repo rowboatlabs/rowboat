@@ -143,7 +143,7 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, drag }: {
     const over = !spaces.taskIsLive(task.status)
     return (
         <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
-            className={cn('space-task-tile relative flex flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-[13px] shadow-[0_1px_1px_rgb(0_0_0/0.03)] transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
+            className={cn('space-task-tile relative flex flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-[13px] shadow-xs transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
             <button type="button" onClick={onOpen}
                 className={cn('space-task-open text-left text-[13.5px] font-medium leading-snug outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
                 {task.title}
@@ -223,7 +223,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
         <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-[13px] last:border-b-0">
             {cancelled
                 ? <CircleSlash aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--rowboat-success)]" />}
+                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />}
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
                     <button type="button" onClick={onOpen} className={cn('min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline', cancelled && 'text-muted-foreground line-through')}>{task.title}</button>

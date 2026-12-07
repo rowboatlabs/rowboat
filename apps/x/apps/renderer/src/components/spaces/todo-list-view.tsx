@@ -226,7 +226,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         const title = index === 0 ? '' : doc.sections[index]!.title
                         const width = widths[title] ?? COLUMN_DEFAULT_WIDTH
                         return (
-                            <div key={`${index}:${doc.sections[index]!.heading}`} style={{ width }} className="relative flex max-h-full shrink-0 flex-col rounded-lg bg-[var(--rowboat-wash)]">
+                            <div key={`${index}:${doc.sections[index]!.heading}`} style={{ width }} className="relative flex max-h-full shrink-0 flex-col rounded-lg bg-muted">
                                 <TodoSectionBlock {...sectionProps(index)} />
                                 <ColumnResizeHandle
                                     label={title || 'No section'}

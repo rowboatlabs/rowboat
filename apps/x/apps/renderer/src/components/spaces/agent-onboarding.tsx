@@ -154,7 +154,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
         return (
             <div className="flex flex-col gap-2.5">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Check className="size-3.5 text-emerald-600 [.dark_&]:text-emerald-400" /> Its machine is set up
+                    <Check className="size-3.5 text-success" /> Its machine is set up
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                     <ChatGptSignIn orgId={orgId} agent={agent} plan={false} ready autoStart onSignedIn={onChanged} />
@@ -165,7 +165,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
     }
     return (
         <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-accent/40 px-4 py-3">
-            <Check className="mt-0.5 size-4 shrink-0 text-emerald-600 [.dark_&]:text-emerald-400" />
+            <Check className="mt-0.5 size-4 shrink-0 text-success" />
             <div className="min-w-0">
                 <p className="text-[13px] font-medium text-foreground">
                     Ready. {agent.displayName} is{where || ' set up'}

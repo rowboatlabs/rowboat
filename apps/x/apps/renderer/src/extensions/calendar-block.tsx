@@ -47,8 +47,10 @@ interface ResolvedEvent {
   conferenceLink?: string
 }
 
-const GCAL_EVENT_COLOR = '#039be5'
-const GCAL_TODAY_COLOR = '#1a73e8'
+// Google Calendar's layout in the theme's hue: an event (which opens in
+// Calendar) and today's date take the link role (2026-12-07, consistent-ui theme).
+const GCAL_EVENT_COLOR = 'var(--link)'
+const GCAL_TODAY_COLOR = 'var(--link)'
 
 function JoinMeetingSplitButton({ onJoinAndNotes, onNotesOnly }: {
   onJoinAndNotes: () => void

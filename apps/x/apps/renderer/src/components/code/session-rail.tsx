@@ -125,8 +125,8 @@ function StatusDot({ status }: { status: CodeSessionStatus }) {
       aria-hidden
       className={cn(
         'mt-1.5 size-2 shrink-0 rounded-full',
-        status === 'working' && 'code-working-dot bg-[var(--rowboat-git)]',
-        status === 'needs-you' && 'animate-pulse bg-[var(--rowboat-attention)]',
+        status === 'working' && 'code-working-dot bg-progress',
+        status === 'needs-you' && 'animate-pulse bg-destructive',
         status === 'idle' && 'bg-muted-foreground/40',
       )}
     />
@@ -212,7 +212,7 @@ function SessionRow({
           </div>
           {/* 2026-09-22: float the actions like Spaces so titles can use the
               full row width without reserving a permanent button slot. */}
-          <div className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center rounded-md border border-border bg-[var(--rowboat-raised)] p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
+          <div className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center rounded-md border border-border bg-raised p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

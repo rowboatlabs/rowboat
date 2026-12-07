@@ -40,7 +40,7 @@ export function AccessBadge({ agent, ownerName, className }: {
                     aria-label={`${label}: ${explain}`}
                     className={cn(
                         'relative z-10 flex size-6 shrink-0 cursor-default items-center justify-center rounded-md',
-                        personal ? 'text-[var(--rowboat-link)]' : 'text-muted-foreground',
+                        personal ? 'text-link' : 'text-muted-foreground',
                         className,
                     )}
                 >

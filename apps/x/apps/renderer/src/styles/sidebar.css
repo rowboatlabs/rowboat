@@ -28,7 +28,7 @@
   overflow: hidden;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
-    0 4px 16px rgb(0 0 0 / .08);
+    0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent);
 }
 
 /* The panel's contents fade out early and drift 8px as it clips away; on
@@ -56,13 +56,13 @@
   height: 16px;
   color: color-mix(in srgb, var(--sidebar-foreground) 55%, transparent);
 }
-.rowboat-sidebar [data-sidebar="menu-button"]:hover,
-.rowboat-sidebar [data-sidebar="menu-button"][data-state="open"] {
-  background: var(--sidebar-accent);
+.rowboat-sidebar [data-sidebar="menu-button"]:hover {
+  background: var(--accent);
   color: var(--sidebar-foreground);
 }
+.rowboat-sidebar [data-sidebar="menu-button"][data-state="open"],
 .rowboat-sidebar [data-sidebar="menu-button"][data-active="true"] {
-  background: color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
+  background: var(--selected);
   color: var(--sidebar-foreground);
 }
 .rowboat-sidebar [data-sidebar="menu-button"]:hover > svg,
@@ -87,11 +87,11 @@
 .rowboat-sidebar [data-sidebar="menu-button"].sb-primary {
   color: var(--sidebar-foreground);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
-  background: color-mix(in srgb, var(--sidebar-foreground) 3%, transparent);
+  background: var(--accent);
 }
 .rowboat-sidebar [data-sidebar="menu-button"].sb-primary > svg { color: var(--sidebar-foreground); }
 .rowboat-sidebar [data-sidebar="menu-button"].sb-primary:hover {
-  background: color-mix(in srgb, var(--sidebar-foreground) 7%, transparent);
+  background: var(--selected);
 }
 
 /* The search square beside New chat: same frame and height. */
@@ -104,13 +104,13 @@
   height: 32px;
   border-radius: 8px;
   color: color-mix(in srgb, var(--sidebar-foreground) 70%, transparent);
-  background: color-mix(in srgb, var(--sidebar-foreground) 3%, transparent);
+  background: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
   transition: transform 120ms ease;
 }
 .sb-square:hover {
   color: var(--sidebar-foreground);
-  background: color-mix(in srgb, var(--sidebar-foreground) 7%, transparent);
+  background: var(--selected);
 }
 .sb-square:active { transform: scale(.94); }
 .sb-square:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: -2px; }
@@ -132,7 +132,7 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
-  background: color-mix(in srgb, var(--sidebar-foreground) 7%, transparent);
+  background: var(--selected);
   color: color-mix(in srgb, var(--sidebar-foreground) 55%, transparent);
 }
 .keys--dark .key {
@@ -174,7 +174,7 @@
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
+  background: var(--selected);
   color: var(--sidebar-foreground);
 }
 .sb-row-actions {
@@ -206,7 +206,7 @@
 }
 .sb-row-action:hover,
 .sb-row-action[data-state="open"] {
-  background: color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
+  background: var(--selected);
   color: var(--sidebar-foreground);
 }
 .sb-row-action:active { transform: scale(.92); }
@@ -368,9 +368,9 @@
   justify-content: center;
   font-size: 12.5px;
   font-weight: 650;
-  color: #fff;
-  background: linear-gradient(150deg, #7c86f7, #4f5bd5);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), 0 1px 2px rgb(0 0 0 / .2);
+  color: var(--on-color);
+  background: linear-gradient(150deg, color-mix(in oklab, var(--identity-5) 70%, var(--on-color)), var(--identity-5));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-color) 14%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 .sb-avatar-flag {
   position: absolute;
@@ -379,7 +379,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #f59e0b;
+  background: var(--warning);
   box-shadow: 0 0 0 2px var(--sidebar);
 }
 .sb-avatar-flag.is-alert { background: var(--destructive); }
@@ -391,23 +391,23 @@
   font-size: 12.5px;
   font-weight: 500;
   color: color-mix(in srgb, var(--sidebar-foreground) 88%, transparent);
-  background: color-mix(in srgb, var(--sidebar-foreground) 5%, transparent);
+  background: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 10%, transparent);
   transition: transform 120ms ease;
 }
 .sb-plan-pill:hover {
   color: var(--sidebar-foreground);
-  background: color-mix(in srgb, var(--sidebar-foreground) 10%, transparent);
+  background: var(--selected);
 }
 .sb-plan-pill:active { transform: scale(.96); }
 .sb-plan-pill:disabled { opacity: .5; }
 .sb-plan-pill:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: 1px; }
 .sb-plan-pill.is-alert {
-  color: #fff;
+  color: var(--on-color);
   background: var(--destructive);
   box-shadow: none;
 }
-.sb-plan-pill.is-alert:hover { background: color-mix(in srgb, var(--destructive) 88%, black); }
+.sb-plan-pill.is-alert:hover { background: color-mix(in srgb, var(--destructive) 90%, transparent); }
 /* The avatar at the collapsed rail's foot: a round button around it. */
 .sb-avatar-button {
   display: inline-flex;
@@ -467,7 +467,7 @@
 .rowboat-dock-tile { transition: transform 120ms ease !important; }
 .rowboat-dock-tile:active { transform: scale(.94); }
 .rowboat-dock-tile[data-active="true"] {
-  background: color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
+  background: var(--selected);
   color: var(--sidebar-foreground);
 }
 

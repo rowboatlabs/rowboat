@@ -1,0 +1,324 @@
+/*
+ * The theme (2026-12-07, "consistent-ui" in rowboat): every colour and font
+ * the renderer draws is set here and nowhere else. A component names a role
+ * (bg-muted, text-success, var(--ground)), never a value, so a new look is an
+ * edit to this file. src/theme.test.ts fails on a literal colour anywhere
+ * else. How to use it: DESIGN_LANGUAGE.md, "The theme".
+ *
+ * Three layers, top to bottom:
+ *   1. The palette: the literal values, one block per appearance.
+ *   2. The roles every appearance shares, written in terms of the palette.
+ *   3. Tailwind: the roles as utilities (bg-ground, text-ink-secondary, …).
+ */
+
+/* 1. The palette ---------------------------------------------------------- */
+
+:root,
+.light {
+  /* Surfaces. Ground is the window (rails, title bar, panels); paper, here
+     --background, is where things are read; raised is what floats over both. */
+  --background: #ffffff;
+  --ground: #ededea;
+  --raised: #ffffff;
+
+  /* Fills are steps from paper toward ground, so they share its warmth:
+     muted for recessed things (fields, the tab track, code chips, a thread's
+     band), fill-soft for a faint rest state (the composer). */
+  --muted: color-mix(in srgb, var(--ground) 70%, var(--background));
+  --fill-soft: color-mix(in srgb, var(--ground) 50%, var(--background));
+  /* The selected option sitting on a muted track (a segmented control, a
+     pill filter): raised in the light, a lighter step in the dark. */
+  --chip: var(--raised);
+  --card-surface: color-mix(in oklab, var(--background) 98.5%, var(--foreground));
+  /* Someone else's page shown as it was made (an email's HTML): white in
+     both appearances, because that is what its author designed for. */
+  --content-paper: #ffffff;
+
+  /* Ink, strongest first: text, secondary (icons, meta), tertiary
+     (placeholders, timestamps), faint (disabled); inverse sits on --primary. */
+  --foreground: #0d0d0d;
+  --ink-secondary: #5d5d5d;
+  --muted-foreground: #8f8f8f;
+  --ink-faint: #b4b4b4;
+  --ink-inverse: #ffffff;
+
+  /* Lines and washes are ink at low strength, so they work on any surface. */
+  --border: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --selected: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --scrim: rgb(0 0 0 / 0.5);
+  --scrim-strong: rgb(0 0 0 / 0.8); /* behind a photo or a video, which wants the dark */
+
+  /* Hues, one job each. Text on a solid hue is --on-color. */
+  --link: #3478f6; /* links, focus, toggles; never a button */
+  --success: #1ea446; /* done, online, added */
+  --destructive: #e5484d; /* errors, removals, destructive actions */
+  --warning: oklch(66.6% 0.179 58.318); /* needs attention, needs you */
+  --progress: #8b5cf6; /* an agent or a run at work */
+  --voice: oklch(68.5% 0.169 237.323); /* live voice: listening, speaking */
+  --pointer: oklch(63.7% 0.237 25.331); /* the assistant's laser pointer over the screen */
+  --flash: rgba(250, 204, 21, 0.3); /* the row a jump or a link lands on, briefly */
+  --on-color: #ffffff;
+
+  /* Spaces' own dialect (team chat): its link ink, the mention and "you"
+     washes, and the red dot that means someone wants you. */
+  --stream-link: #1264a3;
+  --stream-mention-wash: rgba(29, 155, 209, 0.13);
+  --stream-you-wash: rgba(242, 199, 68, 0.3);
+  --stream-you-ink: #97620f;
+  --stream-alert: #d5382b;
+
+  /* Inline code in a note: red, as a writing app marks it. */
+  --code-ink: #eb5757;
+
+  /* The user's own message bubble in chat. */
+  --bubble: #0d0d0d;
+  --bubble-foreground: #ffffff;
+
+  /* Identity: one hue per person or agent, picked by a hash of their id
+     (avatars, the huddle orb, agent faces). Eight that stay apart. */
+  --identity-1: oklch(58.8% 0.158 241.966);
+  --identity-2: oklch(64.6% 0.222 41.116);
+  --identity-3: oklch(60% 0.118 184.704);
+  --identity-4: oklch(76.9% 0.188 70.08);
+  --identity-5: oklch(51.1% 0.262 276.966);
+  --identity-6: oklch(58.6% 0.253 17.585);
+  --identity-7: oklch(59.6% 0.145 163.225);
+  --identity-8: oklch(54.1% 0.281 293.009);
+
+  /* Data: chart series (six, chosen to stay apart for colour-blind readers),
+     the space graph's six kinds of node, and the badge of each kind of file. */
+  --chart-1: #2a78d6;
+  --chart-2: #008300;
+  --chart-3: #e87ba4;
+  --chart-4: #eda100;
+  --chart-5: #1baf7a;
+  --chart-6: #eb6834;
+  --graph-person: #d9480f;
+  --graph-agent: #d9930d;
+  --graph-topic: #2f6fde;
+  --graph-reference: #2b9a66;
+  --graph-code: #8e5bd0;
+  --graph-thread: #8d887e;
+  --graph-floor: #c2255c;
+  --file-pdf: oklch(63.7% 0.237 25.331);
+  --file-sheet: oklch(69.6% 0.17 162.48);
+  --file-archive: oklch(76.9% 0.188 70.08);
+  --file-audio: oklch(66.7% 0.295 322.15);
+  --file-video: oklch(60.6% 0.25 292.717);
+
+  /* Elevation: floating things (menus, popovers) and soft cards. A shadow of
+     its own shape mixes --shadow-color, which stays black in the dark. */
+  --shadow-color: #000000;
+  --rowboat-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.05);
+  --rowboat-shadow-soft: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+.dark {
+  --background: #212121;
+  --ground: #1a1a18;
+  --raised: #2a2a2a;
+
+  /* In the dark, fills step toward the ink (lighter), not toward the ground. */
+  --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --fill-soft: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --chip: color-mix(in srgb, var(--foreground) 12%, var(--background));
+  --card-surface: var(--raised);
+  --content-paper: #ffffff;
+
+  --foreground: #ececec;
+  --ink-secondary: #a6a6a6;
+  --muted-foreground: #8a8a8a;
+  --ink-faint: #666666;
+  --ink-inverse: #0d0d0d;
+
+  --border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --accent: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --selected: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --scrim: rgb(0 0 0 / 0.5);
+  --scrim-strong: rgb(0 0 0 / 0.8);
+
+  --link: #5b94ff;
+  --success: #3dcb70;
+  --destructive: #f2555a;
+  --warning: oklch(82.8% 0.189 84.429);
+  --progress: #a78bfa;
+  --voice: oklch(74.6% 0.16 232.661);
+  --pointer: oklch(63.7% 0.237 25.331);
+  --flash: rgba(250, 204, 21, 0.22);
+  --on-color: #ffffff;
+
+  --stream-link: #1d9bd1;
+  --stream-mention-wash: rgba(29, 155, 209, 0.2);
+  --stream-you-wash: rgba(242, 199, 68, 0.22);
+  --stream-you-ink: #e8c25e;
+  --stream-alert: #f0665b;
+
+  --code-ink: #ff7b72;
+
+  --bubble: #303030;
+  --bubble-foreground: #ececec;
+
+  --identity-1: oklch(58.8% 0.158 241.966);
+  --identity-2: oklch(64.6% 0.222 41.116);
+  --identity-3: oklch(60% 0.118 184.704);
+  --identity-4: oklch(76.9% 0.188 70.08);
+  --identity-5: oklch(51.1% 0.262 276.966);
+  --identity-6: oklch(58.6% 0.253 17.585);
+  --identity-7: oklch(59.6% 0.145 163.225);
+  --identity-8: oklch(54.1% 0.281 293.009);
+
+  --chart-1: #3987e5;
+  --chart-2: #008300;
+  --chart-3: #d55181;
+  --chart-4: #c98500;
+  --chart-5: #199e70;
+  --chart-6: #d95926;
+  --graph-person: #ff7a45;
+  --graph-agent: #f0b75a;
+  --graph-topic: #6ea0ff;
+  --graph-reference: #4cc38a;
+  --graph-code: #b08cf0;
+  --graph-thread: #8b877f;
+  --graph-floor: #f06595;
+  --file-pdf: oklch(63.7% 0.237 25.331);
+  --file-sheet: oklch(69.6% 0.17 162.48);
+  --file-archive: oklch(76.9% 0.188 70.08);
+  --file-audio: oklch(66.7% 0.295 322.15);
+  --file-video: oklch(60.6% 0.25 292.717);
+
+  --shadow-color: #000000;
+  --rowboat-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --rowboat-shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* 2. Roles every appearance shares ----------------------------------------- */
+
+/* Declared on .light and .dark as well as :root, so a subtree forced into
+   the other appearance (class="dark" on a call's always-dark stage) works its
+   roles out from that appearance's palette, not the window's. */
+:root,
+.light,
+.dark {
+  --radius: 0.625rem; /* 10px — shadcn xl→18 popovers, 2xl→24 composer */
+
+  /* The system font is the identity: SF Pro on macOS. Nothing loads a
+     webfont. Plain properties, so CSS outside Tailwind can read them too. */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* shadcn's names, which components/ui and most of the app use. */
+  --card: var(--raised);
+  --card-foreground: var(--foreground);
+  --popover: var(--raised);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--ink-inverse);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --ring: var(--link);
+  --sidebar: var(--ground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: transparent;
+  --sidebar-ring: var(--ring);
+  --scrollbar-track: transparent;
+
+  /* A second rail beside the first (a space's topics, the browser's tabs):
+     halfway from the ground to paper, so the two read as separate layers. */
+  --ground-soft: color-mix(in srgb, var(--ground) 50%, var(--background));
+
+  /* The header row every section draws directly under the titlebar: toolbars,
+     rail headers, pane headers, the chat header. One height so the rules line
+     up across adjacent panes; the Spaces header set the standard. */
+  --rowboat-header: 56px;
+}
+
+/* 3. Tailwind -------------------------------------------------------------- */
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ground: var(--ground);
+  --color-ground-soft: var(--ground-soft);
+  --color-raised: var(--raised);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-fill-soft: var(--fill-soft);
+  --color-chip: var(--chip);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-faint: var(--ink-faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
+  --color-scrim: var(--scrim);
+  --color-scrim-strong: var(--scrim-strong);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-progress: var(--progress);
+  --color-voice: var(--voice);
+  --color-pointer: var(--pointer);
+  --color-flash: var(--flash);
+  --color-link: var(--link);
+  --color-on-color: var(--on-color);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-identity-1: var(--identity-1);
+  --color-identity-2: var(--identity-2);
+  --color-identity-3: var(--identity-3);
+  --color-identity-4: var(--identity-4);
+  --color-identity-5: var(--identity-5);
+  --color-identity-6: var(--identity-6);
+  --color-identity-7: var(--identity-7);
+  --color-identity-8: var(--identity-8);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-sheet: var(--file-sheet);
+  --color-file-archive: var(--file-archive);
+  --color-file-audio: var(--file-audio);
+  --color-file-video: var(--file-video);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}

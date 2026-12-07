@@ -78,7 +78,7 @@ export const AskHumanSettled = ({ question, answer, skipped, isError = false }: 
         className={cn(
           "min-w-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground",
           skipped && "italic text-muted-foreground/80",
-          isError && "text-red-600 dark:text-red-500"
+          isError && "text-destructive"
         )}
       >
         {skipped ? "Skipped" : answer}

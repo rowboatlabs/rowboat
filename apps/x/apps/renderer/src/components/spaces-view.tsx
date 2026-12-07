@@ -1222,7 +1222,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
                             </span>
                             <span className="tabular-nums">{members.length}</span>
-                            {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-[var(--rowboat-success)]" />}
+                            {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
                         </button>
                     </PopoverTrigger>
                     <PopoverContent align="end" sideOffset={6} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
@@ -1578,7 +1578,7 @@ function CopyLine({ text, title, className }: { text: string; title: string; cla
         >
             <span className={cn('truncate', className)}>{text}</span>
             {copied
-                ? <Check className="size-3 shrink-0 text-[var(--rowboat-success)]" />
+                ? <Check className="size-3 shrink-0 text-success" />
                 : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover/copy:opacity-100" />}
         </button>
     )

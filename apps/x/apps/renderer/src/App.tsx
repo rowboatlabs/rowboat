@@ -150,16 +150,9 @@ interface TreeNode extends DirEntry {
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 const wikiLinkRegex = /\[\[([^[\]]+)\]\]/g
-const graphPalette = [
-  { hue: 210, sat: 72, light: 52 },
-  { hue: 28, sat: 78, light: 52 },
-  { hue: 120, sat: 62, light: 48 },
-  { hue: 170, sat: 66, light: 46 },
-  { hue: 280, sat: 70, light: 56 },
-  { hue: 330, sat: 68, light: 54 },
-  { hue: 55, sat: 80, light: 52 },
-  { hue: 0, sat: 72, light: 52 },
-]
+// The Brain graph colours its folders with the theme's chart series (2026-12-07,
+// "consistent-ui" in rowboat): categories, kept apart for colour-blind readers.
+const GRAPH_SERIES = 6
 
 // Push-to-talk gesture timing: a talk-key press shorter than PTT_TAP_MS is
 // a tap (toggles hands-free lock); anything longer is a hold (release
@@ -2381,7 +2374,7 @@ function App() {
         // Lift the card off the page, and move sonner's close button (which
         // defaults to the top-LEFT corner) to the top right.
         className:
-          'shadow-xl shadow-black/25 [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
+          'shadow-[var(--rowboat-shadow)] [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
         action: {
           label: 'Try it',
           // The SAME summon the chord performs — through main's relay, so
@@ -7127,12 +7120,12 @@ function App() {
         }
       }
       const getNodeColors = (groupIndex: number, depth: number) => {
-        const base = graphPalette[groupIndex % graphPalette.length]
-        const light = clampNumber(base.light + depth * 6, 36, 72)
-        const strokeLight = clampNumber(light - 12, 28, 60)
+        // Deeper folders fade toward the paper; the ring is a step toward the ink.
+        const series = `var(--chart-${(groupIndex % GRAPH_SERIES) + 1})`
+        const strength = 100 - clampNumber(depth, 0, 4) * 12
         return {
-          fill: `hsl(${base.hue} ${base.sat}% ${light}%)`,
-          stroke: `hsl(${base.hue} ${Math.min(80, base.sat + 8)}% ${strokeLight}%)`,
+          fill: `color-mix(in oklab, ${series} ${strength}%, var(--background))`,
+          stroke: `color-mix(in oklab, ${series} 80%, var(--foreground))`,
         }
       }
 
@@ -7430,7 +7423,7 @@ function App() {
                       </>
                     ) : lastSaved ? (
                       <>
-                        <CheckIcon className="h-3 w-3 text-green-500" />
+                        <CheckIcon className="h-3 w-3 text-success" />
                         <span>Saved</span>
                       </>
                     ) : null}

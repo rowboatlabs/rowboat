@@ -47,7 +47,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
     return (
         <div role="group" aria-label="Machine" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
-                <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-emerald-500 ring-emerald-500/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-amber-500 ring-amber-500/15')} />
+                <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-success ring-success/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-warning ring-warning/15')} />
                 <div className="min-w-0">
                     <p className="text-sm leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
                     <p className="text-[11px] text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>

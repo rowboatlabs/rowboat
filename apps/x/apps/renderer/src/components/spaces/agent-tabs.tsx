@@ -144,8 +144,8 @@ export function Tag({ children, tone = 'muted', title }: { children: ReactNode; 
             className={cn(
                 'shrink-0 rounded border px-1.5 text-[10px] leading-4 whitespace-nowrap',
                 tone === 'muted' && 'border-border text-muted-foreground',
-                tone === 'warn' && 'border-amber-600/50 text-amber-700 dark:text-amber-400',
-                tone === 'accent' && 'border-current text-[var(--rowboat-link)]',
+                tone === 'warn' && 'border-warning/50 text-warning',
+                tone === 'accent' && 'border-current text-link',
             )}
         >
             {children}
@@ -161,7 +161,7 @@ export function RowAction({ children, onClick, disabled, pressed, className }: {
             disabled={disabled}
             onClick={onClick}
             {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
-            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', className)}
+            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-success/10 text-success', className)}
         >
             {children}
         </button>

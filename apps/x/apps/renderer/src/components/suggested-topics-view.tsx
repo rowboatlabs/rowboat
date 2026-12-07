@@ -94,7 +94,7 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
         type="button"
         onClick={onTrack}
         disabled={isRemoving}
-        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isRemoving ? (
           <>

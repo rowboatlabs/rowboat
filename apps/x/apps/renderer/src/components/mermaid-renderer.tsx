@@ -60,7 +60,7 @@ export function MermaidRenderer({ source, className }: MermaidRendererProps) {
   if (error) {
     return (
       <div className={className}>
-        <div style={{ color: 'var(--destructive, #ef4444)', fontSize: 12, marginBottom: 4 }}>
+        <div style={{ color: 'var(--destructive)', fontSize: 12, marginBottom: 4 }}>
           Invalid mermaid syntax
         </div>
         <pre style={{ fontSize: 12, opacity: 0.7, whiteSpace: 'pre-wrap', margin: 0 }}>

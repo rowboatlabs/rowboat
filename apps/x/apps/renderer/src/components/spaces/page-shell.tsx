@@ -29,7 +29,7 @@ export function SpacesPage({ label, title, count, subtitle, actions, toolbar, cl
                             {title}
                             {count !== undefined && <span className="text-base font-normal tabular-nums text-muted-foreground">{count}</span>}
                         </h1>
-                        {subtitle && <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">{subtitle}</p>}
+                        {subtitle && <p className="mt-1 text-sm text-ink-secondary">{subtitle}</p>}
                     </div>
                     {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
                 </header>
@@ -48,7 +48,7 @@ export function FilterTabs<T extends string>({ label, value, options, onChange }
     onChange: (value: T) => void
 }) {
     return (
-        <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg bg-black/[0.05] p-0.5 [.dark_&]:bg-white/[0.06]">
+        <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
             {options.map((o) => (
                 <button
                     key={o.value}
@@ -58,7 +58,7 @@ export function FilterTabs<T extends string>({ label, value, options, onChange }
                     className={cn(
                         'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] transition-[color,background-color,box-shadow] duration-150',
                         value === o.value
-                            ? 'bg-white font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08)] [.dark_&]:bg-white/[0.1] [.dark_&]:shadow-none'
+                            ? 'bg-chip font-medium text-foreground shadow-xs'
                             : 'text-muted-foreground hover:text-foreground',
                     )}
                 >

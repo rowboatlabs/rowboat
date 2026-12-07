@@ -9,7 +9,7 @@
   --spaces-header: var(--rowboat-header);
   --spaces-pane-header: 48px;
   --spaces-radius: 8px;
-  --spaces-hover: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --spaces-hover: var(--accent);
   background: var(--background);
 }
 
@@ -38,7 +38,7 @@
   max-width: calc(round(down, calc(100% - var(--tail)), 1ch) + 0.5px);
 }
 
-.spaces-navigation { background: var(--rowboat-panel-soft); }
+.spaces-navigation { background: var(--ground-soft); }
 
 .spaces-collection-filter { padding: 4px 8px; border-radius: 4px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
 .spaces-collection-filter[aria-pressed="true"], .spaces-collection-filter:hover { color: var(--foreground); background: var(--accent); }
@@ -125,7 +125,7 @@
 /* Messages & motion — spaces redesign 2026-10-21 */
 /* The hover bar floats as a card: a soft shadow lifts it off the row. */
 .spaces-message-actions {
-  box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent), 0 1px 2px color-mix(in srgb, #000 10%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 .spaces-message { transition: background-color 120ms ease; }
 
@@ -149,7 +149,7 @@
   border-radius: 8px;
   transition: background-color 140ms ease, color 140ms ease;
 }
-.spaces-reply-link:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.spaces-reply-link:hover { background: var(--accent); }
 .spaces-reply-link[data-open] { background: color-mix(in srgb, var(--stream-link) 12%, transparent); }
 .spaces-reply-link-go {
   opacity: 0;
@@ -298,31 +298,13 @@
   .spaces-collapse { transition: none; }
 }
 
-/* The space graph (2026-11-12, harbor spec §8 Space graph). Six kinds of node
-   need six colours that stay apart in both themes, which the product palette
-   (black, one blue) does not have; they are scoped here and used nowhere else. */
+/* The space graph (2026-11-12, harbor spec §8 Space graph). Its six node
+   colours are the theme's data palette (--graph-*, styles/theme.css); the
+   edges and the halo behind a label are ink and paper. */
 .space-graph {
-  --graph-person: #d9480f;
-  --graph-agent: #d9930d;
-  --graph-topic: #2f6fde;
-  --graph-reference: #2b9a66;
-  --graph-code: #8e5bd0;
-  --graph-thread: #8d887e;
-  --graph-floor: #c2255c;
-  --graph-edge: rgba(0, 0, 0, 0.16);
-  --graph-edge-faint: rgba(0, 0, 0, 0.04);
+  --graph-edge: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --graph-edge-faint: color-mix(in srgb, var(--foreground) 4%, transparent);
   --graph-halo: color-mix(in srgb, var(--background) 82%, transparent);
-}
-.dark .space-graph {
-  --graph-person: #ff7a45;
-  --graph-agent: #f0b75a;
-  --graph-topic: #6ea0ff;
-  --graph-reference: #4cc38a;
-  --graph-code: #b08cf0;
-  --graph-thread: #8b877f;
-  --graph-floor: #f06595;
-  --graph-edge: rgba(255, 255, 255, 0.14);
-  --graph-edge-faint: rgba(255, 255, 255, 0.035);
 }
 .space-graph-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 .space-graph-dot[data-type='thread'] { border-radius: 2px; }
@@ -340,22 +322,22 @@
   --fc-classic-button-strong-border: var(--foreground);
   --fc-classic-button-outline: var(--border);
   --fc-classic-button-foreground: var(--background);
-  --fc-classic-primary: var(--stream-link, #1264a3);
-  --fc-classic-primary-foreground: #fff;
-  --fc-classic-event: color-mix(in srgb, var(--stream-link, #1264a3) 16%, var(--background));
+  --fc-classic-primary: var(--stream-link);
+  --fc-classic-primary-foreground: var(--on-color);
+  --fc-classic-event: color-mix(in srgb, var(--stream-link) 16%, var(--background));
   --fc-classic-event-contrast: var(--foreground);
-  --fc-classic-background-event: var(--stream-link, #1264a3);
+  --fc-classic-background-event: var(--stream-link);
   --fc-classic-background-event-opacity: 12%;
   --fc-classic-background-event-foreground-opacity: 50%;
-  --fc-classic-highlight: color-mix(in srgb, var(--stream-link, #1264a3) 12%, transparent);
-  --fc-classic-today: color-mix(in srgb, var(--stream-link, #1264a3) 6%, transparent);
-  --fc-classic-now: #e5484d;
+  --fc-classic-highlight: color-mix(in srgb, var(--stream-link) 12%, transparent);
+  --fc-classic-today: color-mix(in srgb, var(--stream-link) 6%, transparent);
+  --fc-classic-now: var(--destructive);
   --fc-classic-small-dot-width: 8px;
   --fc-classic-large-dot-width: 10px;
   --fc-classic-background: var(--background);
-  --fc-classic-faint: color-mix(in srgb, var(--foreground) 3%, transparent);
-  --fc-classic-muted: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --fc-classic-strong: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --fc-classic-faint: var(--fill-soft);
+  --fc-classic-muted: var(--muted);
+  --fc-classic-strong: var(--selected);
   --fc-classic-foreground: var(--foreground);
   --fc-classic-faint-foreground: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
   --fc-classic-muted-foreground: var(--muted-foreground);
@@ -387,30 +369,26 @@
    height so it can be read and clicked. */
 .space-calendar-block.is-start-only {
   background: var(--background) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 55%, transparent), inset 3px 0 0 0 var(--stream-link, #1264a3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link) 55%, transparent), inset 3px 0 0 0 var(--stream-link);
 }
 .space-calendar-block { cursor: pointer; }
 .space-calendar-block.is-past { opacity: 0.62; }
 
 /* The Spaces rail floats the same way when docked (2026-11-13): the same
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
-.rowboat-floating-rail {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
-    0 4px 16px rgb(0 0 0 / .08);
-}
+.rowboat-floating-rail { box-shadow: var(--rowboat-shadow-soft); }
 
 /* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
    word: the colours are the stream's own (link, alert, the "you" amber, success)
    and the dot never stands alone, so no status is told by colour only. */
 .space-task-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: var(--muted-foreground); }
 .space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
-.space-task-dot[data-status='in_progress'] { background: var(--stream-link, #1264a3); }
-.space-task-dot[data-status='blocked'] { background: var(--stream-alert, #e01e5a); }
-.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink, #97620f); }
-.space-task-dot[data-status='done'] { background: var(--rowboat-success, #2e7d32); }
+.space-task-dot[data-status='in_progress'] { background: var(--stream-link); }
+.space-task-dot[data-status='blocked'] { background: var(--stream-alert); }
+.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink); }
+.space-task-dot[data-status='done'] { background: var(--success); }
 /* A column lights while a card is dragged over it, so the drop has a target before it lands. */
-.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 35%, transparent); }
+.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link) 35%, transparent); }
 .space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
 .space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
 /* A task's description or result where only a few lines fit: its Markdown, cut
@@ -426,7 +404,7 @@
    its messages; the messages themselves have no frame. */
 /* The canvas and the sheet (2026-12-07, "warm grey" in rowboat): the rail sits
    flat on the warm canvas, and the conversation is one white sheet inset on it. */
-.spaces-canvas { background: var(--spaces-canvas); --rowboat-floating-bg: var(--spaces-canvas); }
+.spaces-canvas { background: var(--ground); --rowboat-floating-bg: var(--ground); }
 .spaces-canvas .rowboat-floating-rail { box-shadow: none; }
 .spaces-canvas .spaces-navigation { background: transparent; }
 .spaces-sheet {
@@ -434,7 +412,7 @@
   border-radius: 14px;
   overflow: hidden;
   background: var(--background);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent), 0 1px 3px rgb(0 0 0 / .04);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
 }
 .spaces-inline-card {
   margin: 18px var(--spaces-gutter) 0;
@@ -485,7 +463,7 @@
   margin-bottom: 4px;
   padding: 6px var(--spaces-card-inset);
   border-radius: 10px;
-  background: var(--spaces-band);
+  background: var(--muted);
   box-shadow: 0 -6px 0 6px var(--background);
 }
 .spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
@@ -498,8 +476,8 @@
   box-shadow: inset 3px 0 0 var(--stream-link), 0 -6px 0 6px var(--background);
 }
 /* A soft pill (2026-12-07): the run's Reply, on the band's grey rather than outlined. */
-.spaces-soft-pill { background: var(--spaces-band); }
-.spaces-soft-pill:hover { background: color-mix(in srgb, var(--foreground) 8%, var(--spaces-band)); }
+.spaces-soft-pill { background: var(--muted); }
+.spaces-soft-pill:hover { background: linear-gradient(var(--accent), var(--accent)) var(--muted); }
 
 /* The inline view's reply target (2026-12-05; flat 2026-12-07): the band the
    conversation's run wears in the stream, above the box. */
@@ -518,7 +496,7 @@
    rest, white with its outline while you type. Asking Rowboat keeps its own ring. */
 .spaces-surface .spaces-composer-frame:not(.is-asking) {
   border-color: transparent;
-  background: var(--spaces-soft-fill);
+  background: var(--fill-soft);
 }
 .spaces-surface .spaces-composer-frame:not(.is-asking):focus-within {
   border-color: color-mix(in srgb, var(--foreground) 22%, var(--background));

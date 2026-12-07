@@ -197,8 +197,8 @@ export function UnifiedDiff({ unified }: { unified: string }) {
                             'px-2.5',
                             kind === 'meta' && 'text-muted-foreground/70',
                             kind === 'hunk' && 'bg-muted/60 text-muted-foreground',
-                            kind === 'add' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-                            kind === 'del' && 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+                            kind === 'add' && 'bg-success/10 text-success',
+                            kind === 'del' && 'bg-destructive/10 text-destructive',
                             kind === 'ctx' && 'text-foreground/80',
                         )}
                     >

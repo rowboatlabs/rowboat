@@ -70,7 +70,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
     const open = () => window.open(preview.url)
     const showImage = !!preview.imageUrl && !imageFailed
     return (
-        <div className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5 rounded-xl border border-border bg-foreground/[0.03] p-3 transition-colors hover:border-foreground/15 hover:bg-foreground/[0.055]">
+        <div className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5 rounded-xl border border-border bg-fill-soft p-3 transition-colors hover:border-foreground/15 hover:bg-accent">
             <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
                 <div className="flex items-center gap-1.5">
                     {preview.favicon && !faviconFailed ? (

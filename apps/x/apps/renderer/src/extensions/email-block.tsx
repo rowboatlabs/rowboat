@@ -43,15 +43,15 @@ function getInitial(from: string): string {
   return (name[0] || '?').toUpperCase()
 }
 
-const GMAIL_AVATAR_COLORS = [
-  '#1a73e8', '#e8453c', '#34a853', '#8430ce', '#f29900',
-  '#00796b', '#c62828', '#1565c0', '#6a1b9a', '#2e7d32',
-]
+// One of the theme's eight identity hues per sender, by the same hash as the
+// email view, so a sender looks alike in both; an unknown sender is neutral
+// (2026-12-07, consistent-ui theme).
+const UNKNOWN_SENDER_COLOR = 'var(--muted-foreground)'
 
 function avatarColor(from: string): string {
   let hash = 0
   for (let i = 0; i < from.length; i++) hash = (hash * 31 + from.charCodeAt(i)) >>> 0
-  return GMAIL_AVATAR_COLORS[hash % GMAIL_AVATAR_COLORS.length]
+  return `var(--identity-${(hash % 8) + 1})`
 }
 
 declare global {
@@ -118,7 +118,7 @@ function EmailExpandedBody({
     : null
 
   const initial = config.from ? getInitial(config.from) : '?'
-  const color = config.from ? avatarColor(config.from) : '#5f6368'
+  const color = config.from ? avatarColor(config.from) : UNKNOWN_SENDER_COLOR
   const hasDraft = !!config.draft_response
 
   return (
@@ -260,7 +260,7 @@ function EmailsBlockView({ node, deleteNode }: {
             const isExpanded = expandedIndex === i
             const senderName = email.from ? extractName(email.from) : 'Unknown'
             const initial = email.from ? getInitial(email.from) : '?'
-            const color = email.from ? avatarColor(email.from) : '#5f6368'
+            const color = email.from ? avatarColor(email.from) : UNKNOWN_SENDER_COLOR
             const snippet = email.summary
               || (email.latest_email ? email.latest_email.slice(0, 100).replace(/\s+/g, ' ').trim() : '')
 
@@ -389,13 +389,13 @@ function EmailBlockView({ node, deleteNode, updateAttributes }: {
 
   const senderName = config.from ? extractName(config.from) : 'Unknown'
   const initial = config.from ? getInitial(config.from) : '?'
-  const color = config.from ? avatarColor(config.from) : '#5f6368'
+  const color = config.from ? avatarColor(config.from) : UNKNOWN_SENDER_COLOR
   const snippet = config.summary
     || (config.latest_email ? config.latest_email.slice(0, 120).replace(/\s+/g, ' ').trim() : '')
 
   return (
     <NodeViewWrapper className="email-block-wrapper" data-type="email-block">
-      <div className="email-block-card email-block-card-gmail" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="email-block-card" onMouseDown={(e) => e.stopPropagation()}>
         <button className="email-block-delete" onClick={deleteNode} aria-label="Delete email block"><X size={14} /></button>
 
         <div

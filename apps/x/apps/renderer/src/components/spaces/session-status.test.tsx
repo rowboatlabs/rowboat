@@ -21,12 +21,12 @@ describe('SessionPill', () => {
         listing = { status: 'working' }
         render(<SessionPill orgId="org" message={root()} />)
         expect(screen.getByRole('img', { name: 'Session, working' })).toHaveTextContent('Session')
-        expect(dot().className).toContain('bg-emerald-500')
+        expect(dot().className).toContain('bg-success')
         cleanup()
         listing = { status: 'needs_you' }
         render(<SessionPill orgId="org" message={root()} />)
         expect(screen.getByRole('img', { name: 'Session, needs you' })).toBeInTheDocument()
-        expect(dot().className).toContain('bg-amber-500')
+        expect(dot().className).toContain('bg-warning')
     })
 
     it('is grey for someone else\'s, and says Ended once archived', () => {

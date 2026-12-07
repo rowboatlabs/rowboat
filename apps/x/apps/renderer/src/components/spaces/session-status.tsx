@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 export function ThreadStatusDot({ status, className }: { status: spaces.ThreadStatus; className?: string }) {
     return <span aria-hidden title={threadStatusLabel(status)}
         className={cn('inline-block size-2 shrink-0 rounded-full',
-            status === 'needs_you' ? 'bg-amber-500' : status === 'working' ? 'animate-pulse bg-emerald-500' : 'bg-muted-foreground/40',
+            status === 'needs_you' ? 'bg-warning' : status === 'working' ? 'animate-pulse bg-success' : 'bg-muted-foreground/40',
             className)} />
 }
 

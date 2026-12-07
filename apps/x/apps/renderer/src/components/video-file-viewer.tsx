@@ -41,7 +41,8 @@ export function VideoFileViewer({ path }: VideoFileViewerProps) {
   }
 
   return (
-    <div className="flex h-full w-full items-center justify-center bg-black">
+    // The letterbox around a video stays dark in either appearance, as a player's does (2026-12-07, consistent-ui theme).
+    <div className="dark flex h-full w-full items-center justify-center bg-ground">
       <video
         key={path}
         src={src}

@@ -637,7 +637,7 @@ export function ProductTour({
             width: spot.width,
             height: spot.height,
             borderRadius: spot.round ? 9999 : 14,
-            boxShadow: '0 0 0 200vmax rgba(7, 14, 26, 0.52)',
+            boxShadow: '0 0 0 200vmax var(--scrim)',
             transition: `all 0.9s ${GLIDE_EASING}`,
           }}
         />

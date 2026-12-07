@@ -53,8 +53,10 @@ export function ScreenPointerOverlay() {
   // on screen; clamp isn't needed vertically (the chip is dot-centered).
   const labelOnLeft = state.x > 0.62
 
+  // `dark`: the label is drawn over the user's screen, not the app, so it
+  // keeps the dark palette in either appearance (2026-12-07, theme migration).
   return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none select-none">
+    <div className="dark fixed inset-0 overflow-hidden pointer-events-none select-none">
       <style>{`
         @keyframes sp-ping {
           0% { transform: scale(0.5); opacity: 0.9; }
@@ -86,8 +88,8 @@ export function ScreenPointerOverlay() {
               height: 44,
               left: -22,
               top: -22,
-              border: '3px solid rgba(239, 68, 68, 0.85)',
-              boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)',
+              border: '3px solid color-mix(in srgb, var(--pointer) 85%, transparent)',
+              boxShadow: '0 0 6px color-mix(in srgb, var(--pointer) 50%, transparent)',
               animation: `sp-ping 1.6s cubic-bezier(0, 0, 0.2, 1) ${delay}s infinite`,
             }}
           />
@@ -99,15 +101,15 @@ export function ScreenPointerOverlay() {
             height: 16,
             left: -8,
             top: -8,
-            background: '#ef4444',
-            border: '2.5px solid #ffffff',
-            boxShadow: '0 0 10px rgba(239, 68, 68, 0.9), 0 1px 4px rgba(0, 0, 0, 0.45)',
+            background: 'var(--pointer)',
+            border: '2.5px solid var(--on-color)',
+            boxShadow: '0 0 10px color-mix(in srgb, var(--pointer) 90%, transparent), 0 1px 4px color-mix(in srgb, var(--shadow-color) 45%, transparent)',
             animation: 'sp-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)',
           }}
         />
         {state.label ? (
           <span
-            className="absolute whitespace-nowrap rounded-full"
+            className="absolute whitespace-nowrap rounded-full border border-input bg-background/[0.92] text-foreground shadow-[var(--rowboat-shadow-soft)]"
             style={{
               top: 0,
               ...(labelOnLeft ? { right: 22 } : { left: 22 }),
@@ -116,12 +118,8 @@ export function ScreenPointerOverlay() {
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               padding: '5px 12px',
-              background: 'rgba(23, 23, 23, 0.92)',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              color: '#ffffff',
               fontSize: 13,
               fontWeight: 500,
-              boxShadow: '0 2px 10px rgba(0, 0, 0, 0.4)',
               animation: 'sp-label-in 0.25s ease-out',
             }}
           >

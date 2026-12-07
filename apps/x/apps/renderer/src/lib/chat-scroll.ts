@@ -144,8 +144,10 @@ export interface ChatScrollOptions {
  * the Web Animations API is missing, e.g. jsdom). */
 function flashRow(row: HTMLElement): void {
   if (typeof row.animate !== 'function') return
+  // The theme's --flash, resolved: an animation keyframe needs a value.
+  const flash = getComputedStyle(row).getPropertyValue('--flash').trim() || 'transparent'
   row.animate(
-    [{ backgroundColor: 'rgba(250, 204, 21, 0.3)' }, { backgroundColor: 'transparent' }],
+    [{ backgroundColor: flash }, { backgroundColor: 'transparent' }],
     { duration: 1800, easing: 'ease-out' }
   )
 }

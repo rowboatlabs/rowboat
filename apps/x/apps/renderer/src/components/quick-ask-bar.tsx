@@ -116,28 +116,23 @@ type PopoutAction =
   | 'end-call'
   | 'expand'
 
-// The card's chip recipe, in both skins: a translucent tint of the OPPOSITE
-// ink over a translucent card. Tokens can't say that — `bg-accent` is a flat
-// colour, and flattening these would cost the card the frosted look it is
-// built on — so the pairs are spelled out, once, here.
+// The card's chip recipe, spelled out once here: a faint rest fill, the
+// selected wash on hover and when on, a hairline ring that firms up when on.
+// Theme roles in both skins (2026-12-07, theme migration); the rest fill is
+// fill-soft rather than muted because the selected wash is translucent ink,
+// and over muted a hover would barely show in the light skin.
 //
 // Surface and resting ink are separate because the labelled destination chip
 // rests a shade darker than the icon-only buttons beside it. Only that
-// resting shade differs, so the hover and dark inks stay with the surface.
+// resting shade differs, so the hover ink stays with the surface.
 // The ring WIDTH (`ring-1 ring-inset`) stays at each call site — those
 // controls differ in shape, not in colour.
-const CHIP_SURFACE =
-  'active:scale-95 bg-black/[0.04] ring-black/10 hover:bg-black/[0.08] hover:text-neutral-900' +
-  ' dark:bg-white/[0.06] dark:ring-white/10 dark:hover:bg-white/[0.12] dark:hover:text-neutral-100'
-const CHIP_INK = 'text-neutral-500 dark:text-neutral-400'
-const CHIP_INK_LABELLED = 'text-neutral-600 dark:text-neutral-400'
+const CHIP_SURFACE = 'active:scale-95 bg-fill-soft ring-border hover:bg-selected hover:text-foreground'
+const CHIP_INK = 'text-muted-foreground'
+const CHIP_INK_LABELLED = 'text-ink-secondary'
 const CHIP_IDLE = `${CHIP_SURFACE} ${CHIP_INK}`
-const CHIP_ACTIVE =
-  'active:scale-95 bg-black/[0.08] text-neutral-900 ring-black/15' +
-  ' dark:bg-white/[0.12] dark:text-neutral-100 dark:ring-white/20'
-const CHIP_DISABLED =
-  'cursor-default bg-black/[0.04] text-neutral-300 ring-black/5' +
-  ' dark:bg-white/[0.04] dark:text-neutral-600 dark:ring-white/5'
+const CHIP_ACTIVE = 'active:scale-95 bg-selected text-foreground ring-input'
+const CHIP_DISABLED = 'cursor-default bg-fill-soft text-ink-faint ring-border/50'
 
 /**
  * Content of the companion window (global ⌥⇧Space — see main's quick-ask.ts).
@@ -665,16 +660,16 @@ export function QuickAskBar() {
         data-qa-passthrough
         className={`relative min-w-0 flex-1 ${card.exiting ? 'qa-card-out pointer-events-none' : 'qa-card-in'}`}
       >
-      {/* Near-white card with a hairline dark border in light; near-black
-          with a hairline light one in dark. #810 introduced the light skin as
-          the only skin — it follows the app's theme setting now (see
-          useWindowTheme above). The window's native shadow is off (it would
-          outline the whole transparent frame) — the card draws its own, and
-          draws it heavier in dark, where a soft grey haze would just vanish
-          into whatever is behind the window. */}
-      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-[26px] border border-black/10 bg-white/[0.97] text-neutral-900 shadow-[0_12px_32px_rgba(0,0,0,0.18),0_2px_10px_rgba(0,0,0,0.10)] dark:border-white/15 dark:bg-neutral-900/[0.97] dark:text-neutral-100 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]">
+      {/* A paper card edged by the theme's floating shadow, whose 1px ring is
+          the hairline (2026-12-07, theme migration). #810 introduced the
+          light skin as the only skin — it follows the app's theme setting now
+          (see useWindowTheme above). The window's native shadow is off (it
+          would outline the whole transparent frame) — the card draws its
+          own, which the theme makes heavier in dark, where a soft grey haze
+          would just vanish into whatever is behind the window. */}
+      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-[26px] bg-background/[0.97] text-foreground shadow-[var(--rowboat-shadow)]">
         {/* The card is a drag handle, like the mascot: every bit of bare
-            surface — the border, the gutters around the action strip, the
+            surface — the edge, the gutters around the action strip, the
             frame around the composer — picks the Skipper up. The CONTROLS
             punch holes in it (noDragRegion below): Electron makes children
             draggable unless they opt out, so each chip, the response panel
@@ -686,19 +681,17 @@ export function QuickAskBar() {
             utilities layer — layered !important outranks any override we
             write, and with the variable undefined it computed to transparent
             (the washed-out grey). Supplying the variable lets THEIR rule
-            paint the charcoal. */}
+            paint the charcoal. The markdown is scoped `.dark` (PANEL_PROSE),
+            so these roles are the dark palette's in either skin: the block is
+            the dark muted fill, edged from the light side because a dark
+            hairline on a dark card is an invisible one. */}
         <style>{`
           .qa-card [data-streamdown="code-block-body"] {
-            --shiki-dark-bg: #202124;
-            background-color: #202124;
+            --shiki-dark-bg: var(--muted);
+            background-color: var(--muted);
           }
           .qa-card [data-streamdown="code-block"] {
-            border-color: rgba(0, 0, 0, 0.3) !important;
-          }
-          /* Same charcoal block, but a dark hairline on a dark card is an
-             invisible one — the edge has to come from the light side. */
-          .dark .qa-card [data-streamdown="code-block"] {
-            border-color: rgba(255, 255, 255, 0.15) !important;
+            border-color: var(--input) !important;
           }
         `}</style>
         {/* Action strip: the logo (the thinking beacon — it glows while a
@@ -706,7 +699,7 @@ export function QuickAskBar() {
             the answer will land); window actions, the device controls
             (share, talk/stop) and the small ✕ dismiss on the right. */}
         <div className="flex items-center gap-2 px-4 pt-3">
-          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-[11px] text-neutral-700 dark:text-neutral-200 ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
+          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-[11px] text-foreground ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
             <MascotFaceIcon size={24} />
           </span>
           {/* Destination chip: WHICH chat this session is continuing — click
@@ -723,7 +716,7 @@ export function QuickAskBar() {
                   >
                     <MessageCircle className="h-3 w-3 shrink-0" />
                     <span className="max-w-[220px] truncate">{chatContext?.activeTitle ?? 'New chat'}</span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
+                    <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
@@ -816,7 +809,7 @@ export function QuickAskBar() {
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${
                   callState.speakerMuted
                     ? CHIP_IDLE
-                    : 'bg-sky-500/15 text-sky-700 ring-sky-500/30 dark:bg-sky-400/20 dark:text-sky-300 dark:ring-sky-400/30'
+                    : 'bg-voice/15 text-voice ring-voice/30'
                 }`}
               >
                 {callState.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -857,7 +850,7 @@ export function QuickAskBar() {
                 style={noDragRegion}
                 onClick={() => sendAction('end-call')}
                 aria-label="End the voice session and close"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-neutral-400 transition hover:bg-red-500/10 hover:text-red-600 active:scale-95 dark:text-neutral-500 dark:hover:bg-red-400/10 dark:hover:text-red-400"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive active:scale-95"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -870,10 +863,10 @@ export function QuickAskBar() {
           <div
             ref={panelScrollRef}
             style={noDragRegion}
-            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-sm leading-relaxed text-neutral-800 dark:text-neutral-200"
+            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-sm leading-relaxed text-foreground"
           >
             {showHistory && historyData === null && (
-              <div className="mb-2 animate-pulse text-xs text-neutral-400">Loading history…</div>
+              <div className="mb-2 animate-pulse text-xs text-muted-foreground">Loading history…</div>
             )}
             {/* Peeked history and the live exchange are the SAME two turn
                 shapes in the same order — the only thing between them is the
@@ -884,7 +877,7 @@ export function QuickAskBar() {
             {showHistory && earlierItems !== null && (
               <div className="mb-1">
                 {earlierItems.length === 0 ? (
-                  <div className="mb-2 text-xs text-neutral-400">No earlier messages in this chat.</div>
+                  <div className="mb-2 text-xs text-muted-foreground">No earlier messages in this chat.</div>
                 ) : (
                   earlierItems.map((m, i) =>
                     m.role === 'user' ? (
@@ -908,7 +901,7 @@ export function QuickAskBar() {
                    footer status lane is gone): the running activity as
                    shimmer text behind a slow spinner. */
                 <span className="flex items-center gap-2">
-                  <Loader className="qa-spin h-3.5 w-3.5 flex-none text-sky-500 dark:text-sky-400" />
+                  <Loader className="qa-spin h-3.5 w-3.5 flex-none text-voice" />
                   <span className="qa-shimmer font-medium">{panelStatusText}</span>
                 </span>
               )
@@ -985,7 +978,7 @@ export function QuickAskBar() {
               type="button"
               onClick={() => requestCollapsed(true)}
               aria-label="Tuck the text away"
-              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-white text-neutral-500 shadow-[0_2px_8px_rgba(0,0,0,0.15)] transition hover:translate-x-0.5 hover:bg-neutral-50 hover:text-neutral-900 active:scale-90 dark:border-white/15 dark:bg-neutral-800 dark:text-neutral-400 dark:shadow-[0_2px_8px_rgba(0,0,0,0.5)] dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
+              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-[var(--rowboat-shadow-soft)] transition hover:translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
             >
               <ChevronsRight className="h-3.5 w-3.5" />
             </button>
@@ -1014,10 +1007,10 @@ export function QuickAskBar() {
 }
 
 const STATUS_DISPLAY: Record<NonNullable<CallState['status']>, { label: string; dotClass: string }> = {
-  idle: { label: `Hold ${PTT_LABEL} to talk`, dotClass: 'bg-neutral-500' },
-  listening: { label: 'Listening', dotClass: 'bg-[var(--rowboat-success)] animate-pulse' },
-  thinking: { label: 'Thinking…', dotClass: 'bg-amber-400' },
-  speaking: { label: 'Speaking', dotClass: 'bg-sky-400 animate-pulse' },
+  idle: { label: `Hold ${PTT_LABEL} to talk`, dotClass: 'bg-muted-foreground' },
+  listening: { label: 'Listening', dotClass: 'bg-success animate-pulse' },
+  thinking: { label: 'Thinking…', dotClass: 'bg-progress' },
+  speaking: { label: 'Speaking', dotClass: 'bg-voice animate-pulse' },
 }
 
 /**
@@ -1216,8 +1209,8 @@ const COMPANION_MOTION_CSS = `
     100% { background-position: -200% 0; }
   }
   @keyframes qa-glow {
-    0%, 100% { box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16), 0 0 12px rgba(14, 165, 233, 0.28); }
-    50% { box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.30), 0 0 22px rgba(14, 165, 233, 0.52); }
+    0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--voice) 16%, transparent), 0 0 12px color-mix(in srgb, var(--voice) 28%, transparent); }
+    50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--voice) 30%, transparent), 0 0 22px color-mix(in srgb, var(--voice) 52%, transparent); }
   }
   @keyframes qa-spin-slow {
     to { transform: rotate(360deg); }
@@ -1245,42 +1238,38 @@ const COMPANION_MOTION_CSS = `
   .qa-wave-bar { animation: qa-wave 1.05s ease-in-out infinite; }
   .qa-speak-bar { animation: qa-speak 1.2s ease-in-out infinite; }
   .qa-shimmer {
-    background-image: linear-gradient(90deg, #9ca3af 25%, #303030 50%, #9ca3af 75%);
+    background-image: linear-gradient(90deg, var(--muted-foreground) 25%, var(--foreground) 50%, var(--muted-foreground) 75%);
     background-size: 200% 100%;
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: qa-shim 1.6s linear infinite;
   }
-  html.dark .qa-shimmer {
-    background-image: linear-gradient(90deg, #6b7280 25%, #e5e5e5 50%, #6b7280 75%);
-  }
   .qa-spin { animation: qa-spin-slow 2.4s linear infinite; }
   .qa-logo-glow { animation: qa-glow 1.8s ease-in-out infinite; }
   /* Animate only the halo: the icon and its clickable bounds stay still. */
-  .qa-dock-logo { position: relative; --qa-halo-rgb: 23 23 23; }
-  html.dark .qa-dock-logo { --qa-halo-rgb: 229 229 229; }
+  .qa-dock-logo { position: relative; }
   .qa-dock-logo::after {
     content: ''; position: absolute; inset: 0; border-radius: 50%;
     pointer-events: none; border: 1.5px solid transparent;
   }
   .qa-dock-logo[data-status="listening"]::after {
-    border: 2px solid rgb(var(--qa-halo-rgb));
-    box-shadow: 0 0 6px rgb(var(--qa-halo-rgb) / 30%);
+    border: 2px solid var(--foreground);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--foreground) 30%, transparent);
     animation: qa-dock-listening 1.4s ease-in-out infinite;
   }
   .qa-dock-logo[data-status="listening"]::before {
     content: ''; position: absolute; inset: 0; border-radius: 50%;
-    pointer-events: none; border: 1px solid rgb(var(--qa-halo-rgb));
+    pointer-events: none; border: 1px solid var(--foreground);
     animation: qa-dock-listening-ripple 1.4s ease-out infinite;
   }
   .qa-dock-logo[data-status="thinking"]::after {
-    border-top-color: rgb(var(--qa-halo-rgb)); border-right-color: rgb(var(--qa-halo-rgb));
+    border-top-color: var(--foreground); border-right-color: var(--foreground);
     animation: qa-spin-slow 2.4s linear infinite;
   }
   .qa-speech-crests {
     position: absolute; inset: -5px; width: 44px; height: 44px;
-    pointer-events: none; color: rgb(var(--qa-halo-rgb));
+    pointer-events: none; color: var(--foreground);
   }
   .qa-speech-crest {
     transform-box: fill-box; transform-origin: center;
@@ -1293,11 +1282,11 @@ const COMPANION_MOTION_CSS = `
   @keyframes qa-dock-listening {
     0%, 100% {
       opacity: 0.45; transform: scale(0.9);
-      box-shadow: 0 0 3px rgb(var(--qa-halo-rgb) / 15%);
+      box-shadow: 0 0 3px color-mix(in srgb, var(--foreground) 15%, transparent);
     }
     50% {
       opacity: 1; transform: scale(1.12);
-      box-shadow: 0 0 0 2px rgb(var(--qa-halo-rgb) / 18%), 0 0 14px rgb(var(--qa-halo-rgb) / 65%);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 18%, transparent), 0 0 14px color-mix(in srgb, var(--foreground) 65%, transparent);
     }
   }
   @keyframes qa-dock-listening-ripple {
@@ -1354,17 +1343,17 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
  * `.dark` is scoped to the markdown only: shiki's token colors key off a
  * .dark ancestor, so this flips code to its dark palette (matching the
  * charcoal block bg) whichever skin the card is wearing — the code block is
- * charcoal in both. It does NOT darken the surrounding panel: the prose
- * classes are explicit, and Tailwind's `dark:` needs a .dark ANCESTOR, so
- * the class sitting on this very element doesn't trigger the dark half of
- * the pairs in it.
+ * charcoal in both. It does NOT darken the surrounding panel: text
+ * inherits the panel's ink. But every theme role inside resolves to the
+ * dark palette in both skins, so the inline-code chip can't name one
+ * (bg-muted would be charcoal on the light card); it tints the inherited
+ * ink instead, which comes from outside the scope (2026-12-07, theme
+ * migration).
  */
 const PANEL_PROSE =
   'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
   ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-[11px] [&_code]:text-[11px]' +
-  ' [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-black/[0.06] [&_:not(pre)>code]:px-1' +
-  ' [&_:not(pre)>code]:text-neutral-800 dark:[&_:not(pre)>code]:bg-white/[0.10]' +
-  ' dark:[&_:not(pre)>code]:text-neutral-200'
+  ' [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 
 function AssistantTurn({ children }: { children: string }) {
   return <Streamdown className={PANEL_PROSE}>{children}</Streamdown>
@@ -1378,7 +1367,7 @@ function AssistantTurn({ children }: { children: string }) {
 function UserTurn({ children }: { children: string }) {
   return (
     <div className="mt-3 mb-2 flex justify-end first:mt-0">
-      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-black/[0.06] px-2.5 py-1.5 text-left text-sm text-neutral-700 dark:bg-white/[0.10] dark:text-neutral-200">
+      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-2.5 py-1.5 text-left text-sm text-foreground">
         {children}
       </span>
     </div>
@@ -1388,10 +1377,10 @@ function UserTurn({ children }: { children: string }) {
 /** Hairline rule with a word in it — where the peeked past stops. */
 function TurnDivider({ children }: { children: React.ReactNode }) {
   return (
-    <div className="my-2 flex items-center gap-2 text-[10px] uppercase tracking-wider text-neutral-400">
-      <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+    <div className="my-2 flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+      <span className="h-px flex-1 bg-border" />
       {children}
-      <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+      <span className="h-px flex-1 bg-border" />
     </div>
   )
 }
@@ -1467,12 +1456,12 @@ function PinnedPill({
 
   return (
     <div
-      className="dark relative flex h-screen w-screen select-none flex-col gap-1.5 overflow-hidden rounded-2xl bg-neutral-900 p-1.5 text-white ring-1 ring-inset ring-white/10"
+      className="dark relative flex h-screen w-screen select-none flex-col gap-1.5 overflow-hidden rounded-2xl bg-ground p-1.5 text-foreground ring-1 ring-inset ring-border"
       style={dragRegion}
     >
       <div className="flex min-h-0 flex-1 gap-1.5">
         {!voiceOnly && (
-        <div className="relative flex-1 overflow-hidden rounded-lg bg-neutral-800">
+        <div className="relative flex-1 overflow-hidden rounded-lg bg-background">
           {state.cameraOn ? (
             <video
               ref={videoRef}
@@ -1483,32 +1472,32 @@ function PinnedPill({
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-700 text-neutral-400">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <User className="h-6 w-6" />
               </span>
             </div>
           )}
-          <span className="absolute bottom-1 left-1.5 rounded bg-black/50 px-1 py-px text-[10px] text-white">
+          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-[10px] text-foreground">
             You
           </span>
           {/* Persistent consent badge — the user must always be able to see
               at a glance that their screen is going out. Muted pauses frame
               capture while keeping the share stream open, so say so. */}
           {state.screenSharing && (
-            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
-              <span className={`block h-1.5 w-1.5 rounded-full bg-white ${state.micMuted ? '' : 'animate-pulse'}`} />
+            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-voice/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color">
+              <span className={`block h-1.5 w-1.5 rounded-full bg-on-color ${state.micMuted ? '' : 'animate-pulse'}`} />
               {state.micMuted ? 'Sharing paused' : 'Sharing screen'}
             </span>
           )}
           {state.micMuted && (
-            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-red-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color">
               <MicOff className="h-2.5 w-2.5" />
               Muted
             </span>
           )}
         </div>
         )}
-        <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-neutral-800">
+        <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-background">
           <style>{`
             @keyframes listen-ring {
               0% { transform: scale(0.72); opacity: 0.9; }
@@ -1521,11 +1510,11 @@ function PinnedPill({
           {!state.micMuted && (state.status === 'listening' || state.pttLocked) && (
             <>
               <span
-                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-[var(--rowboat-success)]/90"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-success/90"
                 style={{ width: 88, height: 88, marginLeft: -44, marginTop: -44, animation: 'listen-ring 1.5s cubic-bezier(0, 0, 0.2, 1) infinite' }}
               />
               <span
-                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-[var(--rowboat-success)]/90"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-success/90"
                 style={{ width: 88, height: 88, marginLeft: -44, marginTop: -44, animation: 'listen-ring 1.5s cubic-bezier(0, 0, 0.2, 1) 0.5s infinite' }}
               />
             </>
@@ -1538,21 +1527,21 @@ function PinnedPill({
             size={voiceOnly ? 96 : 84}
             hat="cowboy"
           />
-          <span className="absolute bottom-1 left-1.5 rounded bg-black/50 px-1 py-px text-[10px] text-white">
+          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-[10px] text-foreground">
             Rowboat
           </span>
           {statusDisplay && (
-            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-scrim px-1.5 py-0.5 text-[10px] font-medium text-foreground">
               {/* Muted overrides the listening/PTT states — the green pulse
                   (or the "hold to talk" invite) would be a lie. */}
               {state.micMuted && (state.status === 'listening' || state.status === 'idle') ? (
                 <>
-                  <span className="block h-1.5 w-1.5 rounded-full bg-red-500" />
+                  <span className="block h-1.5 w-1.5 rounded-full bg-destructive" />
                   Muted
                 </>
               ) : state.pttLocked ? (
                 <>
-                  <span className="block h-1.5 w-1.5 rounded-full bg-[var(--rowboat-success)] animate-pulse" />
+                  <span className="block h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
                   Hands-free
                 </>
               ) : (
@@ -1567,7 +1556,7 @@ function PinnedPill({
             <button
               type="button"
               onClick={() => sendAction('stop-speaking')}
-              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-red-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-red-500"
+              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-[10px] font-medium text-on-color hover:bg-destructive"
               style={noDragRegion}
               aria-label="Stop the assistant"
               title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
@@ -1595,8 +1584,8 @@ function PinnedPill({
           disabled={state.micMuted}
           className={`flex h-6 select-none items-center gap-1 rounded-full px-2 text-[10px] font-medium transition-colors ${
             state.status === 'listening' || state.pttLocked
-              ? 'bg-[var(--rowboat-success)] text-white hover:bg-[var(--rowboat-success)]/85'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
+              ? 'bg-success text-on-color hover:bg-success/85'
+              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
           } ${state.micMuted ? 'opacity-50' : ''}`}
           aria-label={`Hold to talk — or hold the ${PTT_LABEL} key from any app`}
           title={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
@@ -1609,8 +1598,8 @@ function PinnedPill({
           onClick={() => sendAction('toggle-mic')}
           className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
             state.micMuted
-              ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
+              ? 'bg-destructive text-on-color hover:bg-destructive/90'
+              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
           }`}
           aria-label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
           title={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
@@ -1622,8 +1611,8 @@ function PinnedPill({
           onClick={() => sendAction('toggle-speaker')}
           className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
             state.speakerMuted
-              ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
+              ? 'bg-destructive text-on-color hover:bg-destructive/90'
+              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
           }`}
           aria-label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
           title={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
@@ -1635,8 +1624,8 @@ function PinnedPill({
           onClick={() => sendAction('toggle-camera')}
           className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
             state.cameraOn
-              ? 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-              : 'bg-red-600 text-white hover:bg-red-500'
+              ? 'bg-secondary text-foreground/90 hover:bg-secondary/80'
+              : 'bg-destructive text-on-color hover:bg-destructive/90'
           }`}
           aria-label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
           title={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
@@ -1648,8 +1637,8 @@ function PinnedPill({
           onClick={() => sendAction('toggle-share')}
           className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
             state.screenSharing
-              ? 'bg-sky-600 text-white hover:bg-sky-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
+              ? 'bg-voice text-on-color hover:bg-voice/85'
+              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
           }`}
           aria-label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
           title={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
@@ -1659,7 +1648,7 @@ function PinnedPill({
         <button
           type="button"
           onClick={() => sendAction('end-call')}
-          className="flex h-6 w-8 items-center justify-center rounded-full bg-red-600 text-white transition-colors hover:bg-red-500"
+          className="flex h-6 w-8 items-center justify-center rounded-full bg-destructive text-on-color transition-colors hover:bg-destructive/90"
           aria-label="End call"
           title="End call"
         >
@@ -1668,7 +1657,7 @@ function PinnedPill({
         <button
           type="button"
           onClick={() => sendAction('expand')}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-700 text-white/90 transition-colors hover:bg-neutral-600"
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
           aria-label="Expand to full screen (stops screen sharing)"
           title="Expand to full screen (stops sharing)"
         >
@@ -1677,7 +1666,7 @@ function PinnedPill({
         <button
           type="button"
           onClick={onCollapse}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-700 text-white/90 transition-colors hover:bg-neutral-600"
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
           aria-label="Tuck down to just the mascot"
           title="Tuck down to just the mascot — the call keeps going"
         >
@@ -1721,7 +1710,7 @@ function RowboatMark({ className }: { className?: string }) {
 function LogoTile({ size = 36, glow = false }: { size?: number; glow?: boolean }) {
   return (
     <span
-      className={`flex flex-none items-center justify-center rounded-[11px] bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 ${glow ? 'qa-logo-glow' : ''}`}
+      className={`flex flex-none items-center justify-center rounded-[11px] bg-primary text-primary-foreground ${glow ? 'qa-logo-glow' : ''}`}
       style={{ width: size, height: size }}
     >
       <RowboatMark className="h-[62%] w-[62%]" />
@@ -1760,7 +1749,7 @@ function WaveLane({ bars, className = '' }: { bars: number; className?: string }
       {heights.map((h, i) => (
         <span
           key={i}
-          className="qa-wave-bar w-[3px] flex-none rounded-full bg-sky-500 dark:bg-sky-400"
+          className="qa-wave-bar w-[3px] flex-none rounded-full bg-voice"
           style={{ height: h, animationDelay: `${-((i * 137) % 900)}ms` }}
         />
       ))}
@@ -1781,7 +1770,7 @@ function SpeakLane({ bars, className = '' }: { bars: number; className?: string 
       {Array.from({ length: bars }, (_, i) => (
         <span
           key={i}
-          className="qa-speak-bar w-[3px] flex-none rounded-full bg-sky-400 dark:bg-sky-300"
+          className="qa-speak-bar w-[3px] flex-none rounded-full bg-voice"
           style={{ height: 16, animationDelay: `${-((i * 90) % 1200)}ms` }}
         />
       ))}
@@ -1819,13 +1808,13 @@ function StatusLane({
         <SpeakLane bars={bars} className="w-full" />
       ) : kind === 'thinking' ? (
         <span className="flex min-w-0 items-center gap-2">
-          <Loader className="qa-spin h-3.5 w-3.5 flex-none text-sky-500 dark:text-sky-400" />
+          <Loader className="qa-spin h-3.5 w-3.5 flex-none text-voice" />
           <span className="qa-shimmer min-w-0 truncate text-[12.5px] font-medium">
             {activity ?? 'Thinking…'}
           </span>
         </span>
       ) : (
-        <span className="truncate whitespace-nowrap text-[12px] text-neutral-400 dark:text-neutral-500">
+        <span className="truncate whitespace-nowrap text-[12px] text-muted-foreground">
           Hold {PTT_LABEL}
         </span>
       )}
@@ -1860,13 +1849,13 @@ function ShareButton({
           aria-label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
           className={`relative flex flex-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
             state.screenSharing
-              ? 'bg-sky-500/15 text-sky-600 ring-sky-500/30 hover:bg-sky-500/25 dark:bg-sky-400/20 dark:text-sky-300 dark:ring-sky-400/30'
+              ? 'bg-voice/15 text-voice ring-voice/30 hover:bg-voice/25'
               : CHIP_IDLE
           } ${className}`}
         >
           <MonitorUp className="h-4 w-4" />
           {state.screenSharing && (
-            <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-sky-500 ring-2 ring-white dark:bg-sky-400 dark:ring-neutral-900" />
+            <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-voice ring-2 ring-background" />
           )}
         </button>
       </TooltipTrigger>
@@ -1904,8 +1893,8 @@ function TalkButton({
   monochrome?: boolean
 }) {
   const activeStyle = monochrome
-    ? 'bg-neutral-900 text-white ring-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:ring-neutral-100 dark:hover:bg-white'
-    : 'bg-sky-500 text-white ring-sky-500 hover:bg-sky-400'
+    ? 'bg-primary text-primary-foreground ring-primary hover:bg-primary/85'
+    : 'bg-voice text-on-color ring-voice hover:bg-voice/85'
   const busy = state.status === 'thinking' || state.status === 'speaking'
   const micOpen = !state.micMuted && (state.status === 'listening' || state.pttLocked)
   if (busy) {
@@ -1954,9 +1943,9 @@ function TalkButton({
           }
           className={`flex flex-none select-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
             micOpen
-              ? (monochrome ? activeStyle : 'bg-sky-500 text-white ring-sky-500')
+              ? (monochrome ? activeStyle : 'bg-voice text-on-color ring-voice')
               : state.micMuted
-                ? 'bg-red-500/10 text-red-500 ring-red-500/30 hover:bg-red-500/20'
+                ? 'bg-destructive/10 text-destructive ring-destructive/30 hover:bg-destructive/20'
                 : CHIP_IDLE
           } ${className}`}
         >
@@ -1998,7 +1987,7 @@ function EndButton({
           style={noDragRegion}
           onClick={() => sendAction('end-call')}
           aria-label="End the voice session and close"
-          className={`flex flex-none items-center justify-center rounded-full text-neutral-400 ring-1 ring-inset ring-black/10 transition hover:bg-red-500/10 hover:text-red-600 active:scale-95 dark:text-neutral-500 dark:ring-white/10 dark:hover:bg-red-400/10 dark:hover:text-red-400 ${className}`}
+          className={`flex flex-none items-center justify-center rounded-full text-muted-foreground ring-1 ring-inset ring-border transition hover:bg-destructive/10 hover:text-destructive active:scale-95 ${className}`}
         >
           <X className="h-4 w-4" />
         </button>
@@ -2047,7 +2036,7 @@ function TuckedDock({
       <div className="relative">
         <div
           style={dragRegion}
-          className={`flex cursor-grab items-center gap-2.5 border border-black/10 bg-white/[0.97] shadow-[0_12px_32px_rgba(0,0,0,0.18),0_2px_10px_rgba(0,0,0,0.10)] dark:border-white/15 dark:bg-neutral-900/[0.97] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)] ${vertical ? 'w-12 flex-col rounded-l-2xl border-r-0 px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
+          className={`flex cursor-grab items-center gap-2.5 bg-background/[0.97] shadow-[var(--rowboat-shadow)] ${vertical ? 'w-12 flex-col rounded-l-2xl px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
@@ -2057,10 +2046,10 @@ function TuckedDock({
                 onClick={onExpand}
                 aria-label={vertical ? `${statusLabel} · Open text panel` : 'Bring the text back'}
                 aria-expanded={false}
-                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-[11px] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-white/10' : ''}`}
+                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-[11px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
               >
                 {vertical ? (
-                  <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-neutral-700 dark:text-neutral-200">
+                  <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-foreground">
                     <MascotFaceIcon size={24} />
                     {statusKind === 'speaking' && (
                       <svg className="qa-speech-crests" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
@@ -2095,7 +2084,7 @@ function TuckedDock({
                 type="button"
                 onClick={onExpand}
                 aria-label="Bring the text back"
-                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-white text-neutral-500 shadow-[0_2px_8px_rgba(0,0,0,0.15)] transition hover:-translate-x-0.5 hover:bg-neutral-50 hover:text-neutral-900 active:scale-90 dark:border-white/15 dark:bg-neutral-800 dark:text-neutral-400 dark:shadow-[0_2px_8px_rgba(0,0,0,0.5)] dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
+                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-[var(--rowboat-shadow-soft)] transition hover:-translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
               </button>

@@ -56,7 +56,7 @@ function ToolButton({ label, onClick, disabled, active, children }: ToolButtonPr
           onClick={onClick}
           className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors disabled:pointer-events-none disabled:opacity-40 ${
             active
-              ? 'bg-primary/12 text-foreground'
+              ? 'bg-selected text-foreground'
               : 'hover:bg-accent hover:text-accent-foreground'
           }`}
         >
@@ -208,7 +208,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
             <span className="truncate" style={value ? { fontFamily: `'${value}'` } : undefined}>
               {label}
             </span>
-            {missing && <span className="shrink-0 text-[10px] text-amber-500">•</span>}
+            {missing && <span className="shrink-0 text-[10px] text-warning">•</span>}
             <ChevronDownIcon className="size-3 shrink-0" />
           </button>
         </TooltipTrigger>
@@ -284,7 +284,7 @@ function FontOption({
       </span>
       <span className="flex shrink-0 items-center gap-1">
         {!isFontAvailable(family) && (
-          <span className="text-[10px] text-amber-500" title={`${family} ${MISSING_SUFFIX}`}>
+          <span className="text-[10px] text-warning" title={`${family} ${MISSING_SUFFIX}`}>
             substituted
           </span>
         )}
@@ -317,7 +317,7 @@ function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchPro
         >
           {glyph}
           <span
-            className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-black/20"
+            className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-input"
             style={{ backgroundColor: value }}
           />
           <input
@@ -537,7 +537,7 @@ function ThemePalettePicker({
                 )}
               >
                 <div
-                  className="flex h-9 flex-col justify-between rounded border border-black/5 p-1"
+                  className="flex h-9 flex-col justify-between rounded border border-border p-1"
                   style={{ backgroundColor: `#${p.scheme.lt1}` }}
                 >
                   <div className="h-1.5 w-2/3 rounded-sm" style={{ backgroundColor: `#${p.scheme.dk1}` }} />
@@ -800,7 +800,7 @@ export function EditorToolbar({
                 label="Shape fill"
                 glyph={
                   <span
-                    className="size-3 rounded-[2px] ring-1 ring-black/20"
+                    className="size-3 rounded-[2px] ring-1 ring-input"
                     style={{ backgroundColor: shapeFill }}
                   />
                 }

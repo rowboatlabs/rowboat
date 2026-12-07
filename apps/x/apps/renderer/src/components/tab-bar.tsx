@@ -100,7 +100,7 @@ export function TabBar<T>({
                   {(allowSingleTabClose || tabs.length > 1) && (
                     <span
                       role="button"
-                      className="shrink-0 flex items-center justify-center rounded-sm p-0.5 opacity-0 group-hover/tab:opacity-60 hover:opacity-100! hover:bg-foreground/10 transition-all"
+                      className="shrink-0 flex items-center justify-center rounded-sm p-0.5 opacity-0 group-hover/tab:opacity-60 hover:opacity-100! hover:bg-accent transition-all"
                       onClick={(e) => {
                         e.stopPropagation()
                         onCloseTab(tabId)

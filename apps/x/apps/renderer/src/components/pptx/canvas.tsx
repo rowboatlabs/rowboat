@@ -328,10 +328,10 @@ function ShapeView({
       <div
         onPointerDown={onPointerDown}
         style={{ ...style, cursor }}
-        className="flex select-none items-center justify-center gap-1.5 rounded-sm border border-dashed border-neutral-400/70 bg-neutral-500/5"
+        className="flex select-none items-center justify-center gap-1.5 rounded-sm border border-dashed border-muted-foreground/60 bg-fill-soft"
       >
-        <Icon className="size-3.5 shrink-0 text-neutral-500" />
-        <span className="truncate text-[11px] text-neutral-500">{label}</span>
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate text-[11px] text-muted-foreground">{label}</span>
       </div>
     )
   }
@@ -419,7 +419,7 @@ function TextShapeView({
     >
       {isEmptyText(shape) ? (
         <span
-          className={`select-none text-neutral-400 transition-opacity ${
+          className={`select-none text-muted-foreground transition-opacity ${
             selected ? 'opacity-70' : 'opacity-0 group-hover/pptx-shape:opacity-50'
           }`}
           style={{ fontSize: ptToPx(shape.display?.defaultRun.sizePt ?? DEFAULT_TEXT_PT) }}
@@ -525,7 +525,7 @@ function SelectionFrame({
   return (
     <div
       style={{ ...rectStyle(rect, scale), transform }}
-      className="pointer-events-none z-10 outline-2 outline-offset-1 outline-[var(--ring)]"
+      className="pointer-events-none z-10 outline-2 outline-offset-1 outline-ring"
     >
       {resizable &&
         HANDLES.map((h) => (
@@ -538,7 +538,7 @@ function SelectionFrame({
             top: `calc(${h.y * 100}% - 4px)`,
             cursor: h.cursor,
           }}
-          className="pointer-events-auto size-2 rounded-[2px] border border-white bg-[var(--ring)] shadow-sm"
+          className="pointer-events-auto size-2 rounded-[2px] border border-background bg-ring shadow-sm"
         />
       ))}
     </div>
@@ -602,7 +602,10 @@ export const SlideThumbnail = memo(function SlideThumbnail({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none select-none overflow-hidden bg-white"
+      // A slide is white paper in either appearance, as the deck's default
+      // page is; `light` makes the chrome drawn on it resolve the light roles
+      // (2026-12-07, consistent-ui theme).
+      className="light pointer-events-none select-none overflow-hidden bg-white"
       style={{ width: widthPx, height: refH * zoom }}
     >
       <div
@@ -826,7 +829,7 @@ export function SlideCanvas({
   return (
     <div
       ref={frameRef}
-      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-900/40 p-6"
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-scrim/80 p-6"
       onPointerDown={() => onSelect(null)}
       onPointerMove={gesture ? onPointerMove : undefined}
       onPointerUp={gesture ? endGesture : undefined}
@@ -834,7 +837,8 @@ export function SlideCanvas({
     >
       {scale > 0 && (
         <div
-          className="relative overflow-hidden rounded-md bg-white shadow-2xl ring-1 ring-black/20"
+          // White paper in either appearance; see SlideThumbnail.
+          className="light relative overflow-hidden rounded-md bg-white shadow-2xl ring-1 ring-input"
           style={{
             width: sizeEmu.w * scale,
             height: sizeEmu.h * scale,

@@ -57,7 +57,7 @@ function Keycap({
         size === "lg" ? "h-11 min-w-11 px-3 text-lg" : "h-8 min-w-8 px-2 text-[13px]",
         ghost
           ? "border border-dashed border-muted-foreground/40 text-muted-foreground/60"
-          : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.08)] dark:shadow-[inset_0_-1.5px_0_rgba(255,255,255,0.06)]",
+          : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_var(--border)]",
       )}
     >
       {children}
@@ -261,7 +261,7 @@ export function ShortcutSettings() {
             </div>
           </div>
           {!current.registered && (
-            <div className="mt-3 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-500">
+            <div className="mt-3 flex items-center gap-2 text-xs text-warning">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>
                 Not active — another app is using {formatShortcut(current.accelerator, isMac)}.
@@ -292,7 +292,7 @@ export function ShortcutSettings() {
             className={cn(
               "flex h-24 items-center justify-center gap-2 rounded-lg border transition-colors",
               pending && heldMods.length === 0
-                ? "border-primary/60 bg-primary/5"
+                ? "border-primary/60 bg-selected"
                 : "border-dashed border-border bg-muted/30",
             )}
           >
@@ -302,9 +302,9 @@ export function ShortcutSettings() {
             {error ? (
               <p className="text-xs text-destructive">{error}</p>
             ) : hint ? (
-              <p className="text-xs text-amber-600 dark:text-amber-500">{hint}</p>
+              <p className="text-xs text-warning">{hint}</p>
             ) : pendingIsCurrent ? (
-              <p className="text-xs text-amber-600 dark:text-amber-500">
+              <p className="text-xs text-warning">
                 This is already your current shortcut — press a different combination.
               </p>
             ) : pending ? (

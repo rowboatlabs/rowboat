@@ -108,7 +108,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
         <div className="mb-3 flex items-center gap-2 text-base font-semibold">
           <Github className="size-5" /> Publish {appName}
@@ -172,7 +172,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
             )}
             {phase === 'done' && result && (
               <div className="space-y-1">
-                <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-[var(--rowboat-success)]" /> Published v{result.version}</p>
+                <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-success" /> Published v{result.version}</p>
                 <div className="text-xs">Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
               </div>
             )}
@@ -188,7 +188,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
               return (
                 <div key={key} className="flex items-center gap-2">
                   {doneStep
-                    ? <CheckCircle2 className="size-4 text-[var(--rowboat-success)]" />
+                    ? <CheckCircle2 className="size-4 text-success" />
                     : phase === 'error'
                       ? <XCircle className="size-4 text-muted-foreground/40" />
                       : <Loader2 className={`size-4 ${active ? 'text-muted-foreground/40' : 'animate-spin text-muted-foreground'}`} />}
@@ -201,7 +201,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
                 <div>Repo: <a className="text-primary underline" href={result.repoUrl} target="_blank" rel="noreferrer">{result.repoUrl}</a></div>
                 <div>Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
                 {result.status === 'pending' && result.prUrl && (
-                  <div className="text-amber-600 dark:text-amber-400">Registry validation still pending — track it at <a className="underline" href={result.prUrl} target="_blank" rel="noreferrer">the PR</a>.</div>
+                  <div className="text-warning">Registry validation still pending — track it at <a className="underline" href={result.prUrl} target="_blank" rel="noreferrer">the PR</a>.</div>
                 )}
               </div>
             )}
