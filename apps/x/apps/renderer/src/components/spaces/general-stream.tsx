@@ -10,6 +10,7 @@ import { isConnectionMember, mentionToken, mentionsAnyone, messageUrl } from '@x
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Composer, type AgentOptions } from '@/components/spaces/composer'
 import { ForwardDialog } from '@/components/spaces/forward-dialog'
+import { AgentActivity } from '@/components/spaces/invocation-lines'
 import { CardDayLine, DayDivider, InlineCardHeader, MessageRow, NewDivider, TypingIndicator, type ThreadRowData } from '@/components/spaces/message-row'
 import { MembershipLine } from '@/components/spaces/membership-line'
 import type { ChatMessage, SpacePresence, StreamState } from '@/hooks/use-space-chat'
@@ -1166,6 +1167,12 @@ export function GeneralStream({
         if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
         lastOfConversation.set(cardKeyOf(m), m.id)
     }
+    // Each thread's last message on screen: the agents at work in it show under it (2026-12-07).
+    const lastOfThread = new Map<string, string>()
+    for (const m of visibleMessages) {
+        if (m.deletedAt && !((m.replyCount ?? 0) > 0)) continue
+        lastOfThread.set(m.threadRoot ?? m.id, m.id)
+    }
     visibleMessages.forEach((message) => {
         drawLinesBefore(message.offset)
         // Deleted messages disappear — unless a thread grew from one, which
@@ -1236,6 +1243,10 @@ export function GeneralStream({
                 onEndPoll={(m) => void endPoll(m)}
             />,
         )
+        const threadRootId = message.threadRoot ?? message.id
+        if (lastOfThread.get(threadRootId) === message.id) {
+            ;(card ? card.rows : rows).push(<AgentActivity key={`at-work:${threadRootId}`} threadRootId={threadRootId} />)
+        }
         if (card && lastOfConversation.get(card.conversation) === message.id) card.latest = true
         messageRows++
         prev = message

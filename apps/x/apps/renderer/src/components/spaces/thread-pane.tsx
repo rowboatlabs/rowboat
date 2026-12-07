@@ -27,6 +27,8 @@ import { TaskCard } from '@/components/spaces/task-card'
 import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
+import { AgentActivity } from '@/components/spaces/invocation-lines'
+import { useAgentsAtWork } from '@/hooks/use-message-invocations'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
 import { buildPendingMessage, getThreadSnapshot, ingestTopic, putThreadSnapshot, removeTopicByRoot, updateStreamMessage, usePresenceSender } from '@/hooks/use-space-chat'
 import { useTopicAgentPermissionWait } from '@/hooks/use-topic-agent-permission'
@@ -544,9 +546,12 @@ export function ThreadPane({
         const el = scrollRef.current
         if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
     }
-    const typingCount = presence.typing.get(rootMessageId)?.length ?? 0
+    // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
+    const agentsAtWork = useAgentsAtWork(rootMessageId)
+    const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
+    const typingCount = typingIds.length
     // hasMoreAfter: re-attaching (the snap back to latest) pins the head page's bottom.
-    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, hasMoreAfter])
+    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter])
     useEffect(() => {
         const el = scrollRef.current
         const content = contentRef.current
@@ -1077,7 +1082,7 @@ export function ThreadPane({
         prev = isTasks ? undefined : message
     }
 
-    const typingNames = (presence.typing.get(rootMessageId) ?? []).map((id) => memberNames.get(id) ?? id)
+    const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     const parentName = root ? memberNames.get(root.author.memberId) ?? root.author.memberId : ''
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
@@ -1388,6 +1393,7 @@ export function ThreadPane({
                     </div>
                 )}
                 {/* Typing-indicator position: below the last message, where eyes rest. */}
+                <AgentActivity threadRootId={rootMessageId} />
                 {spinningAgents.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
                         {spinningAgents.map((memberId) => {

@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
-import { InvocationLines } from '@/components/spaces/invocation-lines'
+import { CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { MessageEditBox } from '@/components/spaces/edit-box'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import { MessageLinkPreview } from '@/components/spaces/link-preview-card'
@@ -662,6 +662,7 @@ function MessageRowImpl({
                                         <LinkIcon className="size-3.5 mr-2" /> Copy link
                                     </DropdownMenuItem>
                                 )}
+                                {!deleted && !unconfirmed && <CancelRequestItems messageId={message.id} />}
                                 {canDelete && (
                                     <DropdownMenuItem variant="destructive" onClick={() => onDelete!(message)}>
                                         <Trash2 className="size-3.5 mr-2" /> Delete message
