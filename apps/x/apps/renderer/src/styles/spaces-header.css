@@ -65,9 +65,21 @@
 .spaces-segmented-tab.is-selected { color: var(--foreground); font-weight: 500; }
 .spaces-segmented-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
-/* Search: compact until you use it. */
+/* The tabs' slot takes the header's free room; tabs that don't fit fold into
+   More (2026-12-07, space-content-tabs.tsx). The measuring copy is laid out
+   but never seen. */
+.spaces-tabs-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.spaces-tabs-measure { position: absolute; top: 0; left: 0; display: flex; visibility: hidden; pointer-events: none; }
+.spaces-segmented-more { gap: 4px; padding-right: 8px; }
+
+/* Search: compact until you use it, and only its icon when the header is short
+   of room (2026-12-07: decided by the tabs' fit, no longer by the window). */
 .spaces-header-search { width: 200px; transition: width 260ms cubic-bezier(.2, .8, .2, 1); }
 .spaces-header-search:focus-within { width: min(360px, 40vw); }
+.spaces-header-search.is-compact { width: 36px; }
+.spaces-header-search.is-compact:focus-within { width: min(320px, 60vw); }
+.spaces-header-search.is-compact:not(:focus-within) label { overflow: hidden; }
+.spaces-header-search.is-compact:not(:focus-within) kbd { display: none; }
 
 /* Header icon buttons and the face pile share one shape. */
 .spaces-header-button {
@@ -130,11 +142,6 @@
   to { opacity: 1; transform: none; }
 }
 .spaces-subview { animation: spaces-subview-in 200ms cubic-bezier(.2, .8, .2, 1); }
-
-@media (max-width: 900px) {
-  .spaces-header-search { width: 36px; }
-  .spaces-header-search:focus-within { width: min(320px, 60vw); }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .spaces-segmented-indicator.is-animated,
