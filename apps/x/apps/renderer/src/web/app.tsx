@@ -158,7 +158,7 @@ export function WebApp({ signInError }: { signInError: string | null }) {
         rail: frame.threadRootId ? { kind: 'thread', rootMessageId: frame.threadRootId } : { kind: 'general' },
         messageId: frame.messageId,
     }, false)), [land])
-    useTabBadge()
+    useTabBadge(selection?.orgId)
 
     // A huddle's window (huddle-window.ts): it asks this tab what to start from, and to open its threads.
     useEffect(() => serveHuddleWindow((place) => land({ orgId: place.orgId, spaceId: place.spaceId, rail: { kind: 'thread', rootMessageId: place.rootMessageId } }, false)), [land])

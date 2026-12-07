@@ -144,3 +144,13 @@ it('uploads, reads, and clears an avatar through the shared handlers', async () 
   expect((await table['spaces:clearAvatar']({ orgId })).member.avatarUrl).toBeUndefined();
   await expect(table['spaces:getProfileImage']({ orgId, hash: '../other' })).rejects.toThrow('Invalid profile image hash');
 });
+
+it('sets, reads, and clears the org logo through the shared handlers', async () => {
+  const bytes = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const { logoUrl } = await table['spaces:setOrgLogo']({ orgId, bytes, mime: 'image/png' });
+  expect(await table['spaces:getOrgLogo']({ orgId })).toEqual({ logoUrl });
+  const hash = logoUrl.split('/').pop()!;
+  expect(await table['spaces:getProfileImage']({ orgId, hash })).toEqual({ src: `data:image/png;base64,${bytes}` });
+  expect(await table['spaces:clearOrgLogo']({ orgId })).toEqual({});
+  expect(await table['spaces:getOrgLogo']({ orgId })).toEqual({});
+});

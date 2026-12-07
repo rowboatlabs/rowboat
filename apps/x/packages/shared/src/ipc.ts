@@ -4287,6 +4287,19 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/) }),
     res: z.object({ src: z.string() }),
   },
+  // The org's logo (2026-12-07, harbor getOrgLogo/setOrgLogo): any member reads it, an admin sets it. Same body rules as setAvatar.
+  'spaces:getOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ logoUrl: z.string().optional() }),
+  },
+  'spaces:setOrgLogo': {
+    req: z.object({ orgId: z.string(), bytes: z.string().max(1398104), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']) }),
+    res: z.object({ logoUrl: z.string() }),
+  },
+  'spaces:clearOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({}),
+  },
   // Renaming an agent (2026-10-21, harbor renameAgent): its owner only.
   'spaces:renameAgent': {
     req: z.object({ orgId: z.string(), agentId: z.string(), displayName: z.string() }),
