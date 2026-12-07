@@ -1,7 +1,7 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
-import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
+import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
@@ -345,6 +345,7 @@ interface MessageRow {
   calendar_entry?: CalendarEntry | null;
   task?: Task | null;
   chart_proposal?: ChartProposal | null;
+  browser_login?: BrowserLoginCard | null;
   stream_offset: number;
   mentions: string[] | null;
   mentions_here: boolean | null;
@@ -407,6 +408,7 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.task ? { task: r.task } : {}),
     // A chart proposal's card keeps the proposal as posted; the current one folds in on reads (2026-12-01).
     ...(r.chart_proposal ? { chartProposal: r.chart_proposal } : {}),
+    ...(r.browser_login ? { browserLogin: r.browser_login } : {}),
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
@@ -1611,8 +1613,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, calendar_entry, task, chart_proposal, browser_login)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21::jsonb, $22::jsonb, $23::jsonb, $24::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1637,6 +1639,7 @@ export class PgStore implements Store {
         message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
         message.task ? JSON.stringify(message.task) : null,
         message.chartProposal ? JSON.stringify(message.chartProposal) : null,
+        message.browserLogin ? JSON.stringify(message.browserLogin) : null,
       ],
     );
   }
@@ -1748,7 +1751,7 @@ export class PgStore implements Store {
 
   async markMessageDeleted(spaceId: string, messageId: string, deletedAt: string): Promise<void> {
     await this.sql.query(
-      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, chart_proposal = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
+      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, chart_proposal = null, browser_login = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
        where space_id = $1 and id = $2`,
       [spaceId, messageId, deletedAt],
     );
@@ -1759,7 +1762,7 @@ export class PgStore implements Store {
     // Redact the stored message event too — replay must never resurrect the
     // body (nor a poll, which is content the same way).
     await this.sql.query(
-      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{chartProposal}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
+      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{chartProposal}' #- '{browserLogin}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
          'body', '', 'deletedAt', $3::text, 'mentions', '[]'::jsonb, 'mentionsHere', false, 'mentionsRowboat', false))
        where space_id = $1 and event->>'type' = 'message' and event->'message'->>'id' = $2`,
       [spaceId, messageId, deletedAt],

@@ -643,6 +643,20 @@ export const routes = {
     response: z.object({ connection: SpaceConnection, authorizeUrl: z.string().url() }),
   },
   /**
+   * The live view of a browser connection's browser (2026-12-07): any person
+   * in the space, never an agent, while the connection is `active`. Whoever
+   * holds the address controls the logged-in browser without any card, so it
+   * is answered only to a person asking for it, on the render face alone,
+   * and changes nothing about the connection (unlike authorising it again).
+   */
+  openConnectionBrowser: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/connections/:connectionId/browser',
+    params: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+    request: z.object({}),
+    response: z.object({ url: z.string().url(), expiresAt: z.string().optional() }),
+  },
+  /**
    * Change a connection: an org admin. A field left out is left alone.
    * `triggers` replaces the whole set and needs the connection `active`
    * (`invalid_request` before its app is authorised); each is checked against

@@ -30,7 +30,7 @@ export type HarborChannel =
   | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
   | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy'
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
-  | 'spaces:authorizeSpaceConnection' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
+  | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
   | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:startHostingSignIn' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
@@ -123,6 +123,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:createSpaceConnection': async (args) =>
       getClient(args.orgId).createSpaceConnection(args.spaceId, { app: args.app, ...(args.name !== undefined ? { name: args.name } : {}) }),
     'spaces:authorizeSpaceConnection': async (args) => getClient(args.orgId).authorizeSpaceConnection(args.spaceId, args.connectionId),
+    'spaces:openConnectionBrowser': async (args) => getClient(args.orgId).openConnectionBrowser(args.spaceId, args.connectionId),
     'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess, askBeforeChanges }) => ({
       connection: await getClient(orgId).updateSpaceConnection(spaceId, connectionId, {
         ...(name !== undefined ? { name } : {}),

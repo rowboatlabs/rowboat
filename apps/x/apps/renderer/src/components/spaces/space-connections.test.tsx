@@ -61,6 +61,7 @@ const invoke = vi.fn(async (channel: string, args: Args) => {
             server.connections.push(made)
             return { connection: made, authorizeUrl: 'https://connect.test/link/first' }
         }
+        case 'spaces:openConnectionBrowser': return { url: 'https://live.test/browser' }
         case 'spaces:authorizeSpaceConnection': {
             const again: spaces.SpaceConnection = { ...server.connections[at]!, status: 'pending' }
             delete again.problem
@@ -496,7 +497,9 @@ describe('what agents may do with a connection', () => {
         show()
         const listed = await row('Browser')
         fireEvent.click(within(listed).getByRole('button', { name: 'Open browser to log in' }))
-        await waitFor(() => expect(sent('spaces:authorizeSpaceConnection')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }]))
+        await waitFor(() => expect(sent('spaces:openConnectionBrowser')).toEqual([{ orgId, spaceId: 'S1', connectionId: 'C1' }]))
+        expect(open).toHaveBeenCalledWith('https://live.test/browser', '_blank', 'noopener,noreferrer')
+        expect(sent('spaces:authorizeSpaceConnection')).toEqual([])
         cleanup()
         server.connections = [connection()]
         show()

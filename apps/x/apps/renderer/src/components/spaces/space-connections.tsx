@@ -245,6 +245,12 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
         onAuthorise(authorizeUrl)
     }, `Could not open ${app}’s authorisation page`)
 
+    // The browser's live view (2026-12-07): asked for, not authorised again, so the connection stays active while someone signs in.
+    const openBrowser = () => act(async () => {
+        const { url } = await window.ipc.invoke('spaces:openConnectionBrowser', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
+        openAuthorisation(url)
+    }, 'Could not open the browser')
+
     const posts = [...new Set(connection.triggers.map((t) => t.name))]
     // An app that sends no events is connected for agents to use (tools, 2026-12-01): its row says nothing of posts, counts or pausing.
     const eventless = connection.triggers.length === 0 && events?.types?.length === 0
@@ -285,7 +291,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                     )}
                     {/* The browser's sign-in is a live browser on its profile: opened again to log in to more sites, earlier logins kept (2026-12-07). */}
                     {connection.status === 'active' && isBrowserConnection(connection) && (
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Open browser to log in</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>Open browser to log in</Button>
                     )}
                     <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
                     <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={onDisconnect}>Disconnect</Button>

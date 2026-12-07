@@ -3980,6 +3980,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
     res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>(), authorizeUrl: z.string() }),
   },
+  /** The live view of a space's browser (2026-12-07): a person's, never passed to an agent. */
+  'spaces:openConnectionBrowser': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({ url: z.string() }),
+  },
   'spaces:updateSpaceConnection': {
     req: z.object({
       orgId: z.string(),

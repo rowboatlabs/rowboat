@@ -4,6 +4,7 @@ import {
   type Attribution,
   type Approval,
   type CalendarEntry,
+  type BrowserLoginCard,
   type ChartProposal,
   type Task,
   type ApprovalAction,
@@ -89,6 +90,8 @@ export interface PostOptions {
   task?: Task;
   /** A chart proposal's card (2026-12-01): built from the card's own id, as an approval's is. */
   chartProposal?: (messageId: string) => ChartProposal;
+  /** The space's browser asking someone to sign in (2026-12-07). */
+  browserLogin?: BrowserLoginCard;
   quiet?: boolean;
 }
 
@@ -511,6 +514,7 @@ export class Feed {
           ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
           ...(opts.task ? { task: opts.task } : {}),
           ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
+          ...(opts.browserLogin ? { browserLogin: opts.browserLogin } : {}),
           ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
           ...(secrets ? { secrets: secrets.card } : {}),
           ...stampFields(stamps),
@@ -857,7 +861,7 @@ export class Feed {
         },
       });
       // A poll is content: redacted with the body (the store already dropped it). A tombstone addresses nobody.
-      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, chartProposal: _chartProposal, summary: _summary, ...rest } = message;
+      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, chartProposal: _chartProposal, browserLogin: _browserLogin, summary: _summary, ...rest } = message;
       return this.foldLive(spaceId, { ...rest, body: '', deletedAt: at, mentions: [], mentionsHere: false, mentionsRowboat: false });
     });
   }
@@ -893,6 +897,7 @@ export class Feed {
       // A task's card is Harbor's text for the task (2026-12-01), as an entry's card is.
       if (message.task) throw new HarborError('invalid_request', "a task's card cannot be edited: change the task");
       if (message.chartProposal) throw new HarborError('invalid_request', "a chart proposal's card cannot be edited: propose again");
+      if (message.browserLogin) throw new HarborError('invalid_request', "a sign-in card cannot be edited");
       // The summary (2026-10-25): left out = kept, null = removed.
       const summary = input.summary === undefined ? message.summary : (input.summary ?? undefined);
       if (message.body === input.body && message.summary === summary) return this.foldLive(spaceId, message);

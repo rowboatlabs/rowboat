@@ -1960,6 +1960,12 @@ export const MIGRATIONS: Migration[] = [
     id: '076-connection-ask-before-changes',
     statements: [`alter table space_connections add column ask_before_changes boolean not null default true`],
   },
+  {
+    // The space's browser asking someone to sign in (2026-12-07): the card's
+    // static facts ride the message row, as a chart proposal's do.
+    id: '077-message-browser-login',
+    statements: [`alter table messages add column if not exists browser_login jsonb`],
+  },
 ];
 
 /**

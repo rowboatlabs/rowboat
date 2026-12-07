@@ -29,7 +29,7 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, canUseConnectionTool, enforce } from '../policy.js';
+import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce } from '../policy.js';
 import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
@@ -77,6 +77,11 @@ export interface ConnectionsOptions {
   /** How often each active connection's authorisation is checked (default hourly). */
   accountCheckMs?: number;
 }
+
+/** The space's browser (2026-12-07): an app the control plane serves itself, and its one tool Harbor answers with a card. */
+const BROWSER_APP = 'rowboat_browser';
+const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const DEFAULT_TICK_MS = 30_000;
 const DEFAULT_ACCOUNT_CHECK_MS = 60 * 60_000;
@@ -624,6 +629,12 @@ export class Connections {
     // A read runs at once. So does a write on a connection an admin set to run changes without asking (2026-12-07),
     // still from an agent's turn with a reason, so the call log says who asked and why.
     const unasked = !tool.readOnly && !connection.askBeforeChanges;
+    // The browser asking someone to sign in (2026-12-07): a read (it only brings the tab to the front), but it posts a card in
+    // the agent's thread, so like a change it comes from an agent's turn there.
+    const login = connection.app.slug === BROWSER_APP && tool.slug === BROWSER_REQUEST_LOGIN;
+    if (login && (!ctx.agent || !input.threadRootId || !turn)) {
+      throw new HarborError('invalid_request', 'ask for a sign-in from the thread you are working in: pass its threadRootId');
+    }
     if (unasked) {
       if (!ctx.agent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
       if (!input.threadRootId || !input.reason?.trim() || !turn) throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}: pass the threadRootId you are working in and a reason`);
@@ -631,6 +642,15 @@ export class Connections {
     if (tool.readOnly || unasked) {
       const ran = await this.platform(() => deps.backend.execute(connection.id, { customer: connection.customer, accountId: connection.accountId!, tool: tool.slug, arguments: args }));
       await this.k.store.putConnectionCall({ ...record, successful: ran.successful }, CALLS_KEPT);
+      if (login && ran.successful) {
+        const site = typeof args.site === 'string' ? args.site : '';
+        await this.askToSignIn(connection, site, ctx.memberId, turn!.conversation.threadRootId, turn!.trigger.authorId);
+        return {
+          status: 'done',
+          successful: true,
+          data: { ...(isRecord(ran.data) ? ran.data : {}), card: 'posted', next: 'A sign-in card is in your thread. Say what you need signed in to and end your turn: you are mentioned there when someone has signed in.' },
+        };
+      }
       return { status: 'done', successful: ran.successful, ...(ran.data !== undefined ? { data: bounded(ran.data) } : {}), ...(ran.error ? { error: ran.error } : {}) };
     }
     // A write. The card is the agent's own message on its own turn, as a super agent's request is (super-agents.ts),
@@ -657,6 +677,41 @@ export class Connections {
     const approval = message.approval!;
     await this.k.store.putConnectionCall({ ...record, status: 'pending', approvalId: approval.id }, CALLS_KEPT);
     return { status: 'pending', approval };
+  }
+
+  /**
+   * The browser's sign-in card (2026-12-07): posted by the connection in the
+   * agent's thread, mentioning whoever asked the agent, with the site and the
+   * agent on it and no address. Pressing Open browser asks
+   * openConnectionBrowser; I've signed in is the person's own reply to the agent.
+   */
+  private async askToSignIn(connection: StoredConnection, site: string, agentId: string, threadRootId: string, askedBy: string | undefined): Promise<void> {
+    const agent = (await this.k.store.getMember(agentId))?.displayName ?? 'An agent';
+    const asker = askedBy ? await this.k.store.getMember(askedBy) : undefined;
+    // What came from the agent is cleaned; the mention of the person who asked is Harbor's own.
+    const what = clean(`**${agent.replace(/\*/g, '')}** needs someone to sign in to **${site.replace(/\*/g, '')}** in this space's browser. Open the browser from this card, sign in, then tell ${agent} you're done.`);
+    const to = asker && asker.kind === 'human' ? `[@${asker.displayName}](#member:${asker.id}) ` : '';
+    await this.feed.postMessage(
+      { memberId: connection.memberId, agent: true },
+      connection.spaceId,
+      { body: `${to}${what}`, threadRoot: threadRootId, actingMode: 'direct' },
+      { browserLogin: { connectionId: connection.id, site: site.slice(0, 200), agentId } },
+    );
+  }
+
+  /**
+   * The live view of a browser connection's browser (2026-12-07), for a person
+   * in the space. Asks the control plane for the browser's address as linking
+   * does, but changes nothing here: the connection stays as it is.
+   */
+  async openBrowser(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ url: string }> {
+    const { connection, deps } = await this.usable(ctx, spaceId, connectionId);
+    enforce(canOpenConnectionBrowser(await this.k.store.getMember(ctx.memberId), ctx));
+    if (connection.app.slug !== BROWSER_APP) throw new HarborError('invalid_request', `${connection.name} is not a browser`);
+    if (connection.status !== 'active') throw new HarborError('invalid_request', `${connection.name} is not authorised: an admin has to authorise it again`);
+    this.k.guardWrite();
+    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug }));
+    return { url: link.redirectUrl };
   }
 
   /** A write asked for earlier, read by the agent that asked: still waiting, denied, or what it answered. */

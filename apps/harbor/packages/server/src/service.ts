@@ -225,6 +225,9 @@ export class HarborService {
   createSpaceConnection(ctx: ActorCtx, spaceId: string, input: z.infer<(typeof protocolRoutes)['createSpaceConnection']['request']>): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.connections.create(ctx, spaceId, input);
   }
+  openConnectionBrowser(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ url: string }> {
+    return this.connections.openBrowser(ctx, spaceId, connectionId);
+  }
   authorizeSpaceConnection(ctx: ActorCtx, spaceId: string, connectionId: string, input: z.infer<(typeof protocolRoutes)['authorizeSpaceConnection']['request']>): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.connections.authorize(ctx, spaceId, connectionId, input);
   }
