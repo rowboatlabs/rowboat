@@ -1739,7 +1739,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   >
                     <div className="flex flex-col">
                       <span className="font-medium">{opt.label}</span>
-                      <span className="text-xs text-muted-foreground">{opt.description}</span>
+                      <span className="text-sm text-muted-foreground">{opt.description}</span>
                     </div>
                   </CommandItem>
                 ))}

@@ -11,8 +11,8 @@ export function BillingErrorNotice({ id, match }: { id: string; match: BillingEr
   return (
     <Message from="assistant" data-message-id={id}>
       <MessageContent className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
-        <p className="text-sm font-medium text-foreground">{match.title}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{match.subtitle}</p>
+        <p className="text-base font-medium text-foreground">{match.title}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{match.subtitle}</p>
       </MessageContent>
     </Message>
   )

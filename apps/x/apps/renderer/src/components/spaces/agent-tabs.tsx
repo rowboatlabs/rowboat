@@ -55,14 +55,14 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                                 tabIndex={selected ? 0 : -1}
                                 onClick={() => onChange(t.id)}
                                 className={cn(
-                                    'flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:w-full',
+                                    'flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:w-full',
                                     selected && 'bg-accent font-semibold text-foreground',
                                 )}
                             >
                                 <span className="shrink-0 [&>svg]:size-3.5">{t.icon}</span>
                                 <span className="truncate">{t.label}</span>
                                 {t.count !== undefined && (
-                                    <span className={cn('ml-auto rounded-full px-1.5 text-[10px] tabular-nums', selected ? 'bg-background text-foreground' : 'bg-muted text-muted-foreground')}>{t.count}</span>
+                                    <span className={cn('ml-auto rounded-full px-1.5 text-2xs tabular-nums', selected ? 'bg-background text-foreground' : 'bg-muted text-muted-foreground')}>{t.count}</span>
                                 )}
                             </button>
                         </Fragment>
@@ -85,8 +85,8 @@ export function ScreenHeader({ title, note, action }: { title: string; note?: st
     return (
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0 flex-1 basis-56">
-                <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-                {note && <p className="mt-0.5 max-w-[62ch] text-xs leading-snug text-muted-foreground">{note}</p>}
+                <h3 className="text-base font-semibold text-foreground">{title}</h3>
+                {note && <p className="mt-0.5 max-w-[62ch] text-sm leading-snug text-muted-foreground">{note}</p>}
             </div>
             {action && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{action}</div>}
         </div>
@@ -100,7 +100,7 @@ export function Sections({ children }: { children: ReactNode }) {
 
 /** A small heading inside a screen, for a second group below the first. */
 export function Subhead({ children }: { children: ReactNode }) {
-    return <h4 className="text-xs font-semibold text-foreground">{children}</h4>
+    return <h4 className="text-sm font-semibold text-foreground">{children}</h4>
 }
 
 /** A form for adding something, set off from the list it adds to. */
@@ -130,11 +130,11 @@ export function Rows({ label, children, className }: { label: string; children: 
 }
 
 export function Row({ children, className }: { children: ReactNode; className?: string }) {
-    return <li className={cn('flex min-h-9 items-center gap-2.5 px-3 py-1.5 text-xs', className)}>{children}</li>
+    return <li className={cn('flex min-h-9 items-center gap-2.5 px-3 py-1.5 text-sm', className)}>{children}</li>
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-    return <p className="text-xs text-muted-foreground">{children}</p>
+    return <p className="text-sm text-muted-foreground">{children}</p>
 }
 
 export function Tag({ children, tone = 'muted', title }: { children: ReactNode; tone?: 'muted' | 'warn' | 'accent'; title?: string }) {
@@ -142,7 +142,7 @@ export function Tag({ children, tone = 'muted', title }: { children: ReactNode; 
         <span
             title={title}
             className={cn(
-                'shrink-0 rounded border px-1.5 text-[10px] leading-4 whitespace-nowrap',
+                'shrink-0 rounded border px-1.5 text-2xs leading-4 whitespace-nowrap',
                 tone === 'muted' && 'border-border text-muted-foreground',
                 tone === 'warn' && 'border-warning/50 text-warning',
                 tone === 'accent' && 'border-current text-link',
@@ -161,7 +161,7 @@ export function RowAction({ children, onClick, disabled, pressed, className }: {
             disabled={disabled}
             onClick={onClick}
             {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
-            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-success/10 text-success', className)}
+            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-success/10 text-success', className)}
         >
             {children}
         </button>
@@ -196,7 +196,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
     }
     if (look === 'text') {
         return (
-            <button type="button" disabled={disabled || busy} onClick={click} className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50', armed && 'bg-destructive/10', className)}>
+            <button type="button" disabled={disabled || busy} onClick={click} className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50', armed && 'bg-destructive/10', className)}>
                 {armed ? confirmLabel : label}
             </button>
         )

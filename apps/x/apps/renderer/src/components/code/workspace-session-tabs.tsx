@@ -35,7 +35,7 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
     <div role="tablist" aria-label="Thread sessions" className="flex min-w-0 flex-1 overflow-x-auto">
       {members.map((member) => <button key={member.id} type="button" role="tab" aria-selected={member.id === session.id}
         onClick={() => onSelect(member.id)} title={`${member.title} · ${statusOf(member.id)}${member.doneAt ? ' · Done' : ''}`}
-        className={cn('flex max-w-60 shrink-0 items-center gap-2 border-r px-3 text-xs hover:bg-accent/50', member.id === session.id ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
+        className={cn('flex max-w-60 shrink-0 items-center gap-2 border-r px-3 text-sm hover:bg-accent/50', member.id === session.id ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
         {statusOf(member.id) !== 'idle' && <span className={cn('size-1.5 shrink-0 rounded-full', statusOf(member.id) === 'working' ? 'animate-pulse bg-progress' : 'animate-pulse bg-destructive')} />}
         <span className="truncate">{member.title}</span>
         {unreadSessions.has(member.id) && <UnreadBadge badge={{ unread: 1, forYou: 1 }} direct />}

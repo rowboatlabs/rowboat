@@ -57,24 +57,24 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
     return (
         <div data-chart-proposal={proposal.id} data-state={proposal.state} className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
             <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
-                <span data-proposal-state className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 text-xs font-medium',
+                <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
+                <span data-proposal-state className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 text-sm font-medium',
                     proposal.state === 'applied' && 'text-success', proposal.state === 'dismissed' && 'text-muted-foreground')}>
                     {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
                 </span>
             </div>
-            <div data-proposal-summary className={cn('mt-1 text-[15px] font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
-            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
+            <div data-proposal-summary className={cn('mt-1 text-base font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
+            {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
             {open ? (
                 <>
-                    <p className="mt-2 text-xs text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>
+                    <p className="mt-2 text-sm text-muted-foreground">Nothing on the chart changes until a person above these positions applies it.</p>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         {nav?.onOpenChart && <Button type="button" size="sm" onClick={review}>Review</Button>}
                         {writable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void dismiss()}>Dismiss</Button>}
                     </div>
                 </>
             ) : (
-                <p data-proposal-decided className="mt-2 text-xs text-muted-foreground">
+                <p data-proposal-decided className="mt-2 text-sm text-muted-foreground">
                     {proposal.state === 'applied' ? 'Applied' : 'Dismissed'}{by ? ` by ${by}` : ''}{proposal.decidedAt ? ` · ${day(proposal.decidedAt)}` : ''}
                     {proposal.state === 'applied' ? '. What was applied may differ from what was proposed.' : '. The chart was not changed.'}
                 </p>

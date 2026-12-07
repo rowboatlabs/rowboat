@@ -148,7 +148,7 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     }
     return (
         <>
-            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-xs font-medium text-foreground/90">
+            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
                 <button type="button" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} title="Preview file" className="inline-flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 hover:bg-accent">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
@@ -278,7 +278,7 @@ function SpaceImageActions({ src }: { src: string }) {
             ) : (
                 <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
             )}
-            {error && <p role="alert" className="absolute right-0 top-full mt-2 w-72 rounded-md bg-background p-3 text-xs text-destructive shadow-lg">{error}</p>}
+            {error && <p role="alert" className="absolute right-0 top-full mt-2 w-72 rounded-md bg-background p-3 text-sm text-destructive shadow-lg">{error}</p>}
             {writable && saveOpen && <SaveToSpaceDialog src={src} onClose={() => setSaveOpen(false)} />}
         </>
     )
@@ -378,7 +378,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
             <DialogContent className="sm:max-w-md">
                 <DialogTitle>Save to space files</DialogTitle>
-                <div className="text-sm text-muted-foreground">
+                <div className="text-base text-muted-foreground">
                     Save this attachment in Files for everyone in the space. It will still be available in this message.
                 </div>
                 <input
@@ -391,9 +391,9 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                     aria-label="File name"
                     disabled={saving}
                     placeholder="File name"
-                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs outline-none focus:border-foreground/30"
+                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-sm outline-none focus:border-foreground/30"
                 />
-                {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
@@ -630,9 +630,9 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
                         {/* min-w-0 throughout: these are grid children, which
                             size to their content by default and would push a
                             long hostname straight through the card's edge. */}
-                        <div className="min-w-0 text-sm text-muted-foreground">
+                        <div className="min-w-0 text-base text-muted-foreground">
                             This link opens in your browser:
-                            <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground">{href}</div>
+                            <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-sm text-foreground">{href}</div>
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                             {/* The one control the message gets to size, so it
@@ -880,8 +880,8 @@ function FileCard({ name, path, muted, title, onOpen }: { name: string; path?: s
         <>
             <FileText className="size-5 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-col text-left">
-                <span className={cn('truncate text-sm font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}>{name}</span>
-                <span className="truncate text-xs text-muted-foreground">{muted ? title : detail}</span>
+                <span className={cn('truncate text-base font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}>{name}</span>
+                <span className="truncate text-sm text-muted-foreground">{muted ? title : detail}</span>
             </span>
         </>
     )
@@ -1033,7 +1033,7 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
     }
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
                 <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to space files</button>
                 <button type="button" disabled={downloading} onClick={() => void download()} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FileDown className="size-3" /> Download</button>

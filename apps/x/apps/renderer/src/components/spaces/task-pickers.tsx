@@ -47,7 +47,7 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
         <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
             <PopoverTrigger asChild>
                 <Button type="button" variant="outline" size="sm" aria-label={label} disabled={disabled}
-                    className={cn('h-8 max-w-full justify-between gap-2 px-2 text-[13px] font-normal', className)}>
+                    className={cn('h-8 max-w-full justify-between gap-2 px-2 text-sm font-normal', className)}>
                     {value ? (
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                             <MemberAvatar orgId={orgId} avatarUrl={chosen?.avatarUrl} id={value} name={chosen ? memberLabel(chosen) : value} size="sm" agent={chosen?.kind === 'agent'} agentKind={chosen?.agentKind} />
@@ -59,20 +59,20 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 rounded-xl p-0">
                 <div className="p-2">
-                    <Input autoFocus value={query} placeholder={searchLabel} aria-label={searchLabel} className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
+                    <Input autoFocus value={query} placeholder={searchLabel} aria-label={searchLabel} className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div role="listbox" aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                     {clearLabel !== null && !query.trim() && (
                         <button type="button" role="option" aria-selected={!value} onClick={() => pick(undefined)}
-                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/60', !value && 'bg-accent')}>
+                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-accent/60', !value && 'bg-accent')}>
                             <span className="flex-1">{clearLabel}</span>
                             {!value && <Check className="size-3.5" />}
                         </button>
                     )}
-                    {candidates.length === 0 && <div className="px-2 py-5 text-center text-xs text-muted-foreground">No one matches.</div>}
+                    {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}
                     {candidates.map((m) => (
                         <button key={m.id} type="button" role="option" aria-selected={m.id === value} onClick={() => pick(m.id)}
-                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60', m.id === value && 'bg-accent')}>
+                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', m.id === value && 'bg-accent')}>
                             <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                             <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                             {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
@@ -127,7 +127,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                 const info = known.get(taskRefKey(ref))
                 const title = info?.title ?? 'A task you can’t see'
                 return (
-                    <span key={taskRefKey(ref)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-2.5 pr-1 text-[13px]">
+                    <span key={taskRefKey(ref)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-2.5 pr-1 text-sm">
                         {info?.status && <span aria-hidden="true" className="space-task-dot" data-status={info.status} />}
                         {onOpenTask && info?.title
                             ? <button type="button" className="truncate hover:underline" onClick={() => onOpenTask(ref)}>{title}</button>
@@ -141,27 +141,27 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                     </span>
                 )
             })}
-            {disabled && value.length === 0 && <span className="text-[13px] text-muted-foreground">None</span>}
+            {disabled && value.length === 0 && <span className="text-sm text-muted-foreground">None</span>}
             {!disabled && (multiple || value.length === 0) && (
                 <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-[13px] font-normal text-muted-foreground">
+                        <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-sm font-normal text-muted-foreground">
                             <Plus className="size-3.5" />{addLabel}
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-80 rounded-xl p-0">
                         <div className="p-2">
-                            <Input autoFocus value={query} placeholder="Search this space’s tasks" aria-label="Search this space’s tasks" className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
+                            <Input autoFocus value={query} placeholder="Search this space’s tasks" aria-label="Search this space’s tasks" className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
                         </div>
                         <div role="listbox" aria-multiselectable={multiple} aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
-                            {candidates.length === 0 && <div className="px-2 py-5 text-center text-xs text-muted-foreground">{tasks.length <= (exclude ? 1 : 0) ? 'No other tasks in this space yet.' : 'No task matches.'}</div>}
+                            {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">{tasks.length <= (exclude ? 1 : 0) ? 'No other tasks in this space yet.' : 'No task matches.'}</div>}
                             {candidates.map((t) => {
                                 const on = chosen.has(taskRefKey({ spaceId: t.spaceId, taskId: t.id }))
                                 return (
                                     <button key={t.id} type="button" role="option" aria-selected={on} onClick={() => toggle(t)}
-                                        className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60', on && 'bg-accent')}>
+                                        className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}>
                                         <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                                        <TaskStatusPill status={t.status} className="h-5 border-0 bg-transparent px-0 text-[11px] text-muted-foreground" />
+                                        <TaskStatusPill status={t.status} className="h-5 border-0 bg-transparent px-0 text-xs text-muted-foreground" />
                                         {on && <Check className="size-3.5 shrink-0" />}
                                     </button>
                                 )

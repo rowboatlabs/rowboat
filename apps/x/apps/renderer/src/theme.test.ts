@@ -2,12 +2,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// The theme guard (2026-12-07, "consistent-ui" in rowboat): every colour and
-// font the renderer draws comes from styles/theme.css, so a new look is an
-// edit to that one file. This fails on a colour or a font stack written
-// anywhere else, with the file and line, so it is fixed by naming the role
-// (bg-muted, text-success, var(--ground)) or, if no role fits, by adding one
-// to the theme. DESIGN_LANGUAGE.md, "The theme", lists the roles.
+// The theme guard (2026-12-07, "consistent-ui" and "fonts" in rowboat): every
+// colour, font and font size the renderer draws comes from styles/theme.css,
+// so a new look is an edit to that one file. This fails on a colour, a font
+// stack or a font size written anywhere else, with the file and line, so it
+// is fixed by naming the role or the step (bg-muted, text-success, text-sm,
+// var(--text-sm)) or, if none fits, by adding one to the theme.
+// DESIGN_LANGUAGE.md, "The theme", lists them.
 
 const SRC = __dirname
 const THEME = 'styles/theme.css'
@@ -33,6 +34,9 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     // A grey mixed from the ink reads cool beside the warm fills (how the Spaces header came to mismatch its rail).
     { name: 'fill mixed from ink (use bg-muted, bg-accent or bg-selected)', pattern: /(?<![\w-])bg-(?:foreground|primary|black)\/(?:\[0?\.(?:0\d*|1[0-2]?)\]|[1-9]|1[0-2])(?![\w.])/g },
     { name: 'named colour', pattern: /(?:color|background|fill|stroke|outline|border(?:-[a-z]+)?)\s*:\s*['"`]?(?:white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink)\b/g },
+    { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
+    // Tailwind draws nothing for a size name the theme doesn't define, so a typo or a retired step fails here.
+    { name: 'size not on the scale', pattern: /(?<![\w-])text-(?:md|xxs|[3-9]xs|10xl)(?![\w-])/g },
     { name: 'font stack', pattern: /font-family:(?!\s*(?:inherit|var\())\s*[^;}\n]+|fontFamily:\s*['"`](?!var\()[^'"`$]+['"`]/g },
 ]
 

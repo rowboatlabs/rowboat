@@ -71,8 +71,8 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-foreground">Instance</span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">Instance</span>
+            <span className="text-xs text-muted-foreground">
                 The agent is one Agent37 instance, with its own memory and files. Pick one this key reaches, or create one. It can’t be changed later.
             </span>
             {instances === null ? (
@@ -81,7 +81,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
                         {loading && <Loader2 className="size-3.5 animate-spin" />}
                         Find instances
                     </Button>
-                    {!key && <span className="text-[11px] text-muted-foreground">Paste the key first.</span>}
+                    {!key && <span className="text-xs text-muted-foreground">Paste the key first.</span>}
                 </div>
             ) : (
                 <div role="radiogroup" aria-label="Instance" className="flex flex-col gap-1">
@@ -95,13 +95,13 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
                             disabled={!i.kind}
                             onClick={() => i.kind && onChoice({ type: 'existing', id: i.id, kind: i.kind, name: i.name })}
                             className={cn(
-                                'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs',
+                                'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm',
                                 choice?.type === 'existing' && choice.id === i.id ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50',
                                 !i.kind && 'cursor-not-allowed opacity-50 hover:bg-transparent',
                             )}
                         >
                             <span className="min-w-0 truncate">{instanceLabel(i)}</span>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
+                            <span className="shrink-0 text-xs text-muted-foreground">
                                 {i.kind ? `${kindInfo(i.kind).label} · ${i.status}` : `${i.template}: not Hermes or OpenClaw`}
                             </span>
                         </button>
@@ -112,7 +112,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
                         aria-checked={choice?.type === 'new'}
                         aria-label="A new instance"
                         onClick={() => setNew({})}
-                        className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs', choice?.type === 'new' ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50')}
+                        className={cn('rounded-lg border px-2.5 py-1.5 text-left text-sm', choice?.type === 'new' ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50')}
                     >
                         A new instance
                     </button>
@@ -129,13 +129,13 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
                                 aria-checked={newChoice.kind === k}
                                 aria-label={kindInfo(k).label}
                                 onClick={() => setNew({ kind: k })}
-                                className={cn('rounded-md border px-2 py-1 text-xs', newChoice.kind === k ? 'border-foreground/50 bg-accent font-medium' : 'border-border')}
+                                className={cn('rounded-md border px-2 py-1 text-sm', newChoice.kind === k ? 'border-foreground/50 bg-accent font-medium' : 'border-border')}
                             >
                                 {kindInfo(k).label}
                             </button>
                         ))}
                     </div>
-                    <label className="flex items-center gap-2 text-xs">
+                    <label className="flex items-center gap-2 text-sm">
                         <span className="text-muted-foreground">Monthly model budget ($)</span>
                         <Input
                             value={budget}
@@ -146,19 +146,19 @@ export function InstancePicker({ orgId, credential, choice, onChoice }: {
                             }}
                             aria-label="Monthly model budget"
                             inputMode="decimal"
-                            className="h-7 w-20 text-xs"
+                            className="h-7 w-20 text-sm"
                         />
                     </label>
-                    <label className="flex items-center gap-2 text-xs">
+                    <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={newChoice.autoSleep} onChange={(e) => setNew({ autoSleep: e.target.checked })} aria-label="Sleep when idle" />
                         Sleep when idle (a mention wakes it, which can take a minute or two)
                     </label>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                         Billed to your Agent37 wallet: compute from {FROM_PER_MONTH} a month (disk only while asleep), plus model spend up to the budget. Creating it can take a few minutes.
                     </span>
                 </div>
             )}
-            {error && <span role="alert" className="text-[11px] text-destructive">{error}</span>}
+            {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
         </div>
     )
 }

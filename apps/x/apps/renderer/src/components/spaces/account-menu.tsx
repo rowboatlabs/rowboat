@@ -35,7 +35,7 @@ function Face({ id, name, large, orgId, avatarUrl }: { id: string; name: string;
     const src = useProfileImage(orgId, avatarUrl)
     const [failed, setFailed] = useState<string>()
     return (
-        <span aria-hidden className={cn('inline-flex shrink-0 items-center justify-center rounded-md font-semibold leading-none select-none', large ? 'size-9 text-[13px]' : 'size-8 text-xs', avatarColorClass(id))}>
+        <span aria-hidden className={cn('inline-flex shrink-0 items-center justify-center rounded-md font-semibold leading-none select-none', large ? 'size-9 text-sm' : 'size-8 text-sm', avatarColorClass(id))}>
             {src && failed !== src ? <img src={src} alt="" className="size-full rounded-md object-cover" onError={() => setFailed(src)} /> : initials(name)}
         </span>
     )
@@ -62,8 +62,8 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
                             className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                             <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} />
                             <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                                <span className="truncate text-[13px] font-semibold">{name}</span>
-                                <span className="truncate text-[11px] text-muted-foreground">{status ? `${status.emoji || '💬'} ${status.text}` : `${presence} · set a status`}</span>
+                                <span className="truncate text-sm font-semibold">{name}</span>
+                                <span className="truncate text-xs text-muted-foreground">{status ? `${status.emoji || '💬'} ${status.text}` : `${presence} · set a status`}</span>
                             </span>
                             <MoreHorizontal className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         </button>
@@ -77,20 +77,20 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
                     <div className="flex items-center gap-3 p-3">
                         <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} large />
                         <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold">{name}</div>
-                            {email && <div className="truncate text-xs text-muted-foreground">{email}</div>}
+                            <div className="truncate text-base font-semibold">{name}</div>
+                            {email && <div className="truncate text-sm text-muted-foreground">{email}</div>}
                         </div>
                     </div>
                     <AvailabilityMenu />
                     {orgs.length > 0 && (
                         <div className="border-t border-border px-3 py-2">
-                            <div className="pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Servers</div>
+                            <div className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Servers</div>
                             {orgs.map((org) => {
                                 const role = members.get(org.id)?.role
                                 return (
-                                    <div key={org.id} className="flex items-center justify-between gap-2 py-1 text-sm">
+                                    <div key={org.id} className="flex items-center justify-between gap-2 py-1 text-base">
                                         <span className="truncate">{org.name}</span>
-                                        {role && <span className="shrink-0 text-xs text-muted-foreground">{role === 'admin' ? 'Admin' : 'Member'}</span>}
+                                        {role && <span className="shrink-0 text-sm text-muted-foreground">{role === 'admin' ? 'Admin' : 'Member'}</span>}
                                     </div>
                                 )
                             })}

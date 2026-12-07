@@ -50,14 +50,14 @@ export function EmailRail({
             type="button"
             onClick={select}
             className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13.5px]',
+                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
                 active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
             )}
         >
             {icon}
             <span className="flex-1 truncate">{label}</span>
             {count !== null && count > 0 && (
-                <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
             )}
         </button>
     )
@@ -65,7 +65,7 @@ export function EmailRail({
     const renderBody = ({ togglePin }: SecondaryRailContext) => (
         <div className="flex h-full min-h-0 flex-col">
             <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5">
-                <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">Mail</span>
+                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Mail</span>
                 <SecondaryRailToggle open={open} onToggle={togglePin} />
             </div>
 
@@ -106,8 +106,8 @@ export function EmailRail({
                 {categories.length > 0 && (
                     <>
                         <div className="mt-3 flex items-center gap-2 px-3 pr-2">
-                            <span className="text-[13px] text-muted-foreground">Categories</span>
-                            <span className="text-[11px] text-muted-foreground/70">{categories.length}</span>
+                            <span className="text-sm text-muted-foreground">Categories</span>
+                            <span className="text-xs text-muted-foreground/70">{categories.length}</span>
                         </div>
                         <div className="mt-1 flex-1 min-h-0 overflow-y-auto px-2 pb-2">
                             <div className="flex flex-col gap-0.5">
@@ -120,13 +120,13 @@ export function EmailRail({
                                             // Clicking the active category clears it back to all of Everything else.
                                             onClick={() => onSelect({ kind: 'other', category: active ? null : cat })}
                                             className={cn(
-                                                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
+                                                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
                                                 active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
                                             )}
                                         >
                                             <Tag className="size-3.5 shrink-0 text-muted-foreground" />
                                             <span className="flex-1 truncate">{labelNameFor(labels, cat)}</span>
-                                            <span className="text-[11px] tabular-nums text-muted-foreground">{categoryCounts[cat]}</span>
+                                            <span className="text-xs tabular-nums text-muted-foreground">{categoryCounts[cat]}</span>
                                         </button>
                                     )
                                 })}

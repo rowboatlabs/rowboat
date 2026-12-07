@@ -80,7 +80,7 @@
 /* "View all": a quieter row that ends the list. */
 .rowboat-sidebar [data-sidebar="menu-button"].sb-quiet {
   color: color-mix(in srgb, var(--sidebar-foreground) 50%, transparent);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* New chat: the one row with a frame, so the primary action reads first. */
@@ -129,7 +129,7 @@
   align-items: center;
   justify-content: center;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   line-height: 1;
   background: var(--selected);
@@ -147,7 +147,7 @@
 /* Right-hand bits of a row: keyboard hints show on hover, counts and times
    always; a row's own buttons replace its meta on hover. */
 .sb-hint {
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   letter-spacing: .02em;
   color: color-mix(in srgb, var(--sidebar-foreground) 40%, transparent);
   opacity: 0;
@@ -156,7 +156,7 @@
 [data-sidebar="menu-item"]:hover .sb-hint { opacity: 1; }
 .sb-meta {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--sidebar-foreground) 45%, transparent);
   transition: opacity 120ms ease;
@@ -171,7 +171,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   background: var(--selected);
@@ -231,7 +231,7 @@
   margin-left: -4px;
   padding: 0 4px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: .01em;
   color: color-mix(in srgb, var(--sidebar-foreground) 48%, transparent);
@@ -300,7 +300,7 @@
   align-items: center;
   height: 24px;
   padding: 4px 10px 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: color-mix(in srgb, var(--sidebar-foreground) 38%, transparent);
 }
@@ -353,7 +353,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--sidebar-foreground);
 }
@@ -366,7 +366,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--on-color);
   background: linear-gradient(150deg, color-mix(in oklab, var(--identity-5) 70%, var(--on-color)), var(--identity-5));
@@ -388,7 +388,7 @@
   height: 28px;
   padding: 0 11px;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: color-mix(in srgb, var(--sidebar-foreground) 88%, transparent);
   background: var(--accent);

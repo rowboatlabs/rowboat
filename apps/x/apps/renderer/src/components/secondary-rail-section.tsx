@@ -22,7 +22,7 @@ export function SecondaryRailSectionHeader({ label, collapsed, count, onToggle, 
                 onClick={onToggle}
                 aria-expanded={!collapsed}
                 title={collapsed ? `Show ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`}
-                className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] font-semibold text-muted-foreground hover:text-foreground"
+                className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-semibold text-muted-foreground hover:text-foreground"
             >
                 <span className="truncate">{label}</span>
                 {collapsed && count > 0 && <span className="font-normal tabular-nums">{count}</span>}

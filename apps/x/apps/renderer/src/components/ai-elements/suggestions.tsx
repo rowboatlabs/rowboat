@@ -66,7 +66,7 @@ export function Suggestions({
           onClick={() => onSelect(suggestion.prompt)}
           className={cn(
             'inline-flex items-center gap-2 px-3 py-1.5 rounded-full',
-            'text-sm text-muted-foreground',
+            'text-base text-muted-foreground',
             'border border-border bg-background',
             'hover:bg-muted hover:text-foreground hover:border-muted-foreground/30',
             'transition-colors duration-150',

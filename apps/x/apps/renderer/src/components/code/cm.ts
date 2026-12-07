@@ -60,7 +60,7 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
         '&': {
           backgroundColor: bg,
           color: text,
-          fontSize: '12px',
+          fontSize: 'var(--text-sm)',
           height: '100%',
         },
         '.cm-editor': {
@@ -122,7 +122,7 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
           backgroundImage: 'none',
           color: 'var(--link)',
           padding: '4px 12px',
-          fontSize: '11px',
+          fontSize: 'var(--text-xs)',
           cursor: 'pointer',
         },
         '.cm-collapsedLines:hover': {

@@ -196,13 +196,13 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Radio className="size-5 text-primary" />
-            <h2 className="text-base font-semibold text-foreground">Live notes</h2>
+            <h2 className="text-lg font-semibold text-foreground">Live notes</h2>
           </div>
           <Button type="button" size="sm" onClick={onAddNewLiveNote}>
             New live note
           </Button>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Notes whose body is kept current by an agent. Toggle a note inactive to pause its agent.
         </p>
       </div>
@@ -216,14 +216,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
             <div className="rounded-full bg-muted p-3">
               <Radio className="size-6 text-muted-foreground" />
             </div>
-            <p className="text-sm text-muted-foreground">{error}</p>
+            <p className="text-base text-muted-foreground">{error}</p>
           </div>
         ) : notes.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div className="rounded-full bg-muted p-3">
               <Radio className="size-6 text-muted-foreground" />
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               No live notes yet.
             </p>
           </div>
@@ -238,10 +238,10 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
               </colgroup>
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30 text-left">
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Note</th>
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Created</th>
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Last ran</th>
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">State</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Note</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Created</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,37 +272,37 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                             <button
                               type="button"
                               onClick={() => onOpenNote(note.path)}
-                              className="truncate text-left text-sm font-medium text-foreground hover:text-primary"
+                              className="truncate text-left text-base font-medium text-foreground hover:text-primary"
                               title={note.path}
                             >
                               {wikiLabel(note.path)}
                             </button>
                           </div>
-                          <div className="truncate text-xs text-muted-foreground">
+                          <div className="truncate text-sm text-muted-foreground">
                             {stripKnowledgePrefix(note.path)}
                           </div>
                           {objectivePreview && (
-                            <div className="truncate text-xs text-muted-foreground/80" title={note.objective}>
+                            <div className="truncate text-sm text-muted-foreground/80" title={note.objective}>
                               {objectivePreview}
                             </div>
                           )}
                           {hasError && note.lastRunError && (
-                            <div className="truncate text-xs text-warning" title={note.lastRunError}>
+                            <div className="truncate text-sm text-warning" title={note.lastRunError}>
                               {note.lastRunError}
                             </div>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm text-foreground/80">
+                      <td className="px-4 py-3 text-base text-foreground/80">
                         {formatDateLabel(note.createdAt)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-foreground/80">
+                      <td className="px-4 py-3 text-base text-foreground/80">
                         {formatLastRanLabel(note.lastRunAt)}
                       </td>
                       <td className="px-4 py-3">
                         {isRunning ? (
                           <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
                               <Loader2 className="size-3 animate-spin" />
                               Updating…
                             </span>
@@ -328,7 +328,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                               onCheckedChange={(checked) => { void handleToggleState(note, checked) }}
                               disabled={isUpdating}
                             />
-                            <span className="min-w-16 text-xs font-medium text-foreground/80">
+                            <span className="min-w-16 text-sm font-medium text-foreground/80">
                               {note.isActive ? 'Active' : 'Inactive'}
                             </span>
                           </div>

@@ -25,11 +25,11 @@ export function SpacesPage({ label, title, count, subtitle, actions, toolbar, cl
             <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
                 <header className="flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0">
-                        <h1 className="flex items-baseline gap-2.5 text-2xl font-semibold tracking-tight">
+                        <h1 className="flex items-baseline gap-2.5 text-3xl font-semibold tracking-tight">
                             {title}
-                            {count !== undefined && <span className="text-base font-normal tabular-nums text-muted-foreground">{count}</span>}
+                            {count !== undefined && <span className="text-lg font-normal tabular-nums text-muted-foreground">{count}</span>}
                         </h1>
-                        {subtitle && <p className="mt-1 text-sm text-ink-secondary">{subtitle}</p>}
+                        {subtitle && <p className="mt-1 text-base text-ink-secondary">{subtitle}</p>}
                     </div>
                     {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
                 </header>
@@ -56,7 +56,7 @@ export function FilterTabs<T extends string>({ label, value, options, onChange }
                     aria-pressed={value === o.value}
                     onClick={() => onChange(o.value)}
                     className={cn(
-                        'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] transition-[color,background-color,box-shadow] duration-150',
+                        'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm transition-[color,background-color,box-shadow] duration-150',
                         value === o.value
                             ? 'bg-chip font-medium text-foreground shadow-xs'
                             : 'text-muted-foreground hover:text-foreground',
@@ -75,8 +75,8 @@ export function SpacesEmpty({ icon, title, children }: { icon: ReactNode; title:
     return (
         <div className="flex flex-col items-start px-3 py-12">
             <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground [&_svg]:size-5">{icon}</span>
-            <p className="mt-4 text-sm font-medium">{title}</p>
-            {children && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{children}</p>}
+            <p className="mt-4 text-base font-medium">{title}</p>
+            {children && <p className="mt-1 max-w-sm text-base text-muted-foreground">{children}</p>}
         </div>
     )
 }

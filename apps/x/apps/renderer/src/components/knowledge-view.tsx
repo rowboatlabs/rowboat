@@ -176,8 +176,8 @@ export function KnowledgeView({
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 flex items-start justify-between gap-4 px-[30px] pt-[34px] pb-5">
         <div className="min-w-0">
-          <h1 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Brain</h1>
-          <p className="mt-1 text-[14px] text-muted-foreground">
+          <h1 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Brain</h1>
+          <p className="mt-1 text-base text-muted-foreground">
             {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
             {folders.length === 1 ? 'folder' : 'folders'}
           </p>
@@ -351,7 +351,7 @@ function ViewModeButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm transition-colors',
+        'inline-flex items-center gap-1.5 px-3 py-1.5 text-base transition-colors',
         active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
       )}
     >
@@ -374,7 +374,7 @@ function QuickAction({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-base text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
     >
       <Icon className="size-4" />
       <span>{label}</span>
@@ -385,17 +385,17 @@ function QuickAction({
 function SectionHeader({ label, aside }: { label: string; aside?: string }) {
   return (
     <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-[13px] text-muted-foreground">
+      <span className="text-sm text-muted-foreground">
         {label}
       </span>
-      {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+      {aside && <span className="text-sm text-muted-foreground">{aside}</span>}
     </div>
   )
 }
 
 function EmptyState({ text }: { text: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
+    <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
       {text}
     </div>
   )
@@ -446,11 +446,11 @@ function FolderCard({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-sm font-semibold text-foreground">
+          <span className="block truncate text-base font-semibold text-foreground">
             {node.name}
           </span>
         )}
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground">
           <span className="shrink-0">
             {count} {count === 1 ? 'note' : 'notes'}
           </span>
@@ -476,7 +476,7 @@ function FolderCard({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+        <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
           {modified}
         </span>
         <ChevronRight className="size-4 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
@@ -529,7 +529,7 @@ function FolderDetail({
 
   return (
     <>
-      <div className="mb-4 flex min-w-0 items-center gap-1.5 text-sm">
+      <div className="mb-4 flex min-w-0 items-center gap-1.5 text-base">
         <button
           type="button"
           onClick={() => onNavigate(null)}
@@ -629,12 +629,12 @@ function ItemRow({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-sm font-semibold text-foreground">
+          <span className="block truncate text-base font-semibold text-foreground">
             {displayName(node)}
           </span>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
         {isDir && (
           <>
             <span className="whitespace-nowrap">
@@ -723,7 +723,7 @@ function RenameField({
       onBlur={() => {
         if (!isSubmittingRef.current) void submit()
       }}
-      className="h-7 text-sm"
+      className="h-7 text-base"
     />
   )
 }

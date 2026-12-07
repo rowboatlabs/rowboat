@@ -33,7 +33,7 @@ export function FileCardProvider({
       <div className="flex min-h-0 min-w-0 flex-1 @container/file-preview">
         <div className={`min-h-0 min-w-0 flex-1 flex-col ${previewPath ? 'hidden @[800px]/file-preview:flex' : 'flex'}`}>{children}</div>
         {previewPath && <aside className="flex min-h-0 min-w-0 flex-1 border-l border-border">
-          <Suspense fallback={<p role="status" className="p-6 text-sm">Loading preview…</p>}>
+          <Suspense fallback={<p role="status" className="p-6 text-base">Loading preview…</p>}>
             <LocalFilePreview key={previewPath} path={previewPath} onClose={() => setPreviewPath(null)} />
           </Suspense>
         </aside>}

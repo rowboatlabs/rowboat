@@ -109,7 +109,7 @@ export function TokenUsageDialog({ usage, scope, modelCallCount, open, onOpenCha
           <UsageRow label="Cached input tokens" value={usage.cachedInputTokens} />
           <UsageRow label="Reasoning tokens" value={usage.reasoningTokens} />
           {modelCallCount !== undefined && modelCallCount > 0 && (
-            <div className="flex items-center justify-between gap-3 border-t border-border pt-2 text-sm">
+            <div className="flex items-center justify-between gap-3 border-t border-border pt-2 text-base">
               <span className="text-muted-foreground">Model calls</span>
               <span className="tabular-nums">{modelCallCount}</span>
             </div>
@@ -123,7 +123,7 @@ export function TokenUsageDialog({ usage, scope, modelCallCount, open, onOpenCha
 function UsageRow({ label, value }: { label: string; value: number | undefined }) {
   if (!value) return null
   return (
-    <div className="flex items-center justify-between gap-3 text-sm">
+    <div className="flex items-center justify-between gap-3 text-base">
       <span className="text-muted-foreground">{label}</span>
       <span className="tabular-nums">{formatTokenCount(value)}</span>
     </div>

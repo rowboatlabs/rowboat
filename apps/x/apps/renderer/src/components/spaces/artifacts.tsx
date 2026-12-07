@@ -39,19 +39,19 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
                 <button
                     type="button"
                     disabled={busy}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-[11.5px] text-foreground/90 hover:bg-accent disabled:opacity-50"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-sm text-foreground/90 hover:bg-accent disabled:opacity-50"
                     title="Ask your Rowboat to fold this topic’s decision into a file"
                 >
                     {busy ? <Loader2 className="size-3 animate-spin" /> : <Bot className="size-3" />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
-                <DropdownMenuLabel className="text-[13px] text-muted-foreground">Fold this topic into</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-sm text-muted-foreground">Fold this topic into</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
                 {entries.map((e) => (
                     <DropdownMenuItem key={e.id} onClick={() => onPick({ assetId: e.id, path: e.path })}>
-                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-xs">{e.path}</code>
+                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
@@ -91,8 +91,8 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
     return (
         <aside className="w-80 shrink-0 flex flex-col min-h-0 border-l border-border">
             <div className="flex items-center gap-2 pl-3.5 pr-1.5 h-9 shrink-0 border-b border-border">
-                <span className="whitespace-nowrap text-[13px] text-muted-foreground">Files changed here</span>
-                <span className="text-xs text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
+                <span className="whitespace-nowrap text-sm text-muted-foreground">Files changed here</span>
+                <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
                 <span className="flex-1" />
                 <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />
                 <button type="button" title="Hide" onClick={onCollapse} className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -101,7 +101,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
             </div>
             <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
                 {groups.length === 0 && !working && (
-                    <div className="rounded-lg border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
                         Nothing changed from this topic yet. Ask @rowboat to fold a decision into a file, or pick one above.
                     </div>
                 )}
@@ -110,8 +110,8 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                         <button type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2 text-left" title="Open the file">
                             <FileTile />
                             <div className="min-w-0 flex-1">
-                                <div className="text-[12.5px]"><code className="text-xs">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
-                                <div className="truncate text-[11px] text-muted-foreground">
+                                <div className="text-sm"><code className="text-sm">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
+                                <div className="truncate text-xs text-muted-foreground">
                                     {attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
                                     {g.latest.reason && stripThreadRef(g.latest.reason) ? <> · “<MemberText text={stripThreadRef(g.latest.reason)} />”</> : ''}
                                 </div>
@@ -122,7 +122,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                                 type="button"
                                 title="What this topic changed"
                                 onClick={() => void openDiff(g)}
-                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                             >
                                 {diffBusy === g.assetId ? <Loader2 className="size-3 animate-spin" /> : 'diff'}
                             </button>
@@ -130,12 +130,12 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                     </div>
                 ))}
                 {working && (
-                    <div className="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> A Rowboat is working in this topic…</div>
+                    <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> A Rowboat is working in this topic…</div>
                 )}
             </div>
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
                 <DialogContent className="max-w-3xl">
-                    <DialogHeader><DialogTitle className="font-mono text-sm">{diffView?.title}</DialogTitle></DialogHeader>
+                    <DialogHeader><DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle></DialogHeader>
                     <div className="max-h-[60vh] overflow-auto rounded border border-border">
                         <UnifiedDiff unified={diffView?.unified ?? ''} />
                     </div>
@@ -161,7 +161,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                 type="button"
                 onClick={onToggleRail}
                 title={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
@@ -183,7 +183,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
 export function UnifiedDiff({ unified }: { unified: string }) {
     const lines = unified.split('\n')
     return (
-        <pre className="m-0 whitespace-pre-wrap break-words p-0 font-mono text-[11.5px] leading-relaxed">
+        <pre className="m-0 whitespace-pre-wrap break-words p-0 font-mono text-sm leading-relaxed">
             {lines.map((line, i) => {
                 const kind = line.startsWith('+++') || line.startsWith('---') || line.startsWith('===') ? 'meta'
                     : line.startsWith('@@') ? 'hunk'

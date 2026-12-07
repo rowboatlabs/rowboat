@@ -134,10 +134,10 @@ export function MeetingDetectedPopup() {
       </button>
 
       <div className="flex-1 min-w-0 transition-[padding] group-hover:pl-6">
-        <div className="text-sm font-semibold text-foreground leading-tight truncate">
+        <div className="text-base font-semibold text-foreground leading-tight truncate">
           {payload?.title ?? 'Meeting detected'}
         </div>
-        <div className="text-[13px] text-muted-foreground leading-tight truncate mt-0.5">
+        <div className="text-sm text-muted-foreground leading-tight truncate mt-0.5">
           {payload?.message ?? ''}
         </div>
       </div>
@@ -148,7 +148,7 @@ export function MeetingDetectedPopup() {
         <span className="flex size-6 items-center justify-center">
           <img src={SAIL_ICON} alt="" className="size-4.5 invert" />
         </span>
-        <span className="text-[13px] font-semibold text-foreground">Take notes</span>
+        <span className="text-sm font-semibold text-foreground">Take notes</span>
       </button>
 
       {/* Time-left line: drains toward dismissal, frozen while hovered */}

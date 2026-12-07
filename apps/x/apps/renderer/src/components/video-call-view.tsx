@@ -115,7 +115,7 @@ export function VideoCallView({
   return (
     <div className="dark fixed inset-0 z-[100] flex flex-col bg-ground text-foreground">
       {practiceMode && (
-        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground/90">
+        <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground/90">
           <Presentation className="h-3.5 w-3.5" />
           Practice session
         </span>
@@ -142,11 +142,11 @@ export function VideoCallView({
               <User className="h-20 w-20" />
             </span>
           )}
-          <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-sm text-foreground">
+          <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-base text-foreground">
             You
           </span>
           {micMuted && (
-            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2 py-0.5 text-sm font-medium text-on-color">
+            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2 py-0.5 text-base font-medium text-on-color">
               <MicOff className="h-3.5 w-3.5" />
               Muted — nothing is heard or captured
             </span>
@@ -164,20 +164,20 @@ export function VideoCallView({
             <TalkingHead ttsState={ttsState} getLevel={getTtsLevel} size={220} />
           ) : (
             <span
-              className="flex h-40 w-40 items-center justify-center rounded-full bg-identity-1 text-7xl font-medium text-on-color"
+              className="flex h-40 w-40 items-center justify-center rounded-full bg-identity-1 text-8xl font-medium text-on-color"
               aria-label="Rowboat"
             >
               R
             </span>
           )}
-          <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-sm text-foreground">
+          <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-base text-foreground">
             Rowboat
           </span>
           {(status === 'thinking' || status === 'speaking') && (
             <button
               type="button"
               onClick={onInterrupt}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2.5 py-1 text-sm font-medium text-on-color transition-colors hover:bg-destructive"
+              className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2.5 py-1 text-base font-medium text-on-color transition-colors hover:bg-destructive"
               aria-label="Stop the assistant"
               title={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
@@ -188,7 +188,7 @@ export function VideoCallView({
           <button
             type="button"
             onClick={() => setMascotVisible((v) => !v)}
-            className="absolute right-3 top-3 rounded-md bg-scrim px-2 py-1 text-xs text-foreground/80 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+            className="absolute right-3 top-3 rounded-md bg-scrim px-2 py-1 text-sm text-foreground/80 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
           >
             {mascotVisible ? 'Hide mascot' : 'Show mascot'}
           </button>
@@ -198,7 +198,7 @@ export function VideoCallView({
       {/* Captions */}
       <div className="flex h-14 items-center justify-center px-6">
         {caption && (
-          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-sm text-foreground/90">
+          <div className="max-w-3xl truncate rounded-lg bg-scrim px-4 py-2 text-base text-foreground/90">
             <span className="mr-2 font-semibold text-foreground">{caption.who}:</span>
             {caption.text}
           </div>
@@ -210,7 +210,7 @@ export function VideoCallView({
           un-maximised) window, and an un-wrapped row pushed End call clean
           off the screen edge. */}
       <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-5">
-        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-xs font-medium text-foreground/90">
+        <span className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-4 text-sm font-medium text-foreground/90">
           {/* Muted overrides the PTT hint — pressing to talk does nothing
               while muted. Thinking/speaking still show: output continues. */}
           {micMuted && (status === 'idle' || status === 'listening') ? (
@@ -245,7 +245,7 @@ export function VideoCallView({
               onPointerCancel={onPttUp}
               disabled={micMuted}
               className={cn(
-                'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors select-none',
+                'flex h-10 items-center gap-2 rounded-full px-4 text-base font-medium transition-colors select-none',
                 pttStatus !== 'idle'
                   ? 'bg-success text-on-color hover:bg-success/85'
                   : 'bg-secondary text-foreground/90 hover:bg-secondary/80',

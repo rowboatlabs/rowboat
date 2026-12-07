@@ -148,7 +148,7 @@ export function ChatMessageAttachments({ attachments, className }: ChatMessageAt
             return (
               <span
                 key={`${attachment.path}-${index}`}
-                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 rounded-2xl border border-border/50 bg-muted/75 px-3 py-2.5 text-sm text-foreground"
+                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 rounded-2xl border border-border/50 bg-muted/75 px-3 py-2.5 text-base text-foreground"
                 title={attachmentName}
               >
                 <span
@@ -160,8 +160,8 @@ export function ChatMessageAttachments({ attachments, className }: ChatMessageAt
                   <Icon className="size-6 shrink-0" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-xs leading-tight text-muted-foreground">{attachmentType}</span>
+                  <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                  <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
                 </span>
               </span>
             )

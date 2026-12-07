@@ -207,7 +207,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
                 onRemoveTopic: (item) => item.topic && void manage(item.topic.id, { action: 'remove' }),
             }} />
         {rows.length === 0 && (!loaded
-            ? <p className="px-3 py-12 text-sm text-muted-foreground">Loading threads…</p>
+            ? <p className="px-3 py-12 text-base text-muted-foreground">Loading threads…</p>
             : archived
                 ? <SpacesEmpty icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</SpacesEmpty>
                 : archiveFilter === 'unfollowed'

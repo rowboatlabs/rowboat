@@ -147,12 +147,12 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     return (
         <div className="space-tasks flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
-                <h2 className="text-[17px] font-semibold">Tasks</h2>
-                <span className="text-[13px] tabular-nums text-muted-foreground">{layout === 'done' ? finished : shown.length}</span>
+                <h2 className="text-lg font-semibold">Tasks</h2>
+                <span className="text-sm tabular-nums text-muted-foreground">{layout === 'done' ? finished : shown.length}</span>
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
                 <div className="min-w-0 flex-1" />
                 <Select value={assignee} onValueChange={(value) => setAssignee(value)}>
-                    <SelectTrigger aria-label="Assignee" className="h-8 w-auto min-w-36 text-[13px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Assignee" className="h-8 w-auto min-w-36 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Everyone</SelectItem>
                         {selfMemberId && <SelectItem value={selfMemberId}>Assigned to me</SelectItem>}
@@ -164,7 +164,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                 {layout === 'list' && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm" aria-label="Status" className="h-8 gap-1.5 px-3 text-[13px] font-normal">{statusLabel}<ChevronDown className="size-3.5 text-muted-foreground" /></Button>
+                            <Button variant="outline" size="sm" aria-label="Status" className="h-8 gap-1.5 px-3 text-sm font-normal">{statusLabel}<ChevronDown className="size-3.5 text-muted-foreground" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="min-w-44">
                             {TASK_STATUSES.map((status) => (
@@ -184,8 +184,8 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
             {loaded && tasks.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-1 px-8 pb-16 text-center">
                     <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground"><ListTodo className="size-5" /></span>
-                    <p className="mt-3 text-sm font-medium">No tasks in {spaceLabel} yet</p>
-                    <p className="max-w-sm text-sm text-muted-foreground">A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.</p>
+                    <p className="mt-3 text-base font-medium">No tasks in {spaceLabel} yet</p>
+                    <p className="max-w-sm text-base text-muted-foreground">A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.</p>
                     {writable && <Button size="sm" className="mt-3" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
                 </div>
             ) : layout === 'columns' ? (
@@ -198,14 +198,14 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                                 onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropOn((current) => (current === column.id ? null : current)) },
                                 onDrop: (event: React.DragEvent) => { event.preventDefault(); drop(column.id) },
                             } : {})}>
-                            <h3 className="flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-2.5 text-[13px] font-semibold">
+                            <h3 className="flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-2.5 text-sm font-semibold">
                                 <span aria-hidden="true" className="space-task-dot" data-status={column.id} />
                                 {column.label}
                                 <span className="font-normal tabular-nums text-muted-foreground">{columns[column.id].length}</span>
                             </h3>
                             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                                 {columns[column.id].map(tile)}
-                                {columns[column.id].length === 0 && <p className="px-1 py-3 text-xs text-muted-foreground">{column.id === 'done' ? 'Nothing finished yet.' : 'Nothing here.'}</p>}
+                                {columns[column.id].length === 0 && <p className="px-1 py-3 text-sm text-muted-foreground">{column.id === 'done' ? 'Nothing finished yet.' : 'Nothing here.'}</p>}
                             </div>
                         </section>
                     ))}
@@ -213,10 +213,10 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
             ) : layout === 'done' ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
                     <div className="mx-auto w-full max-w-3xl">
-                        {log.length === 0 && <p className="px-1 py-8 text-sm text-muted-foreground">{assignee === 'all' ? 'Nothing is finished here yet. A task shows up here when it is done or cancelled, with what came of it.' : 'Nothing finished matches this filter.'}</p>}
+                        {log.length === 0 && <p className="px-1 py-8 text-base text-muted-foreground">{assignee === 'all' ? 'Nothing is finished here yet. A task shows up here when it is done or cancelled, with what came of it.' : 'Nothing finished matches this filter.'}</p>}
                         {log.map((group) => (
                             <section key={group.day} aria-label={group.day} className="mb-5">
-                                <h3 className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.day}</h3>
+                                <h3 className="mb-1.5 px-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.day}</h3>
                                 <ul className="rounded-xl border border-border bg-background">
                                     {group.tasks.map((task) => <TaskDoneEntry key={task.id} task={task} onOpen={() => onOpenTask(task.id)} />)}
                                 </ul>
@@ -227,7 +227,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
             ) : (
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
                     {shown.length === 0
-                        ? <p className="px-1 py-8 text-sm text-muted-foreground">No task matches these filters.</p>
+                        ? <p className="px-1 py-8 text-base text-muted-foreground">No task matches these filters.</p>
                         : (
                             <ul aria-label="Tasks" className={cn('rounded-xl border border-border bg-background')}>
                                 {shown.map((task) => (

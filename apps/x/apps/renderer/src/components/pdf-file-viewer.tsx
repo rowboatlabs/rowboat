@@ -23,13 +23,13 @@ function PdfPreview({ path }: PdfFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileTextIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot preview this PDF</p>
+        <p className="text-base font-medium text-foreground">Cannot preview this PDF</p>
         <button
           type="button"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
           <ExternalLinkIcon className="size-3.5" />
           Open in system
@@ -50,7 +50,7 @@ function PdfPreview({ path }: PdfFileViewerProps) {
       {state === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
           <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-sm">Loading PDF…</p>
+          <p className="text-base">Loading PDF…</p>
         </div>
       )}
     </div>

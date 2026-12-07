@@ -129,7 +129,7 @@ function TriggersEditor({
 
     return (
         <div className="grid grid-cols-[74px_1fr] items-start gap-x-3 gap-y-4">
-            <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
                 <Repeat className="size-3.5" /> Cron
             </div>
             <div>
@@ -140,7 +140,7 @@ function TriggersEditor({
                                 value={triggers.cronExpr ?? ''}
                                 onChange={e => updateTriggers({ cronExpr: e.target.value })}
                                 placeholder="0 * * * *"
-                                className="h-7 max-w-[160px] font-mono text-xs"
+                                className="h-7 max-w-[160px] font-mono text-sm"
                             />
                             <button
                                 type="button"
@@ -152,21 +152,21 @@ function TriggersEditor({
                             </button>
                         </div>
                         {triggers.cronExpr && (
-                            <div className="text-[11px] text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
+                            <div className="text-xs text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
                         )}
                     </div>
                 ) : (
                     <button
                         type="button"
                         onClick={() => updateTriggers({ cronExpr: '0 * * * *' })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
                     >
                         <Plus className="size-3" /> Cron
                     </button>
                 )}
             </div>
 
-            <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
                 <Clock className="size-3.5" /> Windows
             </div>
             <div>
@@ -182,9 +182,9 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="09:00"
-                                    className={`h-7 w-20 font-mono text-xs ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
+                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
                                 />
-                                <span className="text-xs text-muted-foreground">–</span>
+                                <span className="text-sm text-muted-foreground">–</span>
                                 <Input
                                     value={w.endTime}
                                     onChange={e => {
@@ -193,7 +193,7 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="12:00"
-                                    className={`h-7 w-20 font-mono text-xs ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
+                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
                                 />
                                 <button
                                     type="button"
@@ -213,7 +213,7 @@ function TriggersEditor({
                             onClick={() => updateTriggers({
                                 windows: [...(triggers.windows ?? []), { startTime: '13:00', endTime: '15:00' }],
                             })}
-                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
                             <Plus className="size-3" /> Window
                         </button>
@@ -222,14 +222,14 @@ function TriggersEditor({
                     <button
                         type="button"
                         onClick={() => updateTriggers({ windows: [{ startTime: '09:00', endTime: '12:00' }] })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
                     >
                         <Plus className="size-3" /> Window
                     </button>
                 )}
             </div>
 
-            <div className="flex items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5 pt-1.5 text-sm text-muted-foreground">
                 <Zap className="size-3.5" /> Events
             </div>
             <div>
@@ -242,13 +242,13 @@ function TriggersEditor({
                                 rows={5}
                                 autoFocus
                                 placeholder="Emails or calendar events about…"
-                                className="text-xs"
+                                className="text-sm"
                             />
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={() => setEditingEvents(false)}
-                                    className="text-[11px] font-medium text-foreground hover:underline"
+                                    className="text-xs font-medium text-foreground hover:underline"
                                 >
                                     Done
                                 </button>
@@ -258,19 +258,19 @@ function TriggersEditor({
                                         updateTriggers({ eventMatchCriteria: undefined })
                                         setEditingEvents(false)
                                     }}
-                                    className="text-[11px] text-muted-foreground hover:text-destructive"
+                                    className="text-xs text-muted-foreground hover:text-destructive"
                                 >
                                     Remove
                                 </button>
                             </div>
                         </div>
                     ) : (
-                        <div className="text-xs leading-relaxed text-foreground/85">
+                        <div className="text-sm leading-relaxed text-foreground/85">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
                             <button
                                 type="button"
                                 onClick={() => setEditingEvents(true)}
-                                className="ml-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                                className="ml-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                             >
                                 {triggers.eventMatchCriteria ? 'Edit rule →' : 'Add →'}
                             </button>
@@ -283,7 +283,7 @@ function TriggersEditor({
                             updateTriggers({ eventMatchCriteria: '' })
                             setEditingEvents(true)
                         }}
-                        className="inline-flex items-center gap-1 pt-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
                     >
                         <Plus className="size-3" /> Event rule
                     </button>
@@ -443,7 +443,7 @@ function NewTaskDialog({
                 onClick={e => e.stopPropagation()}
             >
                 <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-base font-semibold">New background task</h2>
+                    <h2 className="text-lg font-semibold">New background task</h2>
                     <button
                         type="button"
                         onClick={onClose}
@@ -457,7 +457,7 @@ function NewTaskDialog({
                     <button
                         type="button"
                         onClick={() => setMode('templates')}
-                        className="mb-4 flex w-full items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-3 py-2 text-left text-[12px] hover:border-solid hover:bg-accent"
+                        className="mb-4 flex w-full items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-3 py-2 text-left text-sm hover:border-solid hover:bg-accent"
                     >
                         <span className="flex items-center gap-2">
                             <LayoutTemplate className="size-4 shrink-0 text-muted-foreground" />
@@ -487,8 +487,8 @@ function NewTaskDialog({
                                 >
                                     <preset.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                     <span className="min-w-0">
-                                        <span className="block text-[12.5px] font-medium">{preset.title}</span>
-                                        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{preset.description}</span>
+                                        <span className="block text-sm font-medium">{preset.title}</span>
+                                        <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{preset.description}</span>
                                     </span>
                                 </button>
                             ))}
@@ -498,7 +498,7 @@ function NewTaskDialog({
                             <button
                                 type="button"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-[11px] text-muted-foreground hover:text-foreground"
+                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
                             </button>
@@ -509,14 +509,14 @@ function NewTaskDialog({
                     <>
                         <div className="space-y-4">
                             <div>
-                                <label className="mb-1 block text-[13px] text-muted-foreground">Repository</label>
+                                <label className="mb-1 block text-sm text-muted-foreground">Repository</label>
                                 {projectName ? (
                                     <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
-                                        <span className="flex items-center gap-2 text-[13px]">
+                                        <span className="flex items-center gap-2 text-sm">
                                             <FolderOpen className="size-4 text-muted-foreground" />
                                             <span className="font-medium">{projectName}</span>
                                         </span>
-                                        <button type="button" onClick={pickRepo} className="text-[11px] text-muted-foreground hover:text-foreground" disabled={addingProject}>Change</button>
+                                        <button type="button" onClick={pickRepo} className="text-xs text-muted-foreground hover:text-foreground" disabled={addingProject}>Change</button>
                                     </div>
                                 ) : (
                                     <Button variant="outline" size="sm" onClick={pickRepo} disabled={addingProject}>
@@ -524,22 +524,22 @@ function NewTaskDialog({
                                         Choose a git repository…
                                     </Button>
                                 )}
-                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                     Code changes run full-auto in an isolated git worktree — your working checkout is never touched.
                                 </p>
                             </div>
                             <div>
-                                <label className="mb-1 block text-[13px] text-muted-foreground">Name</label>
+                                <label className="mb-1 block text-sm text-muted-foreground">Name</label>
                                 <Input value={name} onChange={e => setName(e.target.value)} />
                             </div>
                             <div>
-                                <label className="mb-1 block text-[13px] text-muted-foreground">Instructions</label>
-                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} className="text-[12.5px] leading-relaxed" />
+                                <label className="mb-1 block text-sm text-muted-foreground">Instructions</label>
+                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} className="text-sm leading-relaxed" />
                             </div>
                             <div>
-                                <label className="mb-2 block text-[13px] text-muted-foreground">Triggers</label>
+                                <label className="mb-2 block text-sm text-muted-foreground">Triggers</label>
                                 <TriggersEditor value={triggers} onChange={setTriggers} />
-                                <p className="mt-2 text-[11px] text-muted-foreground">
+                                <p className="mt-2 text-xs text-muted-foreground">
                                     Prefilled to fire when a meeting's notes become available. Adjust if you want.
                                 </p>
                             </div>
@@ -549,7 +549,7 @@ function NewTaskDialog({
                             <button
                                 type="button"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-[11px] text-muted-foreground hover:text-foreground"
+                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
                             </button>
@@ -578,17 +578,17 @@ function NewTaskDialog({
 Example: every morning at 7, summarize my unread Gmail into a one-paragraph brief plus a bulleted list of action items."
                             rows={8}
                             autoFocus
-                            className="resize-y text-[13px] leading-relaxed"
+                            className="resize-y text-sm leading-relaxed"
                         />
-                        <p className="mt-2 text-[11px] text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px] font-mono">⌘↵</kbd> to submit.
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            Tip: be specific about the cadence and the format you want. <kbd className="rounded border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
                             <button
                                 type="button"
                                 onClick={() => setMode('manual')}
-                                className="text-[11px] text-muted-foreground hover:text-foreground"
+                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 Configure manually →
                             </button>
@@ -604,7 +604,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                     <>
                         <div className="space-y-4">
                             <div>
-                                <label className="mb-1 block text-[13px] text-muted-foreground">Name</label>
+                                <label className="mb-1 block text-sm text-muted-foreground">Name</label>
                                 <Input
                                     value={name}
                                     onChange={e => setName(e.target.value)}
@@ -613,22 +613,22 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                                 />
                             </div>
                             <div>
-                                <label className="mb-1 block text-[13px] text-muted-foreground">Instructions</label>
+                                <label className="mb-1 block text-sm text-muted-foreground">Instructions</label>
                                 <Textarea
                                     value={instructions}
                                     onChange={e => setInstructions(e.target.value)}
                                     placeholder="Show SF weather as one line: `<temp>°F, <conditions>`"
                                     rows={4}
-                                    className="font-mono text-[12.5px]"
+                                    className="font-mono text-sm"
                                 />
-                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                     The agent reads the verbs each run to decide whether to update <code className="font-mono">index.md</code> (OUTPUT) or perform an action and journal it (ACTION).
                                 </p>
                             </div>
                             <div>
-                                <label className="mb-2 block text-[13px] text-muted-foreground">Triggers</label>
+                                <label className="mb-2 block text-sm text-muted-foreground">Triggers</label>
                                 <TriggersEditor value={triggers} onChange={setTriggers} />
-                                <p className="mt-2 text-[11px] text-muted-foreground">
+                                <p className="mt-2 text-xs text-muted-foreground">
                                     No triggers = manual-only.
                                 </p>
                             </div>
@@ -639,7 +639,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                                 <button
                                     type="button"
                                     onClick={() => setMode('describe')}
-                                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                                    className="text-xs text-muted-foreground hover:text-foreground"
                                 >
                                     ← Describe instead
                                 </button>
@@ -679,7 +679,7 @@ function TabButton({
             type="button"
             onClick={onClick}
             disabled={disabled}
-            className={`relative px-3 py-2.5 text-xs font-medium transition-colors ${
+            className={`relative px-3 py-2.5 text-sm font-medium transition-colors ${
                 active
                     ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-foreground'
                     : disabled
@@ -696,7 +696,7 @@ function SectionRegion({ label, children }: { label?: string; children: React.Re
     return (
         <div className="border-b border-border px-4 py-4 last:border-b-0">
             {label && (
-                <div className="mb-3 text-[13px] text-muted-foreground">
+                <div className="mb-3 text-sm text-muted-foreground">
                     {label}
                 </div>
             )}
@@ -764,7 +764,7 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <button
                     type="button"
                     onClick={() => setViewSource(v => !v)}
-                    className="absolute right-4 top-3 z-10 rounded-md bg-background/70 px-2 py-0.5 text-[11px] text-muted-foreground backdrop-blur hover:bg-accent hover:text-foreground"
+                    className="absolute right-4 top-3 z-10 rounded-md bg-background/70 px-2 py-0.5 text-xs text-muted-foreground backdrop-blur hover:bg-accent hover:text-foreground"
                     aria-label={viewSource ? 'Show rendered output' : 'Show source'}
                 >
                     {viewSource ? 'Rendered' : 'Source'}
@@ -779,15 +779,15 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <div className="h-full overflow-y-auto">
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <Loader2 className="size-3 animate-spin" /> Loading…
                             </div>
                         ) : isEmpty ? (
-                            <p className="text-sm italic text-muted-foreground">
+                            <p className="text-base italic text-muted-foreground">
                                 No output yet. Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
                             </p>
                         ) : viewSource ? (
-                            <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-[13px] leading-relaxed">{body}</pre>
+                            <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-sm leading-relaxed">{body}</pre>
                         ) : (
                             <RichMarkdownViewer content={body} />
                         )}
@@ -848,7 +848,7 @@ function InstructionsBlock({
                     spellCheck
                     placeholder="What should this task keep doing?"
                     rows={8}
-                    className="resize-y font-mono text-[12.5px] leading-relaxed"
+                    className="resize-y font-mono text-sm leading-relaxed"
                 />
                 <div className="flex items-center gap-2">
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
@@ -865,11 +865,11 @@ function InstructionsBlock({
     return (
         <div>
             <div className="mb-2 flex items-center justify-between">
-                <div className="text-[13px] text-muted-foreground">Instructions</div>
+                <div className="text-sm text-muted-foreground">Instructions</div>
                 <button
                     type="button"
                     onClick={() => setEditing(true)}
-                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                 >
                     <Pencil className="size-3" /> Edit
                 </button>
@@ -879,7 +879,7 @@ function InstructionsBlock({
                     {draft.instructions}
                 </Streamdown>
             ) : (
-                <p className="text-sm italic text-muted-foreground">No instructions yet. Click Edit to write some.</p>
+                <p className="text-base italic text-muted-foreground">No instructions yet. Click Edit to write some.</p>
             )}
         </div>
     )
@@ -940,7 +940,7 @@ function SetupTab({
                 <button
                     type="button"
                     onClick={() => setShowAdvanced(!showAdvanced)}
-                    className="flex w-full items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
+                    className="flex w-full items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
                     aria-expanded={showAdvanced}
                 >
                     {showAdvanced ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
@@ -948,7 +948,7 @@ function SetupTab({
                 </button>
                 {showAdvanced && (
                     <div className="mt-3">
-                        <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-xs">
+                        <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-sm">
                             <span className="pt-2 text-muted-foreground">Model</span>
                             <ModelSelector
                                 variant="field"
@@ -961,7 +961,7 @@ function SetupTab({
                         </div>
                         <div className="mt-4">
                             {confirmingDelete ? (
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-base">
                                     <span className="text-destructive">Delete this task and all its runs?</span>
                                     <div className="flex gap-2">
                                         <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
@@ -976,7 +976,7 @@ function SetupTab({
                                 <button
                                     type="button"
                                     onClick={() => setConfirmingDelete(true)}
-                                    className="text-xs font-medium text-destructive hover:underline"
+                                    className="text-sm font-medium text-destructive hover:underline"
                                 >
                                     Delete task →
                                 </button>
@@ -1075,12 +1075,12 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
     return (
         <div className="flex-1 overflow-auto">
             {loading ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
+                <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
                     <Loader2 className="size-3 animate-spin" /> Loading…
                 </div>
             ) : rows.length === 0 ? (
                 <div className="px-6 py-12 text-center">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         No runs yet. Click <span className="font-medium text-foreground">Run now</span> below.
                     </p>
                 </div>
@@ -1102,22 +1102,22 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                             : 'bg-success'
                                 }`} />
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                    <div className="flex items-center gap-2 text-xs">
-                                        <span className="font-mono text-[10.5px] text-muted-foreground">
+                                    <div className="flex items-center gap-2 text-sm">
+                                        <span className="font-mono text-xs text-muted-foreground">
                                             {row.createdAt ? formatRunAt(row.createdAt) : row.runId}
                                         </span>
                                         {row.trigger && (
                                             <>
-                                                <span className="text-[10.5px] text-muted-foreground">·</span>
-                                                <span className="text-[10.5px] text-muted-foreground">{row.trigger}</span>
+                                                <span className="text-xs text-muted-foreground">·</span>
+                                                <span className="text-xs text-muted-foreground">{row.trigger}</span>
                                             </>
                                         )}
                                         {inFlight && (
-                                            <span className="text-[10.5px] text-progress">· running</span>
+                                            <span className="text-xs text-progress">· running</span>
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
-                                        <div className={`truncate text-[11px] ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
+                                        <div className={`truncate text-xs ${row.error ? 'text-destructive' : 'text-foreground/70'}`}>
                                             {row.error ?? row.summary}
                                         </div>
                                     )}
@@ -1160,7 +1160,7 @@ function RunTranscriptView({
                     <ChevronLeft className="size-3.5" />
                 </button>
                 <div className="min-w-0 flex-1">
-                    <div className="font-mono text-[10.5px] text-muted-foreground">
+                    <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
                         {summary?.trigger && ` · ${summary.trigger}`}
                         {isInFlight && <span className="ml-1 text-progress">· running</span>}
@@ -1174,7 +1174,7 @@ function RunTranscriptView({
                     {summary?.error && (
                         <div className="mb-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2">
                             <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-                            <code className="break-all font-mono text-[11px] leading-relaxed text-destructive">
+                            <code className="break-all font-mono text-xs leading-relaxed text-destructive">
                                 {summary.error}
                             </code>
                         </div>
@@ -1185,7 +1185,7 @@ function RunTranscriptView({
                         </Streamdown>
                     )}
                     {!summary?.error && !summary?.summary && !loading && (
-                        <p className="text-xs italic text-muted-foreground">No summary recorded.</p>
+                        <p className="text-sm italic text-muted-foreground">No summary recorded.</p>
                     )}
                 </div>
 
@@ -1193,21 +1193,21 @@ function RunTranscriptView({
 
                 {/* Transcript */}
                 <div>
-                    <div className="mb-2 text-[13px] text-muted-foreground">
+                    <div className="mb-2 text-sm text-muted-foreground">
                         Transcript
                     </div>
                     {loading && (
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
                             <Loader2 className="size-3 animate-spin" /> Loading…
                         </div>
                     )}
                     {error && !loading && (
-                        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
                         </div>
                     )}
                     {transcript && !loading && items.length === 0 && (
-                        <p className="text-xs italic text-muted-foreground">No messages or tool calls recorded.</p>
+                        <p className="text-sm italic text-muted-foreground">No messages or tool calls recorded.</p>
                     )}
                     {transcript && !loading && items.length > 0 && (
                         <TurnConversation items={items} />
@@ -1287,8 +1287,8 @@ function ControlSidebar({
                 <ListChecks
                     className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
                 />
-                <span className="truncate text-sm font-semibold">{task.name}</span>
-                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                <span className="truncate text-base font-semibold">{task.name}</span>
+                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium ${
                     paused
                         ? 'bg-muted text-muted-foreground'
                         : 'bg-success/10 text-success'
@@ -1318,8 +1318,8 @@ function ControlSidebar({
             <div className="shrink-0 border-b border-border px-4 py-3">
                 <div className="grid grid-cols-2 gap-4">
                     <div className="min-w-0">
-                        <div className="text-[13px] text-muted-foreground">Last run</div>
-                        <div className="mt-0.5 truncate text-xs text-foreground">
+                        <div className="text-sm text-muted-foreground">Last run</div>
+                        <div className="mt-0.5 truncate text-sm text-foreground">
                             {task.lastRunAt || task.lastAttemptAt ? (
                                 <>
                                     {lastRunLabel}
@@ -1331,8 +1331,8 @@ function ControlSidebar({
                         </div>
                     </div>
                     <div className="min-w-0">
-                        <div className="text-[13px] text-muted-foreground">Schedule</div>
-                        <div className="mt-0.5 truncate text-xs text-foreground">{summarizeSchedule(task.triggers)}</div>
+                        <div className="text-sm text-muted-foreground">Schedule</div>
+                        <div className="mt-0.5 truncate text-sm text-foreground">{summarizeSchedule(task.triggers)}</div>
                     </div>
                 </div>
             </div>
@@ -1368,7 +1368,7 @@ function ControlSidebar({
             <div className="flex shrink-0 items-center gap-2 border-t border-border bg-muted/20 px-4 py-2.5">
                 {isRunning ? (
                     <>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                        <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                             <Loader2 className="size-3 animate-spin" /> Running
                         </span>
                         <span className="ml-auto" />
@@ -1563,13 +1563,13 @@ function TaskDetail({
                 >
                     <ChevronLeft className="size-4" />
                 </button>
-                <span className="truncate text-sm font-medium text-muted-foreground">Background tasks</span>
+                <span className="truncate text-base font-medium text-muted-foreground">Background tasks</span>
                 <span className="ml-auto" />
                 {!sidebarOpen && (
                     <button
                         type="button"
                         onClick={() => setSidebarOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs text-foreground hover:bg-accent hover:text-foreground"
+                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-sm text-foreground hover:bg-accent hover:text-foreground"
                         aria-label="Show sidebar"
                     >
                         <PanelRightOpen className="size-3.5" />
@@ -1619,8 +1619,8 @@ function TaskDetail({
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <div className="grid grid-cols-[100px_1fr] items-start gap-x-3">
-            <div className="pt-0.5 text-[13px] text-muted-foreground">{label}</div>
-            <div className="min-w-0 text-xs leading-relaxed text-foreground">{children}</div>
+            <div className="pt-0.5 text-sm text-muted-foreground">{label}</div>
+            <div className="min-w-0 text-sm leading-relaxed text-foreground">{children}</div>
         </div>
     )
 }
@@ -1650,7 +1650,7 @@ function TaskDetailsDialog({ summary, onClose }: { summary: BackgroundTaskSummar
             <DialogContent className="max-w-lg">
                 <DialogHeader>
                     <DialogTitle className="truncate pr-6">{summary.name}</DialogTitle>
-                    <DialogDescription className="font-mono text-[11px]">{summary.slug}</DialogDescription>
+                    <DialogDescription className="font-mono text-xs">{summary.slug}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                     <DetailRow label="Description">
@@ -1878,12 +1878,12 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
         <div className="flex h-full flex-col overflow-hidden bg-background">
             <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
                 <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Background tasks</h2>
+                    <h2 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Background tasks</h2>
                     <Button size="sm" onClick={() => setShowNewDialog(true)}>
                         New task
                     </Button>
                 </div>
-                <p className="mt-1 text-[14px] text-muted-foreground">
+                <p className="mt-1 text-base text-muted-foreground">
                     Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it.
                 </p>
             </div>
@@ -1898,14 +1898,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                         <div className="rounded-full bg-muted p-3">
                             <ListChecks className="size-6 text-muted-foreground" />
                         </div>
-                        <p className="text-sm text-muted-foreground">{error}</p>
+                        <p className="text-base text-muted-foreground">{error}</p>
                     </div>
                 ) : items.length === 0 ? (
                     <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
                         <div className="rounded-full bg-muted p-3">
                             <ListChecks className="size-6 text-muted-foreground" />
                         </div>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-base text-muted-foreground">
                             No background tasks yet.
                         </p>
                         <Button size="sm" onClick={() => setShowNewDialog(true)}>
@@ -1924,10 +1924,10 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                             </colgroup>
                             <thead>
                                 <tr className="border-b border-border/60 bg-muted/30 text-left">
-                                    <th className="px-4 py-3 text-[13px] text-muted-foreground">Task</th>
-                                    <th className="px-4 py-3 text-[13px] text-muted-foreground">Schedule</th>
-                                    <th className="px-4 py-3 text-[13px] text-muted-foreground">Last ran</th>
-                                    <th className="px-4 py-3 text-[13px] text-muted-foreground">State</th>
+                                    <th className="px-4 py-3 text-sm text-muted-foreground">Task</th>
+                                    <th className="px-4 py-3 text-sm text-muted-foreground">Schedule</th>
+                                    <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
+                                    <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
                                     <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -1969,37 +1969,37 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSelectedSlug(task.slug)}
-                                                                    className="truncate text-left text-sm font-medium text-foreground hover:text-primary"
+                                                                    className="truncate text-left text-base font-medium text-foreground hover:text-primary"
                                                                     title={task.name}
                                                                 >
                                                                     {task.name}
                                                                 </button>
                                                             </div>
-                                                            <div className="truncate font-mono text-[11px] text-muted-foreground">
+                                                            <div className="truncate font-mono text-xs text-muted-foreground">
                                                                 {task.slug}
                                                             </div>
                                                             {instructionsPreview && (
-                                                                <div className="truncate text-xs text-muted-foreground/80" title={task.instructions}>
+                                                                <div className="truncate text-sm text-muted-foreground/80" title={task.instructions}>
                                                                     {instructionsPreview}
                                                                 </div>
                                                             )}
                                                             {hasError && task.lastRunError && (
-                                                                <div className="truncate text-xs text-warning" title={task.lastRunError}>
+                                                                <div className="truncate text-sm text-warning" title={task.lastRunError}>
                                                                     {task.lastRunError}
                                                                 </div>
                                                             )}
                                                         </div>
                                                     </td>
-                                                    <td className="px-4 py-3 text-sm text-foreground/80">
+                                                    <td className="px-4 py-3 text-base text-foreground/80">
                                                         {summarizeSchedule(task.triggers)}
                                                     </td>
-                                                    <td className="px-4 py-3 text-sm text-foreground/80">
+                                                    <td className="px-4 py-3 text-base text-foreground/80">
                                                         {formatLastRanLabel(task.lastRunAt)}
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         {isRunning ? (
                                                             <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
+                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
                                                                     <Loader2 className="size-3 animate-spin" />
                                                                     Updating
                                                                 </span>
@@ -2008,7 +2008,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                     size="sm"
                                                                     onClick={() => handleStop(task.slug)}
                                                                     disabled={isStopping}
-                                                                    className="h-auto gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium"
+                                                                    className="h-auto gap-1.5 rounded-md px-2 py-0.5 text-sm font-medium"
                                                                 >
                                                                     {isStopping ? <Loader2 className="size-3 animate-spin" /> : <Square className="size-3" />}
                                                                     Stop
@@ -2021,7 +2021,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                     onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
                                                                     disabled={isUpdating}
                                                                 />
-                                                                <span className="min-w-16 text-xs font-medium text-foreground/80">
+                                                                <span className="min-w-16 text-sm font-medium text-foreground/80">
                                                                     {task.active ? 'Active' : 'Inactive'}
                                                                 </span>
                                                                 {isUpdating && (

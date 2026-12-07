@@ -1,14 +1,15 @@
 /*
- * The theme (2026-12-07, "consistent-ui" in rowboat): every colour and font
- * the renderer draws is set here and nowhere else. A component names a role
- * (bg-muted, text-success, var(--ground)), never a value, so a new look is an
- * edit to this file. src/theme.test.ts fails on a literal colour anywhere
- * else. How to use it: DESIGN_LANGUAGE.md, "The theme".
+ * The theme (2026-12-07, "consistent-ui" in rowboat): every colour, font and
+ * font size the renderer draws is set here and nowhere else. A component
+ * names a role (bg-muted, text-success, text-xs, var(--ground)), never a
+ * value, so a new look is an edit to this file. src/theme.test.ts fails on a
+ * literal colour or size anywhere else. How to use it: DESIGN_LANGUAGE.md, "The theme".
  *
  * Three layers, top to bottom:
  *   1. The palette: the literal values, one block per appearance.
  *   2. The roles every appearance shares, written in terms of the palette.
- *   3. Tailwind: the roles as utilities (bg-ground, text-ink-secondary, …).
+ *   3. Tailwind: the type scale, and the roles as utilities (bg-ground,
+ *      text-ink-secondary, …).
  */
 
 /* 1. The palette ---------------------------------------------------------- */
@@ -244,7 +245,51 @@
   --rowboat-header: 56px;
 }
 
+/* The rem base: Tailwind's spacing is in rem, so this sizes the layout around
+   the type. 17px keeps the desktop comfortably readable at its default size. */
+html {
+  font-size: 17px;
+}
+
 /* 3. Tailwind -------------------------------------------------------------- */
+
+/* The type scale (2026-12-07, "fonts" in rowboat): Tailwind's own size names,
+   each set here to the one size text is drawn at, with its line height, so
+   text-sm means the same thing everywhere and changes here. base is the main
+   text, and the steps sit around it; 2xs, below Tailwind's smallest, is the
+   one name of ours. Sizes relative to their parent (0.85em) are free; CSS
+   names a step with var(--text-sm). Line heights keep the ratio each size
+   had. `static` emits every step as a variable, used by a utility or not. */
+@theme static {
+  --text-2xs: 10px; /* badges, counters, keycaps, a small avatar's initials */
+  --text-2xs--line-height: 1.5;
+  --text-xs: 11px; /* small print: timestamps, section labels, helper lines */
+  --text-xs--line-height: 1.5;
+  --text-sm: 13px; /* app chrome: rows, menus, buttons, lists */
+  --text-sm--line-height: calc(1 / 0.75);
+  --text-base: 15px; /* the main text: messages, chat, inputs, dialogs */
+  --text-base--line-height: calc(1.25 / 0.875);
+  --text-lg: 17px; /* long-form reading: a note, a document */
+  --text-lg--line-height: 1.5;
+  --text-xl: 20px; /* dialog and section titles */
+  --text-xl--line-height: calc(1.75 / 1.125);
+  --text-2xl: 22px;
+  --text-2xl--line-height: calc(1.75 / 1.25);
+  --text-3xl: 24px; /* page titles */
+  --text-3xl--line-height: calc(2 / 1.5);
+  --text-4xl: 30px; /* big numbers, hero lines */
+  --text-4xl--line-height: calc(2.25 / 1.875);
+  --text-5xl: 36px;
+  --text-5xl--line-height: calc(2.5 / 2.25);
+  --text-6xl: 48px; /* a huddle's title */
+  --text-6xl--line-height: 1;
+  --text-7xl: 60px;
+  --text-7xl--line-height: 1;
+  --text-8xl: 72px; /* a call's avatar initial */
+  --text-8xl--line-height: 1;
+  --text-9xl: 96px;
+  --text-9xl--line-height: 1;
+}
 
 @theme inline {
   --font-sans: var(--font-ui);

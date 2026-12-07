@@ -62,7 +62,7 @@ export function AutoPermissionDecision({
         <span className={cn("shrink-0 font-medium", allowed ? "text-muted-foreground" : "text-foreground")}>
           {allowed ? "Auto-allowed" : "Auto-denied"}
         </span>
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{detail}</span>
+        <span className="min-w-0 truncate font-mono text-sm text-muted-foreground">{detail}</span>
         <ChevronDownIcon
           className={cn(
             "ml-auto size-3 shrink-0 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100",
@@ -71,28 +71,28 @@ export function AutoPermissionDecision({
         />
       </button>
       {!allowed && !expanded && (
-        <p className="mb-0.5 ml-5 truncate text-xs text-muted-foreground" title={reason}>
+        <p className="mb-0.5 ml-5 truncate text-sm text-muted-foreground" title={reason}>
           {reason}
         </p>
       )}
       {expanded && (
         <div className="my-1 ml-[2.5px] flex flex-col gap-2 border-l-2 border-border pl-3">
           <div className="min-w-0">
-            <p className="mb-0.5 text-[13px] text-muted-foreground">Reason</p>
-            <p className="text-xs text-muted-foreground">{reason}</p>
+            <p className="mb-0.5 text-sm text-muted-foreground">Reason</p>
+            <p className="text-sm text-muted-foreground">{reason}</p>
           </div>
           {command && (
             <div className="min-w-0">
-              <p className="mb-0.5 text-[13px] text-muted-foreground">Command</p>
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">{command}</pre>
+              <p className="mb-0.5 text-sm text-muted-foreground">Command</p>
+              <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">{command}</pre>
             </div>
           )}
           {filePermission && (
             <div className="min-w-0">
-              <p className="mb-0.5 text-[13px] text-muted-foreground">
+              <p className="mb-0.5 text-sm text-muted-foreground">
                 Path{filePermission.paths.length === 1 ? "" : "s"}
               </p>
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+              <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
                 {filePermission.paths.join("\n")}
               </pre>
             </div>

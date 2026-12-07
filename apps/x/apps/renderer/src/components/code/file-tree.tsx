@@ -61,7 +61,7 @@ export function CodeFileTree({
   const renderDir = (relPath: string, depth: number) => {
     const entries = childrenByDir[relPath]
     if (!entries) {
-      return <div className="px-2 py-1 text-xs text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
+      return <div className="px-2 py-1 text-sm text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
     }
     return entries.map((entry) => {
       const childPath = relPath === '.' ? entry.name : `${relPath}/${entry.name}`
@@ -74,7 +74,7 @@ export function CodeFileTree({
                 <button
                   type="button"
                   onClick={() => toggleDir(childPath)}
-                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-muted"
+                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted"
                   style={{ paddingLeft: depth * 12 + 8 }}
                 >
                   {isOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
@@ -99,7 +99,7 @@ export function CodeFileTree({
               type="button"
               onClick={() => onSelectFile(childPath)}
               className={cn(
-                'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-muted',
+                'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted',
                 selectedPath === childPath && 'bg-muted font-medium',
               )}
               style={{ paddingLeft: depth * 12 + 22 }}
@@ -121,7 +121,7 @@ export function CodeFileTree({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div className="min-h-full overflow-auto py-1">
-          {error ? <div className="p-3 text-xs text-destructive">{error}</div> : renderDir('.', 0)}
+          {error ? <div className="p-3 text-sm text-destructive">{error}</div> : renderDir('.', 0)}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>

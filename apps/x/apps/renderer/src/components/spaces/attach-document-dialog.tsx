@@ -29,17 +29,17 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                 <DialogTitle className="flex items-center gap-2">
                     <FileText className="size-4" /> {current ? 'Change the linked file' : 'Link a file'}
                 </DialogTitle>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     The linked file opens beside this discussion whenever it is opened.
                 </p>
-                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground focus-within:border-foreground/30">
+                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm text-muted-foreground focus-within:border-foreground/30">
                     <Search className="size-3" />
                     <input
                         autoFocus
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Search files…"
-                        className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
                     />
                 </label>
                 <div className="max-h-64 overflow-y-auto rounded-md border border-border p-1">
@@ -51,7 +51,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                                 type="button"
                                 onClick={() => onPick(e.id)}
                                 className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]',
+                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
                                     linked ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
                                 )}
                             >
@@ -60,13 +60,13 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                                 ) : (
                                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                                 )}
-                                <span className="min-w-0 flex-1 truncate font-mono text-xs">{e.path}</span>
-                                {linked && <span className="shrink-0 text-[11px] text-muted-foreground">linked</span>}
+                                <span className="min-w-0 flex-1 truncate font-mono text-sm">{e.path}</span>
+                                {linked && <span className="shrink-0 text-xs text-muted-foreground">linked</span>}
                             </button>
                         )
                     })}
                     {shown.length === 0 && (
-                        <div className="px-2 py-3 text-xs text-muted-foreground">
+                        <div className="px-2 py-3 text-sm text-muted-foreground">
                             {entries.some((e) => e.state !== 'deleted') ? 'No file matches.' : 'This space has no files yet.'}
                         </div>
                     )}

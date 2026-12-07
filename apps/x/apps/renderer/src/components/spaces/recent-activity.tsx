@@ -60,19 +60,19 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
     }, [orgId, active, retry])
 
     return <section aria-label="Recent activity">
-        {error && <div className="px-2 py-2 text-xs text-muted-foreground">
+        {error && <div className="px-2 py-2 text-sm text-muted-foreground">
             <p>{error}</p>
             <button type="button" onClick={() => setRetry((v) => v + 1)} className="mt-1 underline">Retry activity</button>
         </div>}
-        {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading activity…</p>}
-        {page?.items.length === 0 && <p className="px-2 py-3 text-xs text-muted-foreground">No activity yet.</p>}
+        {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading activity…</p>}
+        {page?.items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No activity yet.</p>}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
                 <ActivityRow compact item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
             </li>)}
         </ul>
         {onOpenActivity && <button type="button" onClick={() => onOpenActivity(orgId)}
-            className="mx-2 my-3 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            className="mx-2 my-3 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
             View all activity
         </button>}
     </section>

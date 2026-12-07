@@ -78,7 +78,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     ) : (
                         <Globe className="size-3.5 shrink-0 text-muted-foreground" />
                     )}
-                    <span className="truncate text-[11.5px] text-muted-foreground">
+                    <span className="truncate text-sm text-muted-foreground">
                         {preview.siteName ?? new URL(preview.url).hostname.replace(/^www\./, '')}
                     </span>
                 </div>
@@ -87,13 +87,13 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                         type="button"
                         onClick={open}
                         title={preview.url}
-                        className="mt-1 line-clamp-2 max-w-full text-left text-[13.5px] font-semibold leading-snug text-[var(--stream-link)] hover:underline"
+                        className="mt-1 line-clamp-2 max-w-full text-left text-sm font-semibold leading-snug text-[var(--stream-link)] hover:underline"
                     >
                         {preview.title}
                     </button>
                 )}
                 {preview.description && (
-                    <div className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-muted-foreground">{preview.description}</div>
+                    <div className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview.description}</div>
                 )}
             </div>
             {showImage && (

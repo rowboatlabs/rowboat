@@ -103,8 +103,8 @@ function Header({ title, description, icon, onBack, large = false }: { title: st
                 )}
                 {icon}
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <DialogTitle className={cn('truncate', large ? 'text-lg font-semibold tracking-[-0.01em]' : 'text-sm font-semibold')}>{title}</DialogTitle>
-                    <DialogDescription className={cn('truncate', large ? 'text-[13px]' : 'text-xs')}>{description}</DialogDescription>
+                    <DialogTitle className={cn('truncate', large ? 'text-xl font-semibold tracking-[-0.01em]' : 'text-base font-semibold')}>{title}</DialogTitle>
+                    <DialogDescription className={cn('truncate', large ? 'text-sm' : 'text-sm')}>{description}</DialogDescription>
                 </div>
             </div>
         </DialogHeader>
@@ -140,8 +140,8 @@ function PathRow({ icon, title, note, logos = [], more, onClick }: {
         >
             <span className="shrink-0 text-foreground/80">{icon}</span>
             <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-foreground">{title}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{note}</span>
+                <span className="block text-sm font-medium text-foreground">{title}</span>
+                <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{note}</span>
             </span>
             {/* Overlapping marks, each whole on its own tile; the ring is the row's own grey, so they read as cut-outs. */}
             <span className="hidden shrink-0 items-center pl-1.5 sm:flex" aria-hidden>
@@ -153,7 +153,7 @@ function PathRow({ icon, title, note, logos = [], more, onClick }: {
                         <AgentLogo logo={logo} className="size-full rounded-[3px] object-contain" />
                     </span>
                 ))}
-                {more ? <span className="ml-1.5 text-[11px] tabular-nums text-muted-foreground">+{more}</span> : null}
+                {more ? <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">+{more}</span> : null}
             </span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
         </button>
@@ -175,8 +175,8 @@ function SetupTile({ setup, selected, onSelect }: { setup: AgentSetup; selected:
         >
             <AgentLogo logo={setup.logo} className="size-9" />
             <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-foreground">{setup.label}</span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{setup.description}</span>
+                <span className="block text-sm font-medium text-foreground">{setup.label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{setup.description}</span>
             </span>
         </button>
     )
@@ -199,8 +199,8 @@ function KindTile({ kind, description, selected, onSelect }: { kind: string; des
         >
             <AgentLogo logo={info.logo} className="size-9" />
             <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-foreground">{info.label}</span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{description}</span>
+                <span className="block text-sm font-medium text-foreground">{info.label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{description}</span>
             </span>
         </button>
     )
@@ -246,11 +246,11 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-foreground">Add it to</span>
+                <span className="text-sm font-medium text-foreground">Add it to</span>
                 {list.length > 1 && <button
                     type="button"
                     onClick={() => onChange(allIn ? new Set(list.map((space) => space.id)) : new Set())}
-                    className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
                     {allIn ? 'None' : 'All spaces'}
                 </button>}
@@ -270,7 +270,7 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
                     )
                 })}
             </ul>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
                 {personal
                     ? 'Everyone in these spaces sees it and its replies; only you can mention it or DM it.'
                     : 'Anyone in these spaces can mention it, or DM it.'}
@@ -287,7 +287,7 @@ function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: strin
                 {on && <Check className="size-2.5" />}
             </span>
             {icon}
-            <span className="min-w-0 flex-1 truncate text-xs text-foreground">{text ?? label}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{text ?? label}</span>
         </button>
     )
 }
@@ -296,7 +296,7 @@ function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: strin
 function KindChoice({ label, kinds, selected, onSelect, first = false }: { label: string; kinds: readonly string[]; selected: string; onSelect: (kind: string) => void; first?: boolean }) {
     return (
         <div className={cn('flex flex-col gap-1.5', !first && 'mt-4')}>
-            <span className="text-xs font-medium text-foreground">{label}</span>
+            <span className="text-sm font-medium text-foreground">{label}</span>
             <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
                 {kinds.map((k) => (
                     <button
@@ -307,7 +307,7 @@ function KindChoice({ label, kinds, selected, onSelect, first = false }: { label
                         aria-label={kindInfo(k).label}
                         onClick={() => onSelect(k)}
                         className={cn(
-                            'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs',
+                            'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm',
                             k === selected ? 'border-foreground/50 bg-accent font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                         )}
                     >
@@ -679,12 +679,12 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading agents…</div>
+                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading agents…</div>
                             ) : activeAgents.length === 0 ? (
                                 <div className="flex flex-col items-center gap-2 py-8 text-center">
                                     <Bot className="size-6 text-muted-foreground" />
-                                    <div className="text-sm font-medium">{isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}</div>
-                                    <div className="max-w-xs text-xs text-muted-foreground">
+                                    <div className="text-base font-medium">{isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}</div>
+                                    <div className="max-w-xs text-sm text-muted-foreground">
                                         {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
                                         Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
                                     </div>
@@ -694,7 +694,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     {([['Agents', activeAgents.filter((a) => !isBot(a.agent.agentKind))], ['Bots', activeAgents.filter((a) => isBot(a.agent.agentKind))]] as const).map(([heading, group]) =>
                                         group.length === 0 ? null : (
                                             <section key={heading} aria-label={heading}>
-                                                <h3 className="mb-1 text-[11px] font-medium text-muted-foreground">{heading}</h3>
+                                                <h3 className="mb-1 text-xs font-medium text-muted-foreground">{heading}</h3>
                                                 <ul className="-mx-2 flex flex-col">
                                                     {group.map(({ agent, keys, credential, hosting }) => {
                                                         const mine = agent.ownerId === org.memberId
@@ -708,8 +708,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                 >
                                                                     <MemberAvatar id={agent.id} name={agent.displayName} size="md" agent agentKind={agent.agentKind} />
                                                                     <div className="min-w-0 flex-1">
-                                                                        <div className="truncate text-sm font-medium">{agent.displayName}</div>
-                                                                        <div className="truncate text-[11px] text-muted-foreground">
+                                                                        <div className="truncate text-base font-medium">{agent.displayName}</div>
+                                                                        <div className="truncate text-xs text-muted-foreground">
                                                                             {agentLabel(agent.agentKind, agent.agentConnection)}
                                                                             {accessLabel(agent) && ` · ${accessLabel(agent)}`}
                                                                             {' · '}
@@ -769,7 +769,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 />
                             </div>
                         </Body>
-                        <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+                        <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3 text-sm text-muted-foreground">
                             <span>Know exactly what you want?</span>
                             <button type="button" onClick={() => (setAdvanced(true), setScreen({ name: 'choose' }))} className="underline underline-offset-2 hover:text-foreground">
                                 Advanced setup
@@ -917,11 +917,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             onChange={(e) => setAnthropicKey(e.target.value)}
                                             placeholder="sk-ant-…"
                                             aria-label="Anthropic API key"
-                                            className="h-9 text-sm"
+                                            className="h-9 text-base"
                                             autoComplete="off"
                                             autoFocus
                                         />
-                                        <span className="text-[11px] text-muted-foreground">It goes to the agent’s machine and nowhere else; Rowboat keeps no copy.</span>
+                                        <span className="text-xs text-muted-foreground">It goes to the agent’s machine and nowhere else; Rowboat keeps no copy.</span>
                                     </ChoiceRow>
                                 ) : (
                                     <ChoiceRow
@@ -933,7 +933,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     >
                                         <div className="flex gap-1.5">
                                             {keyProviders.length > 1 && (
-                                                <select aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="h-9 rounded-md border border-border bg-background px-2 text-xs">
+                                                <select aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
                                                     {keyProviders.map((p) => (
                                                         <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                                                     ))}
@@ -945,12 +945,12 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                 onChange={(e) => setLlmKey(e.target.value)}
                                                 placeholder={LLM_PROVIDER_INFO[keyProvider].keyPlaceholder}
                                                 aria-label="API key"
-                                                className="h-9 min-w-0 flex-1 text-sm"
+                                                className="h-9 min-w-0 flex-1 text-base"
                                                 autoComplete="off"
                                                 autoFocus
                                             />
                                         </div>
-                                        <span className="text-[11px] text-muted-foreground">Added as soon as its machine is up. It goes to the agent’s machine and nowhere else; Rowboat keeps its last characters.</span>
+                                        <span className="text-xs text-muted-foreground">Added as soon as its machine is up. It goes to the agent’s machine and nowhere else; Rowboat keeps its last characters.</span>
                                     </ChoiceRow>
                                 )}
                                 {chosenManaged === 'codex' && !managedBilling && (
@@ -982,7 +982,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         <Header large title={purpose === 'coding' ? 'Create a coding agent' : 'Create a new agent'} description="Give it a name and a place to work." onBack={back} />
                         <Body>
                             <label className="flex flex-col gap-1.5">
-                                <span className="text-xs font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">Name</span>
                                 <Input
                                     value={createName}
                                     onChange={(e) => {
@@ -991,17 +991,17 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label="Agent name"
-                                    className="h-9 text-sm"
+                                    className="h-9 text-base"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-[11px] text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             <SpacePicker spaces={org.spaces} skipped={skippedSpaces} onChange={setSkippedSpaces} direct={withDirect} onDirectChange={setWithDirect} personal={personal} />
-                            {managedBilling && <p className="mt-3 text-[11px] text-muted-foreground">Its machine bills to your Rowboat plan, at cost.</p>}
-                            {progress && <div className="mt-3 text-xs text-muted-foreground">{progress}</div>}
-                            {addError && <div role="alert" className="mt-3 text-xs text-destructive">{addError}</div>}
+                            {managedBilling && <p className="mt-3 text-xs text-muted-foreground">Its machine bills to your Rowboat plan, at cost.</p>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
@@ -1021,7 +1021,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'ready' &&
                     (() => {
                         const listing = agents?.find((a) => a.agent.id === screen.agentId)
-                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading…</div></Body>
+                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading…</div></Body>
                         const state = readiness(listing.hosting, screen.funding, pendingKey)
                         const agentName = listing.agent.displayName
                         return (
@@ -1134,14 +1134,14 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </div>
                             )}
                             {setup.local ? (
-                                <p className="mt-4 text-[11px] leading-snug text-muted-foreground">
+                                <p className="mt-4 text-xs leading-snug text-muted-foreground">
                                     Personal: it runs on your computer, so only you can mention it or DM it. Others see it and its replies. It answers while Rowboat is open here.
                                 </p>
                             ) : (
                                 <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             )}
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-xs font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">Name</span>
                                 <Input
                                     value={shownName}
                                     onChange={(e) => {
@@ -1150,11 +1150,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label={addingBot ? 'Bot name' : 'Agent name'}
-                                    className="h-9 text-sm"
+                                    className="h-9 text-base"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-[11px] text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             {!addingBot && (
                                 <div className="mt-4">
@@ -1163,7 +1163,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             )}
                             {setup.credential && (
                                 <label className="mt-4 flex flex-col gap-1.5">
-                                    <span className="text-xs font-medium text-foreground">{setup.credential.label}</span>
+                                    <span className="text-sm font-medium text-foreground">{setup.credential.label}</span>
                                     <Input
                                         type="password"
                                         value={credential}
@@ -1173,10 +1173,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder={setup.credential.placeholder}
                                         aria-label={setup.credential.label}
-                                        className="h-9 text-sm"
+                                        className="h-9 text-base"
                                         autoComplete="off"
                                     />
-                                    <span className="text-[11px] text-muted-foreground">{setup.credential.note}</span>
+                                    <span className="text-xs text-muted-foreground">{setup.credential.note}</span>
                                 </label>
                             )}
                             {setup.local && <LocalAgentFields cwd={shownCwd} onCwd={setLocalCwd} policy={localPolicy} onPolicy={setLocalPolicy} />}
@@ -1190,8 +1190,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 onDirectChange={setWithDirect}
                                 personal={isPersonal}
                             />
-                            {progress && <div className="mt-3 text-xs text-muted-foreground">{progress}</div>}
-                            {addError && <div role="alert" className="mt-3 text-xs text-destructive">{addError}</div>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
@@ -1235,10 +1235,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     />
                                 ))}
                             </div>
-                            {managedBilling && <p className="mt-2 text-[11px] text-muted-foreground">{billingNote(chosenManaged)}</p>}
+                            {managedBilling && <p className="mt-2 text-xs text-muted-foreground">{billingNote(chosenManaged)}</p>}
                             <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-xs font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">Name</span>
                                 <Input
                                     value={createName}
                                     onChange={(e) => {
@@ -1247,18 +1247,18 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label="Agent name"
-                                    className="h-9 text-sm"
+                                    className="h-9 text-base"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-[11px] text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             <div className="mt-4">
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                             </div>
                             {chosenManaged === 'claude-code' && (
                                 <label className="mt-4 flex flex-col gap-1.5">
-                                    <span className="text-xs font-medium text-foreground">Anthropic API key</span>
+                                    <span className="text-sm font-medium text-foreground">Anthropic API key</span>
                                     <Input
                                         type="password"
                                         value={anthropicKey}
@@ -1268,10 +1268,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder="sk-ant-…"
                                         aria-label="Anthropic API key"
-                                        className="h-9 text-sm"
+                                        className="h-9 text-base"
                                         autoComplete="off"
                                     />
-                                    <span className="text-[11px] text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
+                                    <span className="text-xs text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
                                 </label>
                             )}
                             <div className="mt-4 flex flex-col gap-1.5">
@@ -1279,7 +1279,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     type="button"
                                     aria-expanded={envOpen}
                                     onClick={() => setEnvOpen((v) => !v)}
-                                    className="flex items-center gap-1 self-start text-xs font-medium text-foreground"
+                                    className="flex items-center gap-1 self-start text-sm font-medium text-foreground"
                                 >
                                     <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', !envOpen && '-rotate-90')} />
                                     Environment variables
@@ -1294,10 +1294,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             }}
                                             placeholder={'GH_TOKEN=ghp_…\nONE_PER_LINE=value'}
                                             aria-label="Environment variables"
-                                            className="min-h-20 font-mono text-xs"
+                                            className="min-h-20 font-mono text-sm"
                                             spellCheck={false}
                                         />
-                                        <span className="text-[11px] text-muted-foreground">
+                                        <span className="text-xs text-muted-foreground">
                                             {'bad' in parsedEnv
                                                 ? `Not a KEY=value line: ${parsedEnv.bad}`
                                                 : 'Tokens the agent needs in its VM, one KEY=value per line. Maritime keeps them as secrets; Rowboat keeps no copy.'}
@@ -1313,8 +1313,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 onDirectChange={setWithDirect}
                                 personal={personal}
                             />
-                            {progress && <div className="mt-3 text-xs text-muted-foreground">{progress}</div>}
-                            {addError && <div role="alert" className="mt-3 text-xs text-destructive">{addError}</div>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>

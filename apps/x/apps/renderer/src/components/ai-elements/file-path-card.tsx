@@ -94,7 +94,7 @@ function useOpenFilePath(filePath: string): () => Promise<void> {
 
 function OpenFileActions({ filePath, onOpen }: { filePath: string; onOpen: () => void }) {
   return <div className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-    <Button variant="outline" size="sm" className="h-8 rounded-r-none border-r-0 text-xs" onClick={onOpen}>Open</Button>
+    <Button variant="outline" size="sm" className="h-8 rounded-r-none border-r-0 text-sm" onClick={onOpen}>Open</Button>
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-8 w-7 rounded-l-none px-0" aria-label="File open options"><ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -132,8 +132,8 @@ function CardShell({
         {icon}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="truncate text-sm font-medium">{title}</div>
-        <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+        <div className="truncate text-base font-medium">{title}</div>
+        <div className="truncate text-sm text-muted-foreground">{subtitle}</div>
       </div>
       {action}
     </div>

@@ -181,7 +181,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
               />
             ))}
             {overflow > 0 && (
-              <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-medium text-muted-foreground">
+              <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground">
                 +{overflow}
               </span>
             )}
@@ -236,7 +236,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
       <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_0.09s_ease-out] data-[state=closed]:animate-[collapsible-up_0.08s_ease-in]">
         <div className="my-1 ml-[2.5px] space-y-2 border-l-2 border-border pl-3">
           {/* Query */}
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
             <GlobeIcon className="size-3 shrink-0" />
             <span className="truncate">{query}</span>
           </div>
@@ -256,7 +256,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
                       e.preventDefault();
                       window.open(result.url, "_blank");
                     }}
-                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-[13px] transition-colors hover:bg-muted/50"
+                    className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-muted/50"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <img
@@ -266,7 +266,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
                       />
                       <span className="truncate">{result.title}</span>
                     </div>
-                    <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                    <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">
                       {domain}
                     </span>
                   </a>
@@ -277,7 +277,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
 
           {/* Status — only while the search is still running. */}
           {isRunning && (
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <LoaderIcon className="size-3 animate-spin" />
               <span>Searching...</span>
             </div>

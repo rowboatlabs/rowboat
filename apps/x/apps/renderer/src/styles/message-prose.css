@@ -2,7 +2,7 @@
    hierarchy in agent responses, including wrapped and multi-paragraph items. */
 .spaces-message-prose {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 1.6;
 }
 
@@ -95,7 +95,7 @@
 .spaces-message-prose [data-streamdown="code-block-header"] { padding: 6px 10px; }
 .spaces-message-prose [data-streamdown="code-block-body"] {
   padding: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -114,7 +114,7 @@
   min-width: 8ch;
   max-width: 36ch;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.5;
   vertical-align: top;
 }

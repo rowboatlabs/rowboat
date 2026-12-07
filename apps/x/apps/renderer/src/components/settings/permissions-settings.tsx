@@ -40,7 +40,7 @@ const CHIP_LABELS: Record<string, string> = {
 function StatusChip({ state }: { state: PermState }) {
   if (state === "not-required") return null
   return (
-    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", CHIP_STYLES[state])}>
+    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-sm font-medium", CHIP_STYLES[state])}>
       {CHIP_LABELS[state]}
     </span>
   )
@@ -176,7 +176,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
   }, [])
 
   if (!status) {
-    return <div className="py-8 text-center text-sm text-muted-foreground">Checking permissions…</div>
+    return <div className="py-8 text-center text-base text-muted-foreground">Checking permissions…</div>
   }
 
   const visibleGroups = GROUPS.map((group) => ({
@@ -187,11 +187,11 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           What Rowboat can access on this {status.platform === "darwin" ? "Mac" : "device"}, grouped by the feature
           that uses it. Grant what you use — nothing here is required except for its feature.
         </p>
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 text-xs" onClick={refresh}>
+        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 text-sm" onClick={refresh}>
           <RefreshCw className="h-3 w-3" />
           Refresh
         </Button>
@@ -199,8 +199,8 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
       {visibleGroups.map((group) => (
         <div key={group.title} className="space-y-2">
-          <h4 className="text-sm font-semibold">{group.title}</h4>
-          {group.description && <p className="text-xs text-muted-foreground">{group.description}</p>}
+          <h4 className="text-base font-semibold">{group.title}</h4>
+          {group.description && <p className="text-sm text-muted-foreground">{group.description}</p>}
           <div className="divide-y rounded-md border">
             {group.rows.map((row) => {
               const state = status[row.key]
@@ -211,17 +211,17 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{row.title}</span>
+                        <span className="text-base font-medium">{row.title}</span>
                         {!row.linkOnly && <StatusChip state={state} />}
                       </div>
-                      <p className="text-xs text-muted-foreground">{row.why}</p>
+                      <p className="text-sm text-muted-foreground">{row.why}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {showGrant && (
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-xs"
+                          className="h-7 text-sm"
                           disabled={busy === row.request}
                           onClick={() => row.request && void request(row.request)}
                         >
@@ -231,7 +231,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1 text-xs text-muted-foreground"
+                        className="h-7 gap-1 text-sm text-muted-foreground"
                         onClick={() => openPane(row.settingsSection)}
                       >
                         <ExternalLink className="h-3 w-3" />
@@ -239,7 +239,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                       </Button>
                     </div>
                   </div>
-                  {hint && <p className="text-xs text-muted-foreground/80">{hint}</p>}
+                  {hint && <p className="text-sm text-muted-foreground/80">{hint}</p>}
                 </div>
               )
             })}

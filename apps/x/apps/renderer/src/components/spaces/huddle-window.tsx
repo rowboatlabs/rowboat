@@ -70,7 +70,7 @@ export function HuddleWindow() {
             {payload === null && (
                 <div className="flex flex-1 flex-col">
                     <HuddleTitleBar />
-                    <p className="m-auto text-[13px] text-muted-foreground">This huddle has ended. Start a new one from a space.</p>
+                    <p className="m-auto text-sm text-muted-foreground">This huddle has ended. Start a new one from a space.</p>
                 </div>
             )}
             {payload && <Huddle payload={payload} />}
@@ -227,8 +227,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
                         <div className="my-auto flex flex-col items-center py-4 text-center">
                             <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
-                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-[44px] leading-[50px] tracking-[-0.035em]' : '-mt-3 text-[26px] leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
-                            <p className={cn('text-muted-foreground', wide ? 'mt-3 text-[17px] leading-[25px]' : 'mt-2 max-w-[260px] text-sm leading-5')}>
+                            <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
+                            <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
                                 Talk through your day. Nothing starts until you approve it.
                             </p>
                             {agents.length > 1 && (
@@ -241,11 +241,11 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                             aria-checked={a.id === agent.id}
                                             onClick={() => setAgentId(a.id)}
                                             className={cn(
-                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-sm transition-colors',
+                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-base transition-colors',
                                                 a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
                                             )}
                                         >
-                                            <span className={cn('grid size-7 place-items-center rounded-full text-[11px] font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
                                             {a.name}
                                         </button>
                                     ))}
@@ -257,7 +257,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                         {liveReady && voiceList && voiceList.voices.length > 0 && liveVoice && (
                             // Compact (2026-12-02, the user: "decrease the size of the voice section"): only the
                             // voice's name on the picker; its accent is in the list.
-                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
                                 <label className="relative flex h-8 items-center gap-1.5 rounded-full bg-[var(--huddle-pill)] pl-3 pr-2.5 transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
                                     <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
                                     <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
@@ -276,13 +276,13 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => {
+                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-lg' : 'h-[52px] w-full max-w-[344px] text-lg')} onClick={() => {
                             callAtRef.current = Date.now()
                             setStep('call')
                         }} disabled={!canStart}>
                             Start huddle
                         </Button>
-                        {!canStart && liveOffered !== null && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
+                        {!canStart && liveOffered !== null && <p className="text-sm text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}
                     </div>
                 </HuddleStep>
             )}
@@ -300,7 +300,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                     <HuddleTitleBar />
                     <div className="flex flex-1 flex-col items-center justify-center px-8 pb-12 text-center" role="status">
                         <HuddleOrb id={agent.id} name={agent.name} mode="thinking" className={wide ? 'w-[min(440px,48vh)]' : 'w-[min(304px,42vh)]'} />
-                        <Shimmer className="text-lg font-semibold tracking-[-0.02em]" duration={1.6}>Picking out tasks…</Shimmer>
+                        <Shimmer className="text-xl font-semibold tracking-[-0.02em]" duration={1.6}>Picking out tasks…</Shimmer>
                     </div>
                 </HuddleStep>
             )}

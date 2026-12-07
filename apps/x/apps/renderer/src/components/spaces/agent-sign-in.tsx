@@ -141,12 +141,12 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                     {starting ? 'Starting…' : expired ? 'Get a new code' : 'Sign in with ChatGPT'}
                 </Button>
             )}
-            {expired && !device && <p className="basis-full text-[11px] text-destructive">That code expired before the sign-in finished. Get a new one to try again.</p>}
+            {expired && !device && <p className="basis-full text-xs text-destructive">That code expired before the sign-in finished. Get a new one to try again.</p>}
             {device && (
                 <div role="region" aria-label="ChatGPT sign-in" className="flex basis-full flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
-                    <p className="text-xs text-foreground">Sign in on the ChatGPT page and enter this code:</p>
+                    <p className="text-sm text-foreground">Sign in on the ChatGPT page and enter this code:</p>
                     <div className="flex flex-wrap items-center gap-2">
-                        <span aria-label="Sign-in code" className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-base font-semibold tracking-widest text-foreground select-all">
+                        <span aria-label="Sign-in code" className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-lg font-semibold tracking-widest text-foreground select-all">
                             {device.code}
                         </span>
                         <Button size="sm" variant="outline" onClick={() => copy(device.code)}>
@@ -157,7 +157,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                             Open sign-in page <ArrowUpRight className="size-3.5" />
                         </Button>
                     </div>
-                    <p role="status" className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Loader2 className="size-3 animate-spin" />
                         Waiting for you to finish. {agent.displayName} switches to your plan on its own.
                         <button type="button" className="ml-1 underline hover:text-foreground" onClick={() => setDevice(null)}>

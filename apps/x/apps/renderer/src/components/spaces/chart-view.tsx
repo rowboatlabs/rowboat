@@ -55,7 +55,7 @@ const LEGEND: ReadonlyArray<{ status?: spaces.TaskStatus; label: string }> = [
 
 function Legend() {
     return (
-        <ul aria-label="What the dots mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <ul aria-label="What the dots mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             {LEGEND.map((item) => (
                 <li key={item.label} className="inline-flex items-center gap-1.5">
                     {item.status ? <span aria-hidden="true" className="space-task-dot" data-status={item.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
@@ -115,8 +115,8 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                         <header className="shrink-0 border-b border-border px-6 pb-3 pt-6">
                             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                                 <div className="min-w-0">
-                                    <h1 className="text-2xl font-semibold tracking-tight">Org chart</h1>
-                                    <p className="mt-1 text-sm text-ink-secondary">
+                                    <h1 className="text-3xl font-semibold tracking-tight">Org chart</h1>
+                                    <p className="mt-1 text-base text-ink-secondary">
                                         {chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
                                     </p>
                                 </div>
@@ -133,7 +133,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
                                         <Button variant="outline" size="icon-sm" aria-label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></Button>
-                                        <span aria-live="polite" className="w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                                        <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
                                         <Button variant="outline" size="icon-sm" aria-label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></Button>
                                         <Button variant="outline" size="icon-sm" aria-label="Fit the chart" title="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></Button>
                                     </div>
@@ -141,7 +141,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             )}
                         </header>
 
-                        {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+                        {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
                         {loaded && session && (
                             <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
                                 viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
@@ -162,7 +162,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                                         <LayoutTemplate className="size-3.5" />Start from the {template.name} template
                                                     </Button>
                                                 ))}
-                                                <span className="basis-full text-xs text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                                <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
                                             </div>
                                         )}
                                     </div>

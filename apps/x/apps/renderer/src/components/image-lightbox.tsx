@@ -214,14 +214,14 @@ export function ImageLightbox({
               >
                 <ChevronRight className="size-6" />
               </button>
-              <div role="status" className="pointer-events-none absolute bottom-4 rounded-full bg-scrim px-3 py-1.5 text-sm text-foreground">
+              <div role="status" className="pointer-events-none absolute bottom-4 rounded-full bg-scrim px-3 py-1.5 text-base text-foreground">
                 {navigation.index + 1} of {navigation.count}
               </div>
             </>
           )}
           {/* Keep controls below Electron's 40px titlebar hit region. */}
           <div className="titlebar-no-drag absolute right-4 top-14 flex items-center gap-1.5">
-            {actions && <div className="flex items-center gap-3 text-xs" onClick={(event) => event.stopPropagation()}>{actions}</div>}
+            {actions && <div className="flex items-center gap-3 text-sm" onClick={(event) => event.stopPropagation()}>{actions}</div>}
             {onDownload && <ImageOverlayButton label={`Download ${name}`} onClick={onDownload}>
               <Download className="h-3.5 w-3.5" />
             </ImageOverlayButton>}

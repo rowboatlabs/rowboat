@@ -49,7 +49,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
     return (
         <div className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">
+                <span className="text-sm font-medium text-foreground">
                     Description <span className="font-normal text-muted-foreground">(optional)</span>
                 </span>
                 <Input
@@ -58,14 +58,14 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     placeholder="e.g. Reviews pull requests and runs the tests"
                     aria-label="Description"
                     // Bordered like the personality box below it (2026-11-13), not the grey wash.
-                    className="h-9 rounded-md border-input bg-transparent text-xs shadow-xs md:text-xs"
+                    className="h-9 rounded-md border-input bg-transparent text-sm shadow-xs md:text-sm"
                     maxLength={DESCRIPTION_MAX}
                     disabled={disabled}
                 />
-                <span className="text-[11px] text-muted-foreground">One line, shown on its card and profile.</span>
+                <span className="text-xs text-muted-foreground">One line, shown on its card and profile.</span>
             </label>
             <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">
+                <span className="text-sm font-medium text-foreground">
                     Personality <span className="font-normal text-muted-foreground">(optional)</span>
                 </span>
                 {LOCAL_RUNTIME && (
@@ -76,7 +76,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                             onChange={(e) => setBrief(e.target.value)}
                             placeholder="Describe it, e.g. a terse reviewer that always runs the tests"
                             aria-label="Describe its personality"
-                            className="h-8 min-w-0 flex-1 text-xs"
+                            className="h-8 min-w-0 flex-1 text-sm"
                             maxLength={1000}
                             disabled={disabled || writing}
                             onKeyDown={(e) => {
@@ -96,11 +96,11 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     onChange={(e) => onInstructions(e.target.value)}
                     placeholder={'How it should behave. It reads this before every request.\nYou are Scout, the team’s reviewer. Be brief…'}
                     aria-label="Personality"
-                    className="min-h-28 text-xs leading-relaxed"
+                    className="min-h-28 text-sm leading-relaxed"
                     maxLength={INSTRUCTIONS_MAX}
                     disabled={disabled || writing}
                 />
-                <span className="flex justify-between gap-2 text-[11px] text-muted-foreground">
+                <span className="flex justify-between gap-2 text-xs text-muted-foreground">
                     <span>Everyone in the server can read it.</span>
                     {instructions.length > INSTRUCTIONS_MAX - 500 && <span className="tabular-nums">{instructions.length} / {INSTRUCTIONS_MAX}</span>}
                 </span>
@@ -133,11 +133,11 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
         return (
             <section aria-label="Description and personality" className="flex flex-col gap-2">
                 <ScreenHeader title="Description and personality" />
-                {agent.title ? <p className="text-xs text-foreground">{agent.title}</p> : <p className="text-xs text-muted-foreground">No description.</p>}
+                {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
                 {agent.instructions ? (
-                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-sans text-xs leading-relaxed text-foreground">{agent.instructions}</pre>
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
                 ) : (
-                    <p className="text-xs text-muted-foreground">No personality set.</p>
+                    <p className="text-sm text-muted-foreground">No personality set.</p>
                 )}
             </section>
         )

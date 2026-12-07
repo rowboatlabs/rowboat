@@ -1130,7 +1130,7 @@ export function GeneralStream({
                 {writable && card.latest && card.conversation !== STREAM_CARD && conversation !== replyRoot && (
                     <div className="spaces-inline-card-foot">
                         <button type="button" onClick={() => replyInConversation(conversation)}
-                            className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground/80 hover:text-[var(--stream-link)]">
+                            className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-foreground/80 hover:text-[var(--stream-link)]">
                             <MessageSquare className="size-3.5" aria-hidden />
                             Reply
                         </button>
@@ -1179,7 +1179,7 @@ export function GeneralStream({
                     type="button"
                     onClick={loadEarlier}
                     disabled={stream.loadingOlder}
-                    className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
+                    className="rounded-md border border-border bg-background px-2.5 py-1 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
                 >
                     {stream.loadingOlder
                         ? 'Loading earlier messages…'
@@ -1289,9 +1289,9 @@ export function GeneralStream({
     return (
         <section className="flex-1 min-w-0 min-h-0 flex flex-col">
             {showHeader && <div className="spaces-pane-header flex items-center gap-2.5 shrink-0 border-b border-border">
-                <span className="text-[15px] font-semibold">Messages</span>
+                <span className="text-base font-semibold">Messages</span>
                 <span className="flex-1" />
-                {stream.error && <span className="text-xs text-destructive truncate" title={stream.error}>messages unavailable</span>}
+                {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>messages unavailable</span>}
                 {onClose && (
                     <button
                         type="button"
@@ -1359,7 +1359,7 @@ export function GeneralStream({
                     <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} />
                 )}
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
-                    <div className="px-2 py-6 text-sm text-muted-foreground">
+                    <div className="px-2 py-6 text-base text-muted-foreground">
                         {space.kind === 'direct' && (space.participants ?? []).length === 1
                             ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat works here too' : ''}.`
                             : space.kind === 'direct'
@@ -1376,7 +1376,7 @@ export function GeneralStream({
                 <button
                     type="button"
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-xs font-medium text-warning shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
                 >
                     <ArrowUp className="size-3" />
                     {newCount} new — jump to unread
@@ -1389,7 +1389,7 @@ export function GeneralStream({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
                 >
                     {stream.newerSince ? `Jump to latest · ${stream.newerSince} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
@@ -1402,7 +1402,7 @@ export function GeneralStream({
                     <button
                         type="button"
                         onClick={scrollToBottom}
-                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent"
+                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent"
                     >
                         {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}
                         <ArrowDown className="size-3" />
@@ -1453,9 +1453,9 @@ export function GeneralStream({
                 // The box takes on the conversation's card (2026-12-05): the
                 // header the card wears in the stream sits on the box, which
                 // joins it below (spaces.css), so you type at the card's foot.
-                <div className="spaces-reply-header flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="spaces-reply-header flex items-center gap-2 text-sm text-muted-foreground">
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
-                    <span className={cn('min-w-0 truncate text-[14px] font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
+                    <span className={cn('min-w-0 truncate text-base font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
                     {targetOffscreen && targetLast && (
                         <button type="button" title="Go to the thread's latest message"
                             onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}

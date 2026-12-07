@@ -938,7 +938,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 onDrop={onDrop}
             >
                 {dragOver && (
-                    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-foreground/40 bg-background/90 text-sm text-muted-foreground">
+                    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-foreground/40 bg-background/90 text-base text-muted-foreground">
                         Drop to attach
                     </div>
                 )}
@@ -957,7 +957,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             <VoiceWaveform audioLevelsRef={voice.audioLevelsRef} />
                             <div
                                 className={cn(
-                                    'min-h-5 truncate text-sm leading-5',
+                                    'min-h-5 truncate text-base leading-5',
                                     voice.interimText.trim() ? 'text-foreground' : 'text-muted-foreground',
                                 )}
                             >
@@ -1014,12 +1014,12 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     onClick={() => pickCommand(c)}
                                     className={cn('flex w-full items-baseline gap-2.5 rounded-lg px-3 py-2 text-left', i === cmdIndex ? 'bg-accent' : 'hover:bg-accent/60')}
                                 >
-                                    <span className="shrink-0 font-mono text-sm font-medium">/{c.name}</span>
-                                    {c.args && <span className="shrink-0 font-mono text-xs text-muted-foreground">{c.args}</span>}
-                                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{c.hint}</span>
+                                    <span className="shrink-0 font-mono text-base font-medium">/{c.name}</span>
+                                    {c.args && <span className="shrink-0 font-mono text-sm text-muted-foreground">{c.args}</span>}
+                                    <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{c.hint}</span>
                                 </button>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
                     )}
                     {showChoices && (
@@ -1027,7 +1027,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             {choices.map((c, i) => (
                                 <div key={c.key}>
                                     {c.section && c.section !== choices[i - 1]?.section && (
-                                        <div className="px-3 pb-1 pt-2 text-[11px] font-medium text-muted-foreground">{c.section}</div>
+                                        <div className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{c.section}</div>
                                     )}
                                     <button
                                         type="button"
@@ -1040,18 +1040,18 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         className={cn('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left', i === choiceIndex ? 'bg-accent' : 'hover:bg-accent/60', c.disabled && 'text-muted-foreground')}
                                     >
                                         {c.icon && <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{c.icon}</span>}
-                                        <span className="min-w-0 flex-1 truncate text-sm">{c.label}</span>
-                                        {c.detail && <span className="shrink-0 text-xs text-muted-foreground">{c.detail}</span>}
+                                        <span className="min-w-0 flex-1 truncate text-base">{c.label}</span>
+                                        {c.detail && <span className="shrink-0 text-sm text-muted-foreground">{c.detail}</span>}
                                     </button>
                                 </div>
                             ))}
-                            <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
+                            <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
                         </div>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-xs text-muted-foreground shadow-[var(--rowboat-shadow)]">
-                            <span className="font-mono text-sm font-medium text-foreground">/{activeCommand.name}</span>
-                            {activeCommand.args && <span className="font-mono text-sm"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
+                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-sm text-muted-foreground shadow-[var(--rowboat-shadow)]">
+                            <span className="font-mono text-base font-medium text-foreground">/{activeCommand.name}</span>
+                            {activeCommand.args && <span className="font-mono text-base"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
                         </div>
                     )}
                     {showEmoji && (
@@ -1064,11 +1064,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     onClick={() => pickEmoji(c)}
                                     className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1 text-left', i === emojiIndex ? 'bg-accent' : 'hover:bg-accent/60')}
                                 >
-                                    <span className="text-base leading-none">{c.e}</span>
-                                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">:{c.n}:</span>
+                                    <span className="text-lg leading-none">{c.e}</span>
+                                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">:{c.n}:</span>
                                 </button>
                             ))}
-                            <div className="px-2 pb-0.5 pt-1 text-[10.5px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+                            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
                     )}
                     {/* Portalled, so the recording guard is explicit — the
@@ -1102,7 +1102,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     key={a.id}
                                     title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}
                                     className={cn(
-                                        'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs',
+                                        'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-sm',
                                         a.status === 'error' ? 'border-destructive/40 text-destructive' : 'border-border text-foreground/90',
                                     )}
                                 >
@@ -1114,7 +1114,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         <FileText className="size-3 shrink-0 text-muted-foreground" />
                                     )}
                                     <span className="truncate">{a.name}</span>
-                                    <span className="shrink-0 text-[10px] text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
+                                    <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
                                     <button
                                         type="button"
                                         onClick={() => removeAttachment(a.id)}
@@ -1163,7 +1163,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <Paperclip className="mt-0.5" />
                                             <span className="flex flex-col">
                                                 <span>Attach files</span>
-                                                <span className="text-xs text-muted-foreground">or drop them anywhere</span>
+                                                <span className="text-sm text-muted-foreground">or drop them anywhere</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
@@ -1172,7 +1172,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                             <KeyRound className="mt-0.5" />
                                             <span className="flex flex-col">
                                                 <span>Add a secret</span>
-                                                <span className="text-xs text-muted-foreground">only the people and agents you mention see it</span>
+                                                <span className="text-sm text-muted-foreground">only the people and agents you mention see it</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
@@ -1235,7 +1235,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         ? 'Auto on: Jev decides at send time whether this is a new message or a reply to an open thread. Click to turn off'
                                         : 'Auto: let Jev decide whether this is a new message or a reply to an open thread'}
                                     className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
+                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
                                         autoRoute.mode !== 'off' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                     )}
                                 >
@@ -1250,7 +1250,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         title={autoRoute.mode === 'preview'
                                             ? 'Preview: a reply opens its thread with the text staged for you to send. Click to post replies straight away'
                                             : 'Post: a reply is sent to its thread straight away. Click to preview replies in the thread first'}
-                                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         {autoRoute.mode === 'preview' ? <Eye className="size-3.5 shrink-0" /> : <Send className="size-3.5 shrink-0" />}
                                         <span>{autoRoute.mode === 'preview' ? 'Preview' : 'Post'}</span>
@@ -1263,14 +1263,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {mentioned && (
                             <>
                                 <span className="mx-0.5 h-4 w-px bg-border" />
-                                <span className="text-[11px] text-muted-foreground">runs as your Rowboat</span>
+                                <span className="text-xs text-muted-foreground">runs as your Rowboat</span>
                                 <ModelSelector value={model} onChange={setModel} defaultOption={{ label: 'Assistant model' }} effortSelectable />
                                 <button
                                     type="button"
                                     onClick={() => setPermissionMode((m) => (m === 'auto' ? 'manual' : 'auto'))}
                                     title={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
                                     className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
+                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
                                         permissionMode === 'auto' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                     )}
                                 >
@@ -1294,7 +1294,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         )}
                                     >
                                         <Terminal className="size-4 shrink-0" />
-                                        {codeMode && <span className="ml-1.5 text-xs font-medium">Terminal</span>}
+                                        {codeMode && <span className="ml-1.5 text-sm font-medium">Terminal</span>}
                                     </button>
                                 )}
                             </>

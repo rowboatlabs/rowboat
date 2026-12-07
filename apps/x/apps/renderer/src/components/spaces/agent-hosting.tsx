@@ -49,8 +49,8 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
                 <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-success ring-success/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-warning ring-warning/15')} />
                 <div className="min-w-0">
-                    <p className="text-sm leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
-                    <p className="text-[11px] text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>
+                    <p className="text-base leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
+                    <p className="text-xs text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>
                 </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -105,8 +105,8 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
     return (
         <div role="group" aria-label="Size" className="flex flex-col gap-2 rounded-lg border border-border p-3">
             <div className="flex items-baseline justify-between gap-2">
-                <p className="text-sm font-semibold text-foreground">Size</p>
-                <p className="text-[11px] text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
+                <p className="text-base font-semibold text-foreground">Size</p>
+                <p className="text-xs text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
             </div>
             <div role="radiogroup" aria-label="Memory" className="flex flex-wrap gap-1.5">
                 {size.memOptions.map((o) => (
@@ -119,19 +119,19 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                         onClick={() => setMemMb(o.memMb)}
                         className={cn('flex min-w-20 flex-col items-start rounded-md border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-60', memMb === o.memMb ? 'border-foreground bg-muted' : 'border-border')}
                     >
-                        <span className="text-xs font-medium text-foreground">{gb(o.memMb)}</span>
-                        {o.centsPerMonth !== undefined && <span className="text-[11px] text-muted-foreground">{perMonth(o.centsPerMonth)}</span>}
+                        <span className="text-sm font-medium text-foreground">{gb(o.memMb)}</span>
+                        {o.centsPerMonth !== undefined && <span className="text-xs text-muted-foreground">{perMonth(o.centsPerMonth)}</span>}
                     </button>
                 ))}
             </div>
-            <label className="flex items-center gap-2 text-xs text-foreground">
+            <label className="flex items-center gap-2 text-sm text-foreground">
                 Disk
-                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" className="h-8 w-20 text-xs" />
+                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" className="h-8 w-20 text-sm" />
                 <span className="text-muted-foreground">GB{size.maxDiskGb !== undefined ? ` (up to ${size.maxDiskGb})` : ''}</span>
             </label>
             {size.resizable ? (
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
+                    <p className="text-xs text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
                     <Button size="sm" disabled={!changed || !diskOk || busy} onClick={() => void apply()}>
                         {busy && <Loader2 className="size-3.5 animate-spin" />}
                         Apply and restart
@@ -139,7 +139,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                 </div>
             ) : (
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted-foreground">{size.reason}</p>
+                    <p className="text-xs text-muted-foreground">{size.reason}</p>
                     {size.upgradeUrl && (
                         <Button size="sm" variant="outline" onClick={() => window.open(size.upgradeUrl)}>
                             Upgrade
@@ -213,9 +213,9 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             />
             <FormCard title={replacing ? `Replace ${key}` : 'Add a variable'} onSubmit={() => void save()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" className="h-8 w-40 font-mono text-xs" />
-                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" className="h-8 min-w-0 flex-1 basis-40 font-mono text-xs" autoComplete="off" />
-                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" className="h-8 w-40 font-mono text-sm" />
+                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" className="h-8 min-w-0 flex-1 basis-40 font-mono text-sm" autoComplete="off" />
+                    <label className="flex items-center gap-1 text-sm text-muted-foreground">
                         <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
                     </label>
                     <Button type="submit" size="sm" disabled={!valid || busy}>
@@ -308,7 +308,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                     void run()
                 }}
             >
-                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" className="h-9 min-w-0 flex-1 font-mono text-xs" spellCheck={false} disabled={running} />
+                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" className="h-9 min-w-0 flex-1 font-mono text-sm" spellCheck={false} disabled={running} />
                 {running ? (
                     <Button type="button" variant="outline" onClick={() => void stop()}>
                         <Square className="size-3" /> Stop
@@ -323,7 +323,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2">
                         <Tag tone={running ? 'accent' : execution.exitCode === 0 ? 'muted' : 'warn'}>{running ? 'running' : execution.status === 'cancelled' ? 'stopped' : `exit ${execution.exitCode ?? '?'}`}</Tag>
-                        <p role="status" className="text-[11px] text-muted-foreground">{outcome}</p>
+                        <p role="status" className="text-xs text-muted-foreground">{outcome}</p>
                         {!running && (
                             <RowAction className="ml-auto" onClick={() => setExecution(null)}>
                                 Clear
@@ -331,7 +331,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                         )}
                     </div>
                     {(execution.stdout || execution.stderr) && (
-                        <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs whitespace-pre-wrap">
+                        <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-sm whitespace-pre-wrap">
                             {execution.stdout}
                             {execution.stderr && <span className="text-destructive">{execution.stderr}</span>}
                         </pre>
@@ -392,7 +392,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
                         aria-pressed={l.level === level}
                         disabled={busy}
                         onClick={() => setLevel(l.level)}
-                        className={cn('h-7 border-l border-border px-2.5 text-xs font-medium first:border-l-0', l.level === level ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                        className={cn('h-7 border-l border-border px-2.5 text-sm font-medium first:border-l-0', l.level === level ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
                     >
                         {l.label}
                     </button>
@@ -403,7 +403,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             ) : logs.length === 0 ? (
                 <Empty>No log lines.</Empty>
             ) : (
-                <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-xs">
+                <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
                     {logs.map((l) => {
                         const bad = /warn|error/i.test(l.level)
                         return (
@@ -513,7 +513,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     void list(path)
                 }}
             >
-                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" className="h-8 min-w-0 flex-1 font-mono text-xs" spellCheck={false} />
+                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" className="h-8 min-w-0 flex-1 font-mono text-sm" spellCheck={false} />
                 <Button type="submit" size="sm" variant="outline" disabled={busy}>Go</Button>
                 {path !== '/' && (
                     <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void list(parent)}>
@@ -524,7 +524,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
             {folder !== null && (
                 <FormCard title={`New folder in ${dir || '/'}`} onSubmit={() => folder.trim() && void act(() => window.ipc.invoke('spaces:makeHostingDir', { orgId, agentId, path: `${dir}/${folder.trim()}` }), 'Could not make the folder')}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" className="h-8 w-56 font-mono text-xs" autoFocus />
+                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" className="h-8 w-56 font-mono text-sm" autoFocus />
                         <Button type="submit" size="sm" disabled={!folder.trim() || busy}>Create folder</Button>
                         <Button type="button" size="sm" variant="ghost" onClick={() => setFolder(null)}>Cancel</Button>
                     </div>
@@ -550,7 +550,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                         void act(() => window.ipc.invoke('spaces:moveHostingFile', { orgId, agentId, from: renaming.from, to: renaming.to }), 'Could not move it')
                                     }}
                                 >
-                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" className="h-7 w-56 font-mono text-xs" autoFocus />
+                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" className="h-7 w-56 font-mono text-sm" autoFocus />
                                     <Button type="submit" size="xs" disabled={busy}>Move</Button>
                                     <Button type="button" size="xs" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
                                 </form>
@@ -571,7 +571,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
             {open && (
                 <div className="overflow-hidden rounded-lg border border-border">
                     <div className="flex items-center gap-2 border-b border-border bg-muted/40 py-1.5 pr-1.5 pl-3">
-                        <span className="min-w-0 truncate font-mono text-xs font-medium text-foreground">{open.path}</span>
+                        <span className="min-w-0 truncate font-mono text-sm font-medium text-foreground">{open.path}</span>
                         {open.truncated && <Tag tone="warn">cut at 1 MB</Tag>}
                         {draft !== open.content && <Tag tone="accent">edited</Tag>}
                         <div className="ml-auto flex gap-1">
@@ -579,7 +579,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                             <Button size="xs" variant="ghost" onClick={() => setOpen(null)}>Close</Button>
                         </div>
                     </div>
-                    <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 rounded-none border-0 font-mono text-xs focus-visible:ring-0" spellCheck={false} />
+                    <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 rounded-none border-0 font-mono text-sm focus-visible:ring-0" spellCheck={false} />
                 </div>
             )}
         </>
@@ -654,7 +654,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
             </div>
             <FormCard title="Add from the catalog" onSubmit={() => void search()}>
                 <div className="flex items-center gap-1.5">
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="h-8 min-w-0 flex-1 text-xs" />
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="h-8 min-w-0 flex-1 text-sm" />
                     <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>Search</Button>
                 </div>
                 {found && (
@@ -722,8 +722,8 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
             <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the space. Times are UTC." />
             <FormCard title="New automation" onSubmit={() => void add()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" className="h-8 w-36 font-mono text-xs" />
-                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" className="h-8 min-w-0 flex-1 basis-48 text-xs" />
+                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" className="h-8 w-36 font-mono text-sm" />
+                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" className="h-8 min-w-0 flex-1 basis-48 text-sm" />
                     <Button type="submit" size="sm" disabled={!schedule.trim() || !prompt.trim() || busy}>Add automation</Button>
                 </div>
             </FormCard>

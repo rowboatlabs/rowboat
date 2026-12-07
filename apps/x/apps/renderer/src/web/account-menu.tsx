@@ -20,7 +20,7 @@ function NotificationsRow() {
     if (state === 'unsupported') return null
     return (
         <div className="px-2 py-1.5">
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-base">
                 <Bell className="size-4 text-muted-foreground" />
                 <span className="flex-1">Browser notifications</span>
                 <Switch
@@ -31,7 +31,7 @@ function NotificationsRow() {
                 />
             </div>
             {state === 'blocked' && (
-                <p className="mt-1 pl-6 text-xs text-muted-foreground">Blocked for this site. Allow notifications in your browser&apos;s site settings.</p>
+                <p className="mt-1 pl-6 text-sm text-muted-foreground">Blocked for this site. Allow notifications in your browser&apos;s site settings.</p>
             )}
         </div>
     )

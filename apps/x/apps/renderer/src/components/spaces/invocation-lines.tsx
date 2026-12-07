@@ -45,7 +45,7 @@ export function InvocationLines({ messageId }: { messageId: string }) {
                 const act = actOn(invocation)
                 const { Icon, text, tone } = attention(invocation, name)
                 return (
-                    <div key={invocation.id} data-invocation={invocation.state} className={cn('flex items-center gap-1.5 text-[12.5px]', tone)}>
+                    <div key={invocation.id} data-invocation={invocation.state} className={cn('flex items-center gap-1.5 text-sm', tone)}>
                         <Icon className="size-3.5 shrink-0" />
                         {RUNNING.includes(invocation.state)
                             ? <ActivityPopover invocation={invocation} name={name}><span className="min-w-0 truncate">{text}</span></ActivityPopover>
@@ -78,7 +78,7 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
     // A status line, not a message (2026-12-07, option A in rowboat): no avatar or name block, which made it
     // read as the agent's next message; one quiet line at the text's edge, a shimmer running across it.
     return (
-        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-2 pl-12 text-[13px] text-muted-foreground">
+        <div data-agent-at-work={invocation.state} className="group/agent flex min-h-7 items-center gap-2 pl-12 text-sm text-muted-foreground">
             <span aria-hidden="true" className="spaces-agent-spinner" />
             <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
             <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
@@ -135,7 +135,7 @@ function ActivityPopover({ invocation, name, children }: { invocation: spaces.In
             </button>
         </HoverCardTrigger>
         <HoverCardContent align="start" side="top" className="w-[min(32rem,calc(100vw-2rem))] p-3">
-            <div className="mb-2 text-xs font-medium">{name} · What it has done so far</div>
+            <div className="mb-2 text-sm font-medium">{name} · What it has done so far</div>
             <ActivityHistory invocation={invocation} name={name} />
         </HoverCardContent>
     </HoverCard>
@@ -156,7 +156,7 @@ function ActivityHistory({ invocation, name }: { invocation: spaces.Invocation; 
             following.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 8
         }}>
         {/* The full detail, commands included, for whoever opens it. */}
-        <ol className="space-y-2 text-[12.5px] text-muted-foreground">
+        <ol className="space-y-2 text-sm text-muted-foreground">
             {entries.map((entry) => <li key={entry.id} className="whitespace-pre-wrap break-words">{sentence(entry.activity)}</li>)}
             {entries.length === 0 && <li>{sentence(invocation.activity) || 'Working'}</li>}
         </ol>

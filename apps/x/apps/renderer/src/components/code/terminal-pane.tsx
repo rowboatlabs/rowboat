@@ -34,7 +34,7 @@ export function TerminalPane({ terminalId, cwd }: { terminalId: string; cwd: str
     if (!container) return
 
     const term = new Terminal({
-      fontSize: 12,
+      fontSize: parseFloat(readRole(container, '--text-sm')),
       fontFamily: readRole(container, '--font-code'),
       cursorBlink: true,
       scrollback: 5000,

@@ -100,7 +100,7 @@ export function useSpaceFileSave(orgId: string, spaceId: string) {
 
 export function FileConflictNotice({ conflict, onChoose }: { conflict: Conflict; onChoose: (choice: Choice) => void }) {
     return (
-        <div role="alert" className="space-y-3 rounded-md border border-border bg-muted/40 p-3 text-xs">
+        <div role="alert" className="space-y-3 rounded-md border border-border bg-muted/40 p-3 text-sm">
             <p className="break-words font-medium">“{conflict.path}” {conflict.changed ? 'changed while saving. Choose how to continue.' : 'already exists in this folder.'}</p>
             <p className="text-muted-foreground">Keep both saves a numbered copy. Replace saves a new version and preserves the existing file’s history.</p>
             <div className="flex flex-wrap gap-2">

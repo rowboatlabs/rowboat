@@ -306,15 +306,15 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     ) : c.space ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Hash className="size-3.5" /></span>
                     ) : (
-                        <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-[10px]" />
+                        <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-2xs" />
                     )}
                     <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{c.label}</span>
-                        {c.hint && <span className="block truncate text-[11px] text-muted-foreground">{c.hint}</span>}
+                        <span className="block truncate text-sm font-medium">{c.label}</span>
+                        {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
                     </span>
                 </button>
             ))}
-            <div className="px-2 pb-0.5 pt-1 text-[10.5px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
         </div>,
         document.body,
     )

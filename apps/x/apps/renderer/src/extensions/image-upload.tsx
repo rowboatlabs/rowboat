@@ -14,7 +14,7 @@ function ImageUploadPlaceholder({ node }: { node: { attrs: { progress?: number }
         {progress < 100 ? (
           <>
             <Loader2 className="size-8 animate-spin text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
+            <span className="text-base text-muted-foreground">
               Uploading image...
             </span>
             {progress > 0 && (
@@ -29,7 +29,7 @@ function ImageUploadPlaceholder({ node }: { node: { attrs: { progress?: number }
         ) : (
           <>
             <ImageIcon className="size-8 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
+            <span className="text-base text-muted-foreground">
               Processing...
             </span>
           </>

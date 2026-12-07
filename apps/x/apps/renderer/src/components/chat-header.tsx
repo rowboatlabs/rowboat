@@ -99,7 +99,7 @@ export function ChatHeader({
               type="button"
               // Hugs the title (2026-10-22): stretched across the bar, its hover
               // lit the whole header once the header became the top bar.
-              className="titlebar-no-drag flex h-8 min-w-0 max-w-full shrink items-center gap-2 rounded-md px-2.5 text-sm font-medium text-foreground outline-none hover:bg-accent/60"
+              className="titlebar-no-drag flex h-8 min-w-0 max-w-full shrink items-center gap-2 rounded-md px-2.5 text-base font-medium text-foreground outline-none hover:bg-accent/60"
               aria-label="Chat history"
             >
               <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
@@ -109,7 +109,7 @@ export function ChatHeader({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
             {recentRuns.length > 0 && (
-              <DropdownMenuLabel className="text-[13px] font-normal text-muted-foreground">
+              <DropdownMenuLabel className="text-sm font-normal text-muted-foreground">
                 Recent
               </DropdownMenuLabel>
             )}
@@ -120,7 +120,7 @@ export function ChatHeader({
                 className={cn('gap-2', activeRunId === run.id && 'bg-accent')}
               >
                 <span className="min-w-0 flex-1 truncate">{run.title || '(Untitled chat)'}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {formatRelativeTime(run.createdAt)}
                 </span>
               </DropdownMenuItem>
@@ -137,7 +137,7 @@ export function ChatHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <div ref={(el) => { titleRef.current = el }} className="flex min-w-0 shrink items-center gap-2 px-2.5 text-sm font-medium text-foreground">
+        <div ref={(el) => { titleRef.current = el }} className="flex min-w-0 shrink items-center gap-2 px-2.5 text-base font-medium text-foreground">
           <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{activeTitle}</span>
         </div>
@@ -180,7 +180,7 @@ export function ChatHeader({
             <DropdownMenuItem onSelect={() => setUsageOpen(true)}>
               <BarChart3 className="size-4" />
               Token usage
-              <span className="ml-auto text-xs tabular-nums text-muted-foreground">{formatTokenCount(totalTokensOf(sessionUsage))}</span>
+              <span className="ml-auto text-sm tabular-nums text-muted-foreground">{formatTokenCount(totalTokensOf(sessionUsage))}</span>
             </DropdownMenuItem>
           )}
           {moveTargets.map((target) => (

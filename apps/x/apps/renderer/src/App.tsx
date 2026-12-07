@@ -831,7 +831,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
       aria-selected={mode === value}
       onClick={() => { if (mode !== value) onSelect(value) }}
       className={cn(
-        "h-6 rounded-[5px] px-3 text-[12.5px] font-medium transition-colors",
+        "h-6 rounded-[5px] px-3 text-sm font-medium transition-colors",
         mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -852,7 +852,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
 function ClearedTitle({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-sm font-medium text-foreground/80">{children}</span>
+  return <span ref={ref} className="truncate text-base font-medium text-foreground/80">{children}</span>
 }
 
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster
@@ -7415,7 +7415,7 @@ function App() {
                   </div>
                 )}
                 {selectedPath && selectedPath.endsWith('.md') && (
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground self-center shrink-0 pl-2">
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
                     {isSaving ? (
                       <>
                         <LoaderIcon className="h-3 w-3 animate-spin" />
@@ -7506,14 +7506,14 @@ function App() {
                         <div className="flex flex-col gap-1.5">
                           {homeComposeTarget?.kind === 'todo' && homeCodeProjects.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 px-1">
-                              <span className="text-[11px] font-medium text-muted-foreground">Code lane:</span>
+                              <span className="text-xs font-medium text-muted-foreground">Code lane:</span>
                               {homeCodeProjects.slice(0, 6).map((p) => (
                                 <button
                                   key={p.id}
                                   type="button"
                                   title={p.path}
                                   onClick={() => setHomeCodeProject((cur) => (cur?.id === p.id ? null : p))}
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                                  className={`rounded-md border px-2 py-0.5 text-xs transition-colors ${
                                     homeCodeProject?.id === p.id
                                       ? 'border-primary bg-primary text-primary-foreground'
                                       : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -7532,7 +7532,7 @@ function App() {
                                   type="button"
                                   onClick={() => setHomeCodeIsolation((v) => (v === 'worktree' ? 'in-repo' : 'worktree'))}
                                   title="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
-                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                                 >
                                   {homeCodeIsolation}
                                 </button>
@@ -8286,7 +8286,7 @@ function App() {
               Rowboat needs <strong>Screen Recording</strong> permission to capture meeting audio from other apps (Zoom, Meet, etc.). This feature won't work without it.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 text-sm text-muted-foreground">
+          <div className="space-y-3 text-base text-muted-foreground">
             <p>To enable this:</p>
             <ol className="list-decimal list-inside space-y-1.5">
               <li>Open <strong>System Settings</strong> → <strong>Privacy & Security</strong> → <strong>Screen Recording</strong></li>

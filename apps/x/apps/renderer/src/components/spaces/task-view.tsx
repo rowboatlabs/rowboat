@@ -37,7 +37,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
     return (
         <section aria-label={title} className="mt-6">
             <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
                 {action}
             </div>
             {children}
@@ -48,7 +48,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
 function Field({ label, children }: { label: string; children: ReactNode }) {
     return (
         <>
-            <dt className="pt-1.5 text-[13px] text-muted-foreground">{label}</dt>
+            <dt className="pt-1.5 text-sm text-muted-foreground">{label}</dt>
             <dd className="min-w-0">{children}</dd>
         </>
     )
@@ -109,7 +109,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
 
     if (!task) {
         return (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-base text-muted-foreground">
                 {missing ? <p role="alert">{missing === 'no such task' ? 'This task is not here, or you cannot read it.' : missing}</p> : <Loader2 aria-label="Loading" className="size-4 animate-spin" />}
                 <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
             </div>
@@ -170,7 +170,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
         <div data-task-view={task.id} className="@container flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-border px-4">
                 <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
-                <span className="text-xs text-muted-foreground">in {spaceLabel}</span>
+                <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
                 {saving && <Loader2 aria-label="Saving" className="size-3.5 animate-spin text-muted-foreground" />}
             </div>
 
@@ -184,13 +184,13 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             <input aria-label="Title" value={title ?? task.title} maxLength={200}
                                 onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(null); e.currentTarget.blur() } }}
-                                className={cn('-mx-1.5 w-[calc(100%+0.75rem)] rounded-md bg-transparent px-1.5 py-0.5 text-[22px] font-semibold leading-tight tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50', task.status === 'cancelled' && 'line-through', !live && 'text-muted-foreground')} />
-                        ) : <h2 className={cn('text-[22px] font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', !live && 'text-muted-foreground')}>{task.title}</h2>}
+                                className={cn('-mx-1.5 w-[calc(100%+0.75rem)] rounded-md bg-transparent px-1.5 py-0.5 text-2xl font-semibold leading-tight tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50', task.status === 'cancelled' && 'line-through', !live && 'text-muted-foreground')} />
+                        ) : <h2 className={cn('text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', !live && 'text-muted-foreground')}>{task.title}</h2>}
 
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                             {writable ? (
                                 <Select value={task.status} onValueChange={(status) => moves.moveTo(task, status as spaces.TaskStatus)}>
-                                    <SelectTrigger aria-label="Status" className="h-8 w-auto gap-2 text-[13px] font-medium">
+                                    <SelectTrigger aria-label="Status" className="h-8 w-auto gap-2 text-sm font-medium">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -225,13 +225,13 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         </div>
 
                         {refused && (
-                            <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">
+                            <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                                 <span className="min-w-0 [overflow-wrap:anywhere]">{refused}</span>
                                 <button type="button" aria-label="Dismiss" className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setRefused(null)}><X className="size-3.5" /></button>
                             </p>
                         )}
 
-                        <TaskHolds task={task} refs={refs} className="mt-3 rounded-md bg-muted/60 px-3 py-2 text-[13px]" />
+                        <TaskHolds task={task} refs={refs} className="mt-3 rounded-md bg-muted/60 px-3 py-2 text-sm" />
 
                         <dl className="mt-4 grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2">
                             <Field label="Assignee">
@@ -239,10 +239,10 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     {writable
                                         ? <MemberPicker orgId={orgId} members={members} value={task.assignee} label="Assignee" placeholder="Unassigned" clearLabel="Unassigned"
                                             onChange={(id) => void write({ assignee: id ?? null })} />
-                                        : <span className="inline-block pt-1.5 text-[13px]">{task.assignee ? nameIn(members, task.assignee) : 'Unassigned'}</span>}
+                                        : <span className="inline-block pt-1.5 text-sm">{task.assignee ? nameIn(members, task.assignee) : 'Unassigned'}</span>}
                                     {/* The position the task follows (2026-12-01, pods): it goes to whoever holds that position next. */}
                                     {heldAs && (
-                                        <span data-task-position className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                                        <span data-task-position className="inline-flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
                                             title={task.assignee ? 'This task follows the position: when its holder changes, the task goes to the new holder.' : 'This task waits for whoever holds this position next.'}>
                                             <Briefcase aria-hidden="true" className="size-3 shrink-0" />
                                             <span className="truncate">{task.assignee ? heldAs.title : `Waits for the next ${heldAs.title}`}</span>
@@ -255,17 +255,17 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                     ? <span className="flex flex-wrap items-center gap-2">
                                         <MemberPicker orgId={orgId} members={members} value={task.reviewer} label="Reviewer" placeholder="No reviewer" clearLabel="No reviewer" disabled={!maySetReviewer}
                                             onChange={(id) => void write({ reviewer: id ?? null })} />
-                                        {!maySetReviewer && <span className="text-xs text-muted-foreground">Changed by the reviewer, the member who opened the task, or an admin.</span>}
+                                        {!maySetReviewer && <span className="text-sm text-muted-foreground">Changed by the reviewer, the member who opened the task, or an admin.</span>}
                                     </span>
-                                    : <span className="inline-block pt-1.5 text-[13px]">{task.reviewer ? nameIn(members, task.reviewer) : 'No reviewer'}</span>}
+                                    : <span className="inline-block pt-1.5 text-sm">{task.reviewer ? nameIn(members, task.reviewer) : 'No reviewer'}</span>}
                             </Field>
                             <Field label="Due">
                                 {writable
                                     ? <span className="flex items-center gap-1">
-                                        <Input type="date" aria-label="Due" value={task.due ?? ''} className="h-8 w-auto text-[13px]" onChange={(e) => void write({ due: e.target.value || null })} />
+                                        <Input type="date" aria-label="Due" value={task.due ?? ''} className="h-8 w-auto text-sm" onChange={(e) => void write({ due: e.target.value || null })} />
                                         {task.due && <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Clear the due date" onClick={() => void write({ due: null })}><X className="size-3.5" /></Button>}
                                     </span>
-                                    : <span className="inline-block pt-1.5 text-[13px]">{task.due ? day(`${task.due}T12:00:00`) : 'No due date'}</span>}
+                                    : <span className="inline-block pt-1.5 text-sm">{task.due ? day(`${task.due}T12:00:00`) : 'No due date'}</span>}
                             </Field>
                             <Field label="Part of">
                                 <div className="pt-0.5">
@@ -285,7 +285,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setDescribing(task.description ?? '')}><Pencil className="size-3" />Edit</Button> : undefined}>
                             {describing !== null ? (
                                 <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void saveDescription() }}>
-                                    <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" className="text-sm" onChange={(e) => setDescribing(e.target.value)} />
+                                    <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" className="text-base" onChange={(e) => setDescribing(e.target.value)} />
                                     <div className="flex gap-2">
                                         <Button type="submit" size="sm" disabled={saving}>Save</Button>
                                         <Button type="button" variant="ghost" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
@@ -294,8 +294,8 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             ) : task.description ? (
                                 <div className={MESSAGE_PROSE}><SpaceMarkdown body={task.description} /></div>
                             ) : writable ? (
-                                <button type="button" className="text-[13px] text-muted-foreground hover:text-foreground hover:underline" onClick={() => setDescribing('')}>Add a description: what does done look like?</button>
-                            ) : <p className="text-[13px] text-muted-foreground">No description.</p>}
+                                <button type="button" className="text-sm text-muted-foreground hover:text-foreground hover:underline" onClick={() => setDescribing('')}>Add a description: what does done look like?</button>
+                            ) : <p className="text-sm text-muted-foreground">No description.</p>}
                         </Section>
 
                         {task.result && (
@@ -306,11 +306,11 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
 
                         <Section title="Outputs" action={writable && !output
                             ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setOutput({ title: '', url: '' })}><Plus className="size-3" />Add a link</Button> : undefined}>
-                            {task.outputs.length === 0 && !output && <p className="text-[13px] text-muted-foreground">Nothing yet. Outputs are links to what the task produced: a pull request, a file, a page.</p>}
+                            {task.outputs.length === 0 && !output && <p className="text-sm text-muted-foreground">Nothing yet. Outputs are links to what the task produced: a pull request, a file, a page.</p>}
                             {task.outputs.length > 0 && (
                                 <ul aria-label="Outputs" className="flex flex-col">
                                     {task.outputs.map((o, at) => (
-                                        <li key={`${o.url}/${at}`} className="group flex min-h-8 items-center gap-2 text-[13px]">
+                                        <li key={`${o.url}/${at}`} className="group flex min-h-8 items-center gap-2 text-sm">
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                             <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
                                             {writable && (
@@ -323,8 +323,8 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             )}
                             {output && (
                                 <form className="mt-1.5 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void addOutput() }}>
-                                    <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" className="h-8 w-44 text-[13px]" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
-                                    <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" className="h-8 min-w-48 flex-1 text-[13px]" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
+                                    <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" className="h-8 w-44 text-sm" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
+                                    <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" className="h-8 min-w-48 flex-1 text-sm" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
                                     <Button type="submit" size="sm" disabled={!output.url.trim() || saving}>Add</Button>
                                     <Button type="button" variant="ghost" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
                                 </form>
@@ -334,20 +334,20 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         <Section title="Tasks that are part of this" action={writable
                             ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setAddingPart(true)}><Plus className="size-3" />Add a task</Button> : undefined}>
                             {children.length === 0
-                                ? <p className="text-[13px] text-muted-foreground">None.</p>
+                                ? <p className="text-sm text-muted-foreground">None.</p>
                                 : (
                                     <ul aria-label="Tasks that are part of this" className="flex flex-col">
                                         {children.map((child) => (
-                                            <li key={taskRefKey(child)} className="flex min-h-8 items-center gap-2 text-[13px]">
+                                            <li key={taskRefKey(child)} className="flex min-h-8 items-center gap-2 text-sm">
                                                 <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpenTask(child)}>{child.title ?? 'A task you can’t see'}</button>
-                                                {child.status && <TaskStatusPill status={child.status} className="ml-auto h-5 text-[11px]" />}
+                                                {child.status && <TaskStatusPill status={child.status} className="ml-auto h-5 text-xs" />}
                                             </li>
                                         ))}
                                     </ul>
                                 )}
                         </Section>
 
-                        <p className="mt-6 text-xs text-muted-foreground">
+                        <p className="mt-6 text-sm text-muted-foreground">
                             Asked by {nameIn(members, task.createdBy.memberId)} on {day(task.createdAt)}
                             {task.updatedBy && task.updatedAt ? ` · last changed by ${nameIn(members, task.updatedBy.memberId)} on ${day(task.updatedAt)}` : ''}
                         </p>
@@ -357,10 +357,10 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                 <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
                     {task.threadRoot ? renderThread(task.threadRoot, task.id) : writable ? (
                         <div>
-                            <p className="px-5 pt-3 text-xs text-muted-foreground">No thread yet. The first message about this task starts it, with the task’s card.</p>
+                            <p className="px-5 pt-3 text-sm text-muted-foreground">No thread yet. The first message about this task starts it, with the task’s card.</p>
                             <Composer placeholder="Write about this task…" busy={false} onSend={postFirst} draftKey={`task:${orgId}/${space.id}/${task.id}`} />
                         </div>
-                    ) : <p className="px-5 py-3 text-xs text-muted-foreground">No thread yet.</p>}
+                    ) : <p className="px-5 py-3 text-sm text-muted-foreground">No thread yet.</p>}
                 </section>
             </div>
 

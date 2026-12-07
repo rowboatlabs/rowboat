@@ -81,7 +81,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         const container = containerRef.current
         if (!container) return
         const term = new Terminal({
-            fontSize: 12,
+            fontSize: parseFloat(role(container, '--text-sm')),
             fontFamily: role(container, '--font-code'),
             cursorBlink: true,
             scrollback: 5000,
@@ -203,7 +203,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
             />
             <div className="flex items-center gap-2">
                 <Tag tone={link === 'connected' ? 'accent' : link === 'connecting' ? 'muted' : 'warn'}>{link}</Tag>
-                <p role="status" className="text-[11px] text-muted-foreground">
+                <p role="status" className="text-xs text-muted-foreground">
                     {status}
                 </p>
                 <div className="ml-auto flex items-center gap-1.5">

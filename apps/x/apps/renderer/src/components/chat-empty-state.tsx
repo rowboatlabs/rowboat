@@ -39,7 +39,7 @@ function CodeEmptyState({ wide }: { wide: boolean }) {
       {/* Regular weight in the system face: the look of a title without the
           weight of one. Baseline-aligned block cursor, blinking with a
           stepped cycle (a fade would read as loading). */}
-      <div className={cn('cursor-default font-normal leading-tight tracking-[-0.01em] text-foreground', wide ? 'text-[30px]' : 'text-xl')}>
+      <div className={cn('cursor-default font-normal leading-tight tracking-[-0.01em] text-foreground', wide ? 'text-4xl' : 'text-2xl')}>
         <span>{CODE_LINE}</span>
         <span
           aria-hidden
@@ -64,10 +64,10 @@ export function ChatEmptyState({
   return (
     <div className={cn('mx-auto flex w-full flex-col gap-5 py-6', wide ? 'max-w-4xl px-4' : 'max-w-md px-2')}>
       <div>
-        <div className={cn('font-semibold tracking-tight', wide ? 'text-2xl' : 'text-lg')}>
+        <div className={cn('font-semibold tracking-tight', wide ? 'text-3xl' : 'text-xl')}>
           What are we working on?
         </div>
-        <div className={cn('mt-1 text-muted-foreground', wide ? 'text-[15px]' : 'text-[13px]')}>
+        <div className={cn('mt-1 text-muted-foreground', wide ? 'text-base' : 'text-sm')}>
           Ask anything, or start with a suggestion.
         </div>
       </div>
@@ -85,10 +85,10 @@ export function ChatEmptyState({
             )}
           >
             <action.icon className={cn('mr-2 shrink-0 text-foreground/80', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
-            <span className={cn('shrink-0 font-medium text-foreground', wide ? 'text-sm' : 'text-[13px]')}>
+            <span className={cn('shrink-0 font-medium text-foreground', wide ? 'text-base' : 'text-sm')}>
               {action.title}
             </span>
-            <span className={cn('truncate text-muted-foreground', wide ? 'text-[13px]' : 'text-[12px]')}>
+            <span className={cn('truncate text-muted-foreground', wide ? 'text-sm' : 'text-sm')}>
               {action.sub}
             </span>
             <ArrowRight className={cn('ml-auto shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground', wide ? 'size-3.5' : 'size-3')} />

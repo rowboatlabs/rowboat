@@ -97,10 +97,10 @@ export function CreditCelebration() {
               <Sparkles className="size-5 text-warning" />
             </motion.div>
             <div>
-              <p className="text-sm font-semibold">
+              <p className="text-base font-semibold">
                 {formatCreditsAsDollars(event.credits)} in credits earned!
               </p>
-              <p className="text-xs text-muted-foreground">{event.title}</p>
+              <p className="text-sm text-muted-foreground">{event.title}</p>
             </div>
           </motion.div>
         </div>

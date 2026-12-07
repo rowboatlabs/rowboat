@@ -36,11 +36,11 @@ export function ComposioGoogleMigrationModal({
       <DialogContent className="w-[min(28rem,calc(100%-2rem))] max-w-md p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
-            <DialogTitle className="text-lg font-semibold">
+            <DialogTitle className="text-xl font-semibold">
               Reconnect Google to resume syncing
             </DialogTitle>
             <DialogDescription asChild>
-              <div className="space-y-3 text-sm leading-relaxed">
+              <div className="space-y-3 text-base leading-relaxed">
                 <p>
                   Knowledge graph syncing for Gmail and Calendar now uses a
                   direct Google connection. Reconnect to resume. Your existing

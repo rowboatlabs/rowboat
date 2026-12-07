@@ -150,7 +150,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                     autoFocus
                                     key={naming}
                                     placeholder={naming === 'board' ? 'Board name…' : 'Todo list name…'}
-                                    className="h-9 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-border"
+                                    className="h-9 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-border"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') createNamed(e.currentTarget.value)
                                         else if (e.key === 'Escape') setNaming(null)

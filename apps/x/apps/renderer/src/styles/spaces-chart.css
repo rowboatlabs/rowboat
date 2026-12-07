@@ -98,8 +98,8 @@
 .space-chart [data-dim='true'] { opacity: 0.32; }
 
 /* A manual in the position's panel: the message Markdown, a size down, since it is read beside the chart and not as a page. */
-.spaces-message-prose.space-chart-manual { font-size: 13px; line-height: 1.55; }
-.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4) { font-size: 13.5px; line-height: 1.4; margin-top: 0.9em; }
+.spaces-message-prose.space-chart-manual { font-size: var(--text-sm); line-height: 1.55; }
+.spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4) { font-size: var(--text-sm); line-height: 1.4; margin-top: 0.9em; }
 .spaces-message-prose.space-chart-manual :is(h1, h2, h3, h4):first-child { margin-top: 0; }
 
 /* The work a position has in hand: no dot is drawn for one with nothing live. */

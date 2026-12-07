@@ -88,7 +88,7 @@ export function TabBar<T>({
                   onClick={() => onSwitchTab(tabId)}
                   data-busy={busy || undefined}
                   className={cn(
-                    'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-xs transition-colors',
+                    'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-sm transition-colors',
                     layout === 'scroll' ? 'min-w-[140px] max-w-[240px]' : 'min-w-0 max-w-[220px]',
                     isActive
                       ? 'bg-background text-foreground'

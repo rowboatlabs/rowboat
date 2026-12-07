@@ -322,16 +322,16 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
 
 /** A small label beside a title or a name: "DRI", "Agent". */
 export function ChartTag({ children, className, ...rest }: { children: ReactNode; className?: string } & Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
-    return <span {...rest} className={cn('shrink-0 rounded bg-muted px-1 py-px text-[10px] font-medium leading-4 text-muted-foreground', className)}>{children}</span>
+    return <span {...rest} className={cn('shrink-0 rounded bg-muted px-1 py-px text-2xs font-medium leading-4 text-muted-foreground', className)}>{children}</span>
 }
 
 /** Who holds a position: their face and name, with "Agent" for an agent, or "Open". */
 export function PositionHolder({ position, member, orgId }: { position: Pick<Position, 'holder'>; member: Member | undefined; orgId: string }) {
-    if (!position.holder) return <span className="text-[12.5px] text-muted-foreground">Open</span>
+    if (!position.holder) return <span className="text-sm text-muted-foreground">Open</span>
     const name = member ? memberLabel(member) : position.holder
     const agent = member?.kind === 'agent'
     return (
-        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm">
             <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={position.holder} name={name} size="sm" agent={agent} agentKind={member?.agentKind} />
             <span className="truncate">{name}</span>
             {agent && <ChartTag>Agent</ChartTag>}
@@ -343,7 +343,7 @@ export function PositionHolder({ position, member, orgId }: { position: Pick<Pos
 export function PositionWorkLine({ position, className }: { position: Pick<Position, 'holder' | 'liveTasks' | 'current'>; className?: string }) {
     const work = positionWork(position)
     return (
-        <span className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', className)}>
+        <span className={cn('flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground', className)}>
             {work.status ? <span aria-hidden="true" className="space-task-dot" data-status={work.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
             <span className={cn('truncate', work.status && work.status !== 'open' && 'text-foreground/85')} title={work.text}>{work.text}</span>
             {work.more > 0 && <span className="shrink-0 tabular-nums" title={`${work.more} more open ${work.more === 1 ? 'task' : 'tasks'}`}>+{work.more}</span>}
@@ -381,10 +381,10 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
             <div className="flex min-w-0 items-center gap-1.5">
                 {folding}
                 {renaming ? (
-                    <RenameInput value={position.title} label="Position title" className="text-[13px] font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
+                    <RenameInput value={position.title} label="Position title" className="text-sm font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
                 ) : (
                     <button type="button" onClick={() => view.onOpenPosition(position.id)} onDoubleClick={edit ? () => edit.onStartRename(position.id) : undefined}
-                        className="space-chart-open min-w-0 truncate text-left text-[13px] font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-[10px]">
+                        className="space-chart-open min-w-0 truncate text-left text-sm font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-[10px]">
                         {position.title}
                     </button>
                 )}
@@ -416,7 +416,7 @@ function PositionRun({ run, view }: { run: Extract<PositionRow, { kind: 'run' }>
                 // Folded, the row takes a member for its first open position.
                 {...(open ? {} : dropProps(edit, { kind: 'run', reportsTo, title: run.title }, over, setOver, false))}
                 className="space-chart-position flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
-                <span className="min-w-0 flex-1 text-[13px] font-semibold leading-snug [overflow-wrap:anywhere]">{runLabel(run)}</span>
+                <span className="min-w-0 flex-1 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{runLabel(run)}</span>
                 {!open && held.length > 0 && (
                     <span aria-hidden="true" className="flex shrink-0 -space-x-1">
                         {held.slice(0, 4).map((p) => {
@@ -456,12 +456,12 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
             className="space-chart-team-label flex min-w-0 items-center gap-1" title={[team.purpose, counts].filter(Boolean).join('\n')}>
             <Mark aria-label={team.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team.visibility === 'private' ? undefined : true} className="ml-1 size-3 shrink-0 text-muted-foreground" />
             {opens ? (
-                <button type="button" title={`Open #${team.spaceName}`} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-left text-[12.5px] font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
+                <button type="button" title={`Open #${team.spaceName}`} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-left text-sm font-semibold leading-5 hover:underline focus-visible:underline focus-visible:outline-none">
                     {team.name}
                 </button>
-            ) : <span className="min-w-0 truncate text-[12.5px] font-semibold leading-5">{team.name}</span>}
+            ) : <span className="min-w-0 truncate text-sm font-semibold leading-5">{team.name}</span>}
             {/* Its channel, when the team is called something else: one shared with other teams, or renamed (2026-12-02). */}
-            {team.spaceName !== team.name && <span data-team-channel className="min-w-0 shrink truncate text-[11px] text-muted-foreground" title={`Its channel is #${team.spaceName}`}>in #{team.spaceName}</span>}
+            {team.spaceName !== team.name && <span data-team-channel className="min-w-0 shrink truncate text-xs text-muted-foreground" title={`Its channel is #${team.spaceName}`}>in #{team.spaceName}</span>}
             <span className="min-w-0 flex-1" />
             {team.autonomous && (
                 <span data-team-autonomous role="img" aria-label="Autonomous channel" title={autonomyLine(team, view.members)} className="inline-flex shrink-0 items-center text-[var(--stream-you-ink)]">
@@ -469,7 +469,7 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
                 </span>
             )}
             {team.archived && <ChartTag>Archived</ChartTag>}
-            <span data-team-tasks className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] tabular-nums text-muted-foreground" title={`${team.liveTasks} open ${team.liveTasks === 1 ? 'task' : 'tasks'} in #${team.spaceName}`} aria-label={`${team.liveTasks} open ${team.liveTasks === 1 ? 'task' : 'tasks'}`}>
+            <span data-team-tasks className="inline-flex shrink-0 items-center gap-1 pr-1 text-xs tabular-nums text-muted-foreground" title={`${team.liveTasks} open ${team.liveTasks === 1 ? 'task' : 'tasks'} in #${team.spaceName}`} aria-label={`${team.liveTasks} open ${team.liveTasks === 1 ? 'task' : 'tasks'}`}>
                 <ListTodo aria-hidden="true" className="size-3" />{team.liveTasks}
             </span>
         </header>
@@ -503,13 +503,13 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
     return (
         <section ref={panel} {...(team ? { 'aria-label': `Team ${team.name}` } : {})} data-head={position.id} data-archived={team?.archived || undefined} className="space-chart-head flex flex-col gap-1">
             {team && <TeamLabel team={team} view={view} />}
-            {position.reportsToHidden && <p className="px-1 text-[11px] italic text-muted-foreground">reports to a position you can’t see</p>}
+            {position.reportsToHidden && <p className="px-1 text-xs italic text-muted-foreground">reports to a position you can’t see</p>}
             <PositionBox position={position} view={view} folding={folding} />
-            {collapsed && below > 0 && <p data-folded className="px-1 text-[11px] text-muted-foreground">{below} {below === 1 ? 'position' : 'positions'} folded</p>}
+            {collapsed && below > 0 && <p data-folded className="px-1 text-xs text-muted-foreground">{below} {below === 1 ? 'position' : 'positions'} folded</p>}
             {edit && (
                 <button type="button" data-add-report={position.id} aria-label={`Add a report to ${position.title}`} data-drop={over || undefined} onClick={() => edit.onAddReport(position.id)}
                     {...dropProps(edit, { kind: 'report', id: position.id }, over, setOver)}
-                    className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
+                    className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
                     <Plus aria-hidden="true" className="size-3" />Add a report
                 </button>
             )}

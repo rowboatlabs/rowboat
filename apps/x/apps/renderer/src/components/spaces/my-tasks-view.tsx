@@ -43,7 +43,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
     return (
         <SpacesPage label="My tasks" title="My tasks" count={tasks.length}
             subtitle="The tasks you have, and the ones waiting for your review, in every space you are in.">
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
             {loaded && tasks.length === 0 && (
                 <SpacesEmpty icon={<ListTodo />} title="Nothing is waiting on you">
                     Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.
@@ -56,7 +56,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                             const name = spaceNames.get(group.spaceId) ?? 'A space'
                             return (
                                 <section key={group.spaceId} aria-label={name} className="mb-6">
-                                    <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-[13px] font-semibold">
+                                    <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-sm font-semibold">
                                         <button type="button" className="hover:underline" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</button>
                                         <span className="font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
                                     </h2>
@@ -65,7 +65,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                                             <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.spaceId, task.id)}
                                                 // Yours to check, not to do: the one kind of row here that is not assigned to you.
                                                 lead={task.status === 'in_review' && task.reviewer === org.memberId && task.assignee !== org.memberId
-                                                    ? <span className="shrink-0 whitespace-nowrap rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--stream-you-ink)]">To review</span> : undefined} />
+                                                    ? <span className="shrink-0 whitespace-nowrap rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">To review</span> : undefined} />
                                         ))}
                                     </ul>
                                 </section>

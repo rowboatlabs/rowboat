@@ -15,7 +15,7 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 export function HuddleTitleBar({ title, right, className }: { title?: string; right?: ReactNode; className?: string }) {
     return (
         <header style={drag} className={cn('flex h-12 shrink-0 items-center gap-1 pl-[86px] pr-2 select-none', className)}>
-            <div className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{title}</div>
+            <div className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{title}</div>
             {right && <div style={noDrag} className="flex shrink-0 items-center gap-1">{right}</div>}
             <ExpandButton />
         </header>
@@ -68,7 +68,7 @@ export function KindPill({ kind, n, onChange, className }: { kind: 'pr' | 'issue
             onClick={() => onChange(other)}
             aria-label={`Task ${n} kind: ${kind === 'pr' ? 'PR' : 'Issue'}`}
             title={`Switch to ${other === 'pr' ? 'a PR' : 'an issue'}`}
-            className={cn('h-[26px] shrink-0 rounded-full bg-[var(--huddle-pill)] px-2.5 text-xs transition-opacity hover:opacity-75 active:scale-95', className)}
+            className={cn('h-[26px] shrink-0 rounded-full bg-[var(--huddle-pill)] px-2.5 text-sm transition-opacity hover:opacity-75 active:scale-95', className)}
         >
             {kind === 'pr' ? 'PR' : 'Issue'}
         </button>

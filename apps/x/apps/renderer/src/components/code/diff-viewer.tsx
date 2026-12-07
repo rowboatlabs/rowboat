@@ -83,11 +83,11 @@ export function DiffViewer({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/90" title={path}>{path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground/90" title={path}>{path}</span>
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-xs text-muted-foreground"
+          className="h-7 px-2 text-sm text-muted-foreground"
           onClick={() => setCollapseUnchanged((c) => !c)}
           title={collapseUnchanged ? 'Show the whole file' : 'Collapse unchanged regions'}
         >
@@ -97,7 +97,7 @@ export function DiffViewer({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-xs"
+          className="h-7 px-2 text-sm"
           onClick={() => setMode((m) => (m === 'split' ? 'unified' : 'split'))}
           title={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
         >
@@ -108,10 +108,10 @@ export function DiffViewer({
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {error && <div className="p-4 text-sm text-destructive">{error}</div>}
-        {!error && !diff && <div className="p-4 text-sm text-muted-foreground">Loading diff…</div>}
-        {diff?.isBinary && <div className="p-4 text-sm text-muted-foreground">Binary file — no text diff.</div>}
-        {diff?.tooLarge && <div className="p-4 text-sm text-muted-foreground">File too large to diff here.</div>}
+        {error && <div className="p-4 text-base text-destructive">{error}</div>}
+        {!error && !diff && <div className="p-4 text-base text-muted-foreground">Loading diff…</div>}
+        {diff?.isBinary && <div className="p-4 text-base text-muted-foreground">Binary file — no text diff.</div>}
+        {diff?.tooLarge && <div className="p-4 text-base text-muted-foreground">File too large to diff here.</div>}
         {diff && !diff.isBinary && !diff.tooLarge && (
           <div ref={containerRef} className="h-full [&_.cm-mergeView]:h-full [&_.cm-editor]:h-full" />
         )}

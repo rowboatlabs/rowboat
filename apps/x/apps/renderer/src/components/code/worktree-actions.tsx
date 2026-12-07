@@ -34,7 +34,7 @@ export function WorktreeActions({ session }: { session: CodeSession }) {
   }
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-muted-foreground" disabled={busy}><GitMerge className="size-3.5" />Worktree</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-7 gap-1.5 text-sm text-muted-foreground" disabled={busy}><GitMerge className="size-3.5" />Worktree</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => void merge()}><GitMerge className="size-4" />Merge back into repo</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setCleanup(false)}><Trash2 className="size-4" />Remove worktree (keep branch)</DropdownMenuItem>

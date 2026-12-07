@@ -93,7 +93,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
     <div className="space-y-6">
       <div className="flex items-start gap-2.5 rounded-md bg-muted/50 px-3 py-2.5">
         <Smartphone className="size-4 mt-0.5 shrink-0 text-muted-foreground" />
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Chat with Rowboat from your phone. Send <span className="font-mono">help</span> for
           commands (<span className="font-mono">list</span>, <span className="font-mono">resume 2</span>,{" "}
           <span className="font-mono">new</span>, <span className="font-mono">stop</span>) — anything
@@ -106,8 +106,8 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
         <div className="flex items-center gap-2.5">
           <Coffee className="size-5 shrink-0" />
           <div className="flex flex-col">
-            <span className="text-sm font-medium">Caffeinate</span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-base font-medium">Caffeinate</span>
+            <span className="text-sm text-muted-foreground">
               {caffeinated
                 ? "Your computer will stay awake while Rowboat is running"
                 : "Keep your computer awake so channels stay connected"}
@@ -136,8 +136,8 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
           <div className="flex items-center gap-2.5">
             <WhatsAppIcon className="size-5 shrink-0" />
             <div className="flex flex-col">
-              <span className="text-sm font-medium">WhatsApp</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-base font-medium">WhatsApp</span>
+              <span className="text-sm text-muted-foreground">
                 {wa?.state === "connected"
                   ? `Linked as +${wa.self ?? "?"} — message yourself to use it`
                   : wa?.state === "qr"
@@ -155,7 +155,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 px-3 text-xs"
+                className="h-7 px-3 text-sm"
                 onClick={() => {
                   void window.ipc.invoke("channels:whatsappLogout", null).catch(() => {
                     toast.error("Failed to unlink WhatsApp")
@@ -178,7 +178,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
         {config.whatsapp.enabled && wa?.state === "qr" && wa.qrDataUrl && (
           <div className="flex items-center gap-4 rounded-md border p-3">
             <img src={wa.qrDataUrl} alt="WhatsApp pairing QR" className="size-40 rounded" />
-            <div className="text-xs text-muted-foreground space-y-1">
+            <div className="text-sm text-muted-foreground space-y-1">
               <p className="font-medium text-foreground">Link Rowboat to WhatsApp</p>
               <p>1. Open WhatsApp on your phone</p>
               <p>2. Settings → Linked Devices → Link a Device</p>
@@ -193,18 +193,18 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
 
         {config.whatsapp.enabled && (
           <div className="space-y-1.5">
-            <label className="text-xs font-medium">Additional allowed numbers</label>
+            <label className="text-sm font-medium">Additional allowed numbers</label>
             <div className="flex gap-2">
               <Input
                 value={waAllowDraft}
                 onChange={(e) => setWaAllowDraft(e.target.value)}
                 placeholder="e.g. 14155551234, 919876543210"
-                className="h-8 text-xs"
+                className="h-8 text-sm"
               />
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-xs"
+                className="h-8 px-3 text-sm"
                 disabled={saving}
                 onClick={() =>
                   void save({
@@ -216,7 +216,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 Save
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Your own number (self-chat) is always allowed. Digits only, with country code.
             </p>
           </div>
@@ -230,8 +230,8 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
           <div className="flex items-center gap-2.5">
             <TelegramIcon className="size-5 shrink-0" />
             <div className="flex flex-col">
-              <span className="text-sm font-medium">Telegram</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-base font-medium">Telegram</span>
+              <span className="text-sm text-muted-foreground">
                 {tg?.state === "polling"
                   ? `Listening${tg.botUsername ? ` as @${tg.botUsername}` : ""}`
                   : tg?.state === "starting"
@@ -254,19 +254,19 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
         {config.telegram.enabled && (
           <>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Bot token</label>
+              <label className="text-sm font-medium">Bot token</label>
               <div className="flex gap-2">
                 <Input
                   type="password"
                   value={tokenDraft}
                   onChange={(e) => setTokenDraft(e.target.value)}
                   placeholder="123456789:AAF…"
-                  className="h-8 text-xs font-mono"
+                  className="h-8 text-sm font-mono"
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-xs"
+                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({
@@ -278,23 +278,23 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   Save
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Message @BotFather on Telegram → /newbot → paste the token here.
               </p>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Allowed chat IDs</label>
+              <label className="text-sm font-medium">Allowed chat IDs</label>
               <div className="flex gap-2">
                 <Input
                   value={tgAllowDraft}
                   onChange={(e) => setTgAllowDraft(e.target.value)}
                   placeholder="e.g. 123456789"
-                  className="h-8 text-xs"
+                  className="h-8 text-sm"
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-xs"
+                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({
@@ -306,7 +306,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   Save
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Message your bot once — it replies with your chat ID to add here.
               </p>
             </div>

@@ -44,7 +44,7 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
                     <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a message or thread" className="pl-8" autoFocus />
                 </div>
                 <div className="-mx-2 max-h-80 overflow-y-auto">
-                    {shown.length === 0 && <div className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches</div>}
+                    {shown.length === 0 && <div className="px-3 py-6 text-center text-base text-muted-foreground">Nothing matches</div>}
                     {shown.map((r) => (
                         <button
                             key={r.id}
@@ -52,8 +52,8 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
                             onClick={() => onPick(r.id)}
                             className="flex w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left hover:bg-accent/60"
                         >
-                            <span className="w-full truncate text-sm">{r.label}</span>
-                            <span className="text-xs text-muted-foreground">{r.sub}</span>
+                            <span className="w-full truncate text-base">{r.label}</span>
+                            <span className="text-sm text-muted-foreground">{r.sub}</span>
                         </button>
                     ))}
                 </div>

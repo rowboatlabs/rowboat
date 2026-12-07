@@ -178,24 +178,24 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             </>}
             toolbar={<>
                 <FilterTabs label="Show" value={tab} options={TABS} onChange={setTab} />
-                <label htmlFor={unreadId} className="ml-auto flex cursor-pointer select-none items-center gap-2 text-[13px] text-muted-foreground">
+                <label htmlFor={unreadId} className="ml-auto flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
                     Unread only
                     <Switch id={unreadId} checked={unreadOnly} onCheckedChange={setUnreadOnly} className="h-5 w-8 [&_[data-slot=switch-thumb]]:size-4" />
                 </label>
             </>}
         >
-            {error && <p className="py-4 text-sm text-destructive">{error}</p>}
+            {error && <p className="py-4 text-base text-destructive">{error}</p>}
             {!error && page && page.items.length === 0 && !loading && (
                 <SpacesEmpty icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
                     {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
                 </SpacesEmpty>
             )}
             {!page && loading && (
-                <p className="flex items-center gap-2 px-3 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>
+                <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>
             )}
             {groups.map((group) => (
                 <section key={group.day} className="mb-4">
-                    <h2 className="px-3 pb-1.5 pt-2 text-[13px] font-medium text-muted-foreground">{formatDayLabel(group.items[0]!.at)}</h2>
+                    <h2 className="px-3 pb-1.5 pt-2 text-sm font-medium text-muted-foreground">{formatDayLabel(group.items[0]!.at)}</h2>
                     <ul className="flex flex-col gap-0.5">
                         {group.items.map((item) => (
                             <li key={item.id}>

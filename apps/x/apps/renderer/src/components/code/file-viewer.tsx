@@ -53,16 +53,16 @@ export function CodeFileViewer({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/90" title={path}>{path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground/90" title={path}>{path}</span>
         <Button variant="ghost" size="sm" className="h-7 px-2" onClick={onClose} title="Close file">
           <X className="size-3.5" />
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {error && <div className="p-4 text-sm text-destructive">{error}</div>}
-        {!error && !file && <div className="p-4 text-sm text-muted-foreground">Loading…</div>}
-        {file?.isBinary && <div className="p-4 text-sm text-muted-foreground">Binary file.</div>}
-        {file?.tooLarge && <div className="p-4 text-sm text-muted-foreground">File too large to preview.</div>}
+        {error && <div className="p-4 text-base text-destructive">{error}</div>}
+        {!error && !file && <div className="p-4 text-base text-muted-foreground">Loading…</div>}
+        {file?.isBinary && <div className="p-4 text-base text-muted-foreground">Binary file.</div>}
+        {file?.tooLarge && <div className="p-4 text-base text-muted-foreground">File too large to preview.</div>}
         {file && !file.isBinary && !file.tooLarge && <div ref={containerRef} className="h-full [&_.cm-editor]:h-full" />}
       </div>
     </div>

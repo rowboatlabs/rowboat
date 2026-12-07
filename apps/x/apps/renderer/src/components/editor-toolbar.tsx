@@ -321,7 +321,7 @@ export function EditorToolbar({
         </PopoverTrigger>
         <PopoverContent className="w-80 p-3" align="start">
           <div className="flex flex-col gap-3">
-            <div className="text-sm font-medium">
+            <div className="text-base font-medium">
               {isLinkActive ? 'Edit Link' : 'Add Link'}
             </div>
             <Input
@@ -474,7 +474,7 @@ export function EditorToolbar({
           type="button"
           onClick={onOpenLiveNote}
           title={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
-          className={`ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${LIVE_PILL_VARIANT_CLASS[liveState.variant]}`}
+          className={`ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors ${LIVE_PILL_VARIANT_CLASS[liveState.variant]}`}
         >
           <Radio className="size-3.5" />
           <span className="truncate max-w-[160px]">{liveState.label}</span>

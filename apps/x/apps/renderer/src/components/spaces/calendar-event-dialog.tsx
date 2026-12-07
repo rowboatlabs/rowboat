@@ -35,7 +35,7 @@ function repeatLabels(startDate: string): Array<{ value: RepeatChoice; label: st
 function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
     return (
         <div className="flex flex-col gap-1">
-            <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">{label}</label>
+            <label htmlFor={htmlFor} className="text-sm font-medium text-muted-foreground">{label}</label>
             {children}
         </div>
     )
@@ -62,7 +62,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                 const member = byId.get(id)
                 const name = member ? memberLabel(member) : id
                 return (
-                    <span key={id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-1 pr-1 text-[13px]">
+                    <span key={id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-1 pr-1 text-sm">
                         <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={id} name={name} size="sm" agent={member?.kind === 'agent'} agentKind={member?.agentKind} />
                         <span className="truncate">{name}</span>
                         <button type="button" aria-label={`Remove ${name}`} onClick={() => toggle(id)}
@@ -74,21 +74,21 @@ function AttendeePicker({ orgId, members, value, onChange }: {
             })}
             <Popover onOpenChange={(open) => { if (!open) setQuery('') }}>
                 <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-[13px] font-normal text-muted-foreground">
+                    <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-sm font-normal text-muted-foreground">
                         <Plus className="size-3.5" />Add people or agents
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
                     <div className="p-2">
-                        <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-sm" onChange={(e) => setQuery(e.target.value)} />
+                        <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
                     </div>
                     <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this space" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
-                        {candidates.length === 0 && <div className="px-2 py-5 text-center text-xs text-muted-foreground">No one matches.</div>}
+                        {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}
                         {candidates.map((m) => {
                             const on = value.includes(m.id)
                             return (
                                 <button key={m.id} type="button" role="option" aria-selected={on} onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/60', on && 'bg-accent')}>
+                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}>
                                     <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
@@ -120,7 +120,7 @@ export function DeleteEventButton({ repeats, disabled, onDelete }: { repeats: bo
         )
     }
     return (
-        <span className="inline-flex items-center gap-1.5 text-[13px]">
+        <span className="inline-flex items-center gap-1.5 text-sm">
             <span className="text-muted-foreground">{repeats ? 'Delete every occurrence?' : 'Delete this event?'}</span>
             <Button type="button" variant="destructive" size="sm" disabled={disabled} onClick={() => { void onDelete() }}>Delete</Button>
             <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setAsking(false)}>Keep</Button>
@@ -201,25 +201,25 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     <DialogDescription className="sr-only">{editing ? 'Change this calendar event.' : `Add an event to the calendar of ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (canSave) void run('save', () => onSave(draft)) }}>
-                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" className="h-10 text-[15px] font-medium" onChange={(e) => set({ title: e.target.value })} />
+                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" className="h-10 text-base font-medium" onChange={(e) => set({ title: e.target.value })} />
 
                     <div className="flex flex-col gap-2">
                         {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
                             A timed event starts with the first row alone (2026-11-30): most of what goes here is work
                             that begins at a time, and an end is added only when the length is real. */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
-                            <span className="pr-1 text-sm text-muted-foreground">Starts</span>
-                            <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-sm" onChange={(e) => setStartDate(e.target.value)} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-sm" onChange={(e) => set({ startTime: e.target.value })} />}
+                            <span className="pr-1 text-base text-muted-foreground">Starts</span>
+                            <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => setStartDate(e.target.value)} />
+                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
-                                <Button type="button" variant="ghost" size="sm" className="h-8 justify-self-start px-2 text-[13px] font-normal text-[var(--stream-link)] hover:text-[var(--stream-link)]" onClick={addEnd}>
+                                <Button type="button" variant="ghost" size="sm" className="h-8 justify-self-start px-2 text-sm font-normal text-[var(--stream-link)] hover:text-[var(--stream-link)]" onClick={addEnd}>
                                     <Plus className="size-3.5" />Add end time
                                 </Button>
                             )}
                             {showEnd && <>
-                                <span className="pr-1 text-sm text-muted-foreground">Ends</span>
-                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-sm" onChange={(e) => set({ endDate: e.target.value })} />
-                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-sm" onChange={(e) => set({ endTime: e.target.value })} />}
+                                <span className="pr-1 text-base text-muted-foreground">Ends</span>
+                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
                                     <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-start text-muted-foreground" aria-label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
@@ -228,23 +228,23 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             </>}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                            <label className="flex cursor-pointer items-center gap-2 text-sm">
+                            <label className="flex cursor-pointer items-center gap-2 text-base">
                                 <Switch checked={draft.allDay} onCheckedChange={(allDay) => set({ allDay })} />All day
                             </label>
                             <Select value={draft.repeat} onValueChange={(repeat) => set({ repeat: repeat as RepeatChoice })}>
-                                <SelectTrigger aria-label="Repeat" className="h-8 w-auto min-w-44 text-sm"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label="Repeat" className="h-8 w-auto min-w-44 text-base"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {repeatLabels(draft.startDate).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                             {draft.repeat !== 'none' && (
-                                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <label className="flex items-center gap-2 text-base text-muted-foreground">
                                     until
-                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} className="h-8 w-auto text-sm text-foreground" onChange={(e) => set({ until: e.target.value })} />
+                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} className="h-8 w-auto text-base text-foreground" onChange={(e) => set({ until: e.target.value })} />
                                 </label>
                             )}
                         </div>
-                        {!draft.allDay && <p className="text-xs text-muted-foreground">Times are in your time zone, {viewerTimeZone().replace(/_/g, ' ')}.</p>}
+                        {!draft.allDay && <p className="text-sm text-muted-foreground">Times are in your time zone, {viewerTimeZone().replace(/_/g, ' ')}.</p>}
                     </div>
 
                     <Field label="For">
@@ -252,13 +252,13 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     </Field>
 
                     <Field label="Description" htmlFor="calendar-event-description">
-                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" className="text-sm" onChange={(e) => set({ description: e.target.value })} />
+                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" className="text-base" onChange={(e) => set({ description: e.target.value })} />
                     </Field>
 
                     {(error ?? (!times.ok && draft.title.trim() ? times.problem : null)) && (
-                        <p role="alert" className="text-xs text-destructive">{error ?? (!times.ok ? times.problem : '')}</p>
+                        <p role="alert" className="text-sm text-destructive">{error ?? (!times.ok ? times.problem : '')}</p>
                     )}
-                    {tell && <p className="text-xs text-muted-foreground">{tell} Nothing is sent when the event starts.</p>}
+                    {tell && <p className="text-sm text-muted-foreground">{tell} Nothing is sent when the event starts.</p>}
 
                     <DialogFooter className="items-center gap-2 sm:justify-between">
                         {editing && onDelete ? (

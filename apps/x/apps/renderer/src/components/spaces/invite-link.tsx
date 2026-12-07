@@ -35,7 +35,7 @@ function InviteLinkText({ link }: { link: string }) {
         <span
             title={link}
             onClick={(e) => selectAll(e.currentTarget)}
-            className="block w-full cursor-text select-text whitespace-nowrap font-mono text-xs leading-6"
+            className="block w-full cursor-text select-text whitespace-nowrap font-mono text-sm leading-6"
         >
             {/* The head is an inline block (not a flex item) on purpose: block-level
                 pieces would put a line break between them in copied text. Its
@@ -106,13 +106,13 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
         <div className="flex min-w-0 flex-col gap-2">
             {state.kind === 'ready'
                 ? <InviteLinkText link={state.link} />
-                : <span className="block font-mono text-xs leading-6 text-muted-foreground">{state.kind === 'loading' ? 'Creating link…' : 'No link'}</span>}
+                : <span className="block font-mono text-sm leading-6 text-muted-foreground">{state.kind === 'loading' ? 'Creating link…' : 'No link'}</span>}
             <div className="flex items-center justify-between gap-3">
                 {state.kind === 'error'
-                    ? <p className="text-xs text-destructive">{state.message}</p>
+                    ? <p className="text-sm text-destructive">{state.message}</p>
                     : copy === 'failed'
-                        ? <p className="text-xs text-destructive">Could not copy. Select the link above and copy it instead.</p>
-                        : <p className="text-xs text-muted-foreground">{state.kind === 'ready' ? state.admits ?? 'Anyone with it can join.' : ''}</p>}
+                        ? <p className="text-sm text-destructive">Could not copy. Select the link above and copy it instead.</p>
+                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? 'Anyone with it can join.' : ''}</p>}
                 <Button
                     type="button"
                     size="sm"

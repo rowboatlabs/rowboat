@@ -40,7 +40,7 @@
 
 .spaces-navigation { background: var(--ground-soft); }
 
-.spaces-collection-filter { padding: 4px 8px; border-radius: 4px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
+.spaces-collection-filter { padding: 4px 8px; border-radius: 4px; font-size: var(--text-sm); color: var(--muted-foreground); cursor: pointer; }
 .spaces-collection-filter[aria-pressed="true"], .spaces-collection-filter:hover { color: var(--foreground); background: var(--accent); }
 .spaces-files-view { --spaces-pane-header: 40px; }
 .spaces-message-list { scroll-padding-block: 24px; }
@@ -214,7 +214,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 14px 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--stream-link);
 }
 
@@ -227,7 +227,7 @@
   padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
   border-radius: 14px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted-foreground);
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease;
 }
@@ -344,7 +344,7 @@
   --fc-classic-border: var(--border);
   --fc-classic-strong-border: color-mix(in srgb, var(--foreground) 24%, transparent);
 }
-.space-calendar { font-size: 13px; }
+.space-calendar { font-size: var(--text-sm); }
 .space-calendar-event {
   display: flex;
   align-items: center;
@@ -352,14 +352,14 @@
   min-width: 0;
   width: 100%;
   padding: 1px 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--foreground);
   overflow: hidden;
 }
 .space-calendar-event-time { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .space-calendar-event-title { min-width: 0; flex: 1 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space-calendar-event-more { flex: none; font-size: 10px; color: var(--muted-foreground); }
+.space-calendar-event-more { flex: none; font-size: var(--text-2xs); color: var(--muted-foreground); }
 /* In the month, the library leads a timed event with a dot. The owner's face is already there.
    Only the leading one: the empty element after the content is the handle an event is stretched
    by, and hiding every empty child (as this did until 2026-11-30) took resizing away. */
@@ -394,7 +394,7 @@
 /* A task's description or result where only a few lines fit: its Markdown, cut
    off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
    limit that holds when the Markdown is not plain lines (a code block, a list). */
-.spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
+.spaces-message-prose.space-task-excerpt { font-size: var(--text-sm); line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
 .space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }
 
 /* Inline runs (2026-12-05, "zulip-style inline view" in rowboat; flat since

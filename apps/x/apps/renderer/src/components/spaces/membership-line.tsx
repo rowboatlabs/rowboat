@@ -14,7 +14,7 @@ export function MembershipLine({ event, at, names }: {
 }) {
     const Icon = event.action === 'joined' ? UserPlus : LogOut
     return (
-        <div className="spaces-membership-line flex items-center gap-3 py-1 text-[13px] text-muted-foreground" title={formatFullTimestamp(at)}>
+        <div className="spaces-membership-line flex items-center gap-3 py-1 text-sm text-muted-foreground" title={formatFullTimestamp(at)}>
             <span className="flex w-9 shrink-0 justify-center"><Icon className="size-3.5" /></span>
             <span className="min-w-0 truncate">{membershipLineText(event, names)}</span>
         </div>

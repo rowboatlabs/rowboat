@@ -37,7 +37,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 text-base text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
         Loading...
       </div>
@@ -79,10 +79,10 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (info.fromEnv) {
     return (
       <div className="space-y-2">
-        <div className="text-sm">
-          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{info.url}</code>
+        <div className="text-base">
+          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           This connection is set by environment variables (ROWBOAT_REMOTE_SERVER), so it
           can&apos;t be changed here. Relaunch the app without them to manage it from Settings.
         </p>
@@ -93,10 +93,10 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (info.mode === "remote") {
     return (
       <div className="space-y-3">
-        <div className="text-sm">
-          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{info.url}</code>
+        <div className="text-base">
+          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Your chats, notes, and connectors live on that machine. Disconnect to go back
           to running everything on this Mac.
         </p>
@@ -109,7 +109,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Run Rowboat against a server on another machine. Enter its address and the
         access code from <code className="font-mono">~/.rowboat/server-key</code> on that
         machine. Everything — chats, notes, connectors — will live there.
@@ -119,13 +119,13 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
           placeholder="http://100.x.y.z:3220"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="font-mono text-xs"
+          className="font-mono text-sm"
         />
         <Input
           placeholder="Access code"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          className="font-mono text-xs"
+          className="font-mono text-sm"
         />
       </div>
       <Button size="sm" disabled={busy || !url.trim() || !token.trim()} onClick={handleConnect}>
