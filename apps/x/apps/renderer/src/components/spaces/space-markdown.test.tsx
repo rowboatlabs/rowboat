@@ -93,6 +93,29 @@ describe('Message body line breaks', () => {
     })
 })
 
+describe('Image rows (2026-12-07)', () => {
+    const wide = blobWireUrl(refs, firstHash, 'wide.png', { width: 2360, height: 1506 })
+    const tall = blobWireUrl(refs, secondHash, 'tall.png', { width: 1256, height: 986 })
+
+    it('puts attachments written one per line on one row of 200px tiles, no breaks between them', async () => {
+        const { container } = render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`look\n\n![wide](${wide})\n![tall](${tall})`} /></SpaceRefsProvider>)
+        const first = await screen.findByRole('button', { name: 'Preview wide' })
+        const second = screen.getByRole('button', { name: 'Preview tall' })
+        expect(first.closest('p')).toBe(second.closest('p'))
+        expect(first.closest('p')!.querySelector('br')).not.toBeInTheDocument()
+        expect(first.style.width).toBe('313px')
+        expect(second.style.width).toBe('255px')
+        expect(container.querySelectorAll('br')).toHaveLength(0)
+    })
+
+    it('keeps a single image at the full 480x360 box, and text paragraphs keep their breaks', async () => {
+        const { container } = render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`line one\nline two\n\n![wide](${wide})`} /></SpaceRefsProvider>)
+        const image = await screen.findByRole('button', { name: 'Preview wide' })
+        expect(image.style.width).toBe('480px')
+        expect(container.querySelector('p br')).toBeInTheDocument()
+    })
+})
+
 describe('External link gate', () => {
     // Tunnel and preview hosts are long enough to blow a button's width out
     // past the dialog card, which is what this shape guards.
