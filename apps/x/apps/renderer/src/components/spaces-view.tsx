@@ -1108,8 +1108,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">Show sidebar <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" /></TooltipContent>
                 </Tooltip>}
-                <span className="truncate text-muted-foreground">{org.name}</span>
-                <span aria-hidden="true" className="-mx-1 shrink-0 text-muted-foreground/50">/</span>
+                {/* The org shows here only while the sidebar, which names it, is hidden (2026-12-07, "do we need the org name again" in rowboat). */}
+                {!railOpen && <>
+                    <span className="truncate text-muted-foreground">{org.name}</span>
+                    <span aria-hidden="true" className="-mx-1 shrink-0 text-muted-foreground/50">/</span>
+                </>}
                 <Popover open={titleMenuOpen} onOpenChange={(open) => { setTitleMenuOpen(open); if (!open) setTitleMenuView('menu') }}>
                     <PopoverTrigger asChild>
                         <button

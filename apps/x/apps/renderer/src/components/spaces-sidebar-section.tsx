@@ -595,7 +595,8 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
             const on = row.rootMessageId === selectedThreadId
             return <button key={row.rootMessageId} type="button" title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
                 onClick={() => onOpen(row.rootMessageId)}
-                className={cn('spaces-rail-row flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+                // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
+                className={cn('spaces-rail-row flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground',
                     on && 'bg-sidebar-accent text-foreground')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
                 {!on && <UnreadBadge badge={badge} />}

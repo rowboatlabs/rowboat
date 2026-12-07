@@ -45,7 +45,7 @@ export function SpaceRail({ org, spaceId, onOpenSpace, onOpenBrowse, onOpenSetti
     const hasUnread = [...unread].some(([key, badge]) => key.startsWith(`${org.id}/`) && badge.unread > 0)
     return <SecondaryRail floating edgeDot={hasUnread} edgeless={edgeless} open={open} onTogglePin={onTogglePin} peekRef={peekRef} widthStorageKey="spaces:railWidth">
         {({ togglePin }) => <SpaceRailSections>
-            <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 px-2 pb-3 pt-2">
                 <ServerSwitcher org={org} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
                 {/* The toggle keeps to the rail's right edge, however short the server's name (2026-12-07). */}
                 <span className="flex-1" />

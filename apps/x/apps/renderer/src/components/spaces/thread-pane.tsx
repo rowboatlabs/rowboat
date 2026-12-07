@@ -8,7 +8,7 @@ import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowLeft, ArrowUp, Bell, BellOff, Bot, FileText, Link as LinkIcon, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, Bell, BellOff, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -1087,21 +1087,29 @@ export function ThreadPane({
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
+    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
             <div className="spaces-pane-header flex shrink-0 items-center gap-1.5 border-b border-border">
+                {/* The header names the thread (2026-12-07, "thread name should be the main
+                    title" in rowboat): on its own, a breadcrumb back to the space
+                    ("<- Messages" read as confusing), then the name, then what kind of
+                    thread it is as a pill. */}
                 {showBack && (
                     <>
-                        <Button variant="ghost" size="xs" className="gap-1 bg-primary/10 px-2 font-semibold text-primary hover:bg-primary/15 hover:text-primary" onClick={onBack} title="Back to Messages (Esc)" aria-label="Back to messages">
-                            <ArrowLeft className="size-3.5" /> Messages
-                        </Button>
-                        <span className="h-4 w-px shrink-0 bg-border" />
+                        <button type="button" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
+                            className="flex min-w-0 max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-[15px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
+                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
+                        </button>
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
                     </>
                 )}
-                <span className="pl-1 text-[15px] font-semibold">{topic ? 'Discussion' : session ? 'Session' : 'Thread'}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
                         <input
                             autoFocus
@@ -1113,14 +1121,15 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-full min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-xs text-foreground outline-none"
+                            className="w-72 min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-sm text-foreground outline-none"
                         />
                     ) : (
-                        <>
-                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : taskId ? 'on this task' : 'from a message'}
-                            {groups.length > 0 ? ` · ${groups.length} ${groups.length === 1 ? 'file' : 'files'} changed` : ''}
-                        </>
+                        <span className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={paneTitle}>
+                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
+                        </span>
                     )}
+                    {kindLabel && <span className="shrink-0 rounded-full bg-[var(--spaces-band)] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{kindLabel}</span>}
+                    {groups.length > 0 && <span className="shrink-0 text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
                     // The org projects the link as an id even while the file is

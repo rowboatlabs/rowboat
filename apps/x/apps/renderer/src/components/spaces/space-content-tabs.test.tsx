@@ -55,7 +55,10 @@ describe('space content tabs', () => {
 
     it.each([
         [{ kind: 'general' }, 'Messages'],
-        [{ kind: 'thread', rootMessageId: 'root-old' }, 'Threads'],
+        // A thread opened from the stream or the rail is Messages' (2026-12-07); Threads is the list.
+        [{ kind: 'thread', rootMessageId: 'root-old' }, 'Messages'],
+        [{ kind: 'thread', rootMessageId: 'root-old', focus: true }, 'Messages'],
+        [{ kind: 'discussions', rootMessageId: 'root-old' }, 'Threads'],
         [{ kind: 'whiteboard', assetId: 'board' }, 'Files'],
         [{ kind: 'calendar', entryId: 'entry' }, 'Calendar'],
         [{ kind: 'tasks', taskId: 'task' }, 'Tasks'],
