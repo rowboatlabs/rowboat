@@ -209,17 +209,17 @@ export class ReadState {
       const key = `${i.spaceId}/${i.threadRootId}`;
       agents.set(key, [...(agents.get(key) ?? []), i.state]);
     }
-    const unreadBySpace = new Map<string, Map<string, { unreadReplies: number; unreadMentions: number }>>();
+    const unread = new Map(
+      (await this.k.store.listUnreadFollowedThreads(ctx.memberId, [...new Set(roots.map((r) => r.spaceId))])).map((t) => [
+        `${t.spaceId}/${t.rootMessageId}`,
+        t,
+      ]),
+    );
     const out: ThreadListing[] = [];
     for (const root of roots) {
       const topic = await this.k.store.getTopicByRoot(root.spaceId, root.id);
       if ((topic ? topic.archived : root.archived === true) !== (opts.archived === true)) continue;
-      let unread = unreadBySpace.get(root.spaceId);
-      if (!unread) {
-        unread = new Map((await this.k.store.listUnreadFollowedThreads(root.spaceId, ctx.memberId)).map((t) => [t.rootMessageId, t]));
-        unreadBySpace.set(root.spaceId, unread);
-      }
-      const counts = unread.get(root.id) ?? { unreadReplies: 0, unreadMentions: 0 };
+      const counts = unread.get(`${root.spaceId}/${root.id}`) ?? { unreadReplies: 0, unreadMentions: 0 };
       const states = agents.get(`${root.spaceId}/${root.id}`) ?? [];
       const status: ThreadStatus = states.includes('waiting')
         ? 'needs_you'
@@ -244,26 +244,31 @@ export class ReadState {
     return out;
   }
 
-  /** Every space the member is in (DMs included): cursor, unread roots, unread followed threads. */
+  /**
+   * Every space the member is in (DMs included): cursor, unread roots, unread
+   * followed threads. Three round trips however many spaces (2026-12-07): the
+   * per-space loop cost five a space, ~700ms for a member in 400 spaces.
+   */
   async unread(ctx: ActorCtx): Promise<UnreadSnapshot> {
-    const spaces = await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: true });
-    const out: UnreadSnapshot['spaces'] = [];
-    for (const space of spaces) {
-      const head = await this.k.store.head(space.id);
-      const readOffset = await this.k.store.getStreamReadMark(space.id, ctx.memberId);
-      const threads = await this.k.store.listUnreadFollowedThreads(space.id, ctx.memberId);
-      out.push({
-        spaceId: space.id,
-        head,
-        readOffset,
-        unreadRoots: await this.k.store.countUnreadRoots(space.id, ctx.memberId, readOffset),
-        // The number on the space: mentions in unread roots plus mentions in the unread replies of followed threads.
-        unreadMentions:
-          (await this.k.store.countUnreadRootMentions(space.id, ctx.memberId, readOffset)) +
-          threads.reduce((sum, t) => sum + t.unreadMentions, 0),
-        threads,
-      });
+    const spaceIds = (await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: true })).map((s) => s.id);
+    const counts = await this.k.store.listUnreadSpaceCounts(ctx.memberId, spaceIds);
+    const threadsBySpace = new Map<string, UnreadSnapshot['spaces'][number]['threads']>();
+    for (const { spaceId, ...thread } of await this.k.store.listUnreadFollowedThreads(ctx.memberId, spaceIds)) {
+      threadsBySpace.set(spaceId, [...(threadsBySpace.get(spaceId) ?? []), thread]);
     }
-    return { spaces: out };
+    return {
+      spaces: counts.map((c) => {
+        const threads = threadsBySpace.get(c.spaceId) ?? [];
+        return {
+          spaceId: c.spaceId,
+          head: c.head,
+          readOffset: c.readOffset,
+          unreadRoots: c.unreadRoots,
+          // The number on the space: mentions in unread roots plus mentions in the unread replies of followed threads.
+          unreadMentions: c.unreadRootMentions + threads.reduce((sum, t) => sum + t.unreadMentions, 0),
+          threads,
+        };
+      }),
+    };
   }
 }

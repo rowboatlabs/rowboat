@@ -332,8 +332,19 @@ export interface ThreadReadMark {
   readOffset: number;
 }
 
+/** One space's numbers in the unread snapshot. */
+export interface UnreadSpaceRow {
+  spaceId: string;
+  head: number;
+  readOffset: number;
+  unreadRoots: number;
+  /** Mentions in the unread roots only; the snapshot adds its threads'. */
+  unreadRootMentions: number;
+}
+
 /** One followed thread with unread replies — the unread snapshot's thread entry. */
 export interface UnreadThreadRow {
+  spaceId: string;
   rootMessageId: string;
   readOffset: number;
   lastReplyOffset: number;
@@ -645,12 +656,20 @@ export interface Store {
     offset: number,
     at: string,
   ): Promise<number>;
-  /** Roots after `afterOffset` that are neither the member's nor tombstoned. */
-  countUnreadRoots(spaceId: string, memberId: string, afterOffset: number): Promise<number>;
-  /** Of those, the ones addressed to the member: a mention token naming them, or @here. */
-  countUnreadRootMentions(spaceId: string, memberId: string, afterOffset: number): Promise<number>;
-  /** Followed threads with ≥1 live reply past the member's mark by someone else, newest activity first. */
-  listUnreadFollowedThreads(spaceId: string, memberId: string): Promise<UnreadThreadRow[]>;
+  /**
+   * The unread snapshot's per-space numbers for every space named, in one
+   * round trip (2026-12-07): head, the member's stream mark (0 = never
+   * marked), roots past it that are neither the member's nor tombstoned, and
+   * of those the ones addressed to them (a mention token naming them, or
+   * @here). Spaces come back in the order given.
+   */
+  listUnreadSpaceCounts(memberId: string, spaceIds: string[]): Promise<UnreadSpaceRow[]>;
+  /**
+   * Followed threads with ≥1 live reply past the member's mark by someone
+   * else, across the spaces named in one round trip (2026-12-07), newest
+   * activity first within each space.
+   */
+  listUnreadFollowedThreads(memberId: string, spaceIds: string[]): Promise<UnreadThreadRow[]>;
   /** Members following a thread (notifications, 2026-09-10): who a reply in it is told about. */
   listThreadFollowers(spaceId: string, rootMessageId: string): Promise<string[]>;
 
