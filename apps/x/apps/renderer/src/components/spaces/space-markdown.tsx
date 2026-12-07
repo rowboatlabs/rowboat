@@ -292,22 +292,30 @@ function ImageLightbox({ src, alt, open, onOpenChange, children }: {
 }
 
 /** An uploaded image in a message: inline preview, click to view, download from the viewer. */
-// Chat images render as uniform tiles: one consistent height, side by
-// side on a line (wrapping), very wide shots cropped to a max tile width —
-// the lightbox has the full image. Small images keep their natural size
-// (tiles never upscale).
-const TILE_H = 240
-const TILE_MAX_W = 360
+// Chat images render as tiles that show the whole image, scaled down to fit
+// a TILE_MAX_W × TILE_H box with their aspect ratio kept — the way Slack
+// previews them. Small images keep their natural size (tiles never upscale).
+// 2026-12-07: wide screenshots used to be forced into a 360×240 box and
+// object-cover cut their sides off (the sidebar of a full-window screenshot
+// vanished). The box is now Slack's, 360 tall by 480 wide, so a
+// screenshot stays legible.
+const TILE_H = 360
+const TILE_MAX_W = 480
 
 /** The tile look: soft corners, hairline border, a whisper of elevation that lifts on hover. */
 const TILE_CLASS =
     'mb-1 mr-1.5 inline-block cursor-zoom-in rounded-xl border border-border bg-muted object-cover align-top shadow-sm transition-shadow hover:shadow-md'
 
+/** Without known dimensions the image sizes itself on load, inside the same box. */
+const TILE_FIT_CLASS = 'max-h-[360px] max-w-[min(480px,100%)]'
+
 /** Tile geometry from known dimensions: exact box, reserved before load. */
 function tileStyle(dims: { width: number; height: number } | null): CSSProperties | undefined {
     if (!dims) return undefined
-    if (dims.height <= TILE_H && dims.width <= TILE_MAX_W) return { width: dims.width, height: dims.height }
-    return { width: Math.round(Math.min(TILE_MAX_W, (TILE_H * dims.width) / dims.height)), height: TILE_H }
+    const scale = Math.min(1, TILE_H / dims.height, TILE_MAX_W / dims.width)
+    // Width + aspect-ratio (not a fixed height) so a narrow column (the web
+    // app on a phone) shrinks the tile through max-width without cropping it.
+    return { width: Math.round(dims.width * scale), maxWidth: '100%', height: 'auto', aspectRatio: `${dims.width} / ${dims.height}` }
 }
 
 /**
@@ -394,8 +402,8 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
     const parsed = parseBlobAppUrl(src)
     // BlobInfo dimensions ride the link as display-only ?w=&h= — reserve the
     // tile's exact final box (shimmering until the bytes arrive), so a
-    // loading image never shifts the stream. Without them the tile height
-    // still holds; only the width settles on load.
+    // loading image never shifts the stream. Without them the tile sizes
+    // itself when the bytes arrive.
     const dims = imageDimsFromUrl(src)
     const style = tileStyle(dims)
     const save = async () => {
@@ -444,7 +452,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                         onContextMenu={(e) => e.stopPropagation()}
                         onLoad={() => setLoaded(true)}
                         style={style}
-                        className={cn(TILE_CLASS, !style && 'h-60 max-w-[360px]', dims && !loaded && 'animate-pulse')}
+                        className={cn(TILE_CLASS, !style && TILE_FIT_CLASS, dims && !loaded && 'animate-pulse')}
                     />
                 </ContextMenuTrigger>
                 <ContextMenuContent>
@@ -536,7 +544,7 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 loading="lazy"
                 onClick={preview}
                 onError={() => setFailed(true)}
-                className={cn(TILE_CLASS, 'h-60 max-w-[360px]')}
+                className={cn(TILE_CLASS, TILE_FIT_CLASS)}
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <button type="button" onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
