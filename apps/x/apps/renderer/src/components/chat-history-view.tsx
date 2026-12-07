@@ -450,7 +450,7 @@ export function ChatHistoryView({
                               <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                                 {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
                               </span>
-                              {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
+                              {projects.find((p) => p.chats.some((chat) => chat.id === run.id)) && <span className="rounded-xs bg-accent px-2 py-0.5 text-sm text-muted-foreground">{projects.find((p) => p.chats.some((chat) => chat.id === run.id))?.name}</span>}
                               {facet && <SpaceChip facet={facet} />}
                               <span className="w-28 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
                                 {formatRelativeTime(run.modifiedAt)}

@@ -1389,7 +1389,7 @@ export function GeneralStream({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent disabled:opacity-60"
                 >
                     {stream.newerSince ? `Jump to latest · ${stream.newerSince} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
@@ -1402,7 +1402,7 @@ export function GeneralStream({
                     <button
                         type="button"
                         onClick={scrollToBottom}
-                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent"
+                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent"
                     >
                         {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}
                         <ArrowDown className="size-3" />
@@ -1484,7 +1484,7 @@ export function GeneralStream({
                                         type="button"
                                         aria-label={`Send to people only, not ${followUp.displayName}`}
                                         title="Send to people only"
-                                        className="rounded p-0.5 hover:bg-background hover:text-foreground"
+                                        className="rounded-xs p-0.5 hover:bg-background hover:text-foreground"
                                         onClick={() => setPeopleOnly(true)}
                                     >
                                         <X className="size-3" />
@@ -1495,7 +1495,7 @@ export function GeneralStream({
                         </span>
                     )}
                     {replyingTo ? (
-                        <button type="button" aria-label="Cancel reply" className="shrink-0 rounded p-0.5 hover:bg-background hover:text-foreground" onClick={cancelReply}>
+                        <button type="button" aria-label="Cancel reply" className="shrink-0 rounded-xs p-0.5 hover:bg-background hover:text-foreground" onClick={cancelReply}>
                             <X className="size-3.5" />
                         </button>
                     ) : (

@@ -109,7 +109,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
+      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
         <div className="mb-3 flex items-center gap-2 text-lg font-semibold">
           <Github className="size-5" /> Publish {appName}
         </div>

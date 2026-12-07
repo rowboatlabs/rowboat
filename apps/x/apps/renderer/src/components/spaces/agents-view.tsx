@@ -255,7 +255,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
         <li
             className={cn(
                 'group relative flex min-h-[188px] flex-col rounded-xl border p-4 transition-[border-color,box-shadow,transform] duration-150', CARD,
-                canOpen && 'hover:-translate-y-px hover:border-foreground/15 hover:shadow-[var(--rowboat-shadow-soft)]',
+                canOpen && 'hover:-translate-y-px hover:border-foreground/15 hover:shadow-md',
             )}
         >
             {canOpen && !renaming && (

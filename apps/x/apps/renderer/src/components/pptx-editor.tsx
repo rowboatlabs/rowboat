@@ -1621,7 +1621,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
                 aria-label="Add slide"
                 title="Add slide"
                 onClick={() => void addSlide()}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="inline-flex size-5 items-center justify-center rounded-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <PlusIcon className="size-3.5" />
               </button>
@@ -1812,7 +1812,7 @@ function SlideCard({
       >
         {/* Outside the thumbnail on purpose — overlaid, it sat on the slide's own title. */}
         <span
-          className={`w-5 shrink-0 rounded py-px text-center text-2xs font-medium leading-none tabular-nums ${
+          className={`w-5 shrink-0 rounded-xs py-px text-center text-2xs font-medium leading-none tabular-nums ${
             active ? 'bg-background text-foreground' : 'text-muted-foreground'
           }`}
         >
@@ -1832,7 +1832,7 @@ function SlideCard({
               e.stopPropagation()
               onDuplicate()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-foreground"
+            className="inline-flex size-5 items-center justify-center rounded-xs bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-foreground"
           >
             <CopyIcon className="size-3" />
           </button>
@@ -1844,7 +1844,7 @@ function SlideCard({
               e.stopPropagation()
               onDelete()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-destructive"
+            className="inline-flex size-5 items-center justify-center rounded-xs bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-destructive"
           >
             <Trash2Icon className="size-3" />
           </button>

@@ -75,7 +75,7 @@ export function ComposioConnectCard({
   return (
     <div className="not-prose mb-4 flex items-center gap-3 rounded-lg border px-3 py-2.5">
       {/* Toolkit initial */}
-      <div className="size-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
+      <div className="size-7 rounded-xs bg-muted flex items-center justify-center flex-shrink-0">
         <span className="text-sm font-bold text-muted-foreground">
           {displayName.charAt(0).toUpperCase()}
         </span>

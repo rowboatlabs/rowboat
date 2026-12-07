@@ -41,7 +41,7 @@ function FloatingTab({ tab, title, grip, onSelect, onClose }: {
       <MessageCircle className="size-3.5 shrink-0" /><span className="truncate">{label}</span>
       {status && <span className="ml-auto shrink-0" role="status" aria-label={status}>{status === 'Working' ? '…' : '!'}</span>}
     </button>
-    <button type="button" aria-label={`Close tab: ${label}`} title="Close chat — conversation stays in history" onClick={onClose} className="mr-1 rounded p-1 hover:bg-accent"><X className="size-3.5" /></button>
+    <button type="button" aria-label={`Close tab: ${label}`} title="Close chat — conversation stays in history" onClick={onClose} className="mr-1 rounded-xs p-1 hover:bg-accent"><X className="size-3.5" /></button>
   </div>
 }
 

@@ -13,7 +13,7 @@ import { CHART_SERIES } from '@/lib/chart-series'
 const TOOLTIP_STYLE = {
   backgroundColor: 'var(--popover)',
   border: '1px solid var(--border)',
-  borderRadius: 6,
+  borderRadius: 'var(--radius-sm)',
   fontSize: 'var(--text-sm)',
 }
 

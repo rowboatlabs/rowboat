@@ -587,13 +587,13 @@ function MessageRowImpl({
                 </span>
             )}
             {showActions && (
-                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-lg border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
                             <button
                                 type="button"
                                 title="Add reaction"
-                                className={cn('inline-flex size-8 items-center justify-center rounded-[7px] text-muted-foreground', ICON_HOVER)}
+                                className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}
                             >
                                 <SmilePlus className="size-3.5" />
                             </button>
@@ -606,7 +606,7 @@ function MessageRowImpl({
                             type="button"
                             title={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
                             onClick={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
-                            className={cn('inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2 text-sm font-medium text-muted-foreground', ICON_HOVER)}
+                            className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground', ICON_HOVER)}
                         >
                             <MessageSquare className="size-3.5" />
                             {thread && thread.replyCount > 0 ? 'Open' : 'Reply'}
@@ -615,7 +615,7 @@ function MessageRowImpl({
                     {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-[7px] text-muted-foreground', ICON_HOVER)}>
+                                <button type="button" title="More" className={cn('inline-flex size-8 items-center justify-center rounded-md text-muted-foreground', ICON_HOVER)}>
                                     <MoreHorizontal className="size-3.5" />
                                 </button>
                             </DropdownMenuTrigger>

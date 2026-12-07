@@ -44,7 +44,7 @@ function useAgent(id: string): spaces.Member | undefined {
 
 export function AgentBadge({ agentKind, agentConnection, className }: { agentKind?: string; agentConnection?: string; className?: string }) {
     return (
-        <span className={cn('shrink-0 self-center truncate rounded bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
+        <span className={cn('shrink-0 self-center truncate rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
             {agentLabel(agentKind, agentConnection)}
         </span>
     )
@@ -57,7 +57,7 @@ export function AgentBadge({ agentKind, agentConnection, className }: { agentKin
  */
 export function ConnectionBadge({ className }: { className?: string }) {
     return (
-        <span className={cn('shrink-0 self-center truncate rounded bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
+        <span className={cn('shrink-0 self-center truncate rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
             Connection
         </span>
     )
@@ -83,10 +83,10 @@ export function AgentMark({ id }: { id: string }) {
 function KindCorner({ kind, size }: { kind: string | undefined; size: 'sm' | 'md' | 'lg' | 'xl' }) {
     const logo = kindInfo(kind).logo
     const dims =
-        size === 'sm' ? 'size-2.5 -right-0.5 -bottom-0.5 rounded-[2px] ring-1'
-        : size === 'md' ? 'size-3 -right-1 -bottom-1 rounded-[3px] ring-2'
-        : size === 'lg' ? 'size-3.5 -right-1 -bottom-1 rounded-[3px] ring-2'
-        : 'size-4 -right-1 -bottom-1 rounded-[3px] ring-2'
+        size === 'sm' ? 'size-2.5 -right-0.5 -bottom-0.5 rounded-2xs ring-1'
+        : size === 'md' ? 'size-3 -right-1 -bottom-1 rounded-xs ring-2'
+        : size === 'lg' ? 'size-3.5 -right-1 -bottom-1 rounded-xs ring-2'
+        : 'size-4 -right-1 -bottom-1 rounded-xs ring-2'
     // `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx).
     return (
         <span aria-hidden className={cn('absolute flex items-center justify-center overflow-hidden bg-background ring-background', dims)}>
@@ -128,10 +128,10 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     const connectionApp = useConnectionApp(orgId ?? refs?.orgId, id)
     const round = agent ?? inRoster !== undefined
     // Stream dialect: people are near-square tiles; circles stay reserved for AI.
-    const dims = size === 'sm' ? 'size-5 rounded-[4px] text-2xs'
-        : size === 'lg' ? 'size-8 rounded-[5px] text-sm'
+    const dims = size === 'sm' ? 'size-5 rounded-xs text-2xs'
+        : size === 'lg' ? 'size-8 rounded-sm text-sm'
         : size === 'xl' ? 'size-9 rounded-md text-sm'
-        : 'size-7 rounded-[5px] text-xs'
+        : 'size-7 rounded-sm text-xs'
     const face = (
         <span
             title={name}
@@ -156,7 +156,7 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
                 size === 'sm' ? 'size-1.5' : 'size-2',
                 round ? '-top-0.5' : '-bottom-0.5',
             )} />}
-            {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
+            {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded-xs bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
         </span>
     )
 }
@@ -220,7 +220,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             {id === selfId && <span className="shrink-0 text-sm text-muted-foreground">(you)</span>}
                             {member && <MemberKindBadge member={member} />}
                             {member?.role === 'admin' && (
-                                <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">admin</span>
+                                <span className="shrink-0 rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">admin</span>
                             )}
                         </div>
                         <MemberStatus member={member} full />
@@ -302,7 +302,7 @@ export function OrgMonogram({ org, size = 'md', className }: {
     className?: string
 }) {
     const logo = useOrgLogo(org.id)
-    const dims = size === 'sm' ? 'size-4 text-2xs rounded-[3px]'
+    const dims = size === 'sm' ? 'size-4 text-2xs rounded-xs'
         : size === 'xl' ? 'size-14 text-2xl rounded-2xl'
         : 'size-6 text-2xs rounded-md'
     if (logo) return <img src={logo} alt="" title={org.address} className={cn('inline-block shrink-0 object-cover', dims, className)} />
@@ -324,7 +324,7 @@ export function AvatarStack({ members, max = 5 }: { members: spaces.Member[]; ma
                 <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} className="ring-2 ring-background" />
             ))}
             {members.length > max && (
-                <span className="inline-flex size-7 items-center justify-center rounded-[5px] bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
+                <span className="inline-flex size-7 items-center justify-center rounded-sm bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
                     +{members.length - max}
                 </span>
             )}

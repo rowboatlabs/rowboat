@@ -459,7 +459,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={!findResult || findResult.matches.length === 0}
               onClick={() => gotoFindIndex(findIndex - 1)}
-              className="rounded p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
+              className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
             >
               <ChevronUpIcon className="size-3.5" />
             </button>
@@ -467,7 +467,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={!findResult || findResult.matches.length === 0}
               onClick={() => gotoFindIndex(findIndex + 1)}
-              className="rounded p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
+              className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
             >
               <ChevronDownIcon className="size-3.5" />
             </button>
@@ -477,7 +477,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setFindOpen(false)
                 setFindResult(null)
               }}
-              className="rounded p-0.5 transition-colors hover:bg-accent"
+              className="rounded-xs p-0.5 transition-colors hover:bg-accent"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -518,7 +518,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
 
       {selection && (
         <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-sm fade-in slide-in-from-top-1 duration-200">
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{selectionLabel}</span>
+          <span className="shrink-0 rounded-xs bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{selectionLabel}</span>
           <span className="max-h-20 min-w-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words py-0.5 text-foreground">
             {focusDisplay}
           </span>
@@ -526,7 +526,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
             type="button"
             onClick={() => void copySelection()}
             title="Copy selection (Ctrl+C)"
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="shrink-0 rounded-xs p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             {copied
               ? <CheckIcon className="size-3.5 animate-in text-success zoom-in-50 duration-200" />
@@ -627,7 +627,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setGotoValue('')
               }}
               placeholder="#"
-              className="w-14 rounded border border-transparent bg-muted px-1.5 py-0.5 text-sm text-foreground outline-none transition-colors focus:border-border"
+              className="w-14 rounded-xs border border-transparent bg-muted px-1.5 py-0.5 text-sm text-foreground outline-none transition-colors focus:border-border"
             />
           </div>
         )}
@@ -637,7 +637,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={page === 0}
               onClick={() => setPage(0)}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
+              className="rounded-xs px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               First
             </button>
@@ -645,7 +645,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={page === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
+              className="rounded-xs px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Prev
             </button>
@@ -656,7 +656,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={page >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
+              className="rounded-xs px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Next
             </button>
@@ -664,7 +664,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
               type="button"
               disabled={page >= totalPages - 1}
               onClick={() => setPage(totalPages - 1)}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
+              className="rounded-xs px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Last
             </button>

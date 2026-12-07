@@ -535,8 +535,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                             : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
                     </p>
                     {pct !== undefined && !closed && (
-                        <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded bg-muted">
-                            <div className="h-full rounded bg-foreground" style={{ width: `${pct}%` }} />
+                        <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded-xs bg-muted">
+                            <div className="h-full rounded-xs bg-foreground" style={{ width: `${pct}%` }} />
                         </div>
                     )}
                 </div>
@@ -773,7 +773,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                     {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
-                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
+                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
                         Replace
                     </button>
                 )}

@@ -142,7 +142,7 @@ export function Tag({ children, tone = 'muted', title }: { children: ReactNode; 
         <span
             title={title}
             className={cn(
-                'shrink-0 rounded border px-1.5 text-2xs leading-4 whitespace-nowrap',
+                'shrink-0 rounded-xs border px-1.5 text-2xs leading-4 whitespace-nowrap',
                 tone === 'muted' && 'border-border text-muted-foreground',
                 tone === 'warn' && 'border-warning/50 text-warning',
                 tone === 'accent' && 'border-current text-link',

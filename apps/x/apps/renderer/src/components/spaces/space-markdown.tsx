@@ -715,7 +715,7 @@ const spaceComponents: StreamdownComponents = {
 }
 
 /** The blue chip — a person who is not you, or a space; one class so the two read as the same kind of thing. */
-const CHIP_CLASS = 'rounded-[4px] px-[3px] py-px font-medium bg-[var(--stream-mention-wash)] text-[var(--stream-link)]'
+const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-mention-wash)] text-[var(--stream-link)]'
 
 /**
  * A mention chip, keyed on the ID the token carries — the name is the roster's
@@ -728,7 +728,7 @@ function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; bro
     const { selfId } = useSpaceProfiles()
     const label = broadcast ? `@${broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
-    const chip = addressesMe ? 'rounded-[4px] px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
+    const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
     // @here and @rowboat address the room and your agent — no profile to open.
     if (broadcast || memberId === undefined || !names.has(memberId)) {
         return <strong className={chip}>{label}</strong>
@@ -1037,7 +1037,7 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
                 <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to space files</button>
                 <button type="button" disabled={downloading} onClick={() => void download()} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FileDown className="size-3" /> Download</button>
-                <button type="button" aria-label="Close attachment preview" onClick={onDismiss} className="rounded p-1 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+                <button type="button" aria-label="Close attachment preview" onClick={onDismiss} className="rounded-xs p-1 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}

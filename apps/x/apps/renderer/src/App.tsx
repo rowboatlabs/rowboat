@@ -831,7 +831,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
       aria-selected={mode === value}
       onClick={() => { if (mode !== value) onSelect(value) }}
       className={cn(
-        "h-6 rounded-[5px] px-3 text-sm font-medium transition-colors",
+        "h-6 rounded-sm px-3 text-sm font-medium transition-colors",
         mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -2374,7 +2374,7 @@ function App() {
         // Lift the card off the page, and move sonner's close button (which
         // defaults to the top-LEFT corner) to the top right.
         className:
-          'shadow-[var(--rowboat-shadow)] [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
+          'shadow-lg [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
         action: {
           label: 'Try it',
           // The SAME summon the chord performs — through main's relay, so

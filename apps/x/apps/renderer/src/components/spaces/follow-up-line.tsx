@@ -37,13 +37,13 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
                         <span className="text-sm">
                             {verb} <span className="font-medium text-foreground">{agentName}</span>
                         </span>
-                        <AgentOptionsCaret agentId={agentId} className="relative flex items-center rounded p-0.5 hover:bg-accent hover:text-foreground data-[changed]:text-foreground" />
+                        <AgentOptionsCaret agentId={agentId} className="relative flex items-center rounded-xs p-0.5 hover:bg-accent hover:text-foreground data-[changed]:text-foreground" />
                         <button
                             type="button"
                             onClick={() => onPeopleOnly(true)}
                             aria-label={`Send to people only, not ${agentName}`}
                             title="Send to people only"
-                            className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                            className="rounded-xs p-0.5 hover:bg-accent hover:text-foreground"
                         >
                             <X className="size-3" />
                         </button>

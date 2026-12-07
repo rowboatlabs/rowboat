@@ -57,7 +57,7 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
                     type="button"
                     aria-label="Remove from saved"
                     onClick={onRemove}
-                    className="absolute right-1.5 top-1.5 hidden rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/bm:block"
+                    className="absolute right-1.5 top-1.5 hidden rounded-xs p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/bm:block"
                 >
                     <XIcon className="size-3" />
                 </button>

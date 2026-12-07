@@ -145,7 +145,7 @@ function TriggersEditor({
                             <button
                                 type="button"
                                 onClick={() => updateTriggers({ cronExpr: undefined })}
-                                className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                                className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                                 aria-label="Remove cron"
                             >
                                 <X className="size-3" />
@@ -201,7 +201,7 @@ function TriggersEditor({
                                         const next = (triggers.windows ?? []).filter((_, i) => i !== idx)
                                         updateTriggers({ windows: next.length === 0 ? undefined : next })
                                     }}
-                                    className="ml-auto inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                                    className="ml-auto inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                                     aria-label="Remove window"
                                 >
                                     <X className="size-3" />
@@ -447,7 +447,7 @@ function NewTaskDialog({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="inline-flex size-7 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                         <X className="size-4" />
                     </button>
@@ -581,7 +581,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             className="resize-y text-sm leading-relaxed"
                         />
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Tip: be specific about the cadence and the format you want. <kbd className="rounded border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
+                            Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
@@ -1154,7 +1154,7 @@ function RunTranscriptView({
                 <button
                     type="button"
                     onClick={onBack}
-                    className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     aria-label="Back to runs"
                 >
                     <ChevronLeft className="size-3.5" />

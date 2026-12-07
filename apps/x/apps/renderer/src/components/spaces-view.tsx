@@ -1192,7 +1192,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             <div className="spaces-menu-sep" />
                             <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-0.5 text-sm text-muted-foreground">
                                 <span className="shrink-0">You are</span>
-                                <span className="min-w-0 truncate rounded-[4px] bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
+                                <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
                                 <CopyLine text={org.memberId} title="Copy your member id" className="font-mono text-xs" />
                             </div>
                         </>}

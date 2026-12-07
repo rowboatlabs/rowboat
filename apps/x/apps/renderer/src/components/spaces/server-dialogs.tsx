@@ -324,7 +324,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                                 <button
                                     type="button"
                                     aria-label="More ways to join"
-                                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+                                    className="flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
                                 >
                                     <MoreHorizontal className="size-3.5" />
                                 </button>

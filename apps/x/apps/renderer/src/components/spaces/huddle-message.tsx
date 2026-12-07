@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 export function HuddleMessageCard({ card, memberNames, className }: { card: HuddleCardContent; memberNames: Map<string, string>; className?: string }) {
     return (
-        <div className={cn('mt-2 max-w-[560px] rounded-[18px] bg-card px-5 py-4 text-foreground shadow-[inset_0_0_0_1px_var(--border)]', className)}>
+        <div className={cn('mt-2 max-w-[560px] rounded-2xl bg-card px-5 py-4 text-foreground shadow-[inset_0_0_0_1px_var(--border)]', className)}>
             {card.kind === 'recap' ? <Recap recap={card.recap} memberNames={memberNames} /> : <Question question={card.question} memberNames={memberNames} />}
         </div>
     )

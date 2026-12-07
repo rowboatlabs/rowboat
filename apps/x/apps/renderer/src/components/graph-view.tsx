@@ -514,7 +514,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
 
       {legendItems.length > 0 ? (
         <div
-          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-[var(--rowboat-shadow-soft)]"
+          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-md"
           onPointerDown={(event) => event.stopPropagation()}
         >
           <div className="mb-2 text-sm text-muted-foreground">
@@ -527,7 +527,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                 <button
                   key={item.group}
                   onClick={() => setSelectedGroup(isSelected ? null : item.group)}
-                  className={`flex items-center gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-accent ${
+                  className={`flex items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-accent ${
                     isSelected ? 'bg-selected' : ''
                   }`}
                 >
@@ -693,7 +693,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search nodes..."
-            className="w-64 border-none bg-raised pl-9 pr-20 shadow-[var(--rowboat-shadow-soft)]"
+            className="w-64 border-none bg-raised pl-9 pr-20 shadow-md"
           />
           <div className="absolute right-3 flex items-center gap-2">
             {searchMatchingNodes && (

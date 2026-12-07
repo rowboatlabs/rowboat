@@ -109,7 +109,7 @@ export function BrowserTabRail({
             <span
               key={tab.id}
               className={cn(
-                'flex size-5 items-center justify-center rounded',
+                'flex size-5 items-center justify-center rounded-xs',
                 tab.id === activeTabId && 'bg-accent ring-1 ring-border',
               )}
             >

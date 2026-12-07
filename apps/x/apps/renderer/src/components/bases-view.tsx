@@ -901,7 +901,7 @@ function NoteRow({
                 if (e.key === 'Escape') setIsRenaming(false)
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-transparent text-base font-medium outline-none ring-1 ring-ring rounded px-1"
+              className="w-full bg-transparent text-base font-medium outline-none ring-1 ring-ring rounded-xs px-1"
             />
           ) : (
             <CellRenderer

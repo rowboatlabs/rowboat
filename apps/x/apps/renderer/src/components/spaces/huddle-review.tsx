@@ -71,7 +71,7 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
 
     const tasks = (
         <section aria-label="Tasks" className="flex min-w-0 flex-col">
-            <div className={cn('bg-card', wide ? 'rounded-3xl px-6' : 'rounded-[20px] px-[18px]')}>
+            <div className={cn('bg-card', wide ? 'rounded-3xl px-6' : 'rounded-3xl px-[18px]')}>
                 <AnimatePresence initial={false}>
                     {listed.map((d, i) => (
                         <motion.div

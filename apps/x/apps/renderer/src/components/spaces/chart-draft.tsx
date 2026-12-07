@@ -151,7 +151,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             </div>
 
             <footer aria-label="Draft" role="region" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-background px-4 py-2.5">
-                <span className="rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">Draft</span>
+                <span className="rounded-xs bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">Draft</span>
                 <span data-draft-count className="text-base font-medium">{ops.length === 0 ? 'No changes yet' : count}</span>
                 {session.proposal && <span className="text-sm text-muted-foreground">from {members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : 'a member'}’s proposal</span>}
                 {problems.length > 0 && <button type="button" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium text-[var(--stream-alert)] hover:underline">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</button>}

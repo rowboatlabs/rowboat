@@ -148,7 +148,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
         title = `Sign in to ${label}`
         note = (
             <>
-                Run <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
+                Run <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
             </>
         )
         action = <Button type="button" size="sm" variant="outline" onClick={engine.recheck}>Check again</Button>
@@ -173,7 +173,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
                 <div className="text-sm font-medium text-foreground">{title}</div>
                 {note && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{note}</div>}
                 {engine.installing && (
-                    <div role="progressbar" aria-label={`Enabling ${label}`} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded bg-muted">
+                    <div role="progressbar" aria-label={`Enabling ${label}`} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded-xs bg-muted">
                         <div className={cn('h-full bg-foreground/60 transition-[width]', engine.pct === null && 'w-1/3 animate-pulse')} style={engine.pct !== null ? { width: `${engine.pct}%` } : undefined} />
                     </div>
                 )}

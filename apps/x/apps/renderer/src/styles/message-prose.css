@@ -76,7 +76,7 @@
 .spaces-message-prose [data-streamdown="inline-code"] {
   padding: 0.1em 0.3em;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-size: 0.875em;
   line-height: inherit;
   box-decoration-break: clone;
@@ -88,7 +88,7 @@
 .spaces-message-prose [data-streamdown="code-block"] {
   min-width: 0;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow-wrap: normal;
 }
 

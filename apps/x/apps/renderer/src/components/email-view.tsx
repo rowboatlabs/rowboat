@@ -1054,7 +1054,7 @@ function RecipientField({
         />
         {showSuggestions && (
           <ul
-            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
+            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
             role="listbox"
             ref={listRef}
           >
@@ -2563,7 +2563,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
 function ShortcutKey({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
       {children}
     </kbd>
   )

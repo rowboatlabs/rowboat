@@ -150,7 +150,7 @@ function PathRow({ icon, title, note, logos = [], more, onClick }: {
                         key={i}
                         className="-ml-1.5 flex size-6 items-center justify-center rounded-md bg-raised p-[3px] shadow-[0_0_0_1px_var(--border)] ring-2 ring-fill-soft transition-colors group-hover:ring-muted"
                     >
-                        <AgentLogo logo={logo} className="size-full rounded-[3px] object-contain" />
+                        <AgentLogo logo={logo} className="size-full rounded-xs object-contain" />
                     </span>
                 ))}
                 {more ? <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">+{more}</span> : null}
@@ -283,7 +283,7 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
 function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: string; text?: string; icon: ReactNode; onClick: () => void }) {
     return (
         <button type="button" role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-accent">
-            <span className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
+            <span className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-xs border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
                 {on && <Check className="size-2.5" />}
             </span>
             {icon}

@@ -58,7 +58,7 @@ function ThemeRow() {
                 {THEMES.map(({ value, label, Icon }) => (
                     <button key={value} type="button" role="radio" aria-checked={theme === value} aria-label={label} title={label}
                         onClick={() => setTheme(value)}
-                        className={cn('rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        className={cn('rounded-xs p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             theme === value && 'bg-accent text-foreground')}>
                         <Icon className="size-3.5" />
                     </button>

@@ -45,7 +45,7 @@ const CARD_CSS = `
 .ma-sub { font-size:clamp(13px,1.5cqw,14px); color:var(--ma-sub); margin:0 0 clamp(14px,2cqw,20px); }
 .ma-hint { font-size: var(--text-sm); color:var(--ma-sub); margin:-6px 0 clamp(12px,1.8cqw,16px); }
 .ma-welcome {
-  border:1px solid var(--ma-border); border-radius:12px; padding:12px 16px;
+  border:1px solid var(--ma-border); border-radius:var(--radius-xl); padding:12px 16px;
   font-size: var(--text-sm); color:var(--ma-desc); margin-bottom:clamp(14px,2cqw,20px);
   background:var(--muted);
 }
@@ -54,10 +54,10 @@ const CARD_CSS = `
 .ma-tabs { display:flex; gap:6px; margin-bottom:clamp(14px,2cqw,22px); }
 .ma-tab { border:1px solid var(--ma-border); background:transparent; color:var(--ma-sub); border-radius:999px; padding:5px 14px; font-size: var(--text-sm); font-weight:600; cursor:pointer; }
 .ma-tab.on { color:var(--ma-title); border-color:var(--ma-border-hover); background:var(--selected); }
-.ma-banner { border:1px solid color-mix(in srgb, var(--destructive) 40%, transparent); background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--ma-title); border-radius:12px; padding:10px 14px; font-size: var(--text-sm); margin-bottom:16px; }
+.ma-banner { border:1px solid color-mix(in srgb, var(--destructive) 40%, transparent); background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--ma-title); border-radius:var(--radius-xl); padding:10px 14px; font-size: var(--text-sm); margin-bottom:16px; }
 .ma-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%,248px),1fr)); gap:clamp(14px,2cqw,24px); }
 .ma-card {
-  position:relative; min-height:clamp(190px,24cqw,244px); border-radius:18px;
+  position:relative; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl);
   border:1px solid var(--ma-border);
   background:
     linear-gradient(135deg, var(--ma-sheen) 0%, transparent 34%),
@@ -111,7 +111,7 @@ const CARD_CSS = `
 .ma-source { font-size: var(--text-sm); font-weight:600; color:var(--ma-hue); background: color-mix(in srgb, var(--ma-hue) var(--ma-pill-mix), transparent); padding:5px 10px; border-radius:999px; white-space:nowrap; }
 .ma-lastrun { font-size: var(--text-sm); color:var(--ma-lastrun); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ma-new {
-  width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:18px; border:1px dashed var(--ma-new-border);
+  width:100%; font:inherit; min-height:clamp(190px,24cqw,244px); border-radius:var(--radius-2xl); border:1px dashed var(--ma-new-border);
   background:transparent; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:8px; color:var(--ma-new-title); cursor:pointer; transition: border-color .2s ease, background .2s ease;
 }

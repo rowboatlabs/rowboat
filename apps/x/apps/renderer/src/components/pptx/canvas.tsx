@@ -538,7 +538,7 @@ function SelectionFrame({
             top: `calc(${h.y * 100}% - 4px)`,
             cursor: h.cursor,
           }}
-          className="pointer-events-auto size-2 rounded-[2px] border border-background bg-ring shadow-sm"
+          className="pointer-events-auto size-2 rounded-2xs border border-background bg-ring shadow-sm"
         />
       ))}
     </div>

@@ -544,7 +544,7 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
             // Followed discussions only: one you are not in never bolds or counts.
             const badge = threadBadge(orgId, spaceId, topic.rootMessageId, false)
             return <button key={topic.id} type="button" onClick={() => onSelect({ kind: 'thread', rootMessageId: topic.rootMessageId })}
-                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded px-2 text-left text-sm hover:bg-accent/50', topic.archived && 'opacity-60')}>
+                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded-xs px-2 text-left text-sm hover:bg-accent/50', topic.archived && 'opacity-60')}>
                 <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && 'font-semibold')}>{topic.title}</span>
                 <UnreadBadge badge={badge} />
@@ -635,7 +635,7 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     return <SidebarMenuItem>
         <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
-                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+                className="shrink-0 rounded-xs p-1 text-muted-foreground hover:bg-accent"
                 onClick={() => setSpaceExpanded(orgId, spaceId, !expanded)}>
                 <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />
             </button> : enabled ? <span className="w-5.5 shrink-0" /> : null}

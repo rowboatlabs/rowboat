@@ -394,7 +394,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                               return next
                             })
                           }}
-                          className="rounded border-border"
+                          className="rounded-xs border-border"
                         />
                         <span className="truncate">{workspace.name}</span>
                       </label>

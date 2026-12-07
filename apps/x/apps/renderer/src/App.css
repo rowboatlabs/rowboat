@@ -109,7 +109,7 @@
   width: min(520px, 100%);
   height: 32px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--gm-bg-input);
   color: var(--gm-text-muted);
 }
@@ -135,7 +135,7 @@
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--gm-text-muted);
   cursor: pointer;
@@ -154,7 +154,7 @@
   width: 30px;
   height: 30px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--gm-text-muted);
   cursor: pointer;
@@ -350,7 +350,7 @@
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--gm-text-muted);
   cursor: pointer;
@@ -823,7 +823,7 @@
   margin-top: 12px;
   border: 0;
   background: var(--gm-bg-iframe);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .gmail-message-iframe-adaptive {
@@ -837,7 +837,7 @@
   /* Plain text has no sender styling, so it sits on the theme's card like an
      adaptive email (2026-12-07): on white it was near-white ink in dark mode. */
   background: var(--gm-bg-card);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--gm-text);
 }
 
@@ -861,7 +861,7 @@
   height: 22px;
   padding: 0 10px;
   border: 1px solid var(--gm-border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--gm-bg-pill);
   color: var(--gm-text-muted);
   font: inherit;
@@ -898,7 +898,7 @@
   max-width: 320px;
   padding: 6px 10px;
   border: 1px solid var(--gm-border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--gm-bg-pill);
   color: var(--gm-text);
   font: inherit;
@@ -940,7 +940,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid var(--gm-border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--gm-bg-pill);
   color: var(--gm-text-body);
   font: inherit;
@@ -1012,7 +1012,7 @@
 
 .compose-content code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
   font-family: var(--font-code);
   font-size: var(--text-sm);
@@ -1062,7 +1062,7 @@
 
   ::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
   }
 
   ::-webkit-scrollbar-thumb:hover {
@@ -1088,7 +1088,7 @@
   flex-direction: column;
   box-sizing: border-box;
   background: var(--sidebar);
-  border-radius: 16px;
+  border-radius: var(--radius-2xl);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
     0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent);
@@ -1100,7 +1100,7 @@
   right: -3px;
   min-width: 15px;
   height: 15px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--destructive);
   color: var(--on-color);
   font-size: var(--text-2xs);
@@ -1143,7 +1143,7 @@
   transform: translateY(-50%);
   background: var(--bubble);
   color: var(--bubble-foreground);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
@@ -1177,8 +1177,8 @@
   overflow: auto;
   background: var(--raised);
   border: 1px solid transparent;
-  border-radius: 18px;
-  box-shadow: var(--rowboat-shadow);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-lg);
   padding: 12px;
   z-index: 35;
   animation: rowboat-dock-flyin 0.18s ease-out;
@@ -1202,8 +1202,8 @@
   flex-direction: column;
   padding: 8px 10px;
   background: var(--bubble);
-  border-radius: 14px;
-  box-shadow: var(--rowboat-shadow);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
 }
 
 /* The sidebar carries no internal borders — spacing does the separating. */
@@ -1324,7 +1324,7 @@
     @apply my-2 font-semibold first:mt-0;
   }
   [data-slot="message-content"] code:not(pre code) {
-    @apply rounded-[6px] bg-muted px-1.5 py-0.5 font-mono text-sm;
+    @apply rounded-sm bg-muted px-1.5 py-0.5 font-mono text-sm;
   }
   [data-slot="message-content"] pre {
     @apply my-3 overflow-x-auto rounded-lg;

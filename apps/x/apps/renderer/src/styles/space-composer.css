@@ -82,7 +82,7 @@
 
 .space-composer .ProseMirror code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
   font-family: var(--font-code);
   font-size: var(--text-sm);
@@ -92,7 +92,7 @@
   margin: 4px 0;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   font-size: var(--text-sm);
   line-height: 1.45;
@@ -107,7 +107,7 @@
 
 .space-composer .ProseMirror img {
   max-height: 8rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .space-composer .ProseMirror img.ProseMirror-selectednode {
@@ -116,7 +116,7 @@
 
 /* A mention pill inside the composer (MentionNode) — one atom, one backspace. */
 .composer-mention {
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     padding: 1px 3px;
     font-weight: 500;
     background: var(--stream-mention-wash);
@@ -152,7 +152,7 @@
     padding: 0 3px 0 2px;
     border: 0;
     border-left: 1px solid color-mix(in srgb, var(--stream-link) 22%, transparent);
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
     background: var(--stream-mention-wash);
     color: var(--stream-link);
     cursor: pointer;

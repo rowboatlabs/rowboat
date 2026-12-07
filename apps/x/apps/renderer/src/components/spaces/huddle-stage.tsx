@@ -135,7 +135,7 @@ export function HuddleStage(props: HuddleStageProps) {
                 <section
                     aria-label="Tasks"
                     onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
-                    className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-[22px]' : 'grow-0 rounded-2xl')}
+                    className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-3xl' : 'grow-0 rounded-2xl')}
                 >
                     <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4 text-left">
                         <span className="shrink-0 text-base font-semibold tracking-[-0.01em]">{taskCount(tasks.length)}</span>

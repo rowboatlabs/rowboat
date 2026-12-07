@@ -41,7 +41,7 @@
 
     --border-radius-md: var(--radius);
     --border-radius-lg: calc(var(--radius) + 0.125rem);
-    --shadow-island: var(--rowboat-shadow-soft);
+    --shadow-island: var(--shadow-md);
 
     /* Accent: selection, active tool, checkboxes, links. */
     --color-primary: var(--link);

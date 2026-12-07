@@ -273,7 +273,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                     onClick={() => void toggleAgent(a.slug, !a.active)}
                     className={`relative h-5 w-9 rounded-full transition ${a.active ? 'bg-primary' : 'bg-muted'}`}
                   >
-                    <span className={`absolute top-0.5 size-4 rounded-full bg-background shadow transition-all ${a.active ? 'left-[18px]' : 'left-0.5'}`} />
+                    <span className={`absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-all ${a.active ? 'left-[18px]' : 'left-0.5'}`} />
                   </button>
                 </div>
               ))}

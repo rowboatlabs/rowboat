@@ -34,7 +34,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   const agents = preview.agents ?? []
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
+      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
         <div className="mb-1 text-lg font-semibold">Install {preview.name} v{preview.version}?</div>
         {preview.description && <p className="mb-3 text-base text-muted-foreground">{preview.description}</p>}
 
@@ -96,7 +96,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
+      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
         <div className="mb-1 flex items-center gap-2 text-lg font-semibold">
           <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
         </div>
@@ -377,7 +377,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
 
       {urlDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-          <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
+          <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
             <div className="mb-2 text-lg font-semibold">Install from URL</div>
             <p className="mb-3 text-base text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
             <input

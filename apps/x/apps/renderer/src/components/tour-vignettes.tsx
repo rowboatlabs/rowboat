@@ -99,7 +99,7 @@ export function MascotVignette({ kind, playDing }: { kind: MascotVignetteKind; p
             >
               <div className="flex items-center gap-1.5">
                 <span
-                  className="flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-[#17171B] text-2xs font-bold text-[#17171B]"
+                  className="flex size-4 shrink-0 items-center justify-center rounded-xs border-[1.5px] border-[#17171B] text-2xs font-bold text-[#17171B]"
                   style={{ background: b.avatar }}
                 >
                   {b.initial || (
@@ -110,9 +110,9 @@ export function MascotVignette({ kind, playDing }: { kind: MascotVignetteKind; p
                     </svg>
                   )}
                 </span>
-                <span className="h-1.5 rounded bg-[#9AA1AE]" style={{ width: b.lines[0] }} />
+                <span className="h-1.5 rounded-xs bg-[#9AA1AE]" style={{ width: b.lines[0] }} />
               </div>
-              <span className="mt-1.5 block h-1.5 rounded bg-[#C9CED8]" style={{ width: b.lines[1] }} />
+              <span className="mt-1.5 block h-1.5 rounded-xs bg-[#C9CED8]" style={{ width: b.lines[1] }} />
               {/* speech tail, dropping toward the mascot from the bubble's inner corner */}
               <svg
                 className="absolute"
@@ -177,11 +177,11 @@ export function MascotVignette({ kind, playDing }: { kind: MascotVignetteKind; p
             className="absolute left-1/2 rounded-md border-2 border-[#17171B] bg-[#FFFDF6] shadow-md"
             style={{ top: 36, width: 96, height: 104, transform: 'translateX(-50%) rotate(-3deg)' }}
           >
-            <div className="mx-2 mt-2 h-1.5 rounded bg-[#D9534F]/70" />
+            <div className="mx-2 mt-2 h-1.5 rounded-xs bg-[#D9534F]/70" />
             {[64, 52, 60, 44].map((w, i) => (
               <div
                 key={i}
-                className="ml-2 mt-3 h-1.5 rounded bg-[#9AA1AE]"
+                className="ml-2 mt-3 h-1.5 rounded-xs bg-[#9AA1AE]"
                 style={{ ['--w' as string]: `${w}px`, animation: `tour-note-line 5s ease-out ${i * 1.1}s infinite both` }}
               />
             ))}

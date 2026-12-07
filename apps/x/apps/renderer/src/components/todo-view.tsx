@@ -50,7 +50,7 @@ const ROWBOAT_MENTION_RE = /(^|\s)@rowboat\b/i
 // Notion-idiom chrome: 4px-radius chips, ink-alpha hovers, ≤100ms color
 // transitions, hierarchy by alpha not size. Rows carry NO borders — hover
 // backgrounds and whitespace do the separating.
-const CHIP = 'inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-xs font-medium leading-4'
+const CHIP = 'inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-4'
 const SECTION_LABEL = 'text-sm font-medium text-muted-foreground'
 const CALLOUT_KEY = 'todo.firstReceiptCalloutDone'
 
@@ -105,7 +105,7 @@ function MentionPopup({ onPick }: { onPick: () => void }) {
     <button
       type="button"
       onMouseDown={(e) => { e.preventDefault(); onPick() }}
-      className="absolute bottom-full left-3 z-10 mb-1.5 flex items-center gap-2 rounded-lg border-none bg-raised px-3 py-1.5 text-base shadow-[var(--rowboat-shadow-soft)] hover:bg-accent"
+      className="absolute bottom-full left-3 z-10 mb-1.5 flex items-center gap-2 rounded-lg border-none bg-raised px-3 py-1.5 text-base shadow-md hover:bg-accent"
     >
       <Bot className="size-3.5 text-primary" />
       <span className="font-medium">@rowboat</span>
@@ -132,7 +132,7 @@ function TextWithMentions({ text, onOpenLink }: { text: string; onOpenLink?: (li
       {parts.map((part, i) => {
         if (/^@rowboat$/i.test(part)) {
           return (
-            <span key={i} className="inline-flex items-center gap-0.5 rounded bg-selected px-1 text-primary">
+            <span key={i} className="inline-flex items-center gap-0.5 rounded-xs bg-selected px-1 text-primary">
               <Bot className="size-3" />
               rowboat
             </span>
@@ -142,7 +142,7 @@ function TextWithMentions({ text, onOpenLink }: { text: string; onOpenLink?: (li
         if (bold) return <strong key={i}>{bold[1]}</strong>
         const code = /^`([^`\n]+)`$/.exec(part)
         if (code) {
-          return <code key={i} className="rounded bg-muted px-1 font-mono text-[0.92em]">{code[1]}</code>
+          return <code key={i} className="rounded-xs bg-muted px-1 font-mono text-[0.92em]">{code[1]}</code>
         }
         const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part)
         if (link) {
@@ -155,7 +155,7 @@ function TextWithMentions({ text, onOpenLink }: { text: string; onOpenLink?: (li
               key={i}
               type="button"
               onClick={(e) => { e.stopPropagation(); onOpenLink?.(parsed) }}
-              className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-muted px-1 text-sm text-muted-foreground ring-1 ring-border hover:bg-accent hover:text-foreground"
+              className="mx-0.5 inline-flex items-center gap-0.5 rounded-xs bg-muted px-1 text-sm text-muted-foreground ring-1 ring-border hover:bg-accent hover:text-foreground"
             >
               <ArrowUpRight className="size-3" /> {link[1]}
             </button>
@@ -522,7 +522,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
       {!item.checked && item.receipts.some((r) => r.kind === 'question') && (
         /* Needs-you tick: short, beside the title only — never tall enough
            to read as a structural rail. */
-        <span title="Rowboat needs an answer from you" className="absolute -left-3 top-[9px] h-4 w-[2.5px] rounded bg-warning/80" />
+        <span title="Rowboat needs an answer from you" className="absolute -left-3 top-[9px] h-4 w-[2.5px] rounded-xs bg-warning/80" />
       )}
       {collapsible && onToggleCollapsed && (
         <IconTip label={isCollapsed ? 'Expand' : 'Collapse'}>
@@ -530,7 +530,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             type="button"
             onClick={onToggleCollapsed}
             aria-label={isCollapsed ? 'Expand' : 'Collapse'}
-            className={`absolute -left-5 top-[7px] rounded p-0.5 text-muted-foreground/40 transition-[opacity,color] hover:text-foreground ${
+            className={`absolute -left-5 top-[7px] rounded-xs p-0.5 text-muted-foreground/40 transition-[opacity,color] hover:text-foreground ${
               isCollapsed ? '' : 'opacity-0 focus-visible:opacity-100 group-hover/todo:opacity-100'
             }`}
           >
@@ -578,7 +578,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             role={item.checked ? undefined : 'button'}
             tabIndex={item.checked ? undefined : 0}
             aria-label={item.checked ? undefined : `Edit to-do: ${item.text}`}
-            className={`cursor-text rounded text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-foreground/40 line-through' : changed ? 'font-semibold' : ''}`}
+            className={`cursor-text rounded-xs text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${item.checked ? 'text-foreground/40 line-through' : changed ? 'font-semibold' : ''}`}
           >
             <TextWithMentions text={item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
             {item.proposed && (
@@ -684,7 +684,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           grammar: zero resting clutter, one surface to learn. Kept inside
           the row's own band so it never reads as the previous row's
           controls. Opacity (not display) so Tab can reach the buttons. */}
-      <div className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border-none bg-raised p-0.5 opacity-0 shadow-[var(--rowboat-shadow-soft)] transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
+      <div className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border-none bg-raised p-0.5 opacity-0 shadow-md transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
         {!showConversation && (
           <IconTip label="Reply — tell @rowboat something about this">
             <button
@@ -832,7 +832,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
         className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/70"
       />
       {!text && (
-        <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
+        <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
           N
         </kbd>
       )}
@@ -1450,7 +1450,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                     <ChevronDown className="size-3.5" />
                   </button>
                   {plannerMenuOpen && (
-                    <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-2xl border-none bg-popover p-3 shadow-[var(--rowboat-shadow)]">
+                    <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-2xl border-none bg-popover p-3 shadow-lg">
                       <div className="text-base font-medium">Suggest automatically</div>
                       {/* Off is the default — the schedule spends tokens only
                           after an explicit opt-in. ✦ Suggest always works. */}
@@ -1746,7 +1746,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
             />
 
             <div className="text-xs text-muted-foreground/60">
-              Saved to <code className="rounded bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded bg-muted px-1">todo/archive/</code>.
+              Saved to <code className="rounded-xs bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded-xs bg-muted px-1">todo/archive/</code>.
             </div>
           </div>
         </div>

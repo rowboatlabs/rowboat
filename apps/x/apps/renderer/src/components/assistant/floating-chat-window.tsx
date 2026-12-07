@@ -13,7 +13,7 @@ const handles = [
  *  press the arrow keys) to move the chat along the row. */
 export function RowGrip({ className, ...handlers }: { className?: string } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onKeyDown'>) {
   return <div role="button" tabIndex={0} aria-label="Reorder chat" title="Drag to reorder"
-    className={`flex cursor-grab touch-none items-center justify-center rounded px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 active:cursor-grabbing ${className ?? ''}`}
+    className={`flex cursor-grab touch-none items-center justify-center rounded-xs px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 active:cursor-grabbing ${className ?? ''}`}
     {...handlers}><GripHorizontal className="size-4" /></div>
 }
 
@@ -78,8 +78,8 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
       }}>
       {grip}
       <div className="absolute inset-y-0 right-1 flex items-center" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" aria-label="Minimize chat" title="Minimize" onClick={onMinimize} className="flex h-full w-6 cursor-default items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><Minus className="size-3.5" /></button>
-        <button type="button" aria-label="Close chat" title="Close — conversation stays in history" onClick={onClose} className="flex h-full w-6 cursor-default items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+        <button type="button" aria-label="Minimize chat" title="Minimize" onClick={onMinimize} className="flex h-full w-6 cursor-default items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Minus className="size-3.5" /></button>
+        <button type="button" aria-label="Close chat" title="Close — conversation stays in history" onClick={onClose} className="flex h-full w-6 cursor-default items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
       </div>
     </div>
     {handles.map(([direction, className]) => <div key={direction}

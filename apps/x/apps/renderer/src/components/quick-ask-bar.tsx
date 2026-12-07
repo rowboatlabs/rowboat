@@ -667,7 +667,7 @@ export function QuickAskBar() {
           would outline the whole transparent frame) — the card draws its
           own, which the theme makes heavier in dark, where a soft grey haze
           would just vanish into whatever is behind the window. */}
-      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-[26px] bg-background/[0.97] text-foreground shadow-[var(--rowboat-shadow)]">
+      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-4xl bg-background/[0.97] text-foreground shadow-lg">
         {/* The card is a drag handle, like the mascot: every bit of bare
             surface — the edge, the gutters around the action strip, the
             frame around the composer — picks the Skipper up. The CONTROLS
@@ -699,7 +699,7 @@ export function QuickAskBar() {
             the answer will land); window actions, the device controls
             (share, talk/stop) and the small ✕ dismiss on the right. */}
         <div className="flex items-center gap-2 px-4 pt-3">
-          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-[11px] text-foreground ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
+          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-lg text-foreground ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
             <MascotFaceIcon size={24} />
           </span>
           {/* Destination chip: WHICH chat this session is continuing — click
@@ -978,7 +978,7 @@ export function QuickAskBar() {
               type="button"
               onClick={() => requestCollapsed(true)}
               aria-label="Tuck the text away"
-              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-[var(--rowboat-shadow-soft)] transition hover:translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
+              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-md transition hover:translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
             >
               <ChevronsRight className="h-3.5 w-3.5" />
             </button>
@@ -1353,7 +1353,7 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
 const PANEL_PROSE =
   'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
   ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-xs [&_code]:text-xs' +
-  ' [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
+  ' [&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 
 function AssistantTurn({ children }: { children: string }) {
   return <Streamdown className={PANEL_PROSE}>{children}</Streamdown>
@@ -1477,7 +1477,7 @@ function PinnedPill({
               </span>
             </div>
           )}
-          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-2xs text-foreground">
+          <span className="absolute bottom-1 left-1.5 rounded-xs bg-scrim px-1 py-px text-2xs text-foreground">
             You
           </span>
           {/* Persistent consent badge — the user must always be able to see
@@ -1490,7 +1490,7 @@ function PinnedPill({
             </span>
           )}
           {state.micMuted && (
-            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
+            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded-xs bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
               <MicOff className="h-2.5 w-2.5" />
               Muted
             </span>
@@ -1527,7 +1527,7 @@ function PinnedPill({
             size={voiceOnly ? 96 : 84}
             hat="cowboy"
           />
-          <span className="absolute bottom-1 left-1.5 rounded bg-scrim px-1 py-px text-2xs text-foreground">
+          <span className="absolute bottom-1 left-1.5 rounded-xs bg-scrim px-1 py-px text-2xs text-foreground">
             Rowboat
           </span>
           {statusDisplay && (
@@ -1556,7 +1556,7 @@ function PinnedPill({
             <button
               type="button"
               onClick={() => sendAction('stop-speaking')}
-              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color hover:bg-destructive"
+              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded-xs bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color hover:bg-destructive"
               style={noDragRegion}
               aria-label="Stop the assistant"
               title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
@@ -1710,7 +1710,7 @@ function RowboatMark({ className }: { className?: string }) {
 function LogoTile({ size = 36, glow = false }: { size?: number; glow?: boolean }) {
   return (
     <span
-      className={`flex flex-none items-center justify-center rounded-[11px] bg-primary text-primary-foreground ${glow ? 'qa-logo-glow' : ''}`}
+      className={`flex flex-none items-center justify-center rounded-lg bg-primary text-primary-foreground ${glow ? 'qa-logo-glow' : ''}`}
       style={{ width: size, height: size }}
     >
       <RowboatMark className="h-[62%] w-[62%]" />
@@ -2036,7 +2036,7 @@ function TuckedDock({
       <div className="relative">
         <div
           style={dragRegion}
-          className={`flex cursor-grab items-center gap-2.5 bg-background/[0.97] shadow-[var(--rowboat-shadow)] ${vertical ? 'w-12 flex-col rounded-l-2xl px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
+          className={`flex cursor-grab items-center gap-2.5 bg-background/[0.97] shadow-lg ${vertical ? 'w-12 flex-col rounded-l-2xl px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
@@ -2046,7 +2046,7 @@ function TuckedDock({
                 onClick={onExpand}
                 aria-label={vertical ? `${statusLabel} · Open text panel` : 'Bring the text back'}
                 aria-expanded={false}
-                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-[11px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
+                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
               >
                 {vertical ? (
                   <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-foreground">
@@ -2084,7 +2084,7 @@ function TuckedDock({
                 type="button"
                 onClick={onExpand}
                 aria-label="Bring the text back"
-                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-[var(--rowboat-shadow-soft)] transition hover:-translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
+                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-md transition hover:-translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
               </button>

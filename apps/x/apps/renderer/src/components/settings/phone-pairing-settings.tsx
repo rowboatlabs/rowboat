@@ -125,13 +125,13 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
           For the iOS simulator or if scanning fails, enter these in the phone app.
         </p>
         <div className="flex items-center gap-2 text-sm">
-          <code className="rounded bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
+          <code className="rounded-xs bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
           <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Server address", primaryUrl)}>
             <Copy className="size-3.5" />
           </Button>
         </div>
         <div className="flex items-center gap-2 text-sm">
-          <code className="rounded bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
+          <code className="rounded-xs bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
           <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Pairing token", token)}>
             <Copy className="size-3.5" />
           </Button>

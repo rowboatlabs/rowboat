@@ -789,7 +789,7 @@ function TriggersEditor({
               <button
                 type="button"
                 onClick={() => updateTriggers({ cronExpr: undefined })}
-                className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                 aria-label="Remove cron"
               >
                 <X className="size-3" />
@@ -846,7 +846,7 @@ function TriggersEditor({
                     const next = (triggers.windows ?? []).filter((_, i) => i !== idx)
                     updateTriggers({ windows: next.length === 0 ? undefined : next })
                   }}
-                  className="ml-auto inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="ml-auto inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                   aria-label="Remove window"
                 >
                   <X className="size-3" />

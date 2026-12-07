@@ -845,7 +845,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         type="button"
                         title="Close the file — the chat takes the width"
                         onClick={onDismiss}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-xs hover:bg-accent hover:text-foreground"
                     >
                         <X className="size-3.5" />
                     </button>
@@ -981,7 +981,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                     <DialogHeader>
                         <DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle>
                     </DialogHeader>
-                    <pre className="max-h-[60vh] overflow-auto text-sm bg-muted/50 rounded p-3 whitespace-pre-wrap">
+                    <pre className="max-h-[60vh] overflow-auto text-sm bg-muted/50 rounded-xs p-3 whitespace-pre-wrap">
                         {diffView?.unified}
                     </pre>
                     {/* Inspecting a diff is usually how someone decides to go back,
@@ -1120,7 +1120,7 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                                 aria-label={`Restore to v${cs.resultVersion}`}
                                 title={`Bring this file back to v${cs.resultVersion}`}
                                 onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/histrow:opacity-100"
+                                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/histrow:opacity-100"
                             >
                                 <RotateCcw className="size-2.5" /> Restore
                             </button>

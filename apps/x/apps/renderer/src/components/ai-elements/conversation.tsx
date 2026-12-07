@@ -246,7 +246,7 @@ export const ConversationScrollButton = ({
         className={cn(
           // Floating circle: raised surface, hairline ring folded into
           // the shadow, 36px.
-          "absolute bottom-6 left-[50%] z-10 h-9 w-9 translate-x-[-50%] rounded-full border-none bg-raised text-ink-secondary shadow-[var(--rowboat-shadow-soft)] transition hover:bg-raised hover:text-foreground",
+          "absolute bottom-6 left-[50%] z-10 h-9 w-9 translate-x-[-50%] rounded-full border-none bg-raised text-ink-secondary shadow-md transition hover:bg-raised hover:text-foreground",
           className
         )}
         aria-label="Scroll to latest message"
