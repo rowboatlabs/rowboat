@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronsUpDown, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronDown, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
@@ -57,7 +57,8 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                         <OrgMonogram org={org} className="relative size-6 rounded-md text-[10px] font-medium" />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold">{org.name}</span>
-                    <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+                    {/* A menu opens below: a down caret says so (2026-12-07, "a down caret only" in rowboat). */}
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || logoOpen) event.preventDefault() }}>

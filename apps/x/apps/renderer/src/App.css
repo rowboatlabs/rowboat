@@ -1195,6 +1195,12 @@
   /* The unread badge's dot when something is for you (sidebar, rail). Red is
      the one hue reserved for "someone wants you"; nothing else in Spaces uses it. */
   --stream-alert: #d5382b;
+  /* Spaces' canvas (2026-12-07, "warm grey" in rowboat): a warm grey the rail
+     sits on, the conversation an inset white sheet. The band (a thread's title,
+     the reply target, soft pills) and the composer's rest fill are steps of it. */
+  --spaces-canvas: #ededea;
+  --spaces-band: color-mix(in srgb, var(--spaces-canvas) 70%, var(--background));
+  --spaces-soft-fill: color-mix(in srgb, var(--spaces-canvas) 50%, var(--background));
 }
 
 .dark {
@@ -1253,6 +1259,9 @@
   --stream-you-wash: rgba(242, 199, 68, 0.22);
   --stream-you-ink: #e8c25e;
   --stream-alert: #f0665b;
+  --spaces-canvas: #1a1a18;
+  --spaces-band: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --spaces-soft-fill: color-mix(in srgb, var(--foreground) 4%, var(--background));
 }
 
 @layer base {
@@ -1461,6 +1470,13 @@
   background: var(--background);
   border-bottom-color: var(--border);
 }
+/* In Spaces the window is the warm canvas (2026-12-07): the title bar and the
+   pane under it share it, so the sheet is the only white. */
+.rowboat-shell[data-app-mode="spaces"] .rowboat-titlebar {
+  background: var(--spaces-canvas);
+  border-bottom-color: transparent;
+}
+.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--spaces-canvas); }
 
 /* A section's header row (see --rowboat-header). min-height, like the Spaces
    header, so a row whose content wraps can still grow. */

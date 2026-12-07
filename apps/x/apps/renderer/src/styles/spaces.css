@@ -419,17 +419,28 @@
 .spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
 .space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }
 
-/* Inline cards (2026-12-05, "zulip-style inline view" in rowboat): one card
-   per run of a conversation, a tinted header naming it and its day. No
-   overflow clip — the row's hover actions rise above the card's edge. */
-.spaces-inline-card {
-  margin: 12px var(--spaces-gutter) 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+/* Inline runs (2026-12-05, "zulip-style inline view" in rowboat; flat since
+   2026-12-07, "more flat, less boxy" and "shaded title" in rowboat): each run
+   of one conversation is a group on the sheet, not a box. Its title sits on a
+   shaded band, the one strong mark, with more room above a run than between
+   its messages; the messages themselves have no frame. */
+/* The canvas and the sheet (2026-12-07, "warm grey" in rowboat): the rail sits
+   flat on the warm canvas, and the conversation is one white sheet inset on it. */
+.spaces-canvas { background: var(--spaces-canvas); --rowboat-floating-bg: var(--spaces-canvas); }
+.spaces-canvas .rowboat-floating-rail { box-shadow: none; }
+.spaces-canvas .spaces-navigation { background: transparent; }
+.spaces-sheet {
+  margin: 8px;
+  border-radius: 14px;
+  overflow: hidden;
   background: var(--background);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent), 0 1px 3px rgb(0 0 0 / .04);
+}
+.spaces-inline-card {
+  margin: 18px var(--spaces-gutter) 0;
   --spaces-card-inset: 12px;
 }
-.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); }
+.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); border-radius: 10px; }
 /* The agents at work in a thread, at its end where the reply will land (2026-12-07): aligned with the messages. */
 .spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
@@ -453,44 +464,56 @@
   .spaces-agent-shimmer { background: none; color: inherit; }
 }
 .spaces-inline-card .spaces-message-actions { right: 56px; }
-/* The hover bar rises 16px above its row, which on a card's first row (or a
-   row scrolled under the sticky header) put it beneath the header (2026-12-05,
-   "the reply menu seems clipped" in rowboat): it sits above the header, and on
-   the row right under the header it drops inside the row instead. */
+/* The hover bar rises 16px above its row, which on a run's first row (or a
+   row scrolled under the sticky band) put it beneath the band (2026-12-05,
+   "the reply menu seems clipped" in rowboat): it sits above the band, and on
+   the row right under the band it drops inside the row instead. */
 @media (pointer: fine) {
   .spaces-inline-card .spaces-message-actions { z-index: 12; }
   .spaces-inline-card-header + .spaces-message .spaces-message-actions,
   .spaces-inline-card-day + .spaces-message .spaces-message-actions { top: 4px; }
 }
-.spaces-inline-card > :last-child { border-radius: 0 0 7px 7px; padding-bottom: 8px; }
-.spaces-inline-card > .spaces-inline-card-foot { padding: 4px var(--spaces-card-inset) 10px calc(var(--spaces-card-inset) + 48px); }
+.spaces-inline-card > :last-child { padding-bottom: 4px; }
+.spaces-inline-card > .spaces-inline-card-foot { padding: 4px var(--spaces-card-inset) 4px calc(var(--spaces-card-inset) + 48px); }
 /* Sticky, as Zulip's recipient bar: scrolled into a long run, the reader
-   still sees whose conversation it is. */
+   still sees whose conversation it is. The background-coloured spread above
+   it hides the rows scrolling under its rounded corners. */
 .spaces-inline-card-header {
   position: sticky;
   top: 0;
   z-index: 11;
+  margin-bottom: 4px;
   padding: 6px var(--spaces-card-inset);
-  border-bottom: 1px solid var(--border);
-  border-radius: 7px 7px 0 0;
-  background: var(--muted);
+  border-radius: 10px;
+  background: var(--spaces-band);
+  box-shadow: 0 -6px 0 6px var(--background);
 }
 .spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
+/* A soft pill (2026-12-07): the run's Reply, on the band's grey rather than outlined. */
+.spaces-soft-pill { background: var(--spaces-band); }
+.spaces-soft-pill:hover { background: color-mix(in srgb, var(--foreground) 8%, var(--spaces-band)); }
 
-/* The inline view's reply target (2026-12-05): the box wears the card's
-   header and joins it below, so a reply is typed at the card's foot. */
+/* The inline view's reply target (2026-12-05; flat 2026-12-07): the band the
+   conversation's run wears in the stream, above the box. */
 .spaces-reply-header {
-  margin: 12px 16px 0;
-  padding: 7px 10px 7px 14px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 14%, var(--background));
-  border-bottom: 0;
-  border-radius: 14px 14px 0 0;
-  background: var(--muted);
+  margin: 10px 16px 6px;
+  padding: 6px 10px 6px 12px;
+  border-radius: 10px;
+  background: var(--spaces-band);
 }
 .spaces-reply-header + .spaces-composer-dock { padding-top: 0; }
-.spaces-reply-header + .spaces-composer-dock .spaces-composer-frame { border-top-left-radius: 0; border-top-right-radius: 0; }
 @media (max-width: 640px) {
-  .spaces-reply-header { margin: 8px 8px 0; }
+  .spaces-reply-header { margin: 8px 8px 6px; }
+}
+/* A soft box (2026-12-07, "more flat, less boxy" in rowboat): a faint fill at
+   rest, white with its outline while you type. Asking Rowboat keeps its own ring. */
+.spaces-surface .spaces-composer-frame:not(.is-asking) {
+  border-color: transparent;
+  background: var(--spaces-soft-fill);
+}
+.spaces-surface .spaces-composer-frame:not(.is-asking):focus-within {
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--background));
+  background: var(--background);
 }
 
 /* The open space's threads under its row (2026-12-07): a hairline guide, as Zulip's topic list. */
