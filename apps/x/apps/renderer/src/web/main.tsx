@@ -1,9 +1,8 @@
 // First: the flags every later import reads as it loads (flags.ts).
 import './flags'
 import { StrictMode } from 'react'
-import '../index.css'
-// The theme (tokens, dark mode, base styles) lives in App.css, which the
-// desktop's App.tsx imports; the web app never loads App.tsx.
+// App.css brings Tailwind, the theme and the base styles (styles/theme.css);
+// the desktop's App.tsx imports it, and the web app never loads App.tsx.
 import '../App.css'
 import { CALLBACK_PATH, completeSignIn } from './account'
 import { webChannelHandlers } from './handlers'

@@ -1,22 +1,42 @@
 /*
  * The theme (2026-12-07, "consistent-ui" in rowboat): every colour, font,
  * font size, corner and shadow the renderer draws is set here and nowhere
- * else. A component
- * names a role (bg-muted, text-success, text-xs, var(--ground)), never a
- * value, so a new look is an edit to this file. src/theme.test.ts fails on a
- * literal colour or size anywhere else. How to use it: DESIGN_LANGUAGE.md, "The theme".
+ * else. A component names a role (bg-muted, text-success, text-sm,
+ * var(--ground)), never a value, so a new look is an edit to this file.
+ * src/theme.test.ts fails on a literal anywhere else. How to use it:
+ * DESIGN_LANGUAGE.md, "The theme".
  *
- * Three layers, top to bottom:
+ * It is also the renderer's one Tailwind entry and the CSS file shadcn's CLI
+ * writes to (components.json), so it holds Tailwind's setup too. Top to bottom:
+ *   0. Tailwind: the import, `dark:` on the app's class, the default palette
+ *      removed.
  *   1. The palette: the literal values, one block per appearance.
  *   2. The roles every appearance shares, written in terms of the palette.
- *   3. Tailwind: the type scale, and the roles as utilities (bg-ground,
- *      text-ink-secondary, …).
+ *   3. Tailwind's names: the type, corner and shadow scales, and the roles as
+ *      utilities (bg-ground, text-ink-secondary, …).
+ *   4. Base styles: the page, borders, scrollbars.
  */
+
+/* 0. Tailwind -------------------------------------------------------------- */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* `dark:` follows the app's theme class, not the OS: the app can be light on
+   a dark Mac (2026-12-07, "standardise setup" in rowboat). */
+@custom-variant dark (&:is(.dark *));
+
+/* Tailwind's default palette is removed: bg-red-500 builds nothing, and the
+   only colour utilities are the theme's roles (section 3). */
+@theme {
+  --color-*: initial;
+}
 
 /* 1. The palette ---------------------------------------------------------- */
 
-:root,
-.light {
+/* Light, the default. Exactly `:root` and `.dark`, as shadcn's CLI finds
+   them, so a component it adds lands its colours in these two blocks. */
+:root {
   /* Surfaces. Ground is the window (rails, title bar, panels); paper, here
      --background, is where things are read; raised is what floats over both. */
   --background: #ffffff;
@@ -215,12 +235,15 @@
 
 /* 2. Roles every appearance shares ----------------------------------------- */
 
-/* Declared on .light and .dark as well as :root, so a subtree forced into
-   the other appearance (class="dark" on a call's always-dark stage) works its
-   roles out from that appearance's palette, not the window's. */
+/* Declared on .dark as well as :root, so a subtree forced dark (class="dark"
+   on a call's always-dark stage) works its roles out from the dark palette.
+   Nothing is forced light: a white page in either appearance is
+   bg-content-paper. */
 :root,
-.light,
 .dark {
+  /* The corner base: every rounded-* step is an offset from it (section 3). */
+  --radius: 10px;
+
   /* The shadow-* names as plain properties too, so CSS can name them and a
      subtree in the other appearance gets that appearance's elevation. */
   --shadow-2xs: var(--elevation-2xs);
@@ -315,11 +338,12 @@ html {
 
 /* The corner scale (2026-12-07, "corners and shadows" in rowboat): Tailwind's
    rounded-* names, every step a fixed offset from one base, so changing
-   --radius makes the whole app rounder or squarer. Plain `rounded` is
-   Tailwind's own fixed 4px and is not used; name rounded-xs. A corner inset
-   inside another may still be calc(var(--radius-lg) - 4px). */
+   --radius (section 2) makes the whole app rounder or squarer. The base sits
+   outside @theme, as shadcn keeps it, because Tailwind reads a theme
+   --radius as plain `rounded`, which must stay its fixed 4px for markup we
+   don't own; our code names rounded-xs. A corner inset inside another may
+   still be calc(var(--radius-lg) - 4px). */
 @theme static {
-  --radius: 10px;
   --radius-2xs: calc(var(--radius) - 8px);
   --radius-xs: calc(var(--radius) - 6px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -348,6 +372,7 @@ html {
   --color-ground: var(--ground);
   --color-ground-soft: var(--ground-soft);
   --color-raised: var(--raised);
+  --color-content-paper: var(--content-paper);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -406,4 +431,50 @@ html {
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Streamdown's own markup (its diagram error box, its image hover) names
+     Tailwind palette steps we can't change; these map just those onto roles.
+     Our code may not name them (theme.test.ts). */
+  --color-red-50: color-mix(in srgb, var(--destructive) 6%, var(--background));
+  --color-red-100: color-mix(in srgb, var(--destructive) 12%, var(--background));
+  --color-red-200: color-mix(in srgb, var(--destructive) 25%, var(--background));
+  --color-red-600: var(--destructive);
+  --color-red-700: var(--destructive);
+  --color-red-800: var(--destructive);
+  --color-black: var(--shadow-color);
+}
+
+/* 4. Base styles ----------------------------------------------------------- */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-ui);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: var(--radius-xs);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
 }

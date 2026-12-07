@@ -21,12 +21,10 @@ export function AgentLogo({ logo, className }: { logo: Logo | undefined; classNa
             </span>
         )
     }
-    // `[.dark_&]:`, not `dark:`: index.css compiles `dark:` against the OS setting, App.css against the
-    // app's theme class, so `dark:` fires under a dark OS even when the app is light. This follows the app.
     return (
         <>
-            <img src={logo.light} alt="" className={cn('shrink-0 rounded-md [.dark_&]:hidden', className)} />
-            <img src={logo.dark} alt="" className={cn('hidden shrink-0 rounded-md [.dark_&]:block', className)} />
+            <img src={logo.light} alt="" className={cn('shrink-0 rounded-md dark:hidden', className)} />
+            <img src={logo.dark} alt="" className={cn('hidden shrink-0 rounded-md dark:block', className)} />
         </>
     )
 }

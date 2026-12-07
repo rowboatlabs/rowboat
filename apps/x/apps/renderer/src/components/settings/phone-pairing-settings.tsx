@@ -109,7 +109,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
             </p>
           </div>
           {/* The quiet zone stays light in either appearance so a phone can read the code (2026-12-07, consistent-ui theme). */}
-          <div className="light inline-block rounded-lg border bg-background p-3">
+          <div className="inline-block rounded-lg border bg-content-paper p-3">
             <QRCodeSVG value={qrPayload} size={192} />
           </div>
         </div>

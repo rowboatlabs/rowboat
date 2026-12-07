@@ -15,8 +15,8 @@ restraint, not compression.
 
 ## 1. The theme
 
-Every colour and font the renderer draws comes from `src/styles/theme.css` (2026-12-07,
-"consistent-ui" in rowboat). A component names a **role** — `bg-muted`, `text-success`,
+Every colour, font, size, corner and shadow the renderer draws comes from
+`src/styles/theme.css` (2026-12-07, "consistent-ui" in rowboat). A component names a **role** — `bg-muted`, `text-success`,
 `var(--ground)` — and never a value, so changing the look is an edit to that one file.
 `src/theme.test.ts` fails on a hex value, a colour function, a Tailwind palette class
 (`bg-red-500`, `text-neutral-400`, `bg-white`), a named colour, a faint fill mixed from
@@ -25,16 +25,26 @@ names the file and line.
 
 ### 1.1 How it is built
 
-The file has three layers, top to bottom:
+It is the standard Tailwind v4 and shadcn setup in one file (2026-12-07, "standardise
+setup" in rowboat): the renderer's only `@import "tailwindcss"` (`App.css` imports the
+theme first), and the CSS file `components.json` names, so `npx shadcn add` writes a new
+component's colours into it. Top to bottom:
 
-1. **The palette.** The literal values, one block per appearance: light (`:root, .light`)
-   and dark (`.dark`). Only here may a value be written. Some entries are steps of others
-   (the fills are mixes of ground into paper), so moving one value moves its family.
+0. **Tailwind.** The import; `dark:` keyed to the app's `.dark` class, not the OS, so the
+   app can be light on a dark Mac; and Tailwind's default palette removed
+   (`--color-*: initial`), so `bg-red-500` builds nothing.
+1. **The palette.** The literal values, one block per appearance: light (`:root`) and
+   dark (`.dark`), exactly as shadcn's CLI finds them. Only here may a value be written.
+   Some entries are steps of others (the fills are mixes of ground into paper), so moving
+   one value moves its family.
 2. **Shared roles.** The names the rest of the app uses — shadcn's (`--card`, `--primary`,
-   `--sidebar`, …) and ours — written in terms of the palette. Declared on `.light` and
-   `.dark` as well as `:root`, so a subtree can take the other appearance (below).
-3. **Tailwind.** Each role as a utility (`bg-ground`, `text-ink-secondary`,
-   `border-input`), with opacity modifiers for washes of a hue (`bg-destructive/10`).
+   `--sidebar`, …) and ours — written in terms of the palette. Declared on `.dark` as well
+   as `:root`, so a subtree can be forced dark (below).
+3. **Tailwind's names.** The type, corner and shadow scales, and each role as a utility
+   (`bg-ground`, `text-ink-secondary`, `border-input`), with opacity modifiers for washes
+   of a hue (`bg-destructive/10`). Streamdown's own markup names a few palette steps
+   (`bg-red-50`, `bg-black/10`); the theme defines just those, as steps of roles.
+4. **Base styles.** The page's background and ink, borders, scrollbars.
 
 ### 1.2 The roles
 
@@ -102,7 +112,9 @@ message.
   `text-destructive`, a search field is `bg-muted`, a hover is `hover:bg-accent`.
 - **Always-dark things** (a call's stage, a lightbox over a photo, an overlay on the
   screen) put `dark` in their root's className. Every role inside then resolves to the
-  dark palette; nothing hand-picks a dark grey.
+  dark palette; nothing hand-picks a dark grey. Nothing is forced light: a page that is
+  white in either appearance (a slide, an HTML preview, a QR code) is `bg-content-paper`.
+- **Dark-only styles** use `dark:`, which follows the app's theme, not the OS.
 - **APIs that need a resolved colour** (a canvas, xterm) read the role at runtime:
   `getComputedStyle(el).getPropertyValue('--role')`. CodeMirror themes and inline styles
   take `var(--role)` directly.
@@ -121,8 +133,12 @@ message.
 - **The warmth of the greys** — `--ground` sets it: the rails take it directly and the
   fills are mixes of it into paper.
 - **A new appearance** (a high-contrast or a branded theme) — a new block with every
-  palette entry, under a class beside `.light` and `.dark`, and that class added to the
-  shared-roles selector. Nothing outside the file changes.
+  palette entry, under a class beside `.dark`, and that class added to the shared-roles
+  selector. Nothing outside the file changes.
+- **A shadcn component** — `npx shadcn add <name>` from `apps/x/apps/renderer`. Colours
+  it brings land in the palette blocks and `@theme inline`; existing values are kept.
+  A name the shared roles already map (such as `--sidebar`) lands as a dead copy, and
+  the test names it so you delete it.
 - **Windows the desktop paints before their page loads** (`apps/main/src/main.ts`,
   `huddle-window.ts`, `meeting-popup.ts`) can't read CSS; their `backgroundColor` mirrors
   `--background` by hand.

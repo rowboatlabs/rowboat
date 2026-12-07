@@ -27,12 +27,11 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 type Filter = 'all' | 'mine'
 
-// Theme by the app's class, not the OS: `[.dark_&]:`, never `dark:` (agent-setup.tsx).
 // Light (2026-10-21): a white page with grey-filled cards on a firm hairline,
 // so the cards read as objects, not outlines; dark keeps the softer hairline.
 // Faces are soft tints of the identity hues, not the stream's solid avatars.
 const PAGE = 'bg-background'
-const CARD = 'border-input bg-fill-soft shadow-xs [.dark_&]:border-border'
+const CARD = 'border-input bg-fill-soft shadow-xs dark:border-border'
 const CARD_BG = 'ring-fill-soft'
 const FACES = [
     'bg-identity-1/15 text-identity-1',
@@ -191,12 +190,11 @@ function AgentFace({ agent }: { agent: spaces.Member }) {
             <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
                 {initials(agent.displayName)}
             </span>
-            {/* `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx). */}
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
                     <>
-                        <img src={logo.light} alt="" className="size-full [.dark_&]:hidden" />
-                        <img src={logo.dark} alt="" className="hidden size-full [.dark_&]:block" />
+                        <img src={logo.light} alt="" className="size-full dark:hidden" />
+                        <img src={logo.dark} alt="" className="hidden size-full dark:block" />
                     </>
                 ) : (
                     <Bot className="size-3.5 text-muted-foreground" />
@@ -381,13 +379,13 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
     const ways = [LOCAL_RUNTIME && 'on this computer', creates && 'run by Rowboat', 'one you already run'].filter(Boolean) as string[]
     const hint = ways.length === 1 ? 'Connect one you already run' : ways.length === 2 ? ways.join(' or ') : `${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}`
     return (
-        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent [.dark_&]:border-border [.dark_&]:hover:border-foreground/25">
+        <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent dark:border-border dark:hover:border-foreground/25">
             <button
                 type="button"
                 onClick={onNew}
                 className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
-                <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft [.dark_&]:border-border [.dark_&]:bg-transparent">
+                <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft dark:border-border dark:bg-transparent">
                     <Plus className="size-4" />
                 </span>
                 New agent
