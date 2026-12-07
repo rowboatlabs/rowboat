@@ -115,9 +115,9 @@ function readDoneOpen(): boolean {
 }
 
 // The dot in each card's gutter carries the session's state: quiet grey at
-// rest, the git accent rippling softly while an agent works (see
-// `.code-working-dot` in App.css), the attention color pulsing when the
-// session waits on the user. Color and motion do the talking — no words,
+// rest, violet rippling softly while an agent works (see `.working-dot` in
+// App.css), amber pulsing when the session waits on the user, the same as
+// a thread's dot in Spaces (2026-12-07, "agent working dots" in rowboat). Color and motion do the talking — no words,
 // and nothing lights the card itself.
 function StatusDot({ status }: { status: CodeSessionStatus }) {
   return (
@@ -125,8 +125,8 @@ function StatusDot({ status }: { status: CodeSessionStatus }) {
       aria-hidden
       className={cn(
         'mt-1.5 size-2 shrink-0 rounded-full',
-        status === 'working' && 'code-working-dot bg-progress',
-        status === 'needs-you' && 'animate-pulse bg-destructive',
+        status === 'working' && 'working-dot bg-progress',
+        status === 'needs-you' && 'animate-pulse bg-warning',
         status === 'idle' && 'bg-muted-foreground/40',
       )}
     />

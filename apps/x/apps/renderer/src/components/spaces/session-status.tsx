@@ -5,14 +5,16 @@ import { cn } from '@/lib/utils'
 
 /**
  * Where a thread stands (2026-11-06, "coding session: threads" in Main): grey
- * when idle, amber when it needs you, green and gently pulsing while an agent
- * works (the pulse, so green never reads as "done"). Its words sit beside it
- * or in its label, so the dot is never the only way to tell.
+ * when idle, amber pulsing when it needs you, violet rippling while an agent
+ * works, the same as a code session's dot (2026-12-07, "agent working dots"
+ * in rowboat; working was green, which the app keeps for done and online).
+ * Its words sit beside it or in its label, so the dot is never the only way
+ * to tell.
  */
 export function ThreadStatusDot({ status, className }: { status: spaces.ThreadStatus; className?: string }) {
     return <span aria-hidden title={threadStatusLabel(status)}
         className={cn('inline-block size-2 shrink-0 rounded-full',
-            status === 'needs_you' ? 'bg-warning' : status === 'working' ? 'animate-pulse bg-success' : 'bg-muted-foreground/40',
+            status === 'needs_you' ? 'animate-pulse bg-warning' : status === 'working' ? 'working-dot bg-progress' : 'bg-muted-foreground/40',
             className)} />
 }
 
