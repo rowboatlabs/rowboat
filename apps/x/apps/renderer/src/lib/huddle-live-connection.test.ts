@@ -106,6 +106,18 @@ describe('prestartLive', () => {
         expect(takePrestarted(key)).toBeNull()
     })
 
+    // GPT-Live expires a call with no mic after ~30 s (2026-12-07): the gateway must hear of it at once.
+    it('hangs up at the gateway the moment GPT-Live ends a call nobody took', async () => {
+        prestartLive(key, input)
+        await flush()
+        const peer = FakePeer.all[0]!
+        peer.dc.emit({ type: 'session.started' })
+        peer.dc.emit({ type: 'session.closed', reason: 'expired' })
+        expect(ended()).toEqual(['sess_1'])
+        expect(peer.closed).toBe(true)
+        expect(await takePrestarted(key)).toBeNull()
+    })
+
     it('hangs up the one made for another agent or voice, and makes the new one', async () => {
         prestartLive(key, input)
         await flush()

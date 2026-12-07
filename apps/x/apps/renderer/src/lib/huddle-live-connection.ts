@@ -84,7 +84,8 @@ export async function connectLive(input: ConnectInput): Promise<LiveConnection |
     pc.onconnectionstatechange = () => {
         if (pc.connectionState !== 'failed') return
         dead = true
-        handlers?.onClose()
+        if (handlers) handlers.onClose()
+        else if (ahead) close()
     }
     dc.onmessage = ({ data }) => {
         let event: LiveServerEvent
@@ -94,6 +95,13 @@ export async function connectLive(input: ConnectInput): Promise<LiveConnection |
             return
         }
         if (handlers) return handlers.onEvent(event)
+        // GPT-Live ended a call made ahead before anyone took it (it expires a call with no mic after
+        // ~30 s, sparta's real calls, 2026-12-07): hang up at the gateway now, or it bills by its own
+        // clock, at the active rate, until the window lets go.
+        if (event.type === 'session.closed' && ahead) {
+            dead = true
+            return close()
+        }
         // Made ahead and up with nobody on it: GPT-Live bills a muted call at its standby rate.
         if (event.type === 'session.started' && ahead) {
             dc.send(JSON.stringify({ type: 'session.input_audio.mute' }))
@@ -103,7 +111,8 @@ export async function connectLive(input: ConnectInput): Promise<LiveConnection |
     }
     dc.onclose = () => {
         dead = true
-        handlers?.onClose()
+        if (handlers) handlers.onClose()
+        else if (ahead) close()
     }
 
     try {
@@ -155,9 +164,11 @@ export async function connectLive(input: ConnectInput): Promise<LiveConnection |
 
 // A call made when the huddle window opens, for Start to take (2026-12-07, Gagan: "makes sense, yeah
 // build"). It has no mic until it is taken, so nothing is heard and the mic light stays off, and it is
-// muted at GPT-Live (standby, $0.02/min). One not taken within PRESTART_MS is hung up, so a window left
-// open costs at most OpenAI's 15 s minimum and a minute of standby: about 2¢.
-export const PRESTART_MS = 60_000
+// muted at GPT-Live (standby, $0.02/min). GPT-Live expires a call with no mic after ~30 s (sparta's real
+// calls, 2026-12-07), so one not taken within PRESTART_MS is hung up before that, and one GPT-Live ends
+// first is hung up at the gateway at once (connectLive). A window left open costs OpenAI's 15 s minimum
+// plus a few seconds: about 1–2¢. Start after that connects the usual way.
+export const PRESTART_MS = 25_000
 
 /** Which call a start would ask for: one made ahead for anything else is not it. */
 export const liveKey = (agentId: string, voice: string | undefined, instructions: string) => JSON.stringify([agentId, voice ?? '', instructions])
