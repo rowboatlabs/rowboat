@@ -80,7 +80,12 @@ header came to mismatch its rail.
 **Ink**, strongest first: `foreground` (body text, titles), `ink-secondary` (icons,
 secondary text), `muted-foreground` (placeholders, timestamps, section labels, shortcut
 hints), `ink-faint` (disabled), `primary-foreground` (on a `primary` button). On a solid
-hue fill — a red badge, a coloured avatar — text is `on-color`.
+hue fill — a red badge, a coloured avatar — text is `on-color`; on `warning`, whose dark
+value is a light amber, it is `warning-foreground`.
+
+Tertiary ink is small text, so it holds 4.5:1 where it is read: on paper, ground and
+`muted` in the light, on paper and `raised` in the dark. Hover and selected stay a visible
+step apart (2026-12-07, "theme contrast" in rowboat).
 
 **Lines**: `border` (hairlines: card outlines, dividers, popover rings), `input` (control
 borders: outline buttons, dropdown triggers), `ring` (keyboard focus only).
