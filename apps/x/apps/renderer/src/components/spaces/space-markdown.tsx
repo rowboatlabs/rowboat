@@ -311,19 +311,23 @@ const TILE_FIT_CLASS = 'max-h-[360px] max-w-[min(480px,100%)]'
 
 // 2026-12-07: two or more images in a message sit on one row of shorter
 // tiles that share a height, as Slack lays them out, instead of a column of
-// full-size ones. Widths follow each image, so nothing is cropped; the row wraps.
+// full-size ones. The row is justified (#1526 follow-up): when the tiles at
+// ROW_TILE_H are wider than the column, they all shrink together, so the row
+// never wraps. Widths follow each image, so nothing is cropped.
 const ROW_TILE_H = 200
-const ROW_TILE_FIT_CLASS = 'max-h-[200px] max-w-full'
+const ROW_GAP = 6
+/** An image whose link carries no dimensions holds this share of the row. */
+const ROW_FALLBACK_RATIO = 4 / 3
 
 /** True inside a paragraph that is only two or more images (see ImageRowParagraph). */
 const ImageRowContext = createContext(false)
 
 /** Tile geometry from known dimensions: exact box, reserved before load. */
 function tileStyle(dims: { width: number; height: number } | null, inRow = false): CSSProperties | undefined {
+    // In a row the tile fills its flex share; the row sets the height.
+    if (inRow) return { width: '100%', height: 'auto', margin: 0, ...(dims ? { aspectRatio: `${dims.width} / ${dims.height}` } : {}) }
     if (!dims) return undefined
-    const scale = inRow
-        ? Math.min(1, ROW_TILE_H / dims.height)
-        : Math.min(1, TILE_H / dims.height, TILE_MAX_W / dims.width)
+    const scale = Math.min(1, TILE_H / dims.height, TILE_MAX_W / dims.width)
     // Width + aspect-ratio (not a fixed height) so a narrow column (the web
     // app on a phone) shrinks the tile through max-width without cropping it.
     return { width: Math.round(dims.width * scale), maxWidth: '100%', height: 'auto', aspectRatio: `${dims.width} / ${dims.height}` }
@@ -444,7 +448,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
     }
     return (
         <>
-            <span className="relative inline-block align-top">
+            <span className={cn('relative align-top', inRow ? 'block' : 'inline-block')}>
             <ContextMenu>
                 <ContextMenuTrigger asChild>
                     <img
@@ -464,7 +468,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                         onContextMenu={(e) => e.stopPropagation()}
                         onLoad={() => setLoaded(true)}
                         style={style}
-                        className={cn(TILE_CLASS, !style && (inRow ? ROW_TILE_FIT_CLASS : TILE_FIT_CLASS), dims && !loaded && 'animate-pulse')}
+                        className={cn(TILE_CLASS, !style && TILE_FIT_CLASS, dims && !loaded && 'animate-pulse')}
                     />
                 </ContextMenuTrigger>
                 <ContextMenuContent>
@@ -557,7 +561,8 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 loading="lazy"
                 onClick={preview}
                 onError={() => setFailed(true)}
-                className={cn(TILE_CLASS, inRow ? ROW_TILE_FIT_CLASS : TILE_FIT_CLASS)}
+                style={tileStyle(null, inRow)}
+                className={cn(TILE_CLASS, !inRow && TILE_FIT_CLASS)}
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <button type="button" onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
@@ -655,14 +660,16 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
 
 type StreamdownComponents = NonNullable<ComponentProps<typeof Streamdown>['components']>
 
-type HastChild = { type: string; tagName?: string; value?: string }
+type HastChild = { type: string; tagName?: string; value?: string; properties?: { src?: unknown } }
 
 /**
  * A paragraph that is only images renders as one row of tiles. The composer
  * writes each attachment on its own line, and remarkBreaks (needed for typed
  * line breaks) turns those newlines into <br>, which stacked the tiles in a
- * column (2026-12-07). Here the breaks are dropped so the tiles flow and wrap,
- * and two or more images share the shorter row height.
+ * column (2026-12-07). Here the breaks are dropped. Two or more images become
+ * a justified row: each tile's flex-grow is its aspect ratio, so every tile
+ * gets the same height, and the row's max-width caps that height at
+ * ROW_TILE_H (or the shortest image's own height — tiles never upscale).
  */
 function ImageRowParagraph({ node, children, ...props }: ComponentProps<'p'> & { node?: { children?: HastChild[] } }) {
     const kids = node?.children ?? []
@@ -671,9 +678,20 @@ function ImageRowParagraph({ node, children, ...props }: ComponentProps<'p'> & {
         (c.type === 'element' && (c.tagName === 'img' || c.tagName === 'br')) || (c.type === 'text' && !c.value?.trim()))
     if (!imageOnly) return <p {...props}>{children}</p>
     const tiles = Children.toArray(children).filter((c) => isValidElement(c) && c.type !== 'br')
+    if (images < 2) return <p {...props}>{tiles}</p>
+    const dims = kids
+        .filter((c) => c.type === 'element' && c.tagName === 'img')
+        .map((c) => imageDimsFromUrl(typeof c.properties?.src === 'string' ? c.properties.src : ''))
+    const ratios = dims.map((d) => (d ? d.width / d.height : ROW_FALLBACK_RATIO))
+    const height = Math.min(ROW_TILE_H, ...dims.map((d) => d?.height ?? ROW_TILE_H))
+    const maxWidth = Math.round(ratios.reduce((sum, r) => sum + r * height, 0) + ROW_GAP * (ratios.length - 1))
     return (
-        <ImageRowContext.Provider value={images > 1}>
-            <p {...props}>{tiles}</p>
+        <ImageRowContext.Provider value>
+            <p {...props} data-image-row className={cn(props.className, 'flex items-start')} style={{ ...props.style, gap: ROW_GAP, maxWidth }}>
+                {tiles.map((tile, i) => (
+                    <span key={i} className="block min-w-0" style={{ flex: `${ratios[i] ?? ROW_FALLBACK_RATIO} 1 0%` }}>{tile}</span>
+                ))}
+            </p>
         </ImageRowContext.Provider>
     )
 }

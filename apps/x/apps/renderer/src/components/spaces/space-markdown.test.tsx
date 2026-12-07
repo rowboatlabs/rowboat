@@ -97,14 +97,19 @@ describe('Image rows (2026-12-07)', () => {
     const wide = blobWireUrl(refs, firstHash, 'wide.png', { width: 2360, height: 1506 })
     const tall = blobWireUrl(refs, secondHash, 'tall.png', { width: 1256, height: 986 })
 
-    it('puts attachments written one per line on one row of 200px tiles, no breaks between them', async () => {
+    it('puts attachments written one per line on one justified row, no breaks between them', async () => {
         const { container } = render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`look\n\n![wide](${wide})\n![tall](${tall})`} /></SpaceRefsProvider>)
         const first = await screen.findByRole('button', { name: 'Preview wide' })
         const second = screen.getByRole('button', { name: 'Preview tall' })
         expect(first.closest('p')).toBe(second.closest('p'))
         expect(first.closest('p')!.querySelector('br')).not.toBeInTheDocument()
-        expect(first.style.width).toBe('313px')
-        expect(second.style.width).toBe('255px')
+        // Each tile's share is its aspect ratio; the row's max-width is the
+        // tiles side by side at 200px tall plus the gap — wider columns stop
+        // there, narrower ones shrink every tile together instead of wrapping.
+        const row = first.closest('p')!
+        expect(row.style.maxWidth).toBe(`${Math.round((2360 / 1506) * 200 + (1256 / 986) * 200 + 6)}px`)
+        expect((first.parentElement!.parentElement as HTMLElement).style.flex).toContain(String(2360 / 1506))
+        expect(first.style.width).toBe('100%')
         expect(container.querySelectorAll('br')).toHaveLength(0)
     })
 
