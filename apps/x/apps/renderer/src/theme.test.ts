@@ -2,8 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// The theme guard (2026-12-07, "consistent-ui" and "fonts" in rowboat): every
-// colour, font and font size the renderer draws comes from styles/theme.css,
+// The theme guard (2026-12-07, "consistent-ui", "fonts" and "corners and
+// shadows" in rowboat): every colour, font, font size, corner and shadow the
+// renderer draws comes from styles/theme.css,
 // so a new look is an edit to that one file. This fails on a colour, a font
 // stack or a font size written anywhere else, with the file and line, so it
 // is fixed by naming the role or the step (bg-muted, text-success, text-sm,
@@ -37,6 +38,9 @@ const RULES: Array<{ name: string, pattern: RegExp }> = [
     { name: 'font size (name a step: text-sm, var(--text-sm))', pattern: /(?<![\w-])text-\[[0-9.]+(?:px|rem|pt)\]|font-size:\s*[0-9.]+(?:px|rem|pt)\b|fontSize:\s*(?:['"`][0-9.]+(?:px|rem|pt)?['"`]|[0-9.]+)/g },
     // Tailwind draws nothing for a size name the theme doesn't define, so a typo or a retired step fails here.
     { name: 'size not on the scale', pattern: /(?<![\w-])text-(?:md|xxs|[3-9]xs|10xl)(?![\w-])/g },
+    // Corners and shadows (2026-12-07, "corners and shadows" in rowboat). Plain `rounded` and `shadow` are Tailwind's own fixed values, outside the theme.
+    { name: 'corner radius (name a step: rounded-md, var(--radius-md))', pattern: /(?<![\w-])rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?-\[[0-9.]+(?:px|rem)\]|border(?:-[a-z]+)*-radius:[^;}\n]*?(?<![\w.-])(?:[1-9]\d?(?:\.\d+)?|0?\.\d+)(?:px|rem)\b|borderRadius:\s*[1-9]\d?\b/g },
+    { name: 'plain rounded or shadow (name a step: rounded-xs, shadow-sm)', pattern: /(?<=(?:className|class=|cn\(|clsx\(|@apply)[^\n]*)(?<=['"`\s])(?:rounded(?:-(?:t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee|x|y))?|shadow)(?=['"`\s;])/g },
     { name: 'font stack', pattern: /font-family:(?!\s*(?:inherit|var\())\s*[^;}\n]+|fontFamily:\s*['"`](?!var\()[^'"`$]+['"`]/g },
 ]
 

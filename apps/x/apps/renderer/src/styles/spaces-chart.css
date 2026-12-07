@@ -57,7 +57,7 @@
 .space-chart-team-label {
   min-height: 26px;
   padding: 2px 4px 2px 2px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: var(--muted);
 }
@@ -70,7 +70,7 @@
 
 /* A box's reports with none of their own: a column under the bar, on a rail down its left. The line from
    the lead arrives at the middle of the column's top and is carried across to the rail. */
-.space-chart-staff { position: relative; width: var(--chart-card); padding: var(--chart-row-gap) 0 0 var(--chart-rail); gap: var(--chart-row-gap); border-radius: 10px; }
+.space-chart-staff { position: relative; width: var(--chart-card); padding: var(--chart-row-gap) 0 0 var(--chart-rail); gap: var(--chart-row-gap); border-radius: var(--radius-lg); }
 .space-chart-staff::before { content: ''; position: absolute; top: 0; left: 0; width: 50%; border-top: 1.5px solid var(--chart-line); }
 .space-chart-staff > * { position: relative; }
 /* Each row: the rail from the row above down to its own elbow, and on past it while there is a row below. */
@@ -83,7 +83,7 @@
 /* --- a position ---------------------------------------------------------------------- */
 .space-chart-position {
   position: relative;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
   background: var(--background);
   box-shadow: 0 1px 1px color-mix(in srgb, var(--shadow-color) 3%, transparent);
@@ -123,6 +123,6 @@
 .space-chart [data-drop='true'].space-chart-staff { background: color-mix(in srgb, var(--stream-link) 8%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--stream-link) 45%, transparent); }
 .space-chart-viewport[data-drop='true'] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--stream-link) 45%, transparent); }
 /* A block or a member in the palette: picked up, not clicked. */
-.space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 8px; background: var(--background); }
+.space-chart-tile { cursor: grab; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: var(--radius-md); background: var(--background); }
 .space-chart-tile:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 .space-chart-tile:active { cursor: grabbing; }

@@ -229,7 +229,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
               width: FONT_MENU_W,
               maxHeight: pos.maxHeight,
             }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-[var(--rowboat-shadow)]"
+            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
           >
             {deckFonts.length > 0 && (
               <>
@@ -275,7 +275,7 @@ function FontOption({
       // Portal or not, focus must stay in the contentEditable.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onPick(family)}
-      className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${
+      className={`flex w-full items-center justify-between gap-2 rounded-xs px-2 py-1 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${
         selected ? 'text-foreground' : 'text-muted-foreground'
       }`}
     >
@@ -422,7 +422,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
             aria-label="Insert"
             onMouseDown={(e) => e.preventDefault()}
             style={{ position: 'fixed', left: pos.left, top: pos.top, width: 200, maxHeight: pos.maxHeight }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-[var(--rowboat-shadow)]"
+            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
           >
             {INSERT_ITEMS.map((item) => (
               <button
@@ -434,7 +434,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
                   onInsert(item.choice)
                   close()
                 }}
-                className="flex w-full items-center rounded px-2 py-1 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="flex w-full items-center rounded-xs px-2 py-1 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 {item.label}
               </button>
@@ -537,7 +537,7 @@ function ThemePalettePicker({
                 )}
               >
                 <div
-                  className="flex h-9 flex-col justify-between rounded border border-border p-1"
+                  className="flex h-9 flex-col justify-between rounded-xs border border-border p-1"
                   style={{ backgroundColor: `#${p.scheme.lt1}` }}
                 >
                   <div className="h-1.5 w-2/3 rounded-sm" style={{ backgroundColor: `#${p.scheme.dk1}` }} />
@@ -580,7 +580,7 @@ export function EditorHeader({
       </span>
       <Badge
         variant="outline"
-        className="rounded px-1 py-0 text-2xs font-medium text-muted-foreground"
+        className="rounded-xs px-1 py-0 text-2xs font-medium text-muted-foreground"
       >
         PPTX
       </Badge>
@@ -800,7 +800,7 @@ export function EditorToolbar({
                 label="Shape fill"
                 glyph={
                   <span
-                    className="size-3 rounded-[2px] ring-1 ring-input"
+                    className="size-3 rounded-2xs ring-1 ring-input"
                     style={{ backgroundColor: shapeFill }}
                   />
                 }
@@ -813,7 +813,7 @@ export function EditorToolbar({
               <ColorSwatch
                 label="Shape outline"
                 glyph={
-                  <span className="size-3 rounded-[2px] border-2" style={{ borderColor: shapeLine }} />
+                  <span className="size-3 rounded-2xs border-2" style={{ borderColor: shapeLine }} />
                 }
                 value={shapeLine}
                 disabled={false}

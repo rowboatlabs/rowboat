@@ -683,7 +683,7 @@ function ChatInputInner({
       className={cn(
         // Composer: radius 24, raised surface; the ring is folded into
         // the shadow (see .rowboat-chat-input in App.css).
-        'rowboat-chat-input rounded-[24px] border bg-background',
+        'rowboat-chat-input rounded-4xl border bg-background',
         contextChip ? 'border-primary/40 ring-1 ring-primary/25' : 'border-transparent',
       )}
     >
@@ -844,8 +844,8 @@ function ChatInputInner({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-2">
-            <div className="rounded-[14px] border border-border/80 bg-background p-1">
-              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="h-9 rounded-[9px] px-2.5">
+            <div className="rounded-xl border border-border/80 bg-background p-1">
+              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="h-9 rounded-lg px-2.5">
                 <ImagePlus className="size-4" />
                 <span>Add files or photos</span>
               </DropdownMenuItem>
@@ -854,7 +854,7 @@ function ChatInputInner({
               {isCodeLocked ? (
                 <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
                   <TooltipTrigger asChild>
-                    <div className="flex h-auto items-center gap-2 rounded-[9px] px-2.5 py-2 text-muted-foreground">
+                    <div className="flex h-auto items-center gap-2 rounded-lg px-2.5 py-2 text-muted-foreground">
                       <FolderCheck className="size-4 shrink-0" />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-base">{currentWorkDirLabel}</span>
@@ -868,7 +868,7 @@ function ChatInputInner({
               /* Working directory lives behind a submenu so the main menu stays to two
                  items. One hover/click away for power users; out of the way otherwise. */
               <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="h-9 rounded-[9px] px-2.5">
+                <DropdownMenuSubTrigger className="h-9 rounded-lg px-2.5">
                   <FolderCog className="size-4" />
                   <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                     <span>Set working directory</span>
@@ -882,7 +882,7 @@ function ChatInputInner({
                   {workDir && (
                     <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
                       <TooltipTrigger asChild>
-                        <div className="mb-1 flex items-center gap-2 rounded-[9px] bg-muted px-2.5 py-2 text-muted-foreground">
+                        <div className="mb-1 flex items-center gap-2 rounded-lg bg-muted px-2.5 py-2 text-muted-foreground">
                           <FolderCheck className="size-4 shrink-0" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate text-base font-medium">{currentWorkDirLabel}</span>
@@ -899,7 +899,7 @@ function ChatInputInner({
                   {/* Primary action: choose when unset, change when set. Always on top. */}
                   <DropdownMenuItem
                     onSelect={() => { void handleSetWorkDir() }}
-                    className="h-9 rounded-[9px] px-2.5"
+                    className="h-9 rounded-lg px-2.5"
                   >
                     <FolderOpen className="size-4" />
                     <span>{workDir ? 'Change folder…' : 'Choose a folder…'}</span>
@@ -918,7 +918,7 @@ function ChatInputInner({
                             <TooltipTrigger asChild>
                               <DropdownMenuItem
                                 onSelect={() => { void handleSelectRecentWorkDir(entry.path) }}
-                                className="h-8 rounded-[9px] px-2.5"
+                                className="h-8 rounded-lg px-2.5"
                               >
                                 <FolderClock className="size-4" />
                                 <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -938,7 +938,7 @@ function ChatInputInner({
                       <div className="my-1 h-px bg-border/60" />
                       <DropdownMenuItem
                         onSelect={handleClearWorkDir}
-                        className="h-8 rounded-[9px] px-2.5 text-destructive focus:bg-destructive/10 focus:text-destructive"
+                        className="h-8 rounded-lg px-2.5 text-destructive focus:bg-destructive/10 focus:text-destructive"
                       >
                         <X className="size-4" />
                         <span>Clear folder</span>
@@ -976,7 +976,7 @@ function ChatInputInner({
                   onClick={() => void copyWorkDir()}
                   aria-label="Copy directory path"
                   title="Copy directory path"
-                  className="ml-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
+                  className="ml-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-xs hover:bg-accent hover:text-foreground"
                 >
                   <Copy className="h-3 w-3" />
                 </button>

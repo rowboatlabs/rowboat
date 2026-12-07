@@ -24,7 +24,7 @@
 .rowboat-sidebar[data-slot="sidebar-container"] { padding-top: 40px; }
 .rowboat-sidebar [data-slot="sidebar-inner"] {
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius-2xl);
   overflow: hidden;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
@@ -46,7 +46,7 @@
 .rowboat-sidebar [data-sidebar="menu-button"] {
   height: 32px;
   padding: 0 8px 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
   transition: transform 120ms ease;
 }
@@ -102,7 +102,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: color-mix(in srgb, var(--sidebar-foreground) 70%, transparent);
   background: var(--accent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 9%, transparent);
@@ -124,7 +124,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -200,7 +200,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: color-mix(in srgb, var(--sidebar-foreground) 60%, transparent);
   transition: transform 120ms ease;
 }
@@ -230,7 +230,7 @@
   height: 22px;
   margin-left: -4px;
   padding: 0 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: .01em;
@@ -291,7 +291,7 @@
   top: 4px;
   bottom: 4px;
   width: 1px;
-  border-radius: 1px;
+  border-radius: var(--radius-2xs);
   background: color-mix(in srgb, var(--sidebar-foreground) 10%, transparent);
 }
 .sb-tree .sb-subhead { padding-left: 10px; }
@@ -330,7 +330,7 @@
   min-width: 0;
   height: 44px;
   padding: 0 8px 0 0;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
 }
 .sb-account-group:hover,
 .sb-account-group:has([data-state="open"]),
@@ -342,7 +342,7 @@
   min-width: 0;
   height: 44px;
   padding: 0 8px 0 7px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   text-align: left;
 }
 .sb-account:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: -2px; }
@@ -387,7 +387,7 @@
   flex-shrink: 0;
   height: 28px;
   padding: 0 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   font-weight: 500;
   color: color-mix(in srgb, var(--sidebar-foreground) 88%, transparent);

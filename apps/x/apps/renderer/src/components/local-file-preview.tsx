@@ -25,8 +25,8 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
   return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
     <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
       <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
-      <button type="button" aria-label="Open in Finder" className="rounded p-1 hover:bg-accent" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen className="size-3.5" /></button>
-      <button type="button" aria-label="Close file preview" className="rounded p-1 hover:bg-accent" onClick={onClose}><X className="size-3.5" /></button>
+      <button type="button" aria-label="Open in Finder" className="rounded-xs p-1 hover:bg-accent" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen className="size-3.5" /></button>
+      <button type="button" aria-label="Close file preview" className="rounded-xs p-1 hover:bg-accent" onClick={onClose}><X className="size-3.5" /></button>
     </div>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
       {error ? <p role="alert" className="p-6 text-base text-muted-foreground">{error}</p> : source && file ?

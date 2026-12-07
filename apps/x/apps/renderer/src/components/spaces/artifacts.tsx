@@ -136,7 +136,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
                 <DialogContent className="max-w-3xl">
                     <DialogHeader><DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle></DialogHeader>
-                    <div className="max-h-[60vh] overflow-auto rounded border border-border">
+                    <div className="max-h-[60vh] overflow-auto rounded-xs border border-border">
                         <UnifiedDiff unified={diffView?.unified ?? ''} />
                     </div>
                 </DialogContent>

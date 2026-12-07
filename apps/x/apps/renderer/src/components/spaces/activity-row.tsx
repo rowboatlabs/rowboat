@@ -18,7 +18,7 @@ export function ActivityRow({ item, names, spaceNames, onOpen, compact = false }
             <span className="mt-[9px] flex w-1.5 shrink-0 justify-center">
                 {item.unread && <span className="size-1.5 rounded-full bg-[var(--stream-alert)]" aria-label="unread" />}
             </span>
-            <MemberAvatar id={lead?.memberId ?? ''} name={names.get(lead?.memberId ?? '') ?? who} size="sm" className="mt-0.5 size-5 rounded-[5px] text-2xs" />
+            <MemberAvatar id={lead?.memberId ?? ''} name={names.get(lead?.memberId ?? '') ?? who} size="sm" className="mt-0.5 size-5 rounded-sm text-2xs" />
             <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                     <span className="min-w-0 truncate text-sm"><span className={cn('font-semibold', !item.unread && 'font-medium')}>{who}</span></span>

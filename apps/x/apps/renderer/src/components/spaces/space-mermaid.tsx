@@ -61,10 +61,10 @@ export function SpaceMermaid({ source }: { source: string }) {
     return (
         <div className="group/mermaid relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
             <div className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border border-border bg-background/90 p-0.5 opacity-0 shadow-sm transition-opacity group-hover/mermaid:opacity-100 focus-within:opacity-100">
-                <button type="button" onClick={copy} title="Copy Mermaid source" aria-label="Copy Mermaid source" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <button type="button" onClick={copy} title="Copy Mermaid source" aria-label="Copy Mermaid source" className="rounded-xs p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
                     {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 </button>
-                <button type="button" onClick={() => setExpanded(true)} title="Expand" aria-label="Expand diagram" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <button type="button" onClick={() => setExpanded(true)} title="Expand" aria-label="Expand diagram" className="rounded-xs p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
                     <Maximize2 className="size-3.5" />
                 </button>
             </div>
@@ -178,14 +178,14 @@ function ExpandedDiagram({ source }: { source: string }) {
     }
 
     const zoomCentre = (factor: number) => { if (current && box) setView(zoomAt(current, factor, box.w / 2, box.h / 2)) }
-    const btn = 'rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40'
+    const btn = 'rounded-xs p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40'
     return (
         <>
             <div className="flex items-center gap-1 pr-8">
                 <DialogTitle className="mr-auto text-base font-medium text-muted-foreground">Diagram</DialogTitle>
                 <span className="mr-2 text-sm text-muted-foreground">Scroll to zoom · drag to move</span>
                 <button type="button" className={btn} aria-label="Zoom out" title="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus className="size-4" /></button>
-                <button type="button" className="min-w-14 rounded px-2 py-1 text-sm tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setView(null)}>
+                <button type="button" className="min-w-14 rounded-xs px-2 py-1 text-sm tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground" title="Fit to window" onClick={() => setView(null)}>
                     {view === null ? 'Fit' : `${Math.round(view.s * 100)}%`}
                 </button>
                 <button type="button" className={btn} aria-label="Zoom in" title="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus className="size-4" /></button>

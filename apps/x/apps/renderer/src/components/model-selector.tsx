@@ -561,7 +561,7 @@ export function ModelSelector({
       <div
         ref={subPanelRef}
         style={{ position: 'fixed', top: sub.top, left: sub.left, width: SUB_PANEL_WIDTH, pointerEvents: 'auto' }}
-        className="z-50 rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
+        className="z-50 rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
         onMouseEnter={() => {
           graceRef.current = null
           cancelSubClose()

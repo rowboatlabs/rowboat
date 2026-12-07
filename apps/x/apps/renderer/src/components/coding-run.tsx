@@ -240,7 +240,7 @@ export function CodeRunPermissionRequest({
   }
   const btn = 'rounded-full px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50'
   return (
-    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[10px] border border-l-2 border-l-warning/70 px-3 py-2 text-sm">
+    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm">
       <ShieldQuestion className="size-3.5 shrink-0 text-warning" />
       <span className="min-w-0 flex-1 truncate" title={ask.title}>
         Allow <span className="font-medium">{ask.title}</span>?

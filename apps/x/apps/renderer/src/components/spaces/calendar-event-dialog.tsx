@@ -92,7 +92,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                                     <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
-                                    <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
+                                    <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
                                 </button>

@@ -98,19 +98,19 @@ export const PermissionRequest = ({
 
   // One-line ask: "Run `npm test`?" / "Write to `~/notes/plan.md`?"
   const summary: ReactNode = command ? (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(command)}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(command)}</code>?</>
   ) : filePermission ? (
     <>
       {fileActionLabels[filePermission.operation] ?? filePermission.operation}{" "}
-      <code className="rounded bg-muted px-1 py-px font-mono text-sm">
+      <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">
         {truncateMiddle(filePermission.paths[0] ?? filePermission.pathPrefix)}
       </code>
       {filePermission.paths.length > 1 && ` +${filePermission.paths.length - 1} more`}?
     </>
   ) : externalAction ? (
-    <>Use <code className="rounded bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(externalAction.detail)}</code>?</>
+    <>Use <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(externalAction.detail)}</code>?</>
   ) : (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-sm">{toolCall.toolName}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{toolCall.toolName}</code>?</>
   );
 
   const details = (
@@ -161,7 +161,7 @@ export const PermissionRequest = ({
   return (
     <div
       className={cn(
-        "not-prose my-1 w-full rounded-[10px] border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
+        "not-prose my-1 w-full rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
         className
       )}
       {...props}

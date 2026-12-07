@@ -88,7 +88,7 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
         <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1.5">
           {onRemove && (
             <button
-              className="inline-flex items-center justify-center rounded px-2.5 py-1 text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              className="inline-flex items-center justify-center rounded-xs px-2.5 py-1 text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10"
               onClick={onRemove}
               disabled={loading}
             >
@@ -96,7 +96,7 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
             </button>
           )}
           <button
-            className="inline-flex items-center justify-center rounded bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className="inline-flex items-center justify-center rounded-xs bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             disabled={!text.trim() || loading}
             onClick={() => void handleSubmit()}
           >

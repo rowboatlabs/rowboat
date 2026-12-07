@@ -40,7 +40,7 @@
 
 .spaces-navigation { background: var(--ground-soft); }
 
-.spaces-collection-filter { padding: 4px 8px; border-radius: 4px; font-size: var(--text-sm); color: var(--muted-foreground); cursor: pointer; }
+.spaces-collection-filter { padding: 4px 8px; border-radius: var(--radius-xs); font-size: var(--text-sm); color: var(--muted-foreground); cursor: pointer; }
 .spaces-collection-filter[aria-pressed="true"], .spaces-collection-filter:hover { color: var(--foreground); background: var(--accent); }
 .spaces-files-view { --spaces-pane-header: 40px; }
 .spaces-message-list { scroll-padding-block: 24px; }
@@ -87,7 +87,7 @@
    on focus with a faint ring; the asking state is in the Composer block below. */
 .spaces-composer-frame {
   border-color: color-mix(in srgb, var(--foreground) 14%, var(--background));
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   transition: border-color 180ms ease, box-shadow 220ms ease;
 }
 .spaces-composer-frame:focus-within {
@@ -146,7 +146,7 @@
 .spaces-reply-link {
   padding: 4px 10px 4px 4px;
   margin-left: -4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   transition: background-color 140ms ease, color 140ms ease;
 }
 .spaces-reply-link:hover { background: var(--accent); }
@@ -226,7 +226,7 @@
   height: 28px;
   padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   font-size: var(--text-sm);
   color: var(--muted-foreground);
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease;
@@ -307,7 +307,7 @@
   --graph-halo: color-mix(in srgb, var(--background) 82%, transparent);
 }
 .space-graph-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
-.space-graph-dot[data-type='thread'] { border-radius: 2px; }
+.space-graph-dot[data-type='thread'] { border-radius: var(--radius-2xs); }
 
 /* The Calendar tab (2026-11-28). The grid is FullCalendar's "classic" theme,
    which draws from a palette of custom properties. This is that palette in
@@ -376,7 +376,7 @@
 
 /* The Spaces rail floats the same way when docked (2026-11-13): the same
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
-.rowboat-floating-rail { box-shadow: var(--rowboat-shadow-soft); }
+.rowboat-floating-rail { box-shadow: var(--shadow-md); }
 
 /* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
    word: the colours are the stream's own (link, alert, the "you" amber, success)
@@ -409,7 +409,7 @@
 .spaces-canvas .spaces-navigation { background: transparent; }
 .spaces-sheet {
   margin: 8px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   overflow: hidden;
   background: var(--background);
   box-shadow: 0 0 0 1px var(--border), 0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
@@ -418,7 +418,7 @@
   margin: 18px var(--spaces-gutter) 0;
   --spaces-card-inset: 12px;
 }
-.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); border-radius: 10px; }
+.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); border-radius: var(--radius-lg); }
 /* The agents at work in a thread, at its end where the reply will land (2026-12-07): aligned with the messages. */
 .spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
 .spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
@@ -462,7 +462,7 @@
   z-index: 11;
   margin-bottom: 4px;
   padding: 6px var(--spaces-card-inset);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--muted);
   box-shadow: 0 -6px 0 6px var(--background);
 }
@@ -484,7 +484,7 @@
 .spaces-reply-header {
   margin: 10px 16px 6px;
   padding: 6px 10px 6px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--spaces-reply-tint);
   box-shadow: inset 3px 0 0 var(--stream-link);
 }

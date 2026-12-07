@@ -800,11 +800,11 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                         <img
                           src={toolkit.meta.logo}
                           alt=""
-                          className="size-7 rounded object-contain shrink-0"
+                          className="size-7 rounded-xs object-contain shrink-0"
                           onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
                         />
                       ) : (
-                        <div className="size-7 rounded bg-muted flex items-center justify-center shrink-0">
+                        <div className="size-7 rounded-xs bg-muted flex items-center justify-center shrink-0">
                           <Wrench className="size-3.5 text-muted-foreground" />
                         </div>
                       )}
@@ -1271,7 +1271,7 @@ function AgentStatusRow({
             ) : installed ? (
               <>
                 Run{' '}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{signInCommand}</code>{' '}
+                <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{signInCommand}</code>{' '}
                 in your terminal, then Re-check
               </>
             ) : email ? (
@@ -1419,8 +1419,8 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         <p>
           To set up an agent, click <strong className="text-foreground">Enable</strong> below to download
           it, then sign in by running{' '}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">claude login</code>{' '}
-          or <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">codex login</code>{' '}
+          <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">claude login</code>{' '}
+          or <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">codex login</code>{' '}
           in your terminal. You need a <strong className="text-foreground">Claude</strong> or{' '}
           <strong className="text-foreground">ChatGPT</strong> subscription — either one works, or both.
         </p>

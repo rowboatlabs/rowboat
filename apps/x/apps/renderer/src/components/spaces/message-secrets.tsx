@@ -99,7 +99,7 @@ export function DraftSecretChips({ secrets, readers, names, onRemove }: {
                 <KeyRound className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate font-mono">{s.name}</span>
                 <button type="button" onClick={() => onRemove(s)} aria-label={`Remove ${s.name}`}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    className="shrink-0 rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                     <XIcon className="size-3" />
                 </button>
             </span>
@@ -160,18 +160,18 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
             {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
             {reveal && (value === null ? (
                 <button type="button" onClick={() => void show()} aria-label={`Reveal ${name}`}
-                    className="inline-flex items-center gap-1 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    className="inline-flex items-center gap-1 rounded-xs px-1 text-muted-foreground hover:bg-accent hover:text-foreground">
                     {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
                     <span>Reveal</span>
                 </button>
             ) : (
                 <>
                     <button type="button" onClick={() => void copy()} aria-label={`Copy ${name}`}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                        className="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                         <Copy className="size-3" />
                     </button>
                     <button type="button" onClick={() => setValue(null)} aria-label={`Hide ${name}`}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                        className="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                         <EyeOff className="size-3" />
                     </button>
                 </>

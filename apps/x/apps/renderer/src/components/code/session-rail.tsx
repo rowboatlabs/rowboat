@@ -388,7 +388,7 @@ export function SessionRail({
                     <button
                       type="button"
                       onClick={() => toggleCollapsed(project.id)}
-                      className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:text-foreground"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground/70 hover:text-foreground"
                       aria-label={isCollapsed ? 'Expand project' : 'Collapse project'}
                     >
                       {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}

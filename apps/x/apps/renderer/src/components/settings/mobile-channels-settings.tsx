@@ -177,7 +177,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
 
         {config.whatsapp.enabled && wa?.state === "qr" && wa.qrDataUrl && (
           <div className="flex items-center gap-4 rounded-md border p-3">
-            <img src={wa.qrDataUrl} alt="WhatsApp pairing QR" className="size-40 rounded" />
+            <img src={wa.qrDataUrl} alt="WhatsApp pairing QR" className="size-40 rounded-xs" />
             <div className="text-sm text-muted-foreground space-y-1">
               <p className="font-medium text-foreground">Link Rowboat to WhatsApp</p>
               <p>1. Open WhatsApp on your phone</p>

@@ -404,14 +404,14 @@ function SyncStatusBar() {
                 {logEvents.map((event, idx) => (
                   <div
                     key={`${event.runId}-${event.ts}-${idx}`}
-                    className="flex items-start gap-2 rounded px-2 py-1 text-sm hover:bg-accent"
+                    className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
                   >
                     <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
                       {formatEventTime(event.ts)}
                     </span>
                     <span className="shrink-0">
                       <span className={cn(
-                        "inline-block rounded px-1 py-0.5 text-2xs font-medium leading-none",
+                        "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
                         event.level === 'error' ? "bg-destructive/15 text-destructive" :
                         event.level === 'warn' ? "bg-warning/15 text-warning" :
                         "bg-muted text-muted-foreground"

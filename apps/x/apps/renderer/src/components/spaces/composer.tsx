@@ -1005,7 +1005,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     keeps the typed draft — it just hides behind the bar above. */}
                 <div className={cn(recording && 'hidden')}>
                     {showCommands && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]">
+                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-lg">
                             {cmdCandidates.map((c, i) => (
                                 <button
                                     key={c.name}
@@ -1023,7 +1023,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         </div>
                     )}
                     {showChoices && (
-                        <div role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]">
+                        <div role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg">
                             {choices.map((c, i) => (
                                 <div key={c.key}>
                                     {c.section && c.section !== choices[i - 1]?.section && (
@@ -1049,7 +1049,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         </div>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-sm text-muted-foreground shadow-[var(--rowboat-shadow)]">
+                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-sm text-muted-foreground shadow-lg">
                             <span className="font-mono text-base font-medium text-foreground">/{activeCommand.name}</span>
                             {activeCommand.args && <span className="font-mono text-base"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
                         </div>
@@ -1109,7 +1109,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     {a.status === 'uploading' ? (
                                         <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
                                     ) : refs && a.hash && isImageMime(a.mime) ? (
-                                        <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded object-cover" />
+                                        <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
                                     ) : (
                                         <FileText className="size-3 shrink-0 text-muted-foreground" />
                                     )}
@@ -1119,7 +1119,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         type="button"
                                         onClick={() => removeAttachment(a.id)}
                                         aria-label={`Remove ${a.name}`}
-                                        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                        className="shrink-0 rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                                     >
                                         <XIcon className="size-3" />
                                     </button>
@@ -1307,7 +1307,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         type="button"
                                         title="Send later"
                                         disabled={busy || uploading}
-                                        className="inline-flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                                        className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                                     >
                                         <Clock className="size-4" />
                                     </button>
@@ -1327,7 +1327,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 onClick={startRecording}
                                 aria-label="Voice input"
                                 title="Voice input"
-                                className="inline-flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                                 <Mic className="size-4" />
                             </button>

@@ -52,7 +52,7 @@ export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archive
     }
 }
 
-const MENU_BUTTON = 'flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
+const MENU_BUTTON = 'flex size-5 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
 
 export interface ChartEditing {
     org: OrgWithSpaces

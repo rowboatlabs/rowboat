@@ -109,7 +109,7 @@ export function ScreenPointerOverlay() {
         />
         {state.label ? (
           <span
-            className="absolute whitespace-nowrap rounded-full border border-input bg-background/[0.92] text-foreground shadow-[var(--rowboat-shadow-soft)]"
+            className="absolute whitespace-nowrap rounded-full border border-input bg-background/[0.92] text-foreground shadow-md"
             style={{
               top: 0,
               ...(labelOnLeft ? { right: 22 } : { left: 22 }),

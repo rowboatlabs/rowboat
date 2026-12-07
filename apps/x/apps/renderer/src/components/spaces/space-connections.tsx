@@ -262,7 +262,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-base font-medium">{connection.name}</span>
                         <span className={cn(
-                            'shrink-0 rounded px-1.5 py-0.5 text-xs font-medium leading-none',
+                            'shrink-0 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-none',
                             connection.status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground',
                         )}>{connectionStatusLabel(connection)}</span>
                     </div>
@@ -586,7 +586,7 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                                 <label htmlFor={inputId} className="mb-1 block text-sm font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
                                 {field.kind === 'enum' ? (
                                     <select id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
-                                        className="h-8 w-full rounded-[10px] border border-transparent bg-muted px-2 text-base disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
+                                        className="h-8 w-full rounded-lg border border-transparent bg-muted px-2 text-base disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
                                         <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
                                         {(field.options ?? []).map((option, index) => <option key={index} value={String(index)}>{typeof option === 'string' ? option : JSON.stringify(option)}</option>)}
                                     </select>

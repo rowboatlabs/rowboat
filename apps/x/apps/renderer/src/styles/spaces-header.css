@@ -11,7 +11,7 @@
   min-width: 0;
   max-width: 320px;
   padding: 0 8px 0 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   transition: background-color 120ms ease;
 }
 .spaces-title-button:hover,
@@ -28,7 +28,7 @@
   flex-shrink: 0;
   gap: 2px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--muted);
 }
 .spaces-segmented-indicator {
@@ -36,7 +36,7 @@
   top: 3px;
   bottom: 3px;
   left: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--chip);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 0 0 1px var(--border);
   pointer-events: none;
@@ -55,7 +55,7 @@
   gap: 6px;
   height: 28px;
   padding: 0 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   white-space: nowrap;
   color: var(--muted-foreground);
@@ -92,7 +92,7 @@
   min-width: 32px;
   flex-shrink: 0;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   color: var(--muted-foreground);
   cursor: pointer;
@@ -122,7 +122,7 @@
   gap: 10px;
   min-height: 32px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   text-align: left;
   font-size: var(--text-sm);
   cursor: pointer;

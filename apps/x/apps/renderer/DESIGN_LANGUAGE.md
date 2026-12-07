@@ -91,9 +91,9 @@ writes a `dark:` variant for colour.
 | `chart-1` … `chart-5`, `--graph-*` | Data: chart series, the space graph's kinds of node |
 | `--stream-*` | Spaces' own dialect (§6, Spaces) |
 
-**Elevation**: `--rowboat-shadow` (popovers, menus) and `--rowboat-shadow-soft` (the
-composer, soft cards). A shadow of its own shape mixes `--shadow-color`, which stays
-black in the dark (the ink does not). **Bubble**: `--bubble` / `--bubble-foreground`, the user's chat
+**Elevation** is Tailwind's `shadow-*` names, set in the theme per appearance (§4). A
+shadow of its own shape mixes `--shadow-color`, which stays black in the dark (the ink
+does not). **Bubble**: `--bubble` / `--bubble-foreground`, the user's chat
 message.
 
 ### 1.3 Using it
@@ -173,15 +173,25 @@ Base-4 spacing scale: `2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64`.
 
 ### Radii
 
-| Token | Value | Used for |
-|---|---|---|
-| `r/xs` | 6px | Inline code chips, filetype badges |
-| `r/sm` | 8px | Buttons, nav row selection pill, popover rows |
-| `r/md` | 10px | Inputs, dropdown triggers, secondary chips |
-| `r/lg` | 14px | Settings group cards |
-| `r/xl` | 18px | Popovers, menus |
-| `r/2xl` | 24px | Composer, user bubble |
-| `r/full` | 999px | Send button, avatar, toggle, drag handle, scroll-to-bottom |
+Corners are Tailwind's `rounded-*` names, set in the theme (2026-12-07, "corners and
+shadows" in rowboat): every step a fixed offset from one base, `--radius`, so changing it
+makes the whole app rounder or squarer. CSS names a step with `var(--radius-md)`. The
+test fails on a radius written in px or rem, and on plain `rounded`, which is Tailwind's
+own fixed value: name `rounded-xs`.
+
+| Step | Used for |
+|---|---|
+| `rounded-2xs`, `rounded-xs` | Checkboxes, tiny chips, inline code, keycaps |
+| `rounded-sm` | Small controls, filetype badges |
+| `rounded-md` | Buttons, nav row selection pill, menu rows. The most common step |
+| `rounded-lg` | Inputs, dropdown triggers, cards in a list |
+| `rounded-xl` | Settings group cards, the Spaces sheet |
+| `rounded-2xl` | Popovers, menus, dialogs |
+| `rounded-3xl`, `rounded-4xl` | The composer, the user's bubble |
+| `rounded-full` | Avatars, toggles, pills, the send button |
+
+A corner inside another, inset by a padding, may be `calc(var(--radius-lg) - 4px)` so
+the two curves stay concentric.
 
 ### Key metrics
 
@@ -199,10 +209,23 @@ Base-4 spacing scale: `2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64`.
 
 ## 4. Elevation
 
-Borders do the everyday separating; shadows are reserved for floating things:
-`--rowboat-shadow` for popovers and menus, `--rowboat-shadow-soft` for the composer and
-the scroll-to-bottom button. Each is a hairline ring plus a blur, deeper in the dark.
+Borders do the everyday separating; shadows are reserved for things that lift or float.
+They are Tailwind's `shadow-*` names, set in the theme for each appearance (deeper in the
+dark), and CSS names them the same way, `var(--shadow-lg)`. The test fails on plain
+`shadow`, Tailwind's own fixed value: name `shadow-sm`.
+
+| Step | Used for |
+|---|---|
+| `shadow-2xs`, `shadow-xs` | A hairline lift: a toggle's knob, a chip on a track |
+| `shadow-sm` | A small lift: a selected tab, a card that can be dragged |
+| `shadow-md` | The composer, soft cards, the scroll-to-bottom button |
+| `shadow-lg` | What floats over the page: popovers, menus, toasts |
+| `shadow-xl`, `shadow-2xl` | Dialogs and sheets |
+
+From `md` up each carries a hairline ring, so a floating surface needs no border.
 Settings cards and the environment panel's neighbors get **no** shadow — hairline only.
+Inset rings and focus halos are borders, not elevation; they stay `box-shadow` of their
+own shape.
 
 ---
 
@@ -230,7 +253,7 @@ Settings cards and the environment panel's neighbors get **no** shadow — hairl
 | Outline / dropdown | `raised` fill, `input`, radius 10, h32, chevron 16px `muted-foreground` at right. ("Cursor ⌄", "Auto detect ⌄") |
 | Ghost | Text 14/400 `ink-secondary` + optional icon, transparent, radius 8. Hover: `accent`. ("Share", "Ask for approval") |
 | Icon | 32×32, radius 8, icon 18px `ink-secondary`. Hover: `accent` |
-| Floating circle | 36px, `raised`, `--rowboat-shadow-soft`, icon 18px `ink-secondary`. (scroll-to-bottom) |
+| Floating circle | 36px, `raised`, `shadow-md`, icon 18px `ink-secondary`. (scroll-to-bottom) |
 
 ### Inputs
 
@@ -247,7 +270,7 @@ Settings cards and the environment panel's neighbors get **no** shadow — hairl
 
 ### Popover / menu (Environment, Outputs)
 
-`raised`, radius 18, `--rowboat-shadow`, padding 8. Header row: Headline 15/600 with trailing 18px "+" icon button. Rows: h40 radius 8, 18px icon `ink-secondary`, UI label, trailing value/chevron `muted-foreground`. Disabled row: everything `ink-faint`. Section split by 8px gap, not rules.
+`raised`, `rounded-2xl`, `shadow-lg`, padding 8. Header row: Headline 15/600 with trailing 18px "+" icon button. Rows: h40 radius 8, 18px icon `ink-secondary`, UI label, trailing value/chevron `muted-foreground`. Disabled row: everything `ink-faint`. Section split by 8px gap, not rules.
 
 ### Panel list (Review / Terminal / Browser…)
 
@@ -296,7 +319,7 @@ Anatomy rules:
   radius 4, padding 1px 3px, weight 500. Broadcasts (`@here`) and mentions of
   *you* use the amber wash. Mentions are references, not links — no underline.
 - **Links**: `--stream-link` (not the app-wide blue), no underline, hover underline.
-- **Hover toolbar**: `raised` + ring-in-shadow (`--rowboat-shadow-soft`), radius 10,
+- **Hover toolbar**: `raised` + ring-in-shadow (`shadow-md`), radius 10,
   28px icon buttons, 16px icons at `ink-secondary` — react, reply in thread,
   share, more. Appears on row hover, floats at the row's top-right.
 - **Reactions**: bordered pills — white (`background`) with a visible `input`

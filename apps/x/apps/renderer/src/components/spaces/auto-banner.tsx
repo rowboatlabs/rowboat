@@ -64,7 +64,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                     onClick={onDismiss}
                     aria-label={dismissTitle}
                     title={dismissTitle}
-                    className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                     <XIcon className="size-3.5" />
                 </button>

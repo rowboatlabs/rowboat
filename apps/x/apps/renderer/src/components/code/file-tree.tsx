@@ -74,7 +74,7 @@ export function CodeFileTree({
                 <button
                   type="button"
                   onClick={() => toggleDir(childPath)}
-                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted"
+                  className="flex w-full items-center gap-1.5 rounded-xs px-2 py-1 text-left text-sm hover:bg-muted"
                   style={{ paddingLeft: depth * 12 + 8 }}
                 >
                   {isOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
@@ -99,7 +99,7 @@ export function CodeFileTree({
               type="button"
               onClick={() => onSelectFile(childPath)}
               className={cn(
-                'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted',
+                'flex w-full items-center gap-1.5 rounded-xs px-2 py-1 text-left text-sm hover:bg-muted',
                 selectedPath === childPath && 'bg-muted font-medium',
               )}
               style={{ paddingLeft: depth * 12 + 22 }}

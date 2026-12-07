@@ -93,7 +93,7 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
     const more = entry.attendees.length - 1
     return (
         <span data-entry={entry.id} className="space-calendar-event">
-            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-[3px] text-2xs" />
+            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-xs text-2xs" />
             {more > 0 && <span className="space-calendar-event-more">+{more}</span>}
             {/* The week and day views say the hour in their gutter; in a narrow column the chip's own "9 AM" cost a third of the title. */}
             {!info.event.allDay && info.event.start && info.isStart && !info.view.type.startsWith('timeGrid') && <span className="space-calendar-event-time">{shortTime(info.event.start)}</span>}

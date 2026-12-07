@@ -118,7 +118,7 @@ function RenameInput({ value, label, className, onDone }: { value: string; label
                 if (event.key === 'Enter') finish(event.currentTarget.value)
                 if (event.key === 'Escape') finish(null)
             }}
-            className={cn('relative z-10 min-w-0 flex-1 rounded border border-[var(--stream-link)] bg-background px-1 outline-none', className)} />
+            className={cn('relative z-10 min-w-0 flex-1 rounded-xs border border-[var(--stream-link)] bg-background px-1 outline-none', className)} />
     )
 }
 
@@ -322,7 +322,7 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
 
 /** A small label beside a title or a name: "DRI", "Agent". */
 export function ChartTag({ children, className, ...rest }: { children: ReactNode; className?: string } & Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
-    return <span {...rest} className={cn('shrink-0 rounded bg-muted px-1 py-px text-2xs font-medium leading-4 text-muted-foreground', className)}>{children}</span>
+    return <span {...rest} className={cn('shrink-0 rounded-xs bg-muted px-1 py-px text-2xs font-medium leading-4 text-muted-foreground', className)}>{children}</span>
 }
 
 /** Who holds a position: their face and name, with "Agent" for an agent, or "Open". */
@@ -384,7 +384,7 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
                     <RenameInput value={position.title} label="Position title" className="text-sm font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
                 ) : (
                     <button type="button" onClick={() => view.onOpenPosition(position.id)} onDoubleClick={edit ? () => edit.onStartRename(position.id) : undefined}
-                        className="space-chart-open min-w-0 truncate text-left text-sm font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-[10px]">
+                        className="space-chart-open min-w-0 truncate text-left text-sm font-semibold leading-5 outline-none after:absolute after:inset-0 after:rounded-lg">
                         {position.title}
                     </button>
                 )}
@@ -496,7 +496,7 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
     }, [position.title, editing, reveal])
     const folding = below > 0 ? (
         <button type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${position.title}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(position.id)}
-            className="relative z-10 -ml-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
+            className="relative z-10 -ml-1 flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)]">
             {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </button>
     ) : undefined

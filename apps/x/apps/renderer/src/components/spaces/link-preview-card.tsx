@@ -74,7 +74,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
             <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
                 <div className="flex items-center gap-1.5">
                     {preview.favicon && !faviconFailed ? (
-                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-3.5 shrink-0 rounded-[3px]" />
+                        <img src={preview.favicon} alt="" onError={() => setFaviconFailed(true)} className="size-3.5 shrink-0 rounded-xs" />
                     ) : (
                         <Globe className="size-3.5 shrink-0 text-muted-foreground" />
                     )}

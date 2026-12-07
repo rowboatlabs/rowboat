@@ -314,7 +314,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                             <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
                                             {writable && (
-                                                <button type="button" aria-label={`Remove ${o.title}`} className="ml-auto shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                                                <button type="button" aria-label={`Remove ${o.title}`} className="ml-auto shrink-0 rounded-xs p-1 text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                                                     onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X className="size-3.5" /></button>
                                             )}
                                         </li>

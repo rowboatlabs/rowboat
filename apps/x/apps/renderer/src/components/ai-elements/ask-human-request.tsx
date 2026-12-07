@@ -20,7 +20,7 @@ const CHOICE_ROW_CLASS =
 const LetterChip = ({ char, active, selected }: { char: string; active?: boolean; selected?: boolean }) => (
   <kbd
     className={cn(
-      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border font-mono text-xs transition-colors",
+      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-sm border font-mono text-xs transition-colors",
       selected
         ? "border-primary bg-primary text-primary-foreground"
         : active

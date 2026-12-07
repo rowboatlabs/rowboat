@@ -344,7 +344,7 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             {trail.length > 0 && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />Back</Button>}
             <Button variant="ghost" size="sm" onClick={() => onFocus(null)}>Show all</Button>
         </div>}
-        {tip && <div role="tooltip" className="pointer-events-none absolute z-10 max-w-72 rounded-lg border border-border bg-background px-3 py-2 shadow-[var(--rowboat-shadow-soft)]" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
+        {tip && <div role="tooltip" className="pointer-events-none absolute z-10 max-w-72 rounded-lg border border-border bg-background px-3 py-2 shadow-md" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
         <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-140px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-sm text-muted-foreground" style={{ background: 'var(--graph-halo)' }}>
             {(['person', 'agent', 'topic', 'reference', 'thread'] as const).map((type) => <span key={type} className="inline-flex items-center gap-1.5"><Dot type={type} />{TYPE_LABEL[type]}</span>)}
         </div>

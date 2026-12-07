@@ -215,7 +215,7 @@ function BrowserScreenSharePickerDialog({
               : 'border-border hover:bg-accent/50',
           )}
         >
-          <div className="flex h-20 items-center justify-center overflow-hidden rounded bg-muted">
+          <div className="flex h-20 items-center justify-center overflow-hidden rounded-xs bg-muted">
             {source.thumbnailDataUrl ? (
               <img
                 src={source.thumbnailDataUrl}

@@ -481,7 +481,7 @@ export function PromptInputAttachment({
           {...props}
         >
           <div className="relative size-5 shrink-0">
-            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0">
+            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded-xs bg-background transition-opacity group-hover:opacity-0">
               {isImage ? (
                 <img
                   alt={filename || "attachment"}
@@ -498,7 +498,7 @@ export function PromptInputAttachment({
             </div>
             <Button
               aria-label="Remove attachment"
-              className="absolute inset-0 size-5 cursor-pointer rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
+              className="absolute inset-0 size-5 cursor-pointer rounded-xs p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
               onClick={(e) => {
                 e.stopPropagation();
                 attachments.remove(data.id);
@@ -1314,7 +1314,7 @@ export const PromptInputTextarea = ({
             segment.highlighted ? (
               <span
                 key={`mention-${index}`}
-                className="rounded bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_15%,transparent),-3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_-2px_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_2px_0_color-mix(in_srgb,var(--primary)_20%,transparent)]"
+                className="rounded-xs bg-primary/20 text-transparent [box-decoration-break:clone] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_15%,transparent),-3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),3px_0_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_-2px_0_color-mix(in_srgb,var(--primary)_20%,transparent),0_2px_0_color-mix(in_srgb,var(--primary)_20%,transparent)]"
               >
                 {segment.text}
               </span>

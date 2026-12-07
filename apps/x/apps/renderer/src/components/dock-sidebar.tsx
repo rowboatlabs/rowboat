@@ -501,14 +501,14 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
           {logEvents.map((event, idx) => (
             <div
               key={`${event.runId}-${event.ts}-${idx}`}
-              className="flex items-start gap-2 rounded px-2 py-1 text-sm hover:bg-accent"
+              className="flex items-start gap-2 rounded-xs px-2 py-1 text-sm hover:bg-accent"
             >
               <span className="shrink-0 text-2xs leading-4 text-muted-foreground/70">
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
                 <span className={cn(
-                  "inline-block rounded px-1 py-0.5 text-2xs font-medium leading-none",
+                  "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
                   event.level === 'error' ? "bg-destructive/15 text-destructive" :
                   event.level === 'warn' ? "bg-warning/15 text-warning" :
                   "bg-muted text-muted-foreground"
@@ -1274,7 +1274,7 @@ export function DockSidebar({
             )))}
             {orgs.flatMap((org) => org.directs.map((dm) => (
               <ContextMenuItem key={`${org.id}/${dm.id}`} onClick={() => onOpenSpace?.(org.id, dm.id)}>
-                <MemberAvatar orgId={org.id} avatarUrl={profileRosters.get(org.id)?.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={spaceDisplayName(org, dm)} size="sm" className="mr-2 size-3.5 rounded-[3px] text-2xs" />
+                <MemberAvatar orgId={org.id} avatarUrl={profileRosters.get(org.id)?.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={spaceDisplayName(org, dm)} size="sm" className="mr-2 size-3.5 rounded-xs text-2xs" />
                 <span className="truncate">{spaceDisplayName(org, dm)}</span>
                 {orgs.length > 1 && <span className="ml-2 truncate text-sm text-muted-foreground">{org.name}</span>}
               </ContextMenuItem>
@@ -1706,7 +1706,7 @@ function ChatsFlyout({
         recentChats.map((chat) => (
           <div key={chat.id} className="group/chat-row relative">
             {renamingChatId === chat.id ? (
-              <div className="flex h-9 items-center gap-2.5 rounded-[9px] px-2.5">
+              <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                 <input
                   autoFocus
@@ -1738,7 +1738,7 @@ function ChatsFlyout({
                   <button
                     type="button"
                     onClick={() => onOpenRun?.(chat.id)}
-                    className="flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-sm text-foreground/90 hover:bg-accent"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground/90 hover:bg-accent"
                   >
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
@@ -1754,7 +1754,7 @@ function ChatsFlyout({
                         type="button"
                         aria-label="Chat options"
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
+                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
                       >
                         <MoreVertical className="size-4" />
                       </button>
@@ -1794,7 +1794,7 @@ function ChatsFlyout({
         <button
           type="button"
           onClick={onOpenChatHistory}
-          className="flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <ArrowUpRight className="size-4 shrink-0" />
           View all
@@ -1962,7 +1962,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
 
   return (
     <>
-      <div className="group/org flex h-8 items-center gap-1.5 rounded-[9px] px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
+      <div className="group/org flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground" title={`You are ${org.memberId}`}>
         <OrgMonogram org={org} size="sm" />
         <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
@@ -1990,7 +1990,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             <button
               type="button"
               aria-label="Server options"
-              className="flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
+              className="flex size-5 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
             >
               <MoreVertical className="size-3.5" />
             </button>
@@ -2022,7 +2022,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             type="button"
             onClick={() => onOpenActivity(org.id)}
             className={cn(
-              'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
               active && 'bg-sidebar-accent',
             )}
           >
@@ -2062,7 +2062,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
                 type="button"
                 onClick={() => onOpenSpace(org.id, space.id)}
                 className={cn(
-                  'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+                  'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
                   active && 'bg-sidebar-accent',
                 )}
               >
@@ -2087,7 +2087,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex w-full items-center gap-2 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Create the first space</span>
@@ -2111,11 +2111,11 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             onClick={() => onOpenSpace(org.id, dm.id)}
             onMouseEnter={() => prefetchStream(org.id, dm.id)}
             className={cn(
-              'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
               active && 'bg-sidebar-accent',
             )}
           >
-            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-[3px] text-2xs" />
+            <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-xs text-2xs" />
             <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>
               {label}
               {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
@@ -2132,11 +2132,11 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             ? `Notes to self need a newer server — ${org.name} hasn't been updated yet`
             : 'Notes to self — only you (and your agent) can see this'}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+            'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
             selfUnsupported && 'opacity-50',
           )}
         >
-          <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-[3px] text-2xs" />
+          <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-xs text-2xs" />
           <span className="min-w-0 flex-1 truncate">{selfName}<span className="ml-1.5 font-normal text-muted-foreground">you</span></span>
         </button>
       )}
@@ -2144,7 +2144,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         <button
           type="button"
           onClick={() => setNewDirectOpen(true)}
-          className="flex w-full items-center gap-2 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">New message</span>

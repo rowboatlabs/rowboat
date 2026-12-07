@@ -65,7 +65,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                                             <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.spaceId, task.id)}
                                                 // Yours to check, not to do: the one kind of row here that is not assigned to you.
                                                 lead={task.status === 'in_review' && task.reviewer === org.memberId && task.assignee !== org.memberId
-                                                    ? <span className="shrink-0 whitespace-nowrap rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">To review</span> : undefined} />
+                                                    ? <span className="shrink-0 whitespace-nowrap rounded-xs bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-xs font-medium text-[var(--stream-you-ink)]">To review</span> : undefined} />
                                         ))}
                                     </ul>
                                 </section>

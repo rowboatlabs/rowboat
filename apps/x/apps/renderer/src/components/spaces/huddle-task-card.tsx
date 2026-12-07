@@ -51,7 +51,7 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
     const current = progress.kind === 'working' || progress.kind === 'needs' ? progress.current : null
 
     return (
-        <section aria-label="Huddle tasks" style={huddleAccent(agentId)} className="huddle-agent mt-2 max-w-[560px] rounded-[22px] bg-card px-[18px] pb-2 pt-5 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+        <section aria-label="Huddle tasks" style={huddleAccent(agentId)} className="huddle-agent mt-2 max-w-[560px] rounded-3xl bg-card px-[18px] pb-2 pt-5 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
             <div className="flex items-start gap-3.5">
                 <HuddleOrb
                     id={agentId}

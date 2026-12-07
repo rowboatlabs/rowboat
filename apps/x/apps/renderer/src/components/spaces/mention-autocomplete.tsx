@@ -286,7 +286,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
             // rewrites them: this object is value-identical on every render,
             // so the style diff is empty and the imperative values stand.
             style={{ position: 'fixed', visibility: 'hidden' }}
-            className="z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]"
+            className="z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg"
         >
             {candidates.map((c, i) => (
                 <button

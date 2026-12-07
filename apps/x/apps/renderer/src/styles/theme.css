@@ -1,6 +1,7 @@
 /*
- * The theme (2026-12-07, "consistent-ui" in rowboat): every colour, font and
- * font size the renderer draws is set here and nowhere else. A component
+ * The theme (2026-12-07, "consistent-ui" in rowboat): every colour, font,
+ * font size, corner and shadow the renderer draws is set here and nowhere
+ * else. A component
  * names a role (bg-muted, text-success, text-xs, var(--ground)), never a
  * value, so a new look is an edit to this file. src/theme.test.ts fails on a
  * literal colour or size anywhere else. How to use it: DESIGN_LANGUAGE.md, "The theme".
@@ -111,11 +112,18 @@
   --file-audio: oklch(66.7% 0.295 322.15);
   --file-video: oklch(60.6% 0.25 292.717);
 
-  /* Elevation: floating things (menus, popovers) and soft cards. A shadow of
-     its own shape mixes --shadow-color, which stays black in the dark. */
+  /* Elevation, lowest first: a hairline lift, a small lift, a soft card or
+     the composer (md), what floats over the page, menus and popovers (lg), and
+     dialogs (xl, 2xl). Tailwind's shadow-* names read these. A shadow of its
+     own shape mixes --shadow-color, which stays black in the dark. */
   --shadow-color: #000000;
-  --rowboat-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.05);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --elevation-2xs: 0 1px 0 rgba(0, 0, 0, 0.05);
+  --elevation-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --elevation-sm: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  --elevation-md: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --elevation-lg: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.05);
+  --elevation-xl: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --elevation-2xl: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 25px 50px -12px rgba(0, 0, 0, 0.25);
 }
 
 .dark {
@@ -195,8 +203,14 @@
   --file-video: oklch(60.6% 0.25 292.717);
 
   --shadow-color: #000000;
-  --rowboat-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
+  /* In the dark a lift needs a deeper shadow, and a light hairline to read. */
+  --elevation-2xs: 0 1px 0 rgba(0, 0, 0, 0.3);
+  --elevation-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --elevation-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px -1px rgba(0, 0, 0, 0.4);
+  --elevation-md: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --elevation-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --elevation-xl: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+  --elevation-2xl: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 25px 50px -12px rgba(0, 0, 0, 0.6);
 }
 
 /* 2. Roles every appearance shares ----------------------------------------- */
@@ -207,7 +221,15 @@
 :root,
 .light,
 .dark {
-  --radius: 0.625rem; /* 10px — shadcn xl→18 popovers, 2xl→24 composer */
+  /* The shadow-* names as plain properties too, so CSS can name them and a
+     subtree in the other appearance gets that appearance's elevation. */
+  --shadow-2xs: var(--elevation-2xs);
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-xl: var(--elevation-xl);
+  --shadow-2xl: var(--elevation-2xl);
 
   /* The system font is the identity: SF Pro on macOS. Nothing loads a
      webfont. Plain properties, so CSS outside Tailwind can read them too. */
@@ -291,10 +313,15 @@ html {
   --text-9xl--line-height: 1;
 }
 
-@theme inline {
-  --font-sans: var(--font-ui);
-  --font-mono: var(--font-code);
-
+/* The corner scale (2026-12-07, "corners and shadows" in rowboat): Tailwind's
+   rounded-* names, every step a fixed offset from one base, so changing
+   --radius makes the whole app rounder or squarer. Plain `rounded` is
+   Tailwind's own fixed 4px and is not used; name rounded-xs. A corner inset
+   inside another may still be calc(var(--radius-lg) - 4px). */
+@theme static {
+  --radius: 10px;
+  --radius-2xs: calc(var(--radius) - 8px);
+  --radius-xs: calc(var(--radius) - 6px);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -302,6 +329,19 @@ html {
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+}
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+
+  --shadow-2xs: var(--elevation-2xs);
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-xl: var(--elevation-xl);
+  --shadow-2xl: var(--elevation-2xl);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

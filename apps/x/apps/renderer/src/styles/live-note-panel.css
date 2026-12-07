@@ -41,7 +41,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--track-accent) 15%, transparent);
   color: var(--track-accent);
   flex-shrink: 0;
@@ -171,7 +171,7 @@
   color: var(--track-accent);
   padding: 12px 14px;
   background: color-mix(in srgb, var(--track-accent) 10%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border-left: 3px solid var(--track-accent);
 }
 
@@ -201,7 +201,7 @@
   font-size: var(--text-sm);
   padding: 1px 6px;
   background: var(--muted);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 
 /* Advanced / raw YAML disclosure */
@@ -273,7 +273,7 @@
   padding: 12px;
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--destructive) 25%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   font-weight: 500;
   flex-wrap: wrap;
@@ -289,7 +289,7 @@
 .track-modal-error {
   margin: 0 20px 14px 20px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--destructive) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--destructive) 25%, transparent);
   color: var(--destructive);
@@ -331,7 +331,7 @@
   flex-direction: column;
   background: var(--background);
   border-left: 1px solid var(--border);
-  box-shadow: var(--rowboat-shadow-soft);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
 }
 
@@ -350,7 +350,7 @@
   border: none;
   cursor: pointer;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -414,7 +414,7 @@
   background: var(--background);
   border: 1px solid var(--border);
   border-left: 3px solid var(--track-accent);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s ease;

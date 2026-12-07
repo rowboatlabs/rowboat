@@ -345,7 +345,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
                         <span className="truncate text-sm font-medium">{mark(t.topic.title)}</span>
-                        {t.topic.archived && <span className="shrink-0 rounded bg-muted px-1 text-2xs text-muted-foreground">archived</span>}
+                        {t.topic.archived && <span className="shrink-0 rounded-xs bg-muted px-1 text-2xs text-muted-foreground">archived</span>}
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
                     </span>
                 </span>
@@ -445,7 +445,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     spellCheck={false}
                     className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
                 />
-                {!focused && <kbd className="rounded border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
+                {!focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
             </label>
             {open && (sections.length > 0 || status) && (
                 // Spaces redesign (2026-10-21): the box sits at the header's right edge now,

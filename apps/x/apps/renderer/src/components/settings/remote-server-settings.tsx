@@ -80,7 +80,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
     return (
       <div className="space-y-2">
         <div className="text-base">
-          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
+          Connected to <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
         </div>
         <p className="text-sm text-muted-foreground">
           This connection is set by environment variables (ROWBOAT_REMOTE_SERVER), so it
@@ -94,7 +94,7 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
     return (
       <div className="space-y-3">
         <div className="text-base">
-          Connected to <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
+          Connected to <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-sm">{info.url}</code>
         </div>
         <p className="text-sm text-muted-foreground">
           Your chats, notes, and connectors live on that machine. Disconnect to go back

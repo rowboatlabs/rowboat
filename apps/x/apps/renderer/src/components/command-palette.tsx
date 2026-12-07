@@ -819,7 +819,7 @@ function PaletteRow({ row, onSelect }: { row: Row; onSelect: (row: Row) => void 
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground">
+    <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground">
       {children}
     </kbd>
   )

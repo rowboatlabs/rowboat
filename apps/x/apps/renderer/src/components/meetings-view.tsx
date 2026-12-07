@@ -813,7 +813,7 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
 
 function NowBadge() {
   return (
-    <span className="shrink-0 rounded bg-success px-1.5 py-px text-2xs font-bold leading-[1.5] text-on-color">
+    <span className="shrink-0 rounded-xs bg-success px-1.5 py-px text-2xs font-bold leading-[1.5] text-on-color">
       Now
     </span>
   )
@@ -1093,7 +1093,7 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
             <div
               ref={menuRef}
               style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 60 }}
-              className="min-w-36 overflow-hidden rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
+              className="min-w-36 overflow-hidden rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
             >
               <button
                 type="button"

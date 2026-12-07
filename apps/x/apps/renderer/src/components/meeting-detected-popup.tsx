@@ -118,7 +118,7 @@ export function MeetingDetectedPopup() {
   const popup = (
     <div
       className={`dark group relative flex items-center gap-3 pl-4 pr-2 bg-background overflow-hidden ${
-        isPreview ? 'rounded-xl shadow-[var(--rowboat-shadow)]' : 'h-screen w-screen'
+        isPreview ? 'rounded-xl shadow-lg' : 'h-screen w-screen'
       }`}
       style={isPreview ? { width: 376, height: 48 } : undefined}
       onMouseEnter={() => { hoveredRef.current = true }}

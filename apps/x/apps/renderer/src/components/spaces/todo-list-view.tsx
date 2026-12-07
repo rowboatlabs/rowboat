@@ -213,7 +213,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                             role="radio"
                             aria-checked={view === value}
                             onClick={() => setView(value)}
-                            className={cn('inline-flex items-center gap-1 rounded px-2 py-1', view === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                            className={cn('inline-flex items-center gap-1 rounded-xs px-2 py-1', view === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
                         >
                             <Icon className="size-3.5" /> {label}
                         </button>
@@ -362,7 +362,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
     const [renaming, setRenaming] = useState(false)
     const [adding, setAdding] = useState(false)
     const board = view === 'board'
-    const line = <div className="mx-2 h-0.5 rounded bg-primary" />
+    const line = <div className="mx-2 h-0.5 rounded-xs bg-primary" />
     const commitRename = (value: string) => {
         setRenaming(false)
         if (value.trim() && value.trim() !== section.title) onApply(renameSection(ref, value))
@@ -403,7 +403,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 {writable && index > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`${section.title} options`} className="inline-flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
+                            <button type="button" aria-label={`${section.title} options`} className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
                                 <MoreHorizontal className="size-3.5" />
                             </button>
                         </DropdownMenuTrigger>
@@ -542,7 +542,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <button type="button" aria-label="Item options" className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
+                    'inline-flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
                     board && 'absolute right-1 top-1 bg-background',
                 )}>
                     <MoreHorizontal className="size-3.5" />
@@ -634,7 +634,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             aria-label={open ? 'Hide details' : 'Show details'}
                             title={open ? 'Hide details' : 'Show details'}
                             onClick={() => setOpen(!open)}
-                            className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                             <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
                         </button>
@@ -766,7 +766,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             {writable && sections.length > 0 ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button type="button" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 rounded px-1 font-medium text-foreground hover:bg-accent">
+                                        <button type="button" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 rounded-xs px-1 font-medium text-foreground hover:bg-accent">
                                             {sectionTitle} <ChevronDown className="size-3.5" />
                                         </button>
                                     </DropdownMenuTrigger>
@@ -795,7 +795,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                     <div className="mb-1.5 flex items-center gap-2">
                         <h4 className="flex-1 text-base font-semibold">Details</h4>
                         {writable && details && !editingDetails && (
-                            <button type="button" onClick={() => setEditingDetails(true)} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+                            <button type="button" onClick={() => setEditingDetails(true)} className="inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
                                 <Pencil className="size-3" /> Edit
                             </button>
                         )}
@@ -861,7 +861,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                     title={assignee ? `Assigned to ${name}` : 'Assign'}
                     aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
                     className={cn(
-                        'inline-flex shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground',
+                        'inline-flex shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground',
                         labelled ? 'gap-2 px-1.5 py-1 -mx-1.5 hover:bg-accent'
                             : assignee ? '' : 'size-6 opacity-0 hover:bg-accent focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
                     )}
