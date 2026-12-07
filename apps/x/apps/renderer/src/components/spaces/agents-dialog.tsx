@@ -136,7 +136,7 @@ function PathRow({ icon, title, note, logos = [], more, onClick }: {
         <button
             type="button"
             onClick={onClick}
-            className="group flex w-full items-center gap-4 rounded-lg border border-black/[0.07] bg-[#f7f7f7] px-4 py-3.5 text-left transition-colors hover:border-black/[0.14] hover:bg-[#f1f1f1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [.dark_&]:border-white/[0.08] [.dark_&]:bg-white/[0.03] [.dark_&]:hover:bg-white/[0.06]"
+            className="group flex w-full items-center gap-4 rounded-lg border border-border bg-fill-soft px-4 py-3.5 text-left transition-colors hover:border-input hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
         >
             <span className="shrink-0 text-foreground/80">{icon}</span>
             <span className="min-w-0 flex-1">
@@ -148,7 +148,7 @@ function PathRow({ icon, title, note, logos = [], more, onClick }: {
                 {logos.map((logo, i) => (
                     <span
                         key={i}
-                        className="-ml-1.5 flex size-6 items-center justify-center rounded-md bg-white p-[3px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)] ring-2 ring-[#f7f7f7] transition-colors group-hover:ring-[#f1f1f1] [.dark_&]:bg-neutral-800 [.dark_&]:ring-background [.dark_&]:group-hover:ring-background"
+                        className="-ml-1.5 flex size-6 items-center justify-center rounded-md bg-raised p-[3px] shadow-[0_0_0_1px_var(--border)] ring-2 ring-fill-soft transition-colors group-hover:ring-muted"
                     >
                         <AgentLogo logo={logo} className="size-full rounded-[3px] object-contain" />
                     </span>

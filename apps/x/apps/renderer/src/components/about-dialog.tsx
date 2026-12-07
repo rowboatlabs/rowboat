@@ -57,7 +57,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
     const version = status.newVersion?.replace(/^v/, "")
     return (
       <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
-        <span className="size-2.5 shrink-0 rounded-full bg-[var(--rowboat-attention)]" aria-hidden />
+        <span className="size-2.5 shrink-0 rounded-full bg-destructive" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Update ready</p>
           <p className="truncate text-xs text-muted-foreground">
@@ -119,7 +119,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
 
   return (
     <div className="flex min-h-14 items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-2.5">
-      <CheckCircle2 className="size-4 shrink-0 text-[var(--rowboat-success)]" />
+      <CheckCircle2 className="size-4 shrink-0 text-success" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">You’re up to date</p>
         <p className="truncate text-xs text-muted-foreground">{lastChecked}</p>

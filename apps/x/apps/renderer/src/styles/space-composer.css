@@ -84,7 +84,7 @@
   padding: 1px 4px;
   border-radius: 3px;
   background: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
   font-size: 0.8125rem;
 }
 

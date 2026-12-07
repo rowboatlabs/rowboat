@@ -89,13 +89,13 @@ function getInitial(from?: string): string {
   return (extractName(from)[0] || '?').toUpperCase()
 }
 
-const AVATAR_COLORS = ['#1a73e8', '#e8453c', '#34a853', '#8430ce', '#f29900', '#00796b', '#c62828', '#1565c0']
-
+// One of the theme's eight identity hues per sender, by hash (2026-12-07,
+// consistent-ui theme); the notes email block picks the same way.
 function avatarColor(from?: string): string {
   const value = from || 'unknown'
   let hash = 0
   for (let i = 0; i < value.length; i += 1) hash = (hash * 31 + value.charCodeAt(i)) >>> 0
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]
+  return `var(--identity-${(hash % 8) + 1})`
 }
 
 function latestMessage(thread: GmailThread): GmailThreadMessage | undefined {
@@ -409,6 +409,27 @@ function plainTextToHtml(text: string): string {
     .join('')
 }
 
+// The email renders in its own document, which inherits none of the app's CSS
+// variables: resolve the theme's roles for the appearance the email is drawn
+// in and write them in (2026-12-07, consistent-ui theme). A probe carrying the
+// appearance's class resolves that palette even when the window is the other.
+function emailRoles(appearance: 'light' | 'dark') {
+  const probe = document.createElement('div')
+  probe.className = appearance
+  probe.hidden = true
+  document.body.append(probe)
+  const style = getComputedStyle(probe)
+  const role = (name: string) => style.getPropertyValue(name).trim()
+  const roles = {
+    body: role('--foreground'),
+    link: role('--link'),
+    quoteBorder: role('--border'),
+    quote: role('--ink-secondary'),
+  }
+  probe.remove()
+  return roles
+}
+
 function buildEmailDocument(
   html: string,
   opts: { theme: 'light' | 'dark'; adaptToTheme: boolean },
@@ -418,10 +439,7 @@ function buildEmailDocument(
   // theme — otherwise Chromium paints the canvas dark under emails that
   // assume a white background.
   const colorScheme = useDark ? 'light dark' : 'light'
-  const bodyColor = useDark ? '#d4d4d8' : '#202124'
-  const linkColor = useDark ? '#a78bfa' : '#1a73e8'
-  const quoteBorder = useDark ? '#2e2e35' : '#dadce0'
-  const quoteColor = useDark ? '#71717a' : '#5f6368'
+  const { body: bodyColor, link: linkColor, quoteBorder, quote: quoteColor } = emailRoles(useDark ? 'dark' : 'light')
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -817,12 +835,6 @@ function formatContactToken(c: ContactSuggestion): string {
   return c.name ? `${c.name} <${c.email}>` : c.email
 }
 
-// Stable hue per email so the avatar circle keeps a consistent color.
-function contactHue(email: string): number {
-  let h = 0
-  for (let i = 0; i < email.length; i++) h = (h * 31 + email.charCodeAt(i)) >>> 0
-  return h % 360
-}
 
 function contactInitial(c: ContactSuggestion): string {
   const src = (c.name || c.email).trim()
@@ -1047,7 +1059,6 @@ function RecipientField({
             ref={listRef}
           >
             {suggestions.map((c, idx) => {
-              const hue = contactHue(c.email)
               return (
                 <li
                   key={c.email}
@@ -1065,8 +1076,8 @@ function RecipientField({
                   onMouseEnter={() => setActiveIndex(idx)}
                 >
                   <span
-                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-xs font-semibold uppercase text-white"
-                    style={{ background: `hsl(${hue}, 60%, 42%)` }}
+                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-xs font-semibold uppercase text-on-color"
+                    style={{ background: avatarColor(c.email) }}
                     aria-hidden="true"
                   >
                     {contactInitial(c)}

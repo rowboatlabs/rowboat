@@ -25,16 +25,16 @@ export function orgMonogram(org: { name: string; address: string }): string {
     return initials(org.name.replace(/\(.*?\)/g, ''))
 }
 
-/** Tailwind classes for the avatar palette (design: blue / orange / teal / amber / indigo …). */
+/** Tailwind classes for the avatar palette: the theme's identity hues, in order (styles/theme.css). */
 const AVATAR_PALETTE = [
-    'bg-sky-600 text-white',
-    'bg-orange-600 text-white',
-    'bg-teal-600 text-white',
-    'bg-amber-500 text-white',
-    'bg-indigo-600 text-white',
-    'bg-rose-600 text-white',
-    'bg-emerald-600 text-white',
-    'bg-violet-600 text-white',
+    'bg-identity-1 text-on-color',
+    'bg-identity-2 text-on-color',
+    'bg-identity-3 text-on-color',
+    'bg-identity-4 text-on-color',
+    'bg-identity-5 text-on-color',
+    'bg-identity-6 text-on-color',
+    'bg-identity-7 text-on-color',
+    'bg-identity-8 text-on-color',
 ] as const
 
 /** Which of the palette's colours is this member's; the huddle's orb shares it (lib/huddle-orb.ts). */

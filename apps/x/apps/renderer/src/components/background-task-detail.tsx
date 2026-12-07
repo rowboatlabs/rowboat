@@ -63,7 +63,7 @@ export function BackgroundTaskDetail({
       {/* Header */}
       <div className="border-b border-border px-6 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center size-10 rounded-lg bg-primary/10">
+          <div className="flex items-center justify-center size-10 rounded-lg bg-muted">
             <Bot className="size-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
@@ -103,7 +103,7 @@ export function BackgroundTaskDetail({
             <h2 className="text-sm font-medium text-muted-foreground mb-2">Status</h2>
             <div className="bg-muted/50 rounded-lg p-4">
               <div className="flex items-center gap-2">
-                <CheckCircle className="size-4 text-[var(--rowboat-success)]" />
+                <CheckCircle className="size-4 text-success" />
                 <p className="text-sm font-medium">Completed</p>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
@@ -160,11 +160,11 @@ export function BackgroundTaskDetail({
         {/* Last Error */}
         {lastError && (
           <section>
-            <h2 className="text-sm font-medium text-red-500 mb-2">Last Error</h2>
-            <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+            <h2 className="text-sm font-medium text-destructive mb-2">Last Error</h2>
+            <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-4">
               <div className="flex items-start gap-2">
-                <AlertCircle className="size-4 text-red-500 mt-0.5 shrink-0" />
-                <p className="text-sm text-red-700 dark:text-red-400">{lastError}</p>
+                <AlertCircle className="size-4 text-destructive mt-0.5 shrink-0" />
+                <p className="text-sm text-destructive">{lastError}</p>
               </div>
             </div>
           </section>

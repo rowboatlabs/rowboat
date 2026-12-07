@@ -198,7 +198,7 @@ function BlobVideo({ src, name }: { src: string; name: string }) {
                     preload="metadata"
                     aria-label={name}
                     onError={() => setFailed(true)}
-                    className="max-h-[360px] w-full rounded-lg bg-black"
+                    className="dark max-h-[360px] w-full rounded-lg bg-background"
                 />
             )}
             <BlobLinkCard href={src}>{name}</BlobLinkCard>
@@ -239,6 +239,10 @@ function MessageImageGallery({ children }: { children: ReactNode }) {
     )
 }
 
+// The lightbox is dark whatever the theme (2026-12-07, "consistent-ui" in
+// rowboat), so its actions take the dark palette's ink.
+const LIGHTBOX_ACTION = 'dark text-foreground/80 hover:text-foreground hover:underline'
+
 /** Source-specific actions always follow the currently selected image. */
 function SpaceImageActions({ src }: { src: string }) {
     const { writable } = useSpaceAccess()
@@ -266,13 +270,13 @@ function SpaceImageActions({ src }: { src: string }) {
     }
     return (
         <>
-            <button type="button" disabled={saving} onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
+            <button type="button" disabled={saving} onClick={() => void save()} className={LIGHTBOX_ACTION}>
                 {saving ? 'Saving…' : 'Download'}
             </button>
             {parsed ? (
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="text-white/80 hover:text-white hover:underline">Save to space files</button>
+                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className={LIGHTBOX_ACTION}>Save to space files</button>
             ) : (
-                <a href={src} target="_blank" rel="noreferrer" className="text-white/80 hover:text-white hover:underline">Open original</a>
+                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
             )}
             {error && <p role="alert" className="absolute right-0 top-full mt-2 w-72 rounded-md bg-background p-3 text-xs text-destructive shadow-lg">{error}</p>}
             {writable && saveOpen && <SaveToSpaceDialog src={src} onClose={() => setSaveOpen(false)} />}
@@ -389,7 +393,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                     placeholder="File name"
                     className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs outline-none focus:border-foreground/30"
                 />
-                {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+                {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
@@ -565,10 +569,10 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 className={cn(TILE_CLASS, !inRow && TILE_FIT_CLASS)}
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
-                <button type="button" onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
+                <button type="button" onClick={() => void save()} className={LIGHTBOX_ACTION}>
                     {saving ? 'Saving…' : 'Download'}
                 </button>
-                <a href={src} target="_blank" rel="noreferrer" className="text-white/80 hover:text-white hover:underline">
+                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>
                     Open original
                 </a>
             </ImageLightbox>
@@ -881,9 +885,9 @@ function FileCard({ name, path, muted, title, onOpen }: { name: string; path?: s
             </span>
         </>
     )
-    const frame = 'my-1 flex w-fit min-w-[300px] max-w-md items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-2.5 no-underline dark:border-white/10 dark:bg-white/[0.04]'
+    const frame = 'my-1 flex w-fit min-w-[300px] max-w-md items-center gap-3 rounded-xl border border-border bg-fill-soft px-3 py-2.5 no-underline'
     return onOpen ? (
-        <button type="button" onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent dark:hover:bg-white/[0.08]')}>{body}</button>
+        <button type="button" onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent')}>{body}</button>
     ) : (
         <span title={title} className={frame}>{body}</span>
     )

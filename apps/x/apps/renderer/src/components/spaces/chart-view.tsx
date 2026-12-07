@@ -116,7 +116,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                                 <div className="min-w-0">
                                     <h1 className="text-2xl font-semibold tracking-tight">Org chart</h1>
-                                    <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">
+                                    <p className="mt-1 text-sm text-ink-secondary">
                                         {chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
                                     </p>
                                 </div>

@@ -67,7 +67,7 @@ export const quietRowGlyphSlotClass = "flex size-3 shrink-0 items-center justify
 const ToolLeadGlyph = ({ state }: { state: ToolUIPart["state"] }) => (
   <span className={quietRowGlyphSlotClass}>
     {state === "output-error" ? (
-      <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />
+      <span className="size-1.5 rounded-full bg-destructive" />
     ) : state === "output-available" ? (
       <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
     ) : (
@@ -138,12 +138,12 @@ export const ToolHeader = ({
         )}
         {row.diff && (row.diff.added > 0 || row.diff.removed > 0) && (
           <span className="shrink-0 font-mono text-xs tabular-nums">
-            <span className="text-[var(--rowboat-success)]">+{row.diff.added}</span>{" "}
-            <span className="text-red-600 dark:text-red-500">-{row.diff.removed}</span>
+            <span className="text-success">+{row.diff.added}</span>{" "}
+            <span className="text-destructive">-{row.diff.removed}</span>
           </span>
         )}
         {row.stat && (
-          <span className={cn("shrink-0 tabular-nums", failed ? "text-red-600 dark:text-red-500" : "text-muted-foreground/60")}>
+          <span className={cn("shrink-0 tabular-nums", failed ? "text-destructive" : "text-muted-foreground/60")}>
             {row.stat}
           </span>
         )}
@@ -164,7 +164,7 @@ export const ToolHeader = ({
         </span>
       </CollapsibleTrigger>
       {failed && errorLine && (
-        <p className="mb-0.5 ml-5 truncate font-mono text-xs text-red-600 dark:text-red-500" title={errorLine}>
+        <p className="mb-0.5 ml-5 truncate font-mono text-xs text-destructive" title={errorLine}>
           {errorLine}
         </p>
       )}

@@ -61,7 +61,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
     const heading = 'mb-1.5 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground'
 
     return (
-        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-[var(--rowboat-panel-soft)] p-3">
+        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
             <section aria-label="Blocks">
                 <h2 className={heading}>Blocks</h2>
                 <button type="button" draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."

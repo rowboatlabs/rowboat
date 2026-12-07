@@ -60,8 +60,8 @@ export function openHuddleWindow(payload: HuddleWindowPayload): void {
         title: "Huddle",
         titleBarStyle: "hiddenInset",
         trafficLightPosition: { x: 14, y: 16 },
-        // The window's own background per theme (renderer styles/huddle.css), so nothing flashes before the first paint.
-        backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#fbfbfc",
+        // The window's background per appearance, so nothing flashes before the first paint: the theme's --background (renderer styles/theme.css; the huddle's own palette went 2026-12-07).
+        backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#ffffff",
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,

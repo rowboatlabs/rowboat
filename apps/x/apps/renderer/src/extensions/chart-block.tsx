@@ -9,8 +9,7 @@ import {
   PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-
-const CHART_COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#0088fe', '#00c49f']
+import { CHART_SERIES } from '@/lib/chart-series'
 
 function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const raw = node.attrs.data as string
@@ -75,7 +74,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Tooltip />
             <Legend />
             {series.map((key, index) => (
-              <Line key={key} type="monotone" dataKey={key} stroke={CHART_COLORS[index % CHART_COLORS.length]} />
+              <Line key={key} type="monotone" dataKey={key} stroke={CHART_SERIES[index % CHART_SERIES.length]} />
             ))}
           </LineChart>
         ) : config!.chart === 'bar' ? (
@@ -86,7 +85,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Tooltip />
             <Legend />
             {series.map((key, index) => (
-              <Bar key={key} dataKey={key} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+              <Bar key={key} dataKey={key} fill={CHART_SERIES[index % CHART_SERIES.length]} />
             ))}
           </BarChart>
         ) : (
@@ -95,7 +94,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Legend />
             <Pie data={data} dataKey={series[0]} nameKey={config!.x} cx="50%" cy="50%" outerRadius={80} label>
               {data.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                <Cell key={`cell-${index}`} fill={CHART_SERIES[index % CHART_SERIES.length]} />
               ))}
             </Pie>
           </PieChart>

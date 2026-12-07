@@ -108,7 +108,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
               to be on the same network.
             </p>
           </div>
-          <div className="inline-block rounded-lg border bg-white p-3">
+          {/* The quiet zone stays light in either appearance so a phone can read the code (2026-12-07, consistent-ui theme). */}
+          <div className="light inline-block rounded-lg border bg-background p-3">
             <QRCodeSVG value={qrPayload} size={192} />
           </div>
         </div>

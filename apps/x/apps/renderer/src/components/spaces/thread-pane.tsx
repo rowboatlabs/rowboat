@@ -1128,7 +1128,7 @@ export function ThreadPane({
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
-                    {kindLabel && <span className="shrink-0 rounded-full bg-[var(--spaces-band)] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{kindLabel}</span>}
+                    {kindLabel && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{kindLabel}</span>}
                     {groups.length > 0 && <span className="shrink-0 text-xs text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
@@ -1393,7 +1393,7 @@ export function ThreadPane({
                             type="button"
                             onClick={() => void openTopicSession()}
                             title="Open the agent session to review the request"
-                            className="flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                            className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/20"
                         >
                             <ShieldAlert className="size-3" />
                             Your Rowboat needs permission — {permissionWait[0]}
@@ -1436,7 +1436,7 @@ export function ThreadPane({
                 <button
                     type="button"
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-orange-500/40 bg-background/95 px-3 py-1 text-xs font-medium text-orange-600 shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-xs font-medium text-warning shadow-md hover:bg-accent"
                 >
                     <ArrowUp className="size-3" />
                     {newCount} new — jump to unread
@@ -1449,7 +1449,7 @@ export function ThreadPane({
                     type="button"
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-[var(--rowboat-raised)] px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
                 >
                     {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />

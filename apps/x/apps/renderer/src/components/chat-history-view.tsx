@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
+import { avatarIndex } from '@/lib/spaces-presentation'
 import { findSpace, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 
 type Run = {
@@ -80,11 +81,10 @@ function spaceKey(origin: SpaceThreadOrigin): string {
   return `${origin.orgId}/${origin.spaceId}`
 }
 
-/** A stable hue per space so its chip reads the same everywhere in the list. */
-function spaceHue(key: string): number {
-  let h = 0
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
-  return h % 360
+/** A stable colour per space so its chip reads the same everywhere in the list: an identity role, picked
+ *  the way Spaces picks an avatar's (2026-12-07, consistent-ui theme). */
+function spaceColor(key: string): string {
+  return `var(--identity-${avatarIndex(key) + 1})`
 }
 
 interface SpaceFacet {
@@ -109,12 +109,12 @@ function resolveSpace(origin: SpaceThreadOrigin, orgs: OrgWithSpaces[]): Pick<Sp
   return { label, orgName: org.name, isDirect }
 }
 
-function SpaceDot({ hue, className }: { hue: number; className?: string }) {
+function SpaceDot({ color, className }: { color: string; className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn('inline-block size-2 shrink-0 rounded-full', className)}
-      style={{ backgroundColor: `hsl(${hue} 62% 52%)` }}
+      style={{ backgroundColor: color }}
     />
   )
 }
@@ -126,7 +126,7 @@ function SpaceChip({ facet }: { facet: SpaceFacet }) {
       className="inline-flex max-w-[280px] shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
       title={facet.orgName ? `${facet.label} · ${facet.orgName}` : facet.label}
     >
-      <SpaceDot hue={spaceHue(facet.key)} />
+      <SpaceDot color={spaceColor(facet.key)} />
       {facet.isDirect && <span className="text-muted-foreground/70">DM</span>}
       <span className="truncate text-foreground/80">{facet.label}</span>
       {facet.orgName && <span className="truncate text-muted-foreground/70">· {facet.orgName}</span>}
@@ -155,7 +155,7 @@ function HistoryTabs({
         className={cn(
           'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors',
           selected
-            ? 'bg-background text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.12)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
+            ? 'bg-background text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground',
         )}
       >
@@ -198,7 +198,7 @@ function FacetChip({
           : 'border-border/70 bg-background text-foreground hover:bg-accent',
       )}
     >
-      <SpaceDot hue={spaceHue(facet.key)} className={cn(selected && 'ring-1 ring-background/60')} />
+      <SpaceDot color={spaceColor(facet.key)} className={cn(selected && 'ring-1 ring-background/60')} />
       {facet.isDirect && <span className={cn('text-[10px] uppercase tracking-wide', selected ? 'text-background/70' : 'text-muted-foreground')}>DM</span>}
       <span className="truncate font-medium">{facet.label}</span>
       {facet.orgName && (
@@ -329,10 +329,10 @@ export function ChatHistoryView({
       : 'No chats yet.'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#f8f8f9] dark:bg-[#0b0b0d]">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-[24px] font-[650] tracking-[-0.02em] text-[#0d0e11] dark:text-[#f4f5f7]">Chat history</h1>
+          <h1 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Chat history</h1>
           <div className="flex items-center gap-2">
             {hasThreads && <HistoryTabs value={showMentions ? 'mentions' : 'chats'} mentionCount={threadRuns.length} onChange={changeTab} />}
             {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
@@ -354,7 +354,7 @@ export function ChatHistoryView({
             )}
           </div>
         </div>
-        <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">{subtitle}</p>
+        <p className="mt-1 text-[14px] text-muted-foreground">{subtitle}</p>
 
         {showMentions && facets.length > 1 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
@@ -431,7 +431,7 @@ export function ChatHistoryView({
                                 }
                               }}
                               onBlur={() => commitRename(run.id)}
-                              className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-[var(--rowboat-wash)] px-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
+                              className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
                             />
                           </div>
                         ) : (

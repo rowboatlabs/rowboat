@@ -22,10 +22,10 @@ type RequestablePermission = ipcShared.IPCChannels["permissions:request"]["req"]
 type SettingsSection = ipcShared.IPCChannels["app:openPrivacySettings"]["req"]["section"]
 
 const CHIP_STYLES: Record<string, string> = {
-  granted: "bg-[var(--rowboat-success)]/10 text-[var(--rowboat-success)]",
-  denied: "bg-red-500/10 text-red-600 dark:text-red-400",
-  restricted: "bg-red-500/10 text-red-600 dark:text-red-400",
-  "not-determined": "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  granted: "bg-success/10 text-success",
+  denied: "bg-destructive/10 text-destructive",
+  restricted: "bg-destructive/10 text-destructive",
+  "not-determined": "bg-warning/10 text-warning",
   unknown: "bg-muted text-muted-foreground",
 }
 

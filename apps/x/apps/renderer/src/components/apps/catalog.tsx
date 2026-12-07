@@ -33,14 +33,14 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   const caps = preview.capabilities ?? []
   const agents = preview.agents ?? []
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
         <div className="mb-1 text-base font-semibold">Install {preview.name} v{preview.version}?</div>
         {preview.description && <p className="mb-3 text-sm text-muted-foreground">{preview.description}</p>}
 
         <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium">
-            <ShieldAlert className="size-4 text-amber-500" /> This app will be able to:
+            <ShieldAlert className="size-4 text-warning" /> This app will be able to:
           </div>
           {caps.length === 0 ? (
             <p className="text-muted-foreground">Nothing — it declares no capabilities (no tools, LLM, or copilot access).</p>
@@ -60,7 +60,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
         </div>
 
         {preview.updateSource === 'none' && (
-          <p className="mb-3 text-xs text-amber-600 dark:text-amber-400">Installed from a direct URL — updates will be unavailable.</p>
+          <p className="mb-3 text-xs text-warning">Installed from a direct URL — updates will be unavailable.</p>
         )}
 
         <div className="flex justify-end gap-2">
@@ -95,7 +95,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   const [selected, setSelected] = useState<ModelChoice | null>(defaultModel ?? null)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
         <div className="mb-1 flex items-center gap-2 text-base font-semibold">
           <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
@@ -297,7 +297,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
             value={query}
             onChange={(e) => void search(e.target.value)}
             placeholder="Search the catalog…"
-            className="w-full rounded-lg border border-transparent bg-[var(--rowboat-wash)] py-2 pl-8 pr-3 text-sm outline-none focus:border-border"
+            className="w-full rounded-lg border border-transparent bg-muted py-2 pl-8 pr-3 text-sm outline-none focus:border-border"
           />
         </div>
         <button type="button" title="Install from URL"
@@ -307,7 +307,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         </button>
         {stale && (
           <button type="button" onClick={() => void load(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium">
+            className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium">
             <RefreshCw className="size-4" /> Stale — refresh
           </button>
         )}
@@ -338,14 +338,14 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   }
                 }}
                 className={`ma-card ma-pat-${patternFor(r.name)}`}
-                style={{ '--accent': theme.accent, '--glow': theme.glow } as React.CSSProperties}
+                style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as React.CSSProperties}
               >
                 <div className="ma-top">
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
                   <button type="button"
                     title={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
                     onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}
-                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium hover:bg-foreground/10 ${starred[r.repo] ? 'text-amber-500' : 'text-muted-foreground'}`}>
+                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium hover:bg-accent ${starred[r.repo] ? 'text-warning' : 'text-muted-foreground'}`}>
                     <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current' : ''}`} />
                     {stars[r.repo] ?? '—'}
                   </button>
@@ -358,7 +358,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   {installedFolder ? (
                     <button type="button" title="Installed — open it"
                       onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}
-                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-[var(--rowboat-success)] hover:bg-[var(--rowboat-success)]/10">
+                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-success hover:bg-success/10">
                       <BadgeCheck className="size-4" /> Open
                     </button>
                   ) : (
@@ -376,7 +376,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
       )}
 
       {urlDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
           <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
             <div className="mb-2 text-base font-semibold">Install from URL</div>
             <p className="mb-3 text-sm text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
@@ -384,7 +384,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://github.com/owner/repo/releases/download/v1.0.0/name.rowboat-app"
-              className="mb-3 w-full rounded-lg border border-transparent bg-[var(--rowboat-wash)] px-3 py-2 font-mono text-xs outline-none focus:border-border"
+              className="mb-3 w-full rounded-lg border border-transparent bg-muted px-3 py-2 font-mono text-xs outline-none focus:border-border"
             />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setUrlDialog(false)}

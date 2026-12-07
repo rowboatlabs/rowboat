@@ -371,7 +371,7 @@ function SyncStatusBar() {
                 ) : hasServiceErrors ? (
                   <AlertTriangle />
                 ) : (
-                  <span className="size-1.5 rounded-full bg-emerald-500/80" />
+                  <span className="size-1.5 rounded-full bg-success/80" />
                 )}
               </button>
             </PopoverTrigger>
@@ -412,8 +412,8 @@ function SyncStatusBar() {
                     <span className="shrink-0">
                       <span className={cn(
                         "inline-block rounded px-1 py-0.5 text-[10px] font-medium leading-none",
-                        event.level === 'error' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
-                        event.level === 'warn' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                        event.level === 'error' ? "bg-destructive/15 text-destructive" :
+                        event.level === 'warn' ? "bg-warning/15 text-warning" :
                         "bg-muted text-muted-foreground"
                       )}>
                         {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
@@ -423,7 +423,7 @@ function SyncStatusBar() {
                       <p className="leading-4 text-foreground/80">{event.message}</p>
                       {event.type === 'error' && (
                         <p
-                          className="truncate text-[11px] leading-4 text-red-600/90 dark:text-red-400/90"
+                          className="truncate text-[11px] leading-4 text-destructive/90"
                           title={event.error}
                         >
                           {summarizeServiceError(event.error)}
@@ -948,7 +948,7 @@ export function SidebarContentPanel({
             <SidebarMenuItem>
               <RowTip tip={meetingTip}>
                 <SidebarMenuButton data-tour-id="nav-meetings" isActive={activeNav === 'meetings'} onClick={onOpenMeetings}>
-                  <Mic className={cn(meetingIsRecording && 'text-red-500!')} />
+                  <Mic className={cn(meetingIsRecording && 'text-destructive!')} />
                   <span className="flex-1 truncate">Meetings</span>
                   {meetingIsRecording
                     ? <span className="w-12 shrink-0" aria-hidden="true" />
@@ -960,8 +960,8 @@ export function SidebarContentPanel({
               {meetingIsRecording ? (
                 <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
                   <span className="relative flex size-2" aria-hidden="true">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                    <span className="relative inline-flex size-2 rounded-full bg-red-500" />
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
+                    <span className="relative inline-flex size-2 rounded-full bg-destructive" />
                   </span>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1047,7 +1047,7 @@ export function SidebarContentPanel({
                 <span className="flex-1 truncate">Projects</span>
                 <span className="sb-meta flex items-center gap-2">
                   {hasWorkingProjectSession && (
-                    <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-[var(--rowboat-git)]" />
+                    <span role="status" aria-label="Project session working" className="code-working-dot size-2 shrink-0 rounded-full bg-progress" />
                   )}
                   <UnreadBadge badge={{ unread: unreadProjectCount, forYou: unreadProjectCount }} direct />
                 </span>
@@ -1210,7 +1210,7 @@ export function SidebarContentPanel({
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive text-white hover:bg-destructive/90"
+                className="bg-destructive text-on-color hover:bg-destructive/90"
                 onClick={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)
@@ -1265,7 +1265,7 @@ export function SidebarContentPanel({
                   </div>
                   {isRowboatConnected ? (
                     billing && (
-                      <div className="mb-1 flex items-center gap-3 rounded-lg bg-foreground/[0.04] px-2.5 py-2">
+                      <div className="mb-1 flex items-center gap-3 rounded-lg bg-muted px-2.5 py-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-medium capitalize">{planName}</div>
                           <div className={cn('truncate text-[11.5px]', outOfCredits ? 'text-destructive' : 'text-muted-foreground')}>
@@ -1275,7 +1275,7 @@ export function SidebarContentPanel({
                         <button
                           type="button"
                           onClick={openUpgrade}
-                          className="h-7 shrink-0 rounded-md bg-foreground/[0.08] px-2.5 text-xs font-medium transition-colors hover:bg-foreground/[0.14]"
+                          className="h-7 shrink-0 rounded-md bg-accent px-2.5 text-xs font-medium transition-colors hover:bg-selected"
                         >
                           {upgradeLabel}
                         </button>
@@ -1296,7 +1296,7 @@ export function SidebarContentPanel({
                   <DropdownMenuItem onSelect={() => setConnectionsSettingsOpen(true)}>
                     <Plug />
                     Connect accounts
-                    {hasOauthError && <AlertTriangle className="ml-auto text-amber-500" aria-label="Needs attention" />}
+                    {hasOauthError && <AlertTriangle className="ml-auto text-warning" aria-label="Needs attention" />}
                   </DropdownMenuItem>
                   {onStartTour && (
                     <DropdownMenuItem onSelect={onStartTour}>
@@ -1334,7 +1334,7 @@ export function SidebarContentPanel({
             <PopoverArrow className="fill-popover" />
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-red-500/15 text-red-500">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive">
                   <CircleAlert className="size-4" />
                 </span>
                 <h4 className="text-sm font-bold text-foreground">You&apos;ve run out of credits</h4>
@@ -1353,7 +1353,7 @@ export function SidebarContentPanel({
             </p>
             <button
               onClick={() => { openUpgrade(); setCreditPopoverOpen(false) }}
-              className="mt-3 w-full rounded-md bg-red-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-600"
+              className="mt-3 w-full rounded-md bg-destructive px-3 py-1.5 text-xs font-medium text-on-color transition-colors hover:bg-destructive/90"
             >
               Upgrade now
             </button>

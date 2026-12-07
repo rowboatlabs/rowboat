@@ -81,7 +81,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
     return (
         <div className="mt-0.5 max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-sm">
             <div className="flex items-center gap-2 font-medium text-foreground">
-                <ShieldAlert className="size-4 shrink-0 text-amber-500" />
+                <ShieldAlert className="size-4 shrink-0 text-warning" />
                 <span className="min-w-0 flex-1">{shown.title}</span>
             </div>
             {/* An agent's detail is the exact action (a command, a diff); a super agent's request is Harbor's own sentence (2026-11-02). */}
@@ -208,7 +208,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <button type="button" aria-expanded={all} className="mt-1.5 text-xs text-[var(--rowboat-link)] hover:underline" onClick={() => setAll((v) => !v)}>
+                <button type="button" aria-expanded={all} className="mt-1.5 text-xs text-link hover:underline" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
                 </button>
             )}

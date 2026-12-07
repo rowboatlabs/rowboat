@@ -435,7 +435,7 @@ function NewTaskDialog({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-scrim"
             onClick={onClose}
         >
             <div
@@ -1097,9 +1097,9 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/30"
                             >
                                 <div className={`size-1.5 shrink-0 rounded-full ${
-                                    inFlight ? 'bg-amber-500 animate-pulse'
+                                    inFlight ? 'bg-progress animate-pulse'
                                         : isError ? 'bg-destructive'
-                                            : 'bg-[var(--rowboat-success)]'
+                                            : 'bg-success'
                                 }`} />
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <div className="flex items-center gap-2 text-xs">
@@ -1113,7 +1113,7 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                             </>
                                         )}
                                         {inFlight && (
-                                            <span className="text-[10.5px] text-amber-600">· running</span>
+                                            <span className="text-[10.5px] text-progress">· running</span>
                                         )}
                                     </div>
                                     {(row.error || row.summary) && (
@@ -1163,7 +1163,7 @@ function RunTranscriptView({
                     <div className="font-mono text-[10.5px] text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
                         {summary?.trigger && ` · ${summary.trigger}`}
-                        {isInFlight && <span className="ml-1 text-amber-600">· running</span>}
+                        {isInFlight && <span className="ml-1 text-progress">· running</span>}
                     </div>
                 </div>
             </div>
@@ -1285,15 +1285,15 @@ function ControlSidebar({
             {/* Header */}
             <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
                 <ListChecks
-                    className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-[var(--rowboat-success)]'}`}
+                    className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
                 />
                 <span className="truncate text-sm font-semibold">{task.name}</span>
                 <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                     paused
                         ? 'bg-muted text-muted-foreground'
-                        : 'bg-[var(--rowboat-success)]/10 text-[var(--rowboat-success)]'
+                        : 'bg-success/10 text-success'
                 }`}>
-                    <span className={`size-1.5 rounded-full ${paused ? 'bg-muted-foreground/60' : 'bg-[var(--rowboat-success)]'} ${isRunning ? 'animate-pulse' : ''}`} aria-hidden />
+                    <span className={`size-1.5 rounded-full ${paused ? 'bg-muted-foreground/60' : 'bg-success'} ${isRunning ? 'animate-pulse' : ''}`} aria-hidden />
                     {paused ? 'Paused' : 'Active'}
                 </span>
                 <span className="ml-auto" />
@@ -1875,15 +1875,15 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     }
 
     return (
-        <div className="flex h-full flex-col overflow-hidden bg-[#f8f8f9] dark:bg-[#0b0b0d]">
+        <div className="flex h-full flex-col overflow-hidden bg-background">
             <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
                 <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-[#0d0e11] dark:text-[#f4f5f7]">Background tasks</h2>
+                    <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-foreground">Background tasks</h2>
                     <Button size="sm" onClick={() => setShowNewDialog(true)}>
                         New task
                     </Button>
                 </div>
-                <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">
+                <p className="mt-1 text-[14px] text-muted-foreground">
                     Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it.
                 </p>
             </div>
@@ -1953,14 +1953,14 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                         <ContextMenu key={task.slug}>
                                             <ContextMenuTrigger asChild>
                                                 <tr
-                                                    className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-primary/5' : 'hover:bg-muted/20'}`}
+                                                    className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
                                                 >
                                                     <td className="px-4 py-3 align-top">
                                                         <div className="flex min-w-0 flex-col gap-1">
                                                             <div className="flex items-center gap-1.5">
                                                                 {hasError && (
                                                                     <AlertCircle
-                                                                        className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                                                                        className="size-3.5 shrink-0 text-warning"
                                                                         aria-label="Last run failed"
                                                                     >
                                                                         <title>Last run failed: {task.lastRunError}</title>
@@ -1984,7 +1984,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                 </div>
                                                             )}
                                                             {hasError && task.lastRunError && (
-                                                                <div className="truncate text-xs text-amber-600 dark:text-amber-400" title={task.lastRunError}>
+                                                                <div className="truncate text-xs text-warning" title={task.lastRunError}>
                                                                     {task.lastRunError}
                                                                 </div>
                                                             )}
@@ -1999,7 +1999,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                     <td className="px-4 py-3">
                                                         {isRunning ? (
                                                             <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
+                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
                                                                     <Loader2 className="size-3 animate-spin" />
                                                                     Updating
                                                                 </span>

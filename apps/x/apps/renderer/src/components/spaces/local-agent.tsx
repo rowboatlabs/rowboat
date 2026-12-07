@@ -166,7 +166,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
                 tone === 'error' ? 'border-destructive/40 bg-destructive/5' : tone === 'ok' ? 'border-border' : 'border-border bg-muted/40',
             )}
         >
-            <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+            <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
                 {engine.installing || !status ? <Loader2 className="size-4 animate-spin" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">

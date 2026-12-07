@@ -126,7 +126,9 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
           // `will-frame-navigate`. No `allow-same-origin` — the doc stays
           // origin-isolated.
           sandbox="allow-scripts allow-popups"
-          className="h-full w-full border-0 bg-white"
+          // A page that sets no background is drawn on white, as in a browser, in either appearance:
+          // `light` pins paper to the light palette (2026-12-07, consistent-ui theme).
+          className="light h-full w-full border-0 bg-background"
           title="HTML preview"
           onLoad={() => setIframeLoaded(true)}
         />

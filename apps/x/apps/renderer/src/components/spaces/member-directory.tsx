@@ -49,7 +49,7 @@ export function MemberDirectory({ members, here, selfId }: {
                                     </span>
                                     <MemberKindBadge member={m} />
                                     {m.role === 'admin' && <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">admin</span>}
-                                    {isHere && <span className="shrink-0 text-[10.5px] text-[var(--rowboat-success)]">here</span>}
+                                    {isHere && <span className="shrink-0 text-[10.5px] text-success">here</span>}
                                 </button>
                             </MemberProfilePopover>
                         )

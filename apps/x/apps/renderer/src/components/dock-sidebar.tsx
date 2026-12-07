@@ -509,8 +509,8 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
               <span className="shrink-0">
                 <span className={cn(
                   "inline-block rounded px-1 py-0.5 text-[10px] font-medium leading-none",
-                  event.level === 'error' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
-                  event.level === 'warn' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                  event.level === 'error' ? "bg-destructive/15 text-destructive" :
+                  event.level === 'warn' ? "bg-warning/15 text-warning" :
                   "bg-muted text-muted-foreground"
                 )}>
                   {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
@@ -520,7 +520,7 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
                 <p className="leading-4 text-foreground/80">{event.message}</p>
                 {event.type === 'error' && (
                   <p
-                    className="truncate text-[11px] leading-4 text-red-600/90 dark:text-red-400/90"
+                    className="truncate text-[11px] leading-4 text-destructive/90"
                     title={event.error}
                   >
                     {summarizeServiceError(event.error)}
@@ -1240,7 +1240,7 @@ export function DockSidebar({
         if (meetingIsRecording) {
           return (
             <ContextMenuItem disabled={meetingIsBusy} onClick={() => onToggleMeetingRecording?.()}>
-              <Square className="mr-2 size-3.5 fill-red-500 text-red-500" />
+              <Square className="mr-2 size-3.5 fill-destructive text-destructive" />
               {meetingRecordingState === 'connecting' ? 'Starting…' : meetingRecordingState === 'stopping' ? 'Stopping…' : 'Stop recording'}
             </ContextMenuItem>
           )
@@ -1302,7 +1302,7 @@ export function DockSidebar({
           <>
             <ContextMenuItem onClick={() => setConnectionsSettingsOpen(true)}>
               <Plug className="mr-2 size-3.5" /> Connect accounts
-              {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-amber-500" />}
+              {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-warning" />}
             </ContextMenuItem>
             <ContextMenuItem onClick={() => setSyncLogOpen(true)}>
               <History className="mr-2 size-3.5" /> Sync activity
@@ -1378,7 +1378,7 @@ export function DockSidebar({
               data-active={item.running || undefined}
               className={cn(
                 'rowboat-dock-tile relative flex shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65',
-                'hover:bg-sidebar-accent hover:text-sidebar-foreground',
+                'hover:bg-accent hover:text-sidebar-foreground',
               )}
               style={{ width: RAIL_BUTTON_PX, height: RAIL_BUTTON_PX }}
               onMouseEnter={(e) => {
@@ -1461,7 +1461,7 @@ export function DockSidebar({
                   <DropdownMenuItem onSelect={() => setProfileSettingsOpen(true)}><Pencil /> Edit Spaces profile</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setConnectionsSettingsOpen(true)}>
                       <Plug /> Connect accounts
-                      {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-amber-500" />}
+                      {hasOauthError && <span className="ml-auto size-1.5 rounded-full bg-warning" />}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setSyncLogOpen(true)}>
                       <History /> Sync activity
@@ -1552,7 +1552,7 @@ export function DockSidebar({
       {/* App switcher overlay (⌥/⌃ + Tab or `): a compact dark pill — same
           icon scale as the rail, with only the selected item's name below. */}
       {switcherOpen && (
-        <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-black/10">
+        <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/20">
           <div className="flex flex-col items-center gap-2">
             <div className="rowboat-dock-switcher">
               <div className="flex items-center gap-0.5">
@@ -1563,8 +1563,8 @@ export function DockSidebar({
                     <div
                       key={item.key}
                       className={cn(
-                        'flex size-9 cursor-pointer items-center justify-center rounded-lg text-[color:var(--rowboat-bubble-foreground)]',
-                        selected ? 'bg-white/20 opacity-100' : 'opacity-55 hover:opacity-90',
+                        'flex size-9 cursor-pointer items-center justify-center rounded-lg text-[color:var(--bubble-foreground)]',
+                        selected ? 'bg-[color-mix(in_srgb,var(--bubble-foreground)_20%,transparent)] opacity-100' : 'opacity-55 hover:opacity-90',
                       )}
                       onClick={() => { setSwitcherOpen(false); (item.switchTo ?? item.onClick)() }}
                     >
@@ -1573,7 +1573,7 @@ export function DockSidebar({
                   )
                 })}
               </div>
-              <div className="mt-1.5 truncate text-center text-xs font-medium text-[color:var(--rowboat-bubble-foreground)]">
+              <div className="mt-1.5 truncate text-center text-xs font-medium text-[color:var(--bubble-foreground)]">
                 {(() => {
                   const item = switcherItems[switcherIndex]
                   return item ? (item.switcherLabel ?? item.label) : ''
@@ -1599,7 +1599,7 @@ export function DockSidebar({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-on-color hover:bg-destructive/90"
               onClick={() => {
                 if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                 setDeleteChatTarget(null)
@@ -1624,7 +1624,7 @@ export function DockSidebar({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              className="bg-destructive text-on-color hover:bg-destructive/90"
               onClick={() => {
                 const target = removeOrgTarget
                 setRemoveOrgTarget(null)
@@ -1692,7 +1692,7 @@ function ChatsFlyout({
           <button
             type="button"
             onClick={onNewChat}
-            className="flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+            className="flex items-center gap-1 text-xs font-semibold text-link hover:text-link/80"
           >
             <SquarePen className="size-3" /> New chat
           </button>
@@ -1836,7 +1836,7 @@ function SpacesFlyout({
         <button
           type="button"
           onClick={onAddOrg}
-          className="flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300"
+          className="flex items-center gap-1 text-xs font-semibold text-link hover:text-link/80"
         >
           <Plus className="size-3" /> Add organization
         </button>
@@ -2023,7 +2023,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             onClick={() => onOpenActivity(org.id)}
             className={cn(
               'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-              active && 'bg-[var(--sidebar-accent)]',
+              active && 'bg-sidebar-accent',
             )}
           >
             <Bell className="size-3.5 shrink-0 text-muted-foreground" />
@@ -2063,7 +2063,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
                 onClick={() => onOpenSpace(org.id, space.id)}
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-                  active && 'bg-[var(--sidebar-accent)]',
+                  active && 'bg-sidebar-accent',
                 )}
               >
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>{space.name}</span>
@@ -2112,7 +2112,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             onMouseEnter={() => prefetchStream(org.id, dm.id)}
             className={cn(
               'flex w-full items-center gap-2.5 rounded-[9px] py-2 pl-5 pr-2.5 text-left text-[13.5px] text-foreground/90 hover:bg-accent',
-              active && 'bg-[var(--sidebar-accent)]',
+              active && 'bg-sidebar-accent',
             )}
           >
             <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-[3px] text-[8px]" />

@@ -57,7 +57,7 @@ export function AutoPermissionDecision({
         className={quietRowTriggerClass}
       >
         <span className={quietRowGlyphSlotClass}>
-          {!allowed && <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />}
+          {!allowed && <span className="size-1.5 rounded-full bg-destructive" />}
         </span>
         <span className={cn("shrink-0 font-medium", allowed ? "text-muted-foreground" : "text-foreground")}>
           {allowed ? "Auto-allowed" : "Auto-denied"}

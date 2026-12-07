@@ -27,22 +27,14 @@ function parseTranscript(raw: string): TranscriptEntry[] {
   return entries
 }
 
+// A speaker is a person: one of the theme's identity hues, by a hash of the
+// name so it holds across the transcript (2026-12-07, consistent-ui theme).
 function speakerColor(speaker: string): string {
-  // Simple hash to pick a consistent color per speaker
   let hash = 0
   for (let i = 0; i < speaker.length; i++) {
     hash = speaker.charCodeAt(i) + ((hash << 5) - hash)
   }
-  const colors = [
-    '#3b82f6',  // blue
-    '#06b6d4',  // cyan
-    '#6366f1',  // indigo
-    '#8b5cf6',  // purple
-    '#0ea5e9',  // sky
-    '#2563eb',  // blue darker
-    '#7c3aed',  // violet
-  ]
-  return colors[Math.abs(hash) % colors.length]
+  return `var(--identity-${(Math.abs(hash) % 8) + 1})`
 }
 
 function TranscriptBlockView({ node, getPos, editor }: {

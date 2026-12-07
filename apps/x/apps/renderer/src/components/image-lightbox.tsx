@@ -110,7 +110,11 @@ export function ZoomableImage({ src, alt, className, onError }: {
   )
 }
 
-/** Semi-transparent control overlaid on an image (inline hover row, lightbox). */
+/**
+ * Semi-transparent control overlaid on an image (inline hover row, lightbox).
+ * Always dark, since it sits on a photo rather than on the app: `dark` makes
+ * its roles resolve to the dark palette (2026-12-07, theme migration).
+ */
 export function ImageOverlayButton({
   label,
   onClick,
@@ -125,7 +129,7 @@ export function ImageOverlayButton({
       type="button"
       aria-label={label}
       onClick={(e) => { e.stopPropagation(); onClick() }}
-      className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/50 text-white transition-colors hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+      className="dark flex h-7 w-7 items-center justify-center rounded-lg bg-scrim text-foreground transition-colors hover:bg-scrim-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>
@@ -149,7 +153,9 @@ interface ImageLightboxProps {
 // dialog primitive as components/ui/dialog — focus trap, ESC and the portal
 // come from it — but bare and dark instead of the card-style modal chrome.
 // The content layer covers the viewport, so backdrop dismissal is a click on
-// it; the image and control cluster stop propagation.
+// it; the image and control cluster stop propagation. Both layers carry
+// `dark`, so the roles inside (and in the `actions` callers pass) resolve to
+// the dark palette in either appearance (2026-12-07, theme migration).
 export function ImageLightbox({
   open,
   onOpenChange,
@@ -164,7 +170,7 @@ export function ImageLightbox({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay className="dark fixed inset-0 z-50 bg-scrim-strong data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           onClick={() => onOpenChange(false)}
@@ -178,7 +184,7 @@ export function ImageLightbox({
               if (event.key === 'ArrowRight' && navigation.index < navigation.count - 1) navigation.onNext()
             }
           }}
-          className="titlebar-no-drag fixed inset-0 z-50 flex items-center justify-center outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+          className="dark titlebar-no-drag fixed inset-0 z-50 flex items-center justify-center text-foreground outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
         >
           <DialogPrimitive.Title className="sr-only">{name}</DialogPrimitive.Title>
           <ZoomableImage
@@ -195,7 +201,7 @@ export function ImageLightbox({
                 aria-label="Previous image"
                 disabled={navigation.index === 0}
                 onClick={(event) => { event.stopPropagation(); navigation.onPrevious() }}
-                className="absolute left-4 flex size-10 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute left-4 flex size-10 items-center justify-center rounded-full bg-scrim text-foreground hover:bg-scrim-strong disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronLeft className="size-6" />
               </button>
@@ -204,11 +210,11 @@ export function ImageLightbox({
                 aria-label="Next image"
                 disabled={navigation.index === navigation.count - 1}
                 onClick={(event) => { event.stopPropagation(); navigation.onNext() }}
-                className="absolute right-4 flex size-10 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute right-4 flex size-10 items-center justify-center rounded-full bg-scrim text-foreground hover:bg-scrim-strong disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronRight className="size-6" />
               </button>
-              <div role="status" className="pointer-events-none absolute bottom-4 rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">
+              <div role="status" className="pointer-events-none absolute bottom-4 rounded-full bg-scrim px-3 py-1.5 text-sm text-foreground">
                 {navigation.index + 1} of {navigation.count}
               </div>
             </>

@@ -87,7 +87,7 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </p>
       {configured && !editing ? (
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-sm text-[var(--rowboat-success)]">
+          <div className="flex items-center gap-1.5 text-sm text-success">
             <CheckCircle2 className="size-4" />
             API key configured
           </div>

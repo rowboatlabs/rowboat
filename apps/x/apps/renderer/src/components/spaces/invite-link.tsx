@@ -122,7 +122,7 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
                     className="min-w-24 rounded-md"
                 >
                     {copy === 'copied'
-                        ? <><Check className="size-3.5 text-[var(--rowboat-success)]" /> Copied</>
+                        ? <><Check className="size-3.5 text-success" /> Copied</>
                         : 'Copy link'}
                 </Button>
             </div>

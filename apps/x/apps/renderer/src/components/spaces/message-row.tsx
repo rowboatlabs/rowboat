@@ -48,9 +48,9 @@ const ReactionPicker = EmojiPickerPopover
 // new dark ground. Spaces menus and the hover-bar icons use the stronger wash
 // and tint the label + glyph, so the pointer's target is never in doubt.
 const MENU_HIGHLIGHT =
-    '[&_[role^=menuitem]:focus]:bg-[var(--rowboat-wash)] [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
+    '[&_[role^=menuitem]:focus]:bg-muted [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
 const ICON_HOVER =
-    'transition-colors hover:bg-[var(--rowboat-wash)] hover:text-[var(--stream-link)] active:bg-[var(--stream-mention-wash)] data-[state=open]:bg-[var(--rowboat-wash)] data-[state=open]:text-[var(--stream-link)]'
+    'transition-colors hover:bg-muted hover:text-[var(--stream-link)] active:bg-[var(--stream-mention-wash)] data-[state=open]:bg-muted data-[state=open]:text-[var(--stream-link)]'
 
 function joinNames(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ''
@@ -527,7 +527,7 @@ function MessageRowImpl({
                         <span className="font-semibold text-[var(--stream-link)]">
                             {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
                         </span>
-                        {thread.unreadCount > 0 && <span className="font-semibold text-[var(--rowboat-attention)]">New replies</span>}
+                        {thread.unreadCount > 0 && <span className="font-semibold text-destructive">New replies</span>}
                         <span title={formatFullTimestamp(thread.lastActivityAt)} className="text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>
                         {thread.archived && <span className="text-muted-foreground">archived</span>}
                         {thread.workingAgents.length > 0 && (
@@ -587,7 +587,7 @@ function MessageRowImpl({
                 </span>
             )}
             {showActions && (
-                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-[var(--rowboat-raised)] p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-[10px] border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
                             <button
@@ -865,8 +865,8 @@ export function NewDivider({ fading = false }: { fading?: boolean }) {
     return (
         // data-new-divider: the jump-to-unread pill scrolls to this element.
         <div data-new-divider className={cn('flex items-center gap-2.5 px-2 py-1 transition-opacity duration-700', fading && 'opacity-0')}>
-            <span className="h-px flex-1 bg-[var(--rowboat-attention)]" />
-            <span className="text-[11px] font-medium text-[var(--rowboat-attention)]">New</span>
+            <span className="h-px flex-1 bg-destructive" />
+            <span className="text-[11px] font-medium text-destructive">New</span>
         </div>
     )
 }

@@ -51,7 +51,7 @@ function PaletteSwatch({
       )}
     >
       <div
-        className="flex h-14 flex-col justify-between rounded-md border border-black/5 p-2"
+        className="flex h-14 flex-col justify-between rounded-md border border-border p-2"
         style={{ backgroundColor: `#${s.lt1}` }}
       >
         <div className="h-2 w-2/3 rounded-sm" style={{ backgroundColor: `#${s.dk1}` }} />

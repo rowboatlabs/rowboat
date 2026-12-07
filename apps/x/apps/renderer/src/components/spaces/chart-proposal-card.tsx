@@ -59,7 +59,7 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
                 <span data-proposal-state className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 text-xs font-medium',
-                    proposal.state === 'applied' && 'text-[var(--rowboat-success)]', proposal.state === 'dismissed' && 'text-muted-foreground')}>
+                    proposal.state === 'applied' && 'text-success', proposal.state === 'dismissed' && 'text-muted-foreground')}>
                     {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
                 </span>
             </div>

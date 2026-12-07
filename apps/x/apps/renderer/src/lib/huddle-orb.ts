@@ -9,27 +9,29 @@ import { avatarIndex } from '@/lib/spaces-presentation'
 export type OrbMode = 'idle' | 'listening' | 'thinking' | 'speaking'
 
 type Rgb = readonly [number, number, number]
-/** `silk`: the orb's colour, and the one that drifts through it. `dark`/`light`: the accent for text-sized things on each theme. */
-export type AgentTint = { silk: Rgb; drift: Rgb; dark: string; light: string; ink: string }
+/** `silk`: the orb's colour, and the one that drifts through it. */
+export type AgentTint = { silk: Rgb; drift: Rgb }
 
-// In the order of the avatar palette (spaces-presentation), so an agent's orb matches its face.
+// In the order of the identity hues (styles/theme.css, --identity-1…8), so an
+// agent's orb matches its face. The shader's own light, tuned by eye: artwork,
+// not the app's colours (2026-12-07, "consistent-ui" in rowboat); the accent
+// for text-sized things is the identity role itself (huddleAccent).
 const TINTS: readonly AgentTint[] = [
-    { silk: [0.2, 0.62, 0.98], drift: [0.36, 0.42, 1], dark: '#38bdf8', light: '#0284c7', ink: '#04212f' },
-    { silk: [1, 0.5, 0.24], drift: [1, 0.3, 0.42], dark: '#fb923c', light: '#c2410c', ink: '#331503' },
-    { silk: [0.2, 0.86, 0.78], drift: [0.25, 0.6, 0.91], dark: '#14b8a6', light: '#0f766e', ink: '#06201d' },
-    { silk: [1, 0.72, 0.26], drift: [1, 0.46, 0.24], dark: '#fbbf24', light: '#b45309', ink: '#2e1c02' },
-    { silk: [0.46, 0.48, 1], drift: [0.72, 0.42, 1], dark: '#818cf8', light: '#4f46e5', ink: '#12123a' },
-    { silk: [1, 0.36, 0.52], drift: [0.86, 0.34, 0.9], dark: '#fb7185', light: '#be123c', ink: '#35060f' },
-    { silk: [0.22, 0.84, 0.55], drift: [0.22, 0.7, 0.86], dark: '#34d399', light: '#047857', ink: '#04231a' },
-    { silk: [0.66, 0.44, 1], drift: [0.4, 0.46, 1], dark: '#a78bfa', light: '#7c3aed', ink: '#1d0f3d' },
+    { silk: [0.2, 0.62, 0.98], drift: [0.36, 0.42, 1] },
+    { silk: [1, 0.5, 0.24], drift: [1, 0.3, 0.42] },
+    { silk: [0.2, 0.86, 0.78], drift: [0.25, 0.6, 0.91] },
+    { silk: [1, 0.72, 0.26], drift: [1, 0.46, 0.24] },
+    { silk: [0.46, 0.48, 1], drift: [0.72, 0.42, 1] },
+    { silk: [1, 0.36, 0.52], drift: [0.86, 0.34, 0.9] },
+    { silk: [0.22, 0.84, 0.55], drift: [0.22, 0.7, 0.86] },
+    { silk: [0.66, 0.44, 1], drift: [0.4, 0.46, 1] },
 ]
 
 export const agentTint = (agentId: string): AgentTint => TINTS[avatarIndex(agentId)] ?? TINTS[0]!
 
-/** The agent's colours, for styles/huddle.css. */
+/** The agent's accent, for styles/huddle.css: its identity hue, which the theme sets for both appearances. */
 export function huddleAccent(agentId: string): CSSProperties {
-    const tint = agentTint(agentId)
-    return { '--huddle-accent-dark': tint.dark, '--huddle-accent-light': tint.light, '--huddle-ink-dark': tint.ink } as CSSProperties
+    return { '--huddle-accent': `var(--identity-${avatarIndex(agentId) + 1})` } as CSSProperties
 }
 
 const VERTEX = 'attribute vec2 a;varying vec2 u;void main(){u=a;gl_Position=vec4(a,0.,1.);}'

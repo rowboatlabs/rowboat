@@ -19,7 +19,7 @@ function SidebarSkeleton() {
         </div>
     )
     return (
-        <div aria-hidden="true" className="hidden w-[260px] shrink-0 flex-col border-r border-border bg-[var(--rowboat-panel-soft)] p-3 sm:flex">
+        <div aria-hidden="true" className="hidden w-[260px] shrink-0 flex-col border-r border-border bg-ground-soft p-3 sm:flex">
             <div className="flex items-center gap-2 px-1 py-1"><Skeleton className="size-5 rounded-md" /><Skeleton className="h-3.5 w-16" /></div>
             <Skeleton className="mt-3 h-8 w-full rounded-md" />
             <div className="mt-3 flex flex-col gap-2">

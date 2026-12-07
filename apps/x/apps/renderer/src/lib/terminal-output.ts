@@ -22,23 +22,35 @@ export interface TerminalLine {
   spans: StyledSpan[]
 }
 
-const ANSI_COLORS_16: Record<number, string> = {
-  30: '#4e4e4e', 31: '#e06c75', 32: '#98c379', 33: '#e5c07b',
-  34: '#61afef', 35: '#c678dd', 36: '#56b6c2', 37: '#dcdfe4',
-  90: '#5c6370', 91: '#e06c75', 92: '#98c379', 93: '#e5c07b',
-  94: '#61afef', 95: '#c678dd', 96: '#56b6c2', 97: '#ffffff',
-}
+// The eight ANSI colours are the theme's hues (2026-12-07, consistent-ui
+// theme), so tool output reads on either appearance's paper: each maps to the
+// role of that hue, black and white to the ink's two ends, bright black to the
+// muted ink. The bright variants share their base hue's role.
+const ANSI_ROLES = [
+  'var(--ink-secondary)', // black
+  'var(--destructive)', // red
+  'var(--success)', // green
+  'var(--warning)', // yellow
+  'var(--link)', // blue
+  'var(--progress)', // magenta
+  'var(--voice)', // cyan
+  'var(--foreground)', // white
+]
+const ANSI_BRIGHT_ROLES = ['var(--muted-foreground)', ...ANSI_ROLES.slice(1)]
 
-const ANSI_BG_COLORS_16: Record<number, string> = {
-  40: '#4e4e4e', 41: '#e06c75', 42: '#98c379', 43: '#e5c07b',
-  44: '#61afef', 45: '#c678dd', 46: '#56b6c2', 47: '#dcdfe4',
-  100: '#5c6370', 101: '#e06c75', 102: '#98c379', 103: '#e5c07b',
-  104: '#61afef', 105: '#c678dd', 106: '#56b6c2', 107: '#ffffff',
-}
+const ANSI_COLORS_16: Record<number, string> = Object.fromEntries([
+  ...ANSI_ROLES.map((role, i) => [30 + i, role]),
+  ...ANSI_BRIGHT_ROLES.map((role, i) => [90 + i, role]),
+])
+
+const ANSI_BG_COLORS_16: Record<number, string> = Object.fromEntries([
+  ...ANSI_ROLES.map((role, i) => [40 + i, role]),
+  ...ANSI_BRIGHT_ROLES.map((role, i) => [100 + i, role]),
+])
 
 function color256(n: number): string {
-  if (n < 8) return ANSI_COLORS_16[30 + n] ?? '#dcdfe4'
-  if (n < 16) return ANSI_COLORS_16[90 + (n - 8)] ?? '#dcdfe4'
+  if (n < 8) return ANSI_ROLES[n]
+  if (n < 16) return ANSI_BRIGHT_ROLES[n - 8]
   if (n < 232) {
     const idx = n - 16
     const r = Math.floor(idx / 36)

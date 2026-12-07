@@ -1,42 +1,20 @@
-/* The huddle window's look (2026-12-01): the app's tokens, a step calmer, so
-   the orb is the one colour in it. Scoped to the window; the accent is the
-   agent's, set on .huddle-agent by whoever shows one. */
+/* The huddle window's look (2026-12-01): the app's roles, so the orb is the
+   one colour in it. Its own cool palette is folded into the theme (2026-12-07,
+   "consistent-ui" in rowboat); what is left here are three role remaps the
+   window needs: its panels are recessed into it rather than floating, its
+   secondary words are read (the transcript), so they take the stronger ink,
+   and its pills (a pressed chip, a hovered control, a spinner's track) are
+   drawn at a control's strength. */
 .huddle-window {
-  --background: #fbfbfc;
-  --foreground: #111113;
-  --card: #f1f1f3;
-  --card-foreground: #111113;
-  --muted: rgba(0, 0, 0, 0.05);
-  --muted-foreground: #5f5f66;
-  --border: rgba(0, 0, 0, 0.08);
-  --primary: #111113;
-  --primary-foreground: #ffffff;
-  --huddle-faint: #6b6b72;
-  --huddle-pill: rgba(0, 0, 0, 0.09);
+  --card: var(--muted);
+  --muted-foreground: var(--ink-secondary);
+  --huddle-pill: var(--input);
 }
 
+/* The accent is the agent's identity hue, set on .huddle-agent by whoever
+   shows one (huddleAccent, lib/huddle-orb.ts). */
 .huddle-agent {
-  --huddle-accent: var(--huddle-accent-light);
-  --huddle-accent-ink: #ffffff;
-}
-
-.dark .huddle-window {
-  --background: #1b1b1d;
-  --foreground: #f4f4f5;
-  --card: #29292c;
-  --card-foreground: #f4f4f5;
-  --muted: rgba(255, 255, 255, 0.07);
-  --muted-foreground: #a8a8ae;
-  --border: rgba(255, 255, 255, 0.08);
-  --primary: #f4f4f5;
-  --primary-foreground: #111113;
-  --huddle-faint: #8d8d94;
-  --huddle-pill: rgba(255, 255, 255, 0.12);
-}
-
-.dark .huddle-agent {
-  --huddle-accent: var(--huddle-accent-dark);
-  --huddle-accent-ink: var(--huddle-ink-dark);
+  --huddle-accent-ink: var(--on-color);
 }
 
 /* One curve for everything that moves in the window. */

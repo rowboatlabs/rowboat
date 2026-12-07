@@ -107,8 +107,8 @@ function toolKindIcon(kind?: string, title?: string) {
 }
 
 function planMarker(status?: string) {
-  if (status === 'completed') return <CheckCircle2 className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
-  if (status === 'in_progress') return <CircleDot className="size-3.5 shrink-0 text-[var(--rowboat-git)]" />
+  if (status === 'completed') return <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+  if (status === 'in_progress') return <CircleDot className="size-3.5 shrink-0 text-progress" />
   return <Circle className="size-3.5 shrink-0 text-muted-foreground" />
 }
 
@@ -161,7 +161,7 @@ export function CodingRunTimeline({
                 ) : failed ? (
                   <AlertCircle className="size-3.5 shrink-0 text-destructive" />
                 ) : (
-                  <CheckCircle2 className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
+                  <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                 )}
                 {toolKindIcon(row.toolKind, row.title)}
                 <span className="truncate text-foreground/90">{row.title ?? row.toolKind ?? 'Tool call'}</span>
@@ -207,7 +207,7 @@ export function CodingRunTimeline({
         // resolved permission
         const denied = row.decision === 'reject' || row.decision === 'cancelled'
         return (
-          <div key={row.id} className={cn('flex items-center gap-2 text-xs', denied ? 'text-red-600' : 'text-[var(--rowboat-success)]')}>
+          <div key={row.id} className={cn('flex items-center gap-2 text-xs', denied ? 'text-destructive' : 'text-success')}>
             {denied ? '✕' : '✓'}
             <span className="truncate">{denied ? 'Denied' : 'Allowed'}: {row.title}</span>
           </div>
@@ -240,14 +240,14 @@ export function CodeRunPermissionRequest({
   }
   const btn = 'rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50'
   return (
-    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[10px] border border-l-2 border-l-amber-500/70 px-3 py-2 text-[13px]">
-      <ShieldQuestion className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500" />
+    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[10px] border border-l-2 border-l-warning/70 px-3 py-2 text-[13px]">
+      <ShieldQuestion className="size-3.5 shrink-0 text-warning" />
       <span className="min-w-0 flex-1 truncate" title={ask.title}>
         Allow <span className="font-medium">{ask.title}</span>?
       </span>
       <div className="ml-auto flex shrink-0 flex-wrap gap-1.5">
         <button type="button" disabled={busy} onClick={() => decide('allow_once')}
-          className={cn(btn, 'bg-foreground text-background hover:bg-foreground/90')}>
+          className={cn(btn, 'bg-primary text-primary-foreground hover:bg-primary/90')}>
           Allow
         </button>
         <button type="button" disabled={busy} onClick={() => decide('allow_always')}
@@ -255,7 +255,7 @@ export function CodeRunPermissionRequest({
           Always allow{ask.kind ? ` (${ask.kind})` : ''}
         </button>
         <button type="button" disabled={busy} onClick={() => decide('reject')}
-          className={cn(btn, 'border border-red-500/40 text-red-600 hover:bg-red-500/10')}>
+          className={cn(btn, 'border border-destructive/40 text-destructive hover:bg-destructive/10')}>
           Deny
         </button>
       </div>

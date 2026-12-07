@@ -201,7 +201,7 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             const dark = document.documentElement.classList.contains('dark')
             if (dark !== state.dark) { state.dark = dark; state.colors.clear() }
             let value = state.colors.get(name)
-            if (value === undefined) state.colors.set(name, (value = getComputedStyle(container).getPropertyValue(name).trim() || '#888'))
+            if (value === undefined) state.colors.set(name, (value = getComputedStyle(container).getPropertyValue(name).trim()))
             return value
         }
         const radius = (n: SimNode): number => (n.type === 'thread' ? 2 + Math.sqrt(n.weight / live.current.drawn.maxThread) * 5 : 4 + Math.sqrt(n.weight / live.current.drawn.maxEntity) * 12)
@@ -256,7 +256,7 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             if (disposed) return
             // eslint-disable-next-line @typescript-eslint/no-explicit-any -- force-graph's builder types do not survive a custom node shape; the calls below are its documented API
             const fg: any = new (ForceGraph as any)(element)
-            fg.backgroundColor('rgba(0,0,0,0)').nodeId('id').nodeLabel(() => '').nodeVal((n: SimNode) => radius(n) ** 2 / 4)
+            fg.backgroundColor('transparent').nodeId('id').nodeLabel(() => '').nodeVal((n: SimNode) => radius(n) ** 2 / 4)
                 .linkColor((l: SimLink) => {
                     const s = live.current, a = endId(l.source), b = endId(l.target)
                     if (!s.focusId) return color('--graph-edge')
@@ -386,7 +386,7 @@ function EdgeRow({ model, edge, show, onFocus }: { model: GraphModel; edge: Mode
     return <Row type={model.typeOf(id)} label={labelOf(model, id)} meta={formatWeight(edge.weight)} dim={!edge.kept} onClick={() => onFocus(id)}
         detail={<><WeightBar model={model} weight={edge.weight} /><span title={why}>{describeEdge(edge)}</span>
             {show === 'thread' && <span>{edge.thread.kind}</span>}
-            {show === 'thread' && edge.thread.resolved >= 0.5 && <span className="text-[var(--rowboat-success)]">resolved</span>}
+            {show === 'thread' && edge.thread.resolved >= 0.5 && <span className="text-success">resolved</span>}
             {edge.kept && edge.weight < model.cut && <span className="text-[var(--graph-floor)]" title="Below the prune line, but a decision was made in this thread">kept: decision</span>}
             {!edge.kept && <span>pruned</span>}</>} />
 }
@@ -424,7 +424,7 @@ function EntityPanel({ model, id, sort, setSort, onFocus }: { model: GraphModel;
         <p className="flex items-center gap-2 text-xs text-muted-foreground"><Dot type={type} />{TYPE_ONE[type]}{entity?.category ? ` · ${CATEGORY[entity.category] ?? entity.category}` : ''}</p>
         <h2 className="mt-1 break-words text-base font-medium">{entity?.label ?? id}</h2>
         {entity && entity.aliases.length > 0 && <p className="text-sm text-muted-foreground">Also “{entity.aliases.join('”, “')}”</p>}
-        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="text-sm text-[var(--rowboat-link)] hover:underline">Open on GitHub</a>}
+        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="text-sm text-link hover:underline">Open on GitHub</a>}
         {edges.length === 0
             ? <p className="mt-3 text-sm text-muted-foreground">Nothing at the current filters.</p>
             : <p className="mt-2 text-sm text-muted-foreground">{edges.length} {edges.length === 1 ? 'thread' : 'threads'}, {edges.filter((e) => e.kept).length} drawn.</p>}

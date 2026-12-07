@@ -181,7 +181,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
               />
             ))}
             {overflow > 0 && (
-              <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-foreground/10 dark:bg-muted text-[9px] font-medium text-muted-foreground">
+              <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-medium text-muted-foreground">
                 +{overflow}
               </span>
             )}
@@ -203,7 +203,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
             search runs, red dot on failure, expand chevron once settled. */}
         <span className={quietRowGlyphSlotClass}>
           {status === "error" ? (
-            <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />
+            <span className="size-1.5 rounded-full bg-destructive" />
           ) : phase === "searching" ? (
             <LoaderIcon className="size-3 animate-spin text-muted-foreground" />
           ) : (

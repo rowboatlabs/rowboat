@@ -24,7 +24,7 @@ import type { RemoteExcalidrawElement } from '@excalidraw/excalidraw/data/reconc
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
-import { blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
+import { avatarColorClass, blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -107,13 +107,6 @@ function parseSnapshot(raw: string): SnapshotJson | null {
     } catch {
         return null
     }
-}
-
-/** Deterministic per-client hue: cursors, name labels, and the avatar stack all agree. */
-function clientColor(clientId: string): { background: string; stroke: string } {
-    let h = 0
-    for (const ch of clientId) h = (h * 31 + ch.charCodeAt(0)) % 360
-    return { background: `oklch(0.62 0.15 ${h})`, stroke: `oklch(0.45 0.15 ${h})` }
 }
 
 function initials(name: string | null | undefined): string {
@@ -402,7 +395,6 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
             id: memberId,
             socketId: clientId as SocketId,
             username: memberNamesRef.current.get(memberId) ?? memberId,
-            color: clientColor(clientId),
         }
         collaboratorsRef.current.set(clientId, { collab, lastSeen: Date.now() })
         return collab
@@ -635,14 +627,16 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                 </div>
                             </PopoverContent>
                         </Popover>
+                        {/* A face per member in its avatar's identity colour (2026-12-07, "consistent-ui"
+                            in rowboat; was a hue per client). Excalidraw colours the cursors itself. */}
                         {liveCollabs.length > 0 && (
                             <div className="flex items-center -space-x-1.5 px-0.5">
                                 {liveCollabs.slice(0, 5).map((c) => (
                                     <div
                                         key={String(c.socketId)}
                                         title={c.username ?? undefined}
-                                        className="flex size-[1.6rem] items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-background"
-                                        style={{ background: c.color?.background, opacity: c.userState === 'idle' ? 0.55 : 1 }}
+                                        className={cn('flex size-[1.6rem] items-center justify-center rounded-full text-[11px] font-semibold ring-2 ring-background', avatarColorClass(c.id ?? String(c.socketId)))}
+                                        style={{ opacity: c.userState === 'idle' ? 0.55 : 1 }}
                                     >
                                         {initials(c.username)}
                                     </div>

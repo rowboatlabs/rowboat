@@ -420,7 +420,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </section>
             {/* Your personal link (spec §4 Invites, 2026-11-09): how someone outside your groups reaches you. A full row pinned to the rail's foot. */}
             {mayInvite && !needsSignIn && !org.error && (
-                <div className="sticky bottom-0 mt-auto bg-[var(--rowboat-floating-bg,var(--rowboat-panel-soft))] pb-1 pt-3" title={`You are ${org.memberId}`}>
+                <div className="sticky bottom-0 mt-auto bg-[var(--rowboat-floating-bg,var(--ground-soft))] pb-1 pt-3" title={`You are ${org.memberId}`}>
                     <SidebarMenu>
                         <SidebarMenuItem>
                             <SidebarMenuButton onClick={() => setInviteOpen(true)} title={`Invite people to ${org.name}`} className="spaces-rail-row text-muted-foreground">

@@ -34,7 +34,7 @@ function FloatingTab({ tab, title, grip, onSelect, onClose }: {
   const session = useSessionChat(tab.runId)
   const label = useSessionTitle(tab.runId) ?? title
   const status = session.chatState?.isWaitingOnHuman ? 'Needs your input' : session.chatState?.isProcessing ? 'Working' : ''
-  return <div data-floating-tab={tab.id} data-row-item={tab.id} className="pointer-events-auto flex shrink-0 items-center rounded-t-lg border-b-0 bg-background border border-black/10 shadow-[0_-6px_28px_-6px_rgba(0,0,0,0.28),0_0_0_1px_rgba(255,255,255,0.6)_inset] dark:border-white/15 dark:shadow-[0_-8px_32px_-6px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.04)_inset]" style={{ width: TAB_WIDTH, height: TAB_HEIGHT }}>
+  return <div data-floating-tab={tab.id} data-row-item={tab.id} className="pointer-events-auto flex shrink-0 items-center rounded-t-lg border-b-0 bg-background border border-border shadow-[0_-6px_28px_-6px_color-mix(in_srgb,var(--shadow-color)_28%,transparent),0_0_0_1px_color-mix(in_srgb,var(--background)_60%,transparent)_inset] dark:shadow-[0_-8px_32px_-6px_color-mix(in_srgb,var(--shadow-color)_70%,transparent),0_0_0_1px_color-mix(in_srgb,var(--foreground)_4%,transparent)_inset]" style={{ width: TAB_WIDTH, height: TAB_HEIGHT }}>
     {grip}
     <button type="button" data-assistant-tab={tab.id} aria-label={`${label}${status ? ` — ${status}` : ''}`} title={`${label} — click to open`}
       onClick={onSelect} className="flex h-10 min-w-0 flex-1 items-center gap-2 pr-3 text-xs hover:bg-accent">

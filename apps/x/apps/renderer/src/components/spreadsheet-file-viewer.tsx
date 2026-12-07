@@ -372,12 +372,14 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     const selected = selection && row >= selR0 && row <= selR1 && col >= selC0 && col <= selC1
     const isCurrent = currentMatch && currentMatch.row === row && currentMatch.col === col
     const isMatch = !isCurrent && matchSet?.has(`${row}:${col}`)
+    // Find hits wear the theme's landing highlight, the current one at full
+    // strength (2026-12-07, consistent-ui theme).
     const bg = isCurrent
-      ? 'bg-amber-300/70 dark:bg-amber-600/50'
+      ? 'bg-flash'
       : isMatch
-        ? 'bg-amber-100 dark:bg-amber-900/40'
+        ? 'bg-flash/50'
         : selected
-          ? 'bg-primary/10'
+          ? 'bg-selected'
           : ''
     const ring = selected && selection && selection.focus.row === row && selection.focus.col === col
       ? 'outline outline-1 -outline-offset-1 outline-primary'
@@ -426,7 +428,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         </span>
         <div className="flex-1" />
         {findOpen ? (
-          <div className="flex animate-in items-center gap-1 rounded-md border border-transparent bg-[var(--rowboat-wash)] px-1.5 py-0.5 focus-within:border-border fade-in slide-in-from-right-2 duration-200">
+          <div className="flex animate-in items-center gap-1 rounded-md border border-transparent bg-muted px-1.5 py-0.5 focus-within:border-border fade-in slide-in-from-right-2 duration-200">
             <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <input
               ref={findInputRef}
@@ -527,7 +529,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
             className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             {copied
-              ? <CheckIcon className="size-3.5 animate-in text-[var(--rowboat-success)] zoom-in-50 duration-200" />
+              ? <CheckIcon className="size-3.5 animate-in text-success zoom-in-50 duration-200" />
               : <CopyIcon className="size-3.5" />}
           </button>
         </div>
@@ -625,7 +627,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setGotoValue('')
               }}
               placeholder="#"
-              className="w-14 rounded border border-transparent bg-[var(--rowboat-wash)] px-1.5 py-0.5 text-xs text-foreground outline-none transition-colors focus:border-border"
+              className="w-14 rounded border border-transparent bg-muted px-1.5 py-0.5 text-xs text-foreground outline-none transition-colors focus:border-border"
             />
           </div>
         )}

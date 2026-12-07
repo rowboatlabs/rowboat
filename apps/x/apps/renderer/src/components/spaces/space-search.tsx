@@ -426,8 +426,10 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
         <div className={cn('relative', className)}>
             <label
                 className={cn(
-                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted/60 px-2.5 text-[13px] text-muted-foreground',
-                    'transition-colors focus-within:border-foreground/25 focus-within:bg-background hover:bg-muted',
+                    // The theme's recessed fill (2026-12-07, "consistent-ui" in rowboat), the
+                    // same as the tab track beside it; a ring on hover, white while typing.
+                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted px-2.5 text-[13px] text-muted-foreground',
+                    'transition-colors hover:border-input focus-within:border-foreground/25 focus-within:bg-background',
                 )}
                 title={`Search this space (${chord('K', { shift: true })})`}
             >

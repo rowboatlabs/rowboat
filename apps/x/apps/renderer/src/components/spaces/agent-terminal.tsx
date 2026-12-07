@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { Loader2, RefreshCw } from 'lucide-react'
@@ -25,8 +25,14 @@ import { toast } from '@/lib/toast'
 
 type Link = 'connecting' | 'connected' | 'disconnected'
 
-const DARK_THEME = { background: '#000000', foreground: '#d4d4d8', cursor: '#d4d4d8', selectionBackground: 'rgba(120, 140, 255, 0.3)' }
-const LIGHT_THEME = { background: '#ffffff', foreground: '#27272a', cursor: '#27272a', selectionBackground: 'rgba(60, 90, 220, 0.2)' }
+// xterm takes resolved strings, not CSS variables (2026-12-07, "consistent-ui"
+// in rowboat): the theme's roles as the terminal's box sees them, read again
+// when the theme changes. xterm draws an opaque selection colour at 30%.
+const role = (element: HTMLElement, name: string): string => getComputedStyle(element).getPropertyValue(name).trim()
+function terminalTheme(element: HTMLElement): ITheme {
+    const ink = role(element, '--foreground')
+    return { background: role(element, '--background'), foreground: ink, cursor: ink, selectionBackground: role(element, '--link') }
+}
 
 const encoder = new TextEncoder()
 
@@ -76,10 +82,10 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         if (!container) return
         const term = new Terminal({
             fontSize: 12,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontFamily: role(container, '--font-code'),
             cursorBlink: true,
             scrollback: 5000,
-            theme: resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME,
+            theme: terminalTheme(container),
         })
         const fit = new FitAddon()
         term.loadAddon(fit)
@@ -109,12 +115,12 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
             fitRef.current = null
         }
         // The theme is applied live below; it must not rebuild the terminal.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
         const term = termRef.current
-        if (term) term.options.theme = resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME
+        const container = containerRef.current
+        if (term && container) term.options.theme = terminalTheme(container)
     }, [resolvedTheme])
 
     // One session per token: Harbor mints it, the browser opens the platform's socket with it.
@@ -217,8 +223,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
                 ref={containerRef}
                 role="application"
                 aria-label="Terminal"
-                className="h-80 min-h-0 overflow-hidden rounded-lg border border-border p-1.5 [&_.xterm]:h-full"
-                style={{ background: resolvedTheme === 'dark' ? DARK_THEME.background : LIGHT_THEME.background }}
+                className="h-80 min-h-0 overflow-hidden rounded-lg border border-border bg-background p-1.5 [&_.xterm]:h-full"
             />
         </>
     )

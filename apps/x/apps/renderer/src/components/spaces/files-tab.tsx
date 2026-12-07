@@ -1452,15 +1452,15 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                                 {row.status === 'uploading' ? (
                                     <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                                 ) : row.status === 'done' ? (
-                                    <Check className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
+                                    <Check className="size-3.5 shrink-0 text-success" />
                                 ) : row.status === 'error' ? (
-                                    <X className="size-3.5 shrink-0 text-red-500" />
+                                    <X className="size-3.5 shrink-0 text-destructive" />
                                 ) : (
                                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                                 )}
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate font-mono">{row.savedPath ?? destFor(row.name)}{row.status === 'cancelled' ? ' — cancelled' : ''}</span>
-                                    {row.error && <span role="alert" className="block break-words text-red-500">{row.error}</span>}
+                                    {row.error && <span role="alert" className="block break-words text-destructive">{row.error}</span>}
                                 </span>
                                 <span className="shrink-0 text-muted-foreground">{formatBytes(row.file.size)}</span>
                             </div>

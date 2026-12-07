@@ -199,7 +199,7 @@ function UpdateSettings() {
     case 'unsupported':
       body = status.reason === 'not-in-applications' ? (
         <p className="text-xs text-muted-foreground flex items-start gap-1.5">
-          <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-amber-500" />
+          <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-warning" />
           Quit Rowboat and move it to the Applications folder to enable automatic updates.
         </p>
       ) : (
@@ -264,7 +264,7 @@ function UpdateSettings() {
               idle + lastCheckedAt genuinely means "on the latest version". */}
           {status.lastCheckedAt !== undefined && (
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <CheckCircle2 className="size-3.5 text-[var(--rowboat-success)] shrink-0" />
+              <CheckCircle2 className="size-3.5 text-success shrink-0" />
               <span>
                 {`You're up to date! Rowboat v${status.version} is the latest version.`}
                 <span className="text-muted-foreground/60">
@@ -379,7 +379,7 @@ function ThemeOption({
       className={cn(
         "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
         isSelected
-          ? "border-primary bg-primary/5"
+          ? "border-primary bg-selected"
           : "border-border hover:border-primary/50 hover:bg-muted/50"
       )}
     >
@@ -709,7 +709,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
           <span className="text-[13px] text-muted-foreground">Composio API Key</span>
           {apiKeyConfigured && !showApiKeyInput ? (
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 text-sm text-[var(--rowboat-success)]">
+              <div className="flex items-center gap-1.5 text-sm text-success">
                 <CheckCircle2 className="size-4" />
                 API key configured
               </div>
@@ -814,7 +814,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                         <div className="flex items-center gap-1.5">
                           <span className="text-sm font-medium truncate">{toolkit.name}</span>
                           {isConnected && (
-                            <span className="rounded-full bg-[var(--rowboat-success)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--rowboat-success)]">
+                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-success">
                               Connected
                             </span>
                           )}
@@ -1260,7 +1260,7 @@ function AgentStatusRow({
           <span
             className={cn(
               "size-2 rounded-full shrink-0",
-              active ? "bg-[var(--rowboat-success)]" : installed ? "bg-amber-500" : "bg-muted-foreground/30",
+              active ? "bg-success" : installed ? "bg-warning" : "bg-muted-foreground/30",
             )}
           />
           <span className="truncate">
@@ -1543,9 +1543,9 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
       )}
 
       {enabled && status && !anyReady && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-50/60 dark:bg-amber-950/20 px-3 py-2.5 flex items-start gap-2 text-xs">
-          <AlertTriangle className="size-4 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
-          <div className="text-amber-900 dark:text-amber-200">
+        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 flex items-start gap-2 text-xs">
+          <AlertTriangle className="size-4 text-warning shrink-0 mt-0.5" />
+          <div className="text-foreground">
             Neither Claude Code nor Codex is ready. Click Enable above to download an engine, sign in with a
             subscription account, then click Re-check.
           </div>

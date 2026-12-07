@@ -54,9 +54,9 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
             {state.isLoading ? (
               <span className="text-xs text-muted-foreground">Checking...</span>
             ) : needsReconnect ? (
-              <span className="text-xs text-amber-600">Needs reconnect</span>
+              <span className="text-xs text-warning">Needs reconnect</span>
             ) : state.isConnected ? (
-              <span className="text-xs text-[var(--rowboat-success)]">Connected</span>
+              <span className="text-xs text-success">Connected</span>
             ) : connectDisabled ? (
               <span className="text-xs text-muted-foreground truncate">{disabledReason}</span>
             ) : (
@@ -153,7 +153,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     {c.gmailLoading ? (
                       <span className="text-xs text-muted-foreground">Checking...</span>
                     ) : c.gmailConnected ? (
-                      <span className="text-xs text-[var(--rowboat-success)]">Connected</span>
+                      <span className="text-xs text-success">Connected</span>
                     ) : (
                       <span className="text-xs text-muted-foreground truncate">Sync emails</span>
                     )}
@@ -215,7 +215,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     {c.googleCalendarLoading ? (
                       <span className="text-xs text-muted-foreground">Checking...</span>
                     ) : c.googleCalendarConnected ? (
-                      <span className="text-xs text-[var(--rowboat-success)]">Connected</span>
+                      <span className="text-xs text-success">Connected</span>
                     ) : (
                       <span className="text-xs text-muted-foreground truncate">Sync calendar events</span>
                     )}
@@ -284,7 +284,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                   {c.slackLoading ? (
                     <span className="text-xs text-muted-foreground">Checking...</span>
                   ) : c.slackEnabled && c.slackWorkspaces.length > 0 ? (
-                    <span className="text-xs text-[var(--rowboat-success)] truncate">
+                    <span className="text-xs text-success truncate">
                       {c.slackWorkspaces.map(workspace => workspace.name).join(', ')}
                     </span>
                   ) : (
@@ -465,7 +465,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                 {c.slackKnowledgeEnabled && c.slackSyncStatuses.filter(s => s.enabled).map(status => (
                   <div key={status.id} className="flex items-center gap-1.5 text-xs">
                     {status.lastStatus === 'error' ? (
-                      <span className="text-amber-600 truncate">
+                      <span className="text-warning truncate">
                         Sync failing — {actionableSlackError(status.lastError?.kind, status.lastError?.message)}
                       </span>
                     ) : status.lastSyncAt ? (

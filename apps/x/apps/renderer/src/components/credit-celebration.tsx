@@ -8,7 +8,8 @@ import { formatCreditsAsDollars, type CreditActivatedEvent } from "@x/shared/dis
 // Deterministic pseudo-random confetti geometry — stable per piece index so a
 // re-render mid-animation doesn't reshuffle the burst.
 function confettiPieces(seed: number) {
-  const COLORS = ["#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#ef4444"]
+  // The theme's identity hues, so the burst follows styles/theme.css (2026-12-07).
+  const COLORS = [4, 7, 1, 6, 8, 2].map((n) => `var(--identity-${n})`)
   return Array.from({ length: 28 }, (_, i) => {
     const t = Math.sin(seed * 997 + i * 131) * 0.5 + 0.5
     const u = Math.sin(seed * 613 + i * 379) * 0.5 + 0.5
@@ -89,11 +90,11 @@ export function CreditCelebration() {
             className="relative flex items-center gap-3 rounded-2xl border bg-background/95 px-5 py-4 shadow-2xl backdrop-blur"
           >
             <motion.div
-              className="flex size-10 items-center justify-center rounded-full bg-amber-500/15"
+              className="flex size-10 items-center justify-center rounded-full bg-warning/15"
               animate={{ rotate: [0, -12, 12, 0] }}
               transition={{ duration: 0.9, delay: 0.15 }}
             >
-              <Sparkles className="size-5 text-amber-500" />
+              <Sparkles className="size-5 text-warning" />
             </motion.div>
             <div>
               <p className="text-sm font-semibold">

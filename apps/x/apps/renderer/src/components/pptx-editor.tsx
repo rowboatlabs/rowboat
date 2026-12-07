@@ -1562,9 +1562,9 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
         {externalConflict === 'changed' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file was changed by the assistant.
             </span>
@@ -1589,9 +1589,9 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
         {externalConflict === 'missing' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file no longer exists on disk — it was deleted or moved.
             </span>
@@ -1794,7 +1794,7 @@ function SlideCard({
       {(dropBefore || dropAfter) && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-[var(--ring)] ${
+          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-ring ${
             dropBefore ? '-top-1' : '-bottom-1'
           }`}
         />

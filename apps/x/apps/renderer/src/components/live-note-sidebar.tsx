@@ -310,15 +310,15 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       {/* Header */}
       <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
         <Radio
-          className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-[var(--rowboat-success)]'}`}
+          className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
         <span className="truncate text-sm font-semibold">{noteTitle}</span>
         <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
           paused
             ? 'bg-muted text-muted-foreground'
-            : 'bg-[var(--rowboat-success)]/10 text-[var(--rowboat-success)]'
+            : 'bg-success/10 text-success'
         }`}>
-          <span className={`size-1.5 rounded-full ${paused ? 'bg-muted-foreground/60' : 'bg-[var(--rowboat-success)]'} ${isRunning ? 'animate-pulse' : ''}`} aria-hidden />
+          <span className={`size-1.5 rounded-full ${paused ? 'bg-muted-foreground/60' : 'bg-success'} ${isRunning ? 'animate-pulse' : ''}`} aria-hidden />
           {paused ? 'Paused' : 'Live note'}
         </span>
         <span className="ml-auto" />

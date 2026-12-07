@@ -1103,7 +1103,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}
                                     className={cn(
                                         'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs',
-                                        a.status === 'error' ? 'border-red-300 text-red-600 dark:border-red-800 dark:text-red-400' : 'border-border text-foreground/90',
+                                        a.status === 'error' ? 'border-destructive/40 text-destructive' : 'border-border text-foreground/90',
                                     )}
                                 >
                                     {a.status === 'uploading' ? (

@@ -48,8 +48,8 @@ export function InviteCodeClaim() {
 
   if (granted !== null) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border bg-emerald-500/5 px-4 py-3">
-        <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+      <div className="flex items-center gap-2 rounded-lg border bg-success/5 px-4 py-3">
+        <CheckCircle2 className="size-4 shrink-0 text-success" />
         <p className="text-sm">
           Invite code applied — {formatCreditsAsDollars(granted)} in credits added to your account.
         </p>

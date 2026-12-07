@@ -152,7 +152,7 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
             {face}
             {round && <KindCorner kind={agentKind ?? inRoster?.agentKind} size={size} />}
             {online !== undefined && <span role="img" aria-label={active ? "Online" : "Away"} title={active ? "Online" : "Away"} className={cn(
-                'absolute -right-0.5 rounded-full ring-2 ring-background', active ? 'bg-emerald-500' : 'border border-muted-foreground bg-background',
+                'absolute -right-0.5 rounded-full ring-2 ring-background', active ? 'bg-success' : 'border border-muted-foreground bg-background',
                 size === 'sm' ? 'size-1.5' : 'size-2',
                 round ? '-top-0.5' : '-bottom-0.5',
             )} />}
@@ -211,7 +211,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                         <MemberAvatar id={id} name={name} size="xl" className="size-32 rounded-xl text-4xl" />
                         {/* An agent's corner holds its kind: its online dot sits at the top instead. */}
                         {isHere && (
-                            <span className={cn('absolute -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-popover', member?.kind === 'agent' ? '-top-0.5' : '-bottom-0.5')} />
+                            <span className={cn('absolute -right-0.5 size-2.5 rounded-full bg-success ring-2 ring-popover', member?.kind === 'agent' ? '-top-0.5' : '-bottom-0.5')} />
                         )}
                     </span>
                     <div className="min-w-0 w-full space-y-2">
@@ -237,7 +237,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                         ) : (
                             <>
                                 {member?.role === 'member' && <p className="text-xs text-muted-foreground">Member</p>}
-                                <div className={cn('text-xs', isHere ? 'text-emerald-600' : 'text-muted-foreground')}>
+                                <div className={cn('text-xs', isHere ? 'text-success' : 'text-muted-foreground')}>
                                     {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
                                 </div>
                             </>

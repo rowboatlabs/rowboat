@@ -43,6 +43,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { GoogleDocsIcon, GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
 
 interface EditorToolbarProps {
@@ -73,38 +74,8 @@ export interface LivePillState {
 const LIVE_PILL_VARIANT_CLASS: Record<LivePillVariant, string> = {
   passive: 'text-muted-foreground hover:bg-accent',
   idle: 'text-foreground hover:bg-accent',
-  running: 'text-foreground bg-primary/10 hover:bg-primary/15 animate-pulse',
-  error: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/15',
-}
-
-function GoogleDocsIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path fill="#4285F4" d="M6 2h8l5 5v15H6V2Z" />
-      <path fill="#AECBFA" d="M14 2v5h5l-5-5Z" />
-      <path fill="#FFFFFF" d="M8.5 11h7v1.2h-7V11Zm0 2.6h7v1.2h-7v-1.2Zm0 2.6h5.2v1.2H8.5v-1.2Z" />
-    </svg>
-  )
-}
-
-function GoogleDriveIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path fill="#1FA463" d="M8.52 3.5h6.96l6.95 12.04h-6.96L8.52 3.5Z" />
-      <path fill="#FFD04B" d="M1.57 15.54 8.52 3.5l3.48 6.02-3.48 6.02H1.57Z" />
-      <path fill="#4688F1" d="M8.52 15.54h13.91L18.95 21H5.05l3.47-5.46Z" />
-    </svg>
-  )
+  running: 'text-foreground bg-selected animate-pulse',
+  error: 'text-warning bg-warning/10 hover:bg-warning/15',
 }
 
 export function EditorToolbar({

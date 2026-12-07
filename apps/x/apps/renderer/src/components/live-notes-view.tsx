@@ -256,14 +256,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                   return (
                     <tr
                       key={note.path}
-                      className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-primary/5' : 'hover:bg-muted/20'}`}
+                      className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
                     >
                       <td className="px-4 py-3 align-top">
                         <div className="flex min-w-0 flex-col gap-1">
                           <div className="flex items-center gap-1.5">
                             {hasError && (
                               <AlertCircle
-                                className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                                className="size-3.5 shrink-0 text-warning"
                                 aria-label="Last run failed"
                               >
                                 <title>Last run failed: {note.lastRunError}</title>
@@ -287,7 +287,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                             </div>
                           )}
                           {hasError && note.lastRunError && (
-                            <div className="truncate text-xs text-amber-600 dark:text-amber-400" title={note.lastRunError}>
+                            <div className="truncate text-xs text-warning" title={note.lastRunError}>
                               {note.lastRunError}
                             </div>
                           )}
@@ -302,7 +302,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                       <td className="px-4 py-3">
                         {isRunning ? (
                           <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-xs font-medium text-foreground animate-pulse">
                               <Loader2 className="size-3 animate-spin" />
                               Updating…
                             </span>

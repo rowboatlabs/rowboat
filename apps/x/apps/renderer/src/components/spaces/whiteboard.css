@@ -4,16 +4,18 @@
    still exist when bumping @excalidraw/excalidraw; imported after the
    package's index.css so equal-specificity declarations here win).
 
-   The UI chrome maps to the app's design tokens (App.css :root / .dark —
-   they flip with the app theme, which is why the token mappings are
-   repeated under .theme--dark: the package's own dark block would beat a
-   bare .excalidraw on specificity). The accent swaps Excalidraw's
-   signature purple for a calm blue. */
+   The UI chrome maps to the theme's roles (styles/theme.css). They flip
+   with the app theme, which is why the mappings are declared under
+   .theme--dark too: the package's own dark block would beat a bare
+   .excalidraw on specificity. The accent swaps Excalidraw's signature purple
+   for the theme's link blue; its steps are mixes of that blue, toward the
+   ink for the stronger ones and toward paper for the washes, so they hold in
+   both appearances (2026-12-07, "consistent-ui" in rowboat). */
 
 .excalidraw,
 .excalidraw.theme--dark {
     /* Editor UI text matches the app (default is the bundled "Assistant"). */
-    --ui-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --ui-font: var(--font-ui);
 
     /* Panels and surfaces follow the app's cards. */
     --island-bg-color: var(--popover);
@@ -40,40 +42,21 @@
     --border-radius-md: var(--radius);
     --border-radius-lg: calc(var(--radius) + 0.125rem);
     --shadow-island: var(--rowboat-shadow-soft);
-}
 
-.excalidraw {
-    /* Accent (light): selection, active tool, checkboxes, links. */
-    --color-primary: #2563eb;
-    --color-primary-darker: #1d4ed8;
-    --color-primary-darkest: #1e40af;
-    --color-primary-hover: #1d4ed8;
-    --color-primary-light: #dbeafe;
-    --color-primary-light-darker: #bfdbfe;
-    --color-brand-hover: #1d4ed8;
-    --color-brand-active: #1e40af;
-    --color-selection: #2563eb;
-    --select-highlight-color: #3b82f6;
-    --focus-highlight-color: #93c5fd;
-    --color-surface-primary-container: #dbeafe;
-    --link-color: #2563eb;
-}
-
-.excalidraw.theme--dark {
-    /* Accent (dark): lighter blues on dark islands. */
-    --color-primary: #60a5fa;
-    --color-primary-darker: #93c5fd;
-    --color-primary-darkest: #bfdbfe;
-    --color-primary-hover: #93c5fd;
-    --color-primary-light: #24344d;
-    --color-primary-light-darker: #1d2a3f;
-    --color-brand-hover: #93c5fd;
-    --color-brand-active: #bfdbfe;
-    --color-selection: #1e40af;
-    --select-highlight-color: #60a5fa;
-    --focus-highlight-color: #3b82f6;
-    --color-surface-primary-container: #24344d;
-    --link-color: #60a5fa;
+    /* Accent: selection, active tool, checkboxes, links. */
+    --color-primary: var(--link);
+    --color-primary-darker: color-mix(in srgb, var(--link) 85%, var(--foreground));
+    --color-primary-darkest: color-mix(in srgb, var(--link) 70%, var(--foreground));
+    --color-primary-hover: var(--color-primary-darker);
+    --color-primary-light: color-mix(in srgb, var(--link) 15%, var(--background));
+    --color-primary-light-darker: color-mix(in srgb, var(--link) 25%, var(--background));
+    --color-brand-hover: var(--color-primary-darker);
+    --color-brand-active: var(--color-primary-darkest);
+    --color-selection: var(--link);
+    --select-highlight-color: var(--link);
+    --focus-highlight-color: color-mix(in srgb, var(--link) 50%, var(--background));
+    --color-surface-primary-container: var(--color-primary-light);
+    --link-color: var(--link);
 }
 
 /* The Library panel browses excalidraw.com's community libraries — an
