@@ -369,13 +369,12 @@ function SpacesBadge({ names }: { names: string[] }) {
 }
 
 /**
- * The card that adds one: New agent opens the dialog on its two doors, Create
- * a new agent and Bring an existing agent (2026-12-05); the chooser that asks
- * where it runs (2026-10-28) is behind Advanced setup there. No way to add a
- * bot from here or the chooser (2026-11-09, Arjun: remove bots).
+ * The card that adds one: New agent opens the dialog on its list of agents,
+ * each with the places it runs (2026-12-07, Arjun); the hint names those
+ * places. No way to add a bot from here (2026-11-09, Arjun: remove bots).
  */
 function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void }) {
-    // The ways the chooser offers, in its order: this computer on the desktop, Rowboat's only when the org has it.
+    // The places the agent list offers, in its order: this computer on the desktop, Rowboat's only when the org has it.
     const ways = [LOCAL_RUNTIME && 'on this computer', creates && 'run by Rowboat', 'one you already run'].filter(Boolean) as string[]
     const hint = ways.length === 1 ? 'Connect one you already run' : ways.length === 2 ? ways.join(' or ') : `${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}`
     return (
