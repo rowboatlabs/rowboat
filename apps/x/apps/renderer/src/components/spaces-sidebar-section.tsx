@@ -1,6 +1,6 @@
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, ListTodo, LogIn, MessagesSquare, MoreHorizontal, Network, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import {
@@ -25,7 +25,6 @@ import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/l
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/lib/toast'
 import { needsYouCount, useMyThreads } from '@/lib/spaces-my-threads'
-import { useMyTasks } from '@/lib/spaces-my-tasks'
 import { NewSpaceDialog } from '@/components/spaces/new-space-dialog'
 
 
@@ -41,17 +40,11 @@ const AGENTS_SHOWN = 5
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
-function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
+function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
     onOpenThreads?: (orgId: string) => void
     threadsActive?: boolean
-    /** Your tasks across the org's spaces (2026-12-01); absent = no row. */
-    onOpenMyTasks?: (orgId: string) => void
-    myTasksActive?: boolean
-    /** The org chart (2026-12-01); absent = no row. */
-    onOpenChart?: (orgId: string) => void
-    chartActive?: boolean
     activeSpace: SpaceSelection
     unread: Map<string, SpaceBadge>
     showArchived?: boolean
@@ -304,7 +297,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
             </SidebarMenuButton>
         </SidebarMenuItem>
     )
-    const navRows = !!(onOpenActivity || onOpenThreads || onOpenMyTasks || onOpenChart || needsSignIn || org.error)
+    const navRows = !!(onOpenActivity || onOpenThreads || needsSignIn || org.error)
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
@@ -339,16 +332,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </SidebarMenuItem>
                 )}
                 {onOpenThreads && <ThreadsRow orgId={org.id} active={threadsActive} onOpen={() => onOpenThreads(org.id)} />}
-                {onOpenMyTasks && <MyTasksRow orgId={org.id} active={myTasksActive} onOpen={() => onOpenMyTasks(org.id)} />}
-                {/* The org chart (2026-12-01): a place, like the rows above it, so it carries no number. */}
-                {onOpenChart && (
-                    <SidebarMenuItem>
-                        <SidebarMenuButton isActive={chartActive} onClick={() => onOpenChart(org.id)} className="spaces-rail-row">
-                            <Network className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="flex-1 truncate">Org chart</span>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                )}
+                {/* No My tasks or Org chart rows (2026-12-07, Arjun's ask): both views stay, reached from task and chart-proposal cards. */}
             </SidebarMenu>}
 
             <section aria-label="Spaces" className="spaces-sec mt-3.5">
@@ -459,23 +443,6 @@ function ThreadsRow({ orgId, active, onOpen }: { orgId: string; active: boolean;
     </SidebarMenuItem>
 }
 
-/**
- * My tasks (2026-12-01, "pods, org charts and tasks"): one row for the tasks
- * that are yours to do or to review across the server's spaces. Its number
- * is how many there are, drawn quietly: it counts work, not unread messages,
- * so it does not use the unread badge's dot or its red.
- */
-function MyTasksRow({ orgId, active, onOpen }: { orgId: string; active: boolean; onOpen: () => void }) {
-    const { tasks } = useMyTasks(orgId)
-    return <SidebarMenuItem>
-        <SidebarMenuButton isActive={active} onClick={onOpen} className="spaces-rail-row">
-            <ListTodo className="size-4 shrink-0 text-muted-foreground" />
-            <span className="flex-1 truncate">My tasks</span>
-            {tasks.length > 0 && <span className="shrink-0 text-sm font-medium leading-4 tabular-nums text-muted-foreground" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length > 99 ? '99+' : tasks.length}</span>}
-        </SidebarMenuButton>
-    </SidebarMenuItem>
-}
-
 function RailCollapse({ id, open, children }: { id?: string, open: boolean, children: ReactNode }) {
     return <div id={id} data-open={open} inert={!open} className="spaces-collapse">
         <div>{children}</div>
@@ -483,17 +450,13 @@ function RailCollapse({ id, open, children }: { id?: string, open: boolean, chil
 }
 
 /** The Spaces rail's navigation: the server-level rows, then the chat list; nested discussions are optional for legacy consumers. */
-export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenMyTasks, myTasksActive = false, onOpenChart, chartActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
+export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenThreads, threadsActive = false, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
     onOpenSettings?: (orgId: string, spaceId: string) => void
     onOpenThreads?: (orgId: string) => void
     threadsActive?: boolean
-    onOpenMyTasks?: (orgId: string) => void
-    myTasksActive?: boolean
-    onOpenChart?: (orgId: string) => void
-    chartActive?: boolean
     onOpenBrowse?: (orgId: string) => void
     browseActive?: boolean
     /** The open space's threads, in the rail under it (2026-12-07). */
@@ -517,7 +480,7 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     // A column that fills its scroller, so the Invite row can sit at the foot.
     return <div className="spaces-rail-nav flex min-h-full flex-1 flex-col">
         <ChatList org={org} activeSpace={{ orgId: org.id, spaceId }} unread={unread} showArchived={showArchived} activeDiscussionCount={activeDiscussionCount}
-            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenMyTasks={onOpenMyTasks} myTasksActive={myTasksActive} onOpenChart={onOpenChart} chartActive={chartActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
+            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenThreads={onOpenThreads} threadsActive={threadsActive} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
             renderDiscussions={showDiscussions && renderActiveDiscussions ? (id) => <SpaceDiscussions orgId={org.id} spaceId={id}
                 active={id === spaceId} activeCount={activeDiscussionCount} showArchived={showArchived} renderActive={renderActiveDiscussions}
                 onSelect={(selection) => onOpenDiscussion?.(id, selection)} /> : undefined} />

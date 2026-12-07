@@ -184,7 +184,6 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                                 onOpenBrowse={(id) => go(id, { view: 'browse' })}
                                 onOpenAgents={(id) => go(id, { view: 'agents' })}
                                 onOpenThreads={(id) => go(id, { view: 'threads' })}
-                                onOpenMyTasks={(id) => go(id, { view: 'tasks' })}
                                 onOpenChart={(id) => go(id, { view: 'chart' })}
                             />
                         </div>
