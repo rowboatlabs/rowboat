@@ -26,6 +26,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/lib/huddle-ask', () => ({
+    // No warm-up here: these follow the questions' own thread (lib/huddle-ask.test.ts covers it).
+    warmHuddleAgent: async () => { throw new Error('not in this test') },
     spokenDoing: () => '',
     stopHuddleQuestion: async () => {},
     postHuddleQuestion: async (input: { question: string }) => {
