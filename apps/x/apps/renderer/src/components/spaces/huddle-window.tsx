@@ -21,6 +21,8 @@ import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/lib/toast'
 import { avatarColorClass, initials } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
+import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
+import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
 
 // The huddle window (2026-11-25, the user: "i want huddle to be a separate
 // window, … clean, minimal animations … professional"): the whole huddle in
@@ -113,6 +115,26 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         setPicks(next)
         try { localStorage.setItem(PICKS_KEY, JSON.stringify(next)) } catch { /* private mode: not remembered */ }
     }
+    // The call is made while the start screen shows, so Start finds it up (2026-12-07, Gagan: "makes
+    // sense, yeah build"): connecting is ~3.5 s of round trips that can't overlap a click. It has no mic
+    // until Start and hangs up on its own after a minute (lib/huddle-live-connection.ts). A different
+    // agent or voice makes another; the window closing hangs it up.
+    const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms) : null
+    useEffect(() => {
+        if (step !== 'start' || !liveInstructionsFor || !liveVoice) return
+        // A quick run through the agents or voices makes only the one that is settled on.
+        const timer = setTimeout(() => prestartLive(liveKey(agent.id, liveVoice, liveInstructionsFor), {
+            instructions: liveInstructionsFor, agent: { id: agent.id, name: agent.name }, voice: liveVoice,
+        }), 300)
+        return () => clearTimeout(timer)
+    }, [step, liveInstructionsFor, liveVoice, agent.id, agent.name])
+    useEffect(() => {
+        window.addEventListener('pagehide', dropPrestarted)
+        return () => {
+            window.removeEventListener('pagehide', dropPrestarted)
+            dropPrestarted()
+        }
+    }, [])
     const wide = useHuddleWide()
     const callAtRef = useRef(0)
     const [minutes, setMinutes] = useState(0)
@@ -254,7 +276,10 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => { callAtRef.current = Date.now(); setStep('call') }} disabled={!canStart}>
+                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-[17px]' : 'h-[52px] w-full max-w-[344px] text-base')} onClick={() => {
+                            callAtRef.current = Date.now()
+                            setStep('call')
+                        }} disabled={!canStart}>
                             Start huddle
                         </Button>
                         {!canStart && liveOffered !== null && <p className="text-xs text-muted-foreground">Voice needs a Rowboat sign-in or a Deepgram key.</p>}

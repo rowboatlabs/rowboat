@@ -19,13 +19,18 @@ vi.mock('./huddle-live-call', () => ({
         return null
     },
 }))
+vi.mock('@/lib/huddle-live-connection', () => ({
+    liveKey: (agentId: string, voice: string) => `${agentId}:${voice}`,
+    prestartLive: (key: string) => { h.prestarts.push(key) },
+    dropPrestarted: () => { h.drops++ },
+}))
 vi.mock('@/hooks/use-voice-available', () => ({ useVoiceInputAvailable: () => h.voice }))
 vi.mock('@/hooks/use-space-chat', () => ({ ingestStreamMessage: vi.fn() }))
 vi.mock('@/hooks/use-space-invocations', () => ({ noteInvocations: vi.fn() }))
 vi.mock('@/lib/spaces-read-state', () => ({ noteThread: vi.fn() }))
 vi.mock('@/lib/spaces-my-threads', () => ({ refreshMyThreads: vi.fn(async () => {}) }))
 
-const h = vi.hoisted(() => ({ live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
+const h = vi.hoisted(() => ({ prestarts: [] as string[], drops: 0, live: false, liveCall: null as null | { voice?: string; agentId: string }, voice: true, callSpace: '', hangUp: null as null | ((lines: unknown[], tasks: unknown[], dropped: string[]) => void), extract: null as null | (() => Promise<unknown>) }))
 
 import { HuddleWindow } from './huddle-window'
 import { huddleWindowAgents } from '@/lib/huddle-briefing'
@@ -75,6 +80,8 @@ beforeEach(() => {
     h.voice = true
     h.live = false
     h.liveCall = null
+    h.prestarts = []
+    h.drops = 0
     localStorage.clear()
     h.extract = null
     h.hangUp = null
@@ -122,6 +129,27 @@ describe('HuddleWindow', () => {
         await waitFor(() => expect(h.liveCall).toEqual({ voice: 'halo', agentId: 'AGENT1' }))
         // In the call there is nothing to change it with.
         expect(screen.queryByRole('combobox')).toBeNull()
+    })
+
+    // Made while the start screen shows, so Start finds it up (2026-12-07): one for the agent and voice
+    // settled on, another when either changes, none for the classic call, and hung up when the window goes.
+    it('makes the call ahead for the agent and voice on screen, and lets it go when the window closes', async () => {
+        h.live = true
+        const { unmount } = render(<HuddleWindow />)
+        await waitFor(() => expect(h.prestarts).toEqual(['AGENT1:marin']))
+        fireEvent.change(screen.getByRole('combobox', { name: 'Atlas’s voice' }), { target: { value: 'halo' } })
+        await waitFor(() => expect(h.prestarts).toEqual(['AGENT1:marin', 'AGENT1:halo']))
+        fireEvent.click(screen.getByRole('radio', { name: /Scout/ }))
+        await waitFor(() => expect(h.prestarts).toEqual(['AGENT1:marin', 'AGENT1:halo', 'AGENT3:stone']))
+        unmount()
+        expect(h.drops).toBe(1)
+    })
+
+    it('makes no call ahead where the classic call is used', async () => {
+        render(<HuddleWindow />)
+        await waitFor(() => expect(screen.getByRole('button', { name: /Start huddle/ })).toBeEnabled())
+        await new Promise((r) => setTimeout(r, 400))
+        expect(h.prestarts).toEqual([])
     })
 
     it('remembers a picked voice for next time', async () => {
