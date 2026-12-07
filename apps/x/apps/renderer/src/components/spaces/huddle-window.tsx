@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-// The app's theme tokens and base styles: this window loads only index.css otherwise.
+// Tailwind, the theme and the base styles, for the huddle's own window.
 import '@/App.css'
 import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'

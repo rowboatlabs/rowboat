@@ -118,4 +118,21 @@ describe('the theme', () => {
         const stale = Object.keys(EXEMPT).filter((f) => !files.includes(f) || violations(f).length === 0)
         expect(stale).toEqual([])
     })
+
+    // `npx shadcn add` writes a component's colours into the palette blocks
+    // (2026-12-07, "standardise setup" in rowboat). A name the shared roles
+    // already map, such as --sidebar, lands there as a dead literal the roles
+    // block overrides; this says to delete it.
+    it('keeps each name in one place: the palette, or the shared roles', () => {
+        const text = readFileSync(join(SRC, THEME), 'utf8')
+        const names = (selector: string) => {
+            const start = text.indexOf(`\n${selector} {\n`)
+            expect(start, `${THEME} has no "${selector.replace(/\n/g, ' ')} {" block`).toBeGreaterThan(-1)
+            const body = text.slice(start, text.indexOf('\n}', start))
+            return new Set([...body.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]!))
+        }
+        const roles = names(':root,\n.dark')
+        const twice = [...names(':root'), ...names('.dark')].filter((n) => roles.has(n))
+        expect(twice, `Defined in a palette block and in the shared roles; delete the palette copy:\n${[...new Set(twice)].join('\n')}`).toEqual([])
+    })
 })

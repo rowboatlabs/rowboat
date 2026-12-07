@@ -1,12 +1,8 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-/* The theme: every colour and font the app draws. */
+/* Tailwind, the theme and the base styles: styles/theme.css is the one entry. */
 @import "./styles/theme.css";
 
 /* Required for Streamdown markdown rendering (bullet points, lists, etc.) */
 @source "../node_modules/streamdown/dist/*.js";
-
-@custom-variant dark (&:is(.dark *));
 
 #root {
   width: 100%;
@@ -1035,39 +1031,6 @@
   background: transparent;
   color: var(--gm-text-faint);
   font-size: var(--text-sm);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-    scrollbar-width: thin;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-ui);
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: var(--radius-xs);
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
 }
 
 .rowboat-shell {

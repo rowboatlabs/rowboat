@@ -87,13 +87,12 @@ function KindCorner({ kind, size }: { kind: string | undefined; size: 'sm' | 'md
         : size === 'md' ? 'size-3 -right-1 -bottom-1 rounded-xs ring-2'
         : size === 'lg' ? 'size-3.5 -right-1 -bottom-1 rounded-xs ring-2'
         : 'size-4 -right-1 -bottom-1 rounded-xs ring-2'
-    // `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx).
     return (
         <span aria-hidden className={cn('absolute flex items-center justify-center overflow-hidden bg-background ring-background', dims)}>
             {logo ? (
                 <>
-                    <img src={logo.light} alt="" className="size-full [.dark_&]:hidden" />
-                    <img src={logo.dark} alt="" className="hidden size-full [.dark_&]:block" />
+                    <img src={logo.light} alt="" className="size-full dark:hidden" />
+                    <img src={logo.dark} alt="" className="hidden size-full dark:block" />
                 </>
             ) : (
                 <Bot className="size-[85%] text-muted-foreground" />

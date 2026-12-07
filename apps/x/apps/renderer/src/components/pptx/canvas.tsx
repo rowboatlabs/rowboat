@@ -538,7 +538,7 @@ function SelectionFrame({
             top: `calc(${h.y * 100}% - 4px)`,
             cursor: h.cursor,
           }}
-          className="pointer-events-auto size-2 rounded-2xs border border-background bg-ring shadow-sm"
+          className="pointer-events-auto size-2 rounded-2xs border border-content-paper bg-ring shadow-sm"
         />
       ))}
     </div>
@@ -603,13 +603,12 @@ export const SlideThumbnail = memo(function SlideThumbnail({
     <div
       aria-hidden="true"
       // A slide is white paper in either appearance, as the deck's default
-      // page is; `light` makes the chrome drawn on it resolve the light roles
-      // (2026-12-07, consistent-ui theme).
-      className="light pointer-events-none select-none overflow-hidden bg-white"
+      // page is (2026-12-07, consistent-ui theme).
+      className="pointer-events-none select-none overflow-hidden bg-content-paper"
       style={{ width: widthPx, height: refH * zoom }}
     >
       <div
-        className="relative bg-white"
+        className="relative bg-content-paper"
         style={{
           width: refW,
           height: refH,
@@ -838,7 +837,7 @@ export function SlideCanvas({
       {scale > 0 && (
         <div
           // White paper in either appearance; see SlideThumbnail.
-          className="light relative overflow-hidden rounded-md bg-white shadow-2xl ring-1 ring-input"
+          className="relative overflow-hidden rounded-md bg-content-paper shadow-2xl ring-1 ring-input"
           style={{
             width: sizeEmu.w * scale,
             height: sizeEmu.h * scale,
