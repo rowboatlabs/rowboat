@@ -463,6 +463,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             agentName={agentName}
             status={status}
             reconnecting={reconnecting}
+            step={live.step}
             started={started}
             muted={muted}
             clock={clock}

@@ -9,6 +9,7 @@ import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleT
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
 import type { OrbMode } from '@/lib/huddle-orb'
+import type { LiveStep } from '@/hooks/use-huddle-live'
 import { shortDoing, taskCount } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +30,8 @@ export type HuddleStageProps = {
     status: HuddleStatusName
     /** It was connected before: a lost socket, not the first connect. */
     reconnecting: boolean
+    /** Where the first connect has got to; absent, it just says it is connecting. */
+    step?: LiveStep
     started: boolean
     muted: boolean
     /** Time left, mm:ss. */
@@ -52,6 +55,38 @@ export type HuddleStageProps = {
     onHangUp: () => void
 }
 
+// Each connect step's words stay up at least this long, so a step that finishes at once (the mic, most
+// of the time) is read rather than flickered past. Only the words wait: the call goes on, and when it is
+// up the stage shows it at once (2026-12-07).
+const STEP_MIN_MS = 600
+
+function stepText(step: LiveStep, agentName: string): string {
+    switch (step) {
+        case 'mic': return 'Getting your mic…'
+        case 'calling': return `Calling ${agentName}…`
+        case 'joining': return 'Joining…'
+        case 'starting': return 'Almost there…'
+    }
+}
+
+/** `value`, but each change waits until the one before has shown for `ms`. */
+function useSteady<T>(value: T, ms: number): T {
+    const [shown, setShown] = useState(value)
+    // When the shown value went up; the first counts from mount.
+    const sinceRef = useRef(0)
+    useEffect(() => { sinceRef.current = Date.now() }, [])
+    useEffect(() => {
+        if (Object.is(value, shown)) return
+        const wait = sinceRef.current + ms - Date.now()
+        const timer = setTimeout(() => {
+            sinceRef.current = Date.now()
+            setShown(value)
+        }, Math.max(0, wait))
+        return () => clearTimeout(timer)
+    }, [value, shown, ms])
+    return shown
+}
+
 export function HuddleStage(props: HuddleStageProps) {
     const { agentId, agentName, status, started, muted, clock, tasks, dropped, checks } = props
     const wide = useHuddleWide()
@@ -60,8 +95,9 @@ export function HuddleStage(props: HuddleStageProps) {
     const [panel, setPanel] = useState(true)
     const compact = open && !wide
 
-    const orb: OrbMode = status === 'starting' ? 'idle' : status
-    const state = status === 'starting' ? (props.reconnecting ? 'Reconnecting…' : 'Connecting…')
+    const orb: OrbMode = status === 'starting' ? 'connecting' : status
+    const step = useSteady(status === 'starting' && !props.reconnecting ? props.step : undefined, STEP_MIN_MS)
+    const state = status === 'starting' ? (props.reconnecting ? 'Reconnecting…' : step ? stepText(step, agentName) : 'Connecting…')
         : status === 'thinking' ? 'Thinking'
         : status === 'speaking' ? 'Speaking'
         : checks.length > 0 ? 'Looking into it'
@@ -82,7 +118,7 @@ export function HuddleStage(props: HuddleStageProps) {
                 <div className={cn('font-semibold', compact ? '' : wide ? 'text-[26px] leading-8 tracking-[-0.025em]' : 'text-xl leading-6 tracking-[-0.02em]')}>{agentName}</div>
                 {compact && <span className="text-muted-foreground" aria-hidden="true">·</span>}
                 <HuddleStatus id={state} className={compact ? '' : wide ? 'mt-1 text-[15px]' : 'mt-0.5 text-[13px]'}>
-                    {status === 'thinking' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
+                    {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
                 </HuddleStatus>
             </div>
             <Words {...props} wide={wide} compact={compact} />

@@ -13,6 +13,13 @@ import { connectLive, liveKey, takePrestarted, type LiveConnection, type LiveSer
 // echo and interruptions the classic call does itself.
 
 export type { LiveServerEvent }
+/**
+ * Where a start has got to, for the words under the orb (2026-12-07, Gagan: "different states … so that
+ * the user doesn't feel waiting"). Each changes when that step really finishes, never on a timer.
+ * mic: asking for it; calling: the gateway and OpenAI make the call; joining: the audio handshake;
+ * starting: connected, waiting for GPT-Live to say the call has started.
+ */
+export type LiveStep = 'mic' | 'calling' | 'joining' | 'starting'
 export type LiveStart = { result: 'ok' } | { result: 'mic-denied' | 'stopped' } | { result: 'failed'; error: string }
 
 // Hanging up waits this long for GPT-Live to confirm the call ended, with its final usage.
@@ -59,6 +66,7 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     // When each step of the latest start finished, for one console line once the call is up (2026-12-05).
     const stepsRef = useRef<{ at: number; marks: Array<[string, number]> } | null>(null)
     const [connected, setConnected] = useState(false)
+    const [step, setStep] = useState<LiveStep>('mic')
     // This call's id, to tell the gateway's word on it from a dropped call's.
     const sessionIdRef = useRef<string | null>(null)
     useEffect(() => window.ipc.on('huddle:liveClosed', ({ sessionId, reason, final }) => {
@@ -127,7 +135,14 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
         stoppingRef.current = false
         const steps = { at: performance.now(), marks: [] as Array<[string, number]> }
         stepsRef.current = steps
-        const mark = (name: string) => steps.marks.push([name, performance.now()])
+        setStep('mic')
+        const mark = (name: string) => {
+            steps.marks.push([name, performance.now()])
+            // The offer is the window's last step before the call goes out; the answer, the call's.
+            if (run !== runRef.current) return
+            if (name === 'mic') setStep('calling')
+            else if (name === 'answer') setStep('joining')
+        }
         const { voice, ...who } = agentRef.current
         // The call the window made when it opened, if it is this one (2026-12-07); a reconnect makes its own.
         const ahead = history ? null : takePrestarted(liveKey(who.id, voice, instructions))
@@ -176,10 +191,19 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
             const track = mic.getAudioTracks()[0]
             conn = ahead ? await ahead : null
             if (ahead) mark(conn ? 'made ahead' : 'made ahead, failed')
+            if (conn && run === runRef.current) setStep('joining')
             if (conn && track) await conn.sender.replaceTrack(track)
             if (!conn) conn = await connectLive({ instructions, agent: who, ...(voice ? { voice } : {}), ...(history ? { history } : {}), ...(track ? { track } : {}), wanted: () => run === runRef.current, mark })
             if (!conn || run !== runRef.current) return abandon()
             const c = conn
+            // Connected: what is left is GPT-Live saying the call has started.
+            const joined = () => {
+                if (run !== runRef.current || c.pc.connectionState !== 'connected') return
+                c.pc.removeEventListener('connectionstatechange', joined)
+                setStep('starting')
+            }
+            c.pc.addEventListener('connectionstatechange', joined)
+            joined()
             pcRef.current = c.pc
             dcRef.current = c.dc
             sessionIdRef.current = c.sessionId
@@ -272,5 +296,5 @@ export function useHuddleLive(agent: { id: string; name: string; voice?: string 
     /** How loud the agent's voice is now, 0 to 1, as the classic voice measures it. */
     const getVoiceLevel = useCallback(() => Math.min(1, rmsOf(voiceAnalyserRef.current, voiceBufRef) * 4), [])
 
-    return { start, stop, drop, send, setMuted, connected, getMicLevel, getVoiceLevel }
+    return { start, stop, drop, send, setMuted, connected, step, getMicLevel, getVoiceLevel }
 }
