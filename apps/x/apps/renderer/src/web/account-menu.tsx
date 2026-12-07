@@ -1,8 +1,10 @@
-import { Bell, CreditCard, Download, LogOut } from 'lucide-react'
+import { Bell, CreditCard, Download, LogOut, Monitor, Moon, Palette, Sun } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { ACCOUNT_ROW } from '@/lib/spaces-account'
 import { Switch } from '@/components/ui/switch'
+import { useTheme, type Theme } from '@/contexts/theme-context'
+import { cn } from '@/lib/utils'
 import { sessionEmail, signOut } from './account'
 import { ACCOUNT_URL, DEV_HARBOR } from './config'
 import { notificationState, subscribeNotificationState, turnOffNotifications, turnOnNotifications } from './notifications'
@@ -37,9 +39,39 @@ function NotificationsRow() {
     )
 }
 
+// Theme (2026-12-07): the desktop sets it in Settings → Appearance, which the
+// web app doesn't have, so the web had no way to leave "system". Same
+// ThemeProvider and storage key; only the control lives here.
+const THEMES: { value: Theme; label: string; Icon: typeof Sun }[] = [
+    { value: 'light', label: 'Light', Icon: Sun },
+    { value: 'dark', label: 'Dark', Icon: Moon },
+    { value: 'system', label: 'System', Icon: Monitor },
+]
+
+function ThemeRow() {
+    const { theme, setTheme } = useTheme()
+    return (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-base">
+            <Palette className="size-4 text-muted-foreground" />
+            <span className="flex-1">Theme</span>
+            <div role="radiogroup" aria-label="Theme" className="flex rounded-md border border-border p-0.5">
+                {THEMES.map(({ value, label, Icon }) => (
+                    <button key={value} type="button" role="radio" aria-checked={theme === value} aria-label={label} title={label}
+                        onClick={() => setTheme(value)}
+                        className={cn('rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            theme === value && 'bg-accent text-foreground')}>
+                        <Icon className="size-3.5" />
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
+
 export function WebAccount() {
     return (
             <SpacesAccountMenu email={sessionEmail()} variant="row">
+                <ThemeRow />
                 <NotificationsRow />
                 {/* Plan and credits (2026-11-04): agents Rowboat runs bill to them, and the web app has no settings of its
                     own yet, so this opens the account app, the same page the desktop's "Manage" and an agent's Upgrade open. */}
