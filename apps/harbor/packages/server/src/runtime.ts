@@ -71,7 +71,7 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -174,9 +174,13 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   }
   await connectors.startAll();
   // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
-  // A read-only org starts none: the turn could write nothing.
+  // A read-only org runs none: the turn could write nothing.
   const wakeUps = spaceAgent
-    ? new WakeUps(store, (agentId, entry) => { if (!service.readOnly) connectors.wakeUp(agentId, entry); }, spaceAgent.wakeMs !== undefined ? { tickMs: spaceAgent.wakeMs } : {})
+    ? new WakeUps(
+        store,
+        (agentId, entry, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : connectors.wakeUp(agentId, entry, signal)),
+        { ...(spaceAgent.wakeMs !== undefined ? { tickMs: spaceAgent.wakeMs } : {}), ...(spaceAgent.wakeRetryMs !== undefined ? { retryAfterMs: spaceAgent.wakeRetryMs } : {}) },
+      )
     : undefined;
   wakeUps?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
@@ -235,8 +239,10 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
-      wakeUps?.stop();
+      // Before the connectors, whose stop ends the turns its runs wait on.
+      const wakeUpsStopped = wakeUps?.stop();
       await connectors.stopAll();
+      await wakeUpsStopped;
     },
   };
 }

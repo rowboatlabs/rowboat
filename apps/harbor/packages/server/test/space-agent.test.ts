@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { mentionToken, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
+import { mentionToken, type CalendarEntry, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
 import type { IModelRegistry, LlmStreamEvent, ModelStreamRequest } from '@rowboat/agent-runtime/dist/runtime/model-registry.js';
 import type { BillingAccounts } from '../src/billing.js';
 import type { SpaceAgentModels } from '../src/connectors/space-agent/models.js';
@@ -109,7 +109,7 @@ beforeAll(async () => {
       { id: 'gagan', displayName: 'Gagan' },
     ],
     seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
-    spaceAgent: { models, billing, pollMs: 20, wakeMs: 30 },
+    spaceAgent: { models, billing, pollMs: 20, wakeMs: 30, wakeRetryMs: 50 },
   });
   await harbor.store.putIdentity(ISSUER, RAMNIQUE, 'ramnique');
   spaceId = ((await admin().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space.id;
@@ -251,6 +251,12 @@ describe('a wake-up (2026-12-05)', () => {
     return { isError: res.isError === true, text: (res.content as Array<{ text: string }>).map((c) => c.text).join('\n') };
   };
 
+  /** The entry as a calendar read tells it, with its wake-up's next run and latest run. */
+  const read = async (id: string): Promise<CalendarEntry | undefined> => {
+    const body = (await gagan().get(`/v1/spaces/${spaceId}/calendar?from=${encodeURIComponent(soon(-3_600_000))}&to=${encodeURIComponent(soon(300 * 86_400_000))}`)).body as { entries: CalendarEntry[] };
+    return body.entries.find((e) => e.id === id);
+  };
+
   it('is a timed entry in a space that has an agent, on both faces; turned off, it is an ordinary entry again', async () => {
     const allDay = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Digest', allDay: true, start: '2027-01-04', timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
     expect(allDay.body).toMatchObject({ code: 'invalid_request' });
@@ -263,6 +269,9 @@ describe('a wake-up (2026-12-05)', () => {
     expect(made.isError).toBe(false);
     const entry = (JSON.parse(made.text) as { entry: { id: string; wakesSpaceAgent?: boolean } }).entry;
     expect(entry.wakesSpaceAgent).toBe(true);
+    // A read tells when it runs next; the write and its event carry only the entry.
+    expect((await read(entry.id))!.wakeUp).toEqual({ nextRunAt: '2027-01-04T09:00:00.000Z' });
+    expect(entry).not.toHaveProperty('wakeUp');
     // Tagging someone posts its card, which says what it does in place of "nothing runs".
     const tagged = (await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Weekly report', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', attendees: ['ramnique'], wakesSpaceAgent: true, actingMode: 'direct' })).body as { message: Message };
     expect(tagged.message.body).toContain('wakes the space’s agent');
@@ -274,6 +283,7 @@ describe('a wake-up (2026-12-05)', () => {
     expect((await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { allDay: true, start: '2027-01-04', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
     const off = (await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { wakesSpaceAgent: false, actingMode: 'direct' })).body as { entry: Record<string, unknown> };
     expect(off.entry).not.toHaveProperty('wakesSpaceAgent');
+    expect(await read(entry.id)).not.toHaveProperty('wakeUp');
     expect(await eventsOf('calendar_entry')).toHaveLength(events + 1);
   });
 
@@ -299,6 +309,8 @@ describe('a wake-up (2026-12-05)', () => {
       recurrence: { freq: 'daily' }, wakesSpaceAgent: true, actingMode: 'direct',
     });
     expect(made.status).toBe(200);
+    const id = (made.body as { entry: CalendarEntry }).entry.id;
+    const first = (await read(id))!.wakeUp!.nextRunAt!;
     // The entry tags no one, so making it posts nothing.
     expect(await eventsOf('message')).toHaveLength(messages);
 
@@ -309,6 +321,45 @@ describe('a wake-up (2026-12-05)', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(models.requests).toHaveLength(before + 2);
     expect(await eventsOf('message')).toHaveLength(messages + 1);
+    // Its run is on record, and the rule has moved on to tomorrow's start.
+    const state = await until(async () => { const w = (await read(id))!.wakeUp!; return w.lastRun?.status === 'completed' && w; }, 'the run’s record');
+    expect(state.lastRun).toMatchObject({ scheduledFor: first, status: 'completed' });
+    // A repeat keeps its wall-clock time to the second, so tomorrow's start is the day after, less the first one's milliseconds.
+    expect(Math.abs(Date.parse(state.nextRunAt!) - Date.parse(first) - 86_400_000)).toBeLessThan(1_000);
+  });
+
+  it('a run that fails is tried again after a wait, and given up on after three tries, with its error told', async () => {
+    const before = models.requests.length;
+    // The model fails twice, then answers: the third try ends the run well.
+    models.script = [() => { throw new Error('model down'); }, () => { throw new Error('model down'); }, end];
+    const made = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Flaky', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
+    const id = (made.body as { entry: CalendarEntry }).entry.id;
+    const retried = await until(async () => { const r = (await read(id))!.wakeUp!.lastRun; return r?.status === 'pending' && !!r.error && r; }, 'a run waiting to be retried');
+    expect(retried.error).toContain('model down');
+    await until(async () => (await read(id))!.wakeUp!.lastRun?.status === 'completed', 'the third try');
+    expect(models.requests).toHaveLength(before + 3);
+    // A one-off has no next run once its start has passed.
+    expect((await read(id))!.wakeUp).not.toHaveProperty('nextRunAt');
+
+    // Three failures end it: failed for good, the error kept, and no fourth try.
+    models.script = [];
+    const doomed = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Doomed', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    const failed = await until(async () => { const r = (await read(doomed))!.wakeUp!.lastRun; return r?.status === 'failed' && r; }, 'the run given up on');
+    expect(failed.error).toContain('the script ran out');
+    expect(models.requests).toHaveLength(before + 6);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(models.requests).toHaveLength(before + 6);
+  });
+
+  it('a deleted wake-up, or one turned off, is owed nothing', async () => {
+    const before = models.requests.length;
+    models.script = [];
+    const a = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Gone', start: soon(250), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    const b = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Off', start: soon(250), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${a}/delete`, { actingMode: 'direct' });
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${b}`, { wakesSpaceAgent: false, actingMode: 'direct' });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(models.requests).toHaveLength(before);
   });
 
   it('an entry that does not wake it starts nothing', async () => {

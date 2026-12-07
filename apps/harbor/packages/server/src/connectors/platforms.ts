@@ -1,5 +1,6 @@
 import { BUILT_IN_CONNECTION, HARBOR_RUN_CONNECTIONS, type CalendarEntry, type Member, type ServerFrame } from '@rowboat/spaces-protocol';
 import type { ActorCtx } from '../core/kernel.js';
+import type { WakeUpOutcome } from './space-agent/wake-ups.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
 import type { HarborService } from '../service.js';
 import { agent37Platform } from './agent37/index.js';
@@ -50,8 +51,8 @@ export interface ConnectorEnv {
 
 export interface RunningConnector {
   stop(): Promise<void>;
-  /** A calendar entry that wakes this agent came due (2026-12-05): only the space agent's connector takes one. */
-  wakeUp?(entry: CalendarEntry): void;
+  /** Run the turn for a calendar entry that wakes this agent (2026-12-05), to its end: only the space agent's connector does. */
+  wakeUp?(entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome>;
 }
 
 export interface ConnectorPlatform {

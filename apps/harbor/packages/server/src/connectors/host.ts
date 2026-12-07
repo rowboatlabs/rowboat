@@ -7,6 +7,7 @@ import { assertSealingConfigured, credentialHint, seal, unseal } from '../sealin
 import type { HarborService } from '../service.js';
 import type { Store } from '../store.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
+import type { WakeUpOutcome } from './space-agent/wake-ups.js';
 import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type ConnectorPlatform, type RunningConnector } from './platforms.js';
 import type { SpaceAgentModels } from './space-agent/models.js';
 import { spaceAgentPlatform } from './space-agent/index.js';
@@ -78,9 +79,9 @@ export class HostedConnectors {
     this.running.set(agent.id, platform.start(this.env(agent)));
   }
 
-  /** Hand a wake-up that came due to its agent's connector (wake-ups.ts, 2026-12-05); dropped when the agent isn't running. */
-  wakeUp(agentId: string, entry: CalendarEntry): void {
-    this.running.get(agentId)?.wakeUp?.(entry);
+  /** Hand a wake-up's run to its agent's connector (wake-ups.ts, 2026-12-05); undefined when the agent isn't running here. */
+  wakeUp(agentId: string, entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> | undefined {
+    return this.running.get(agentId)?.wakeUp?.(entry, signal);
   }
 
   /** Stop one agent's connector (a managed agent being deleted, 2026-10-26). Idempotent. */

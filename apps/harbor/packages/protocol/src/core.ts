@@ -887,6 +887,27 @@ export const CalendarRecurrence = z.object({
 });
 export type CalendarRecurrence = z.infer<typeof CalendarRecurrence>;
 
+/** Where one run of a wake-up is: waiting (or waiting to be retried), running, or ended. */
+export const WakeUpRunStatus = z.enum(['pending', 'running', 'completed', 'failed', 'cancelled']);
+export type WakeUpRunStatus = z.infer<typeof WakeUpRunStatus>;
+
+/** A wake-up's schedule and latest run, as a calendar read tells it (CalendarEntry.wakeUp). */
+export const WakeUpState = z.object({
+  /** The next start Harbor will run it for; absent when it will not run again. */
+  nextRunAt: z.iso.datetime().optional(),
+  lastRun: z
+    .object({
+      /** The occurrence it ran for. */
+      scheduledFor: z.iso.datetime(),
+      status: WakeUpRunStatus,
+      /** Why it failed, or why it is being retried. */
+      error: z.string().optional(),
+      updatedAt: z.iso.datetime(),
+    })
+    .optional(),
+});
+export type WakeUpState = z.infer<typeof WakeUpState>;
+
 /**
  * One entry on a space's calendar (2026-11-28, "channel calendar" in
  * rowboat): what a member plans to do and when, written by people and agents
@@ -927,6 +948,13 @@ export const CalendarEntry = z.object({
    * itself. Only ever `true`, on a timed entry in a space that has an agent.
    */
   wakesSpaceAgent: z.literal(true).optional(),
+  /**
+   * On a calendar read only, for an entry that wakes the agent (2026-12-07,
+   * Ramnique: "the underlying machinery should have the reliability of
+   * apps/rowboat"): when it runs next, and how its latest run went. Never
+   * stored with the entry or sent on its events and cards.
+   */
+  wakeUp: WakeUpState.optional(),
   createdBy: Attribution,
   createdAt: z.iso.datetime(),
   updatedBy: Attribution.optional(),

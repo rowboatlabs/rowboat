@@ -1945,18 +1945,45 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     // The space agent's wake-ups (2026-12-05, "space agent schedule" in
-    // rowboat): one scheduler per org reads every entry that wakes its
-    // space's agent in one query each tick, so the index holds only those
-    // entries and the read costs nothing in an org that has none. The mark is
-    // how far the org's calendars have been read for them, one row per org,
-    // so a restart neither repeats a wake-up nor loses one.
+    // rowboat; rebuilt 2026-12-07 on the job rules of the old web app,
+    // apps/rowboat PR #199, Ramnique: "the underlying machinery should have
+    // the reliability of apps/rowboat"). Two tables, as there: the rule, one
+    // row per calendar entry that wakes its space's agent, with the next
+    // start it is owed, indexed so a tick reads only what is due; and the
+    // run, one row per start that came due, which is what is carried out,
+    // retried and shown. A run is unique per entry and start, so a start is
+    // never run twice however many workers see it.
     id: '075-space-agent-wake-ups',
     statements: [
-      `create index if not exists calendar_entries_wakes on calendar_entries (space_id) where not deleted and data->>'wakesSpaceAgent' = 'true'`,
-      `create table if not exists space_agent_wake_marks (
-        org_id text primary key,
-        through text not null
+      `create table if not exists space_agent_wake_ups (
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        next_run_at text,
+        updated_at text not null,
+        primary key (space_id, entry_id),
+        constraint space_agent_wake_ups_space_fk foreign key (space_id) references spaces(id) on delete cascade
       )`,
+      `create index if not exists space_agent_wake_ups_due on space_agent_wake_ups (org_id, next_run_at) where next_run_at is not null`,
+      `create table if not exists space_agent_wake_runs (
+        id text primary key,
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        scheduled_for text not null,
+        status text not null check (status in ('pending','running','completed','failed','cancelled')),
+        attempts integer not null default 0,
+        not_before text not null,
+        worker_id text,
+        locked_at text,
+        turn_id text,
+        error text,
+        created_at text not null,
+        updated_at text not null,
+        unique (space_id, entry_id, scheduled_for),
+        constraint space_agent_wake_runs_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists space_agent_wake_runs_open on space_agent_wake_runs (org_id, not_before) where status in ('pending','running')`,
     ],
   },
 ];

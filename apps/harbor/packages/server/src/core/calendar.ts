@@ -2,6 +2,7 @@ import {
   CALENDAR_RANGE_DAYS_MAX,
   expandOccurrences,
   nextDate,
+  nextOccurrenceStart,
   normalizeCalendarTimes,
   type CalendarEntry,
   type CalendarEntryPatch,
@@ -31,8 +32,10 @@ import type { ActorCtx, Kernel } from './kernel.js';
 //
 // The one entry that runs something is a wake-up for the space's own agent
 // (wakesSpaceAgent, 2026-12-05, "space agent schedule" in rowboat). Here it
-// is only a flag with two preconditions; what acts on it is the agent's
-// connector (connectors/space-agent/), which reads the calendar as the agent.
+// is a flag with two preconditions, and a rule row kept in the entry's own
+// write (store.putWakeUp, 2026-12-07): the next start it is owed, which the
+// org's worker reads (connectors/space-agent/wake-ups.ts). The entry is the
+// definition; the rule and its runs are machinery and never on the log.
 //
 // Every write that posts does so in its own transaction (Feed.postWithin),
 // so an entry and the message about it land together or not at all, and two
@@ -106,7 +109,9 @@ export class Calendar {
       occurrences.push(...times);
     }
     occurrences.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-    return { entries, occurrences };
+    // A wake-up is told with when it runs next and how its latest run went (2026-12-07).
+    const states = await this.k.store.listWakeUpStates(spaceId, entries.filter((e) => e.wakesSpaceAgent).map((e) => e.id));
+    return { entries: entries.map((e) => (states.has(e.id) ? { ...e, wakeUp: states.get(e.id)! } : e)), occurrences };
   }
 
   async create(ctx: ActorCtx, spaceId: string, input: NewCalendarEntry): Promise<CalendarWrite> {
@@ -139,6 +144,7 @@ export class Calendar {
       const posted = told.length > 0 ? await this.postCard(ctx, space, entry, told, acting, batch, root?.id) : undefined;
       if (posted && !root) entry = { ...entry, threadRoot: posted.message.id };
       await this.k.store.putCalendarEntry(entry);
+      if (entry.wakesSpaceAgent) await this.k.store.putWakeUp(spaceId, entry.id, nextOccurrenceStart(entry, new Date(at)) ?? null, at);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'created', by });
       return this.written(entry, posted);
     });
@@ -198,6 +204,9 @@ export class Calendar {
         }
       }
       await this.k.store.putCalendarEntry(entry);
+      // The rule follows the entry: new times, or the flag turned on, owe the next start from now; turned off, nothing.
+      if (wakes && (moved || !current.wakesSpaceAgent)) await this.k.store.putWakeUp(spaceId, entry.id, nextOccurrenceStart(entry, new Date(at)) ?? null, at);
+      if (!wakes && current.wakesSpaceAgent) await this.k.store.deleteWakeUp(spaceId, entry.id);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'updated', by });
       return this.written(entry, posted);
     });
@@ -224,6 +233,7 @@ export class Calendar {
           ? await this.feed.postWithin(ctx, space, { body: calendarCancelledBody(entry, told, await this.namesOf(told)), threadRoot: entry.threadRoot, ...acting }, {}, batch)
           : undefined;
       await this.k.store.putCalendarEntry(entry);
+      if (entry.wakesSpaceAgent) await this.k.store.deleteWakeUp(spaceId, entry.id);
       await this.k.appendNext(spaceId, at, { type: 'calendar_entry', entry, action: 'deleted', by });
       return this.written(entry, posted);
     });

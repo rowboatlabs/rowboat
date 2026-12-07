@@ -267,6 +267,18 @@ export function expandOccurrences(
   return out;
 }
 
+/**
+ * The first time an entry starts after `after`, or undefined when it never
+ * does again (2026-12-07): what a wake-up's next run is computed from. A
+ * timed entry only; twenty years on is far enough for any repeat.
+ */
+export function nextOccurrenceStart(entry: Pick<CalendarEntry, 'id' | 'allDay' | 'start' | 'end' | 'timeZone' | 'recurrence'>, after: Date): string | undefined {
+  if (entry.allDay) return undefined;
+  const until = new Date(after.getTime() + 20 * 366 * 86_400_000);
+  // An occurrence with a length that is still going overlaps the range without starting in it.
+  return expandOccurrences(entry, after, until, 3).find((o) => Date.parse(o.start) > after.getTime())?.start;
+}
+
 // --- in words ---------------------------------------------------------------------
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

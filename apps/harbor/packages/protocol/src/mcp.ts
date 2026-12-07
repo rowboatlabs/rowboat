@@ -737,7 +737,8 @@ export const createCalendarEntry = tool({
     'stays there. The one entry that runs something is a wake-up for the space\'s own agent: with ' +
     '`wakesSpaceAgent` true, on a timed entry in a space that has an agent, that agent starts a turn each ' +
     'time the entry starts, with the title and description as what to do. It starts with no memory of ' +
-    'earlier turns and no message is posted, so write the description as complete instructions.',
+    'earlier turns and no message is posted, so write the description as complete instructions. ' +
+    'list_calendar_entries tells each such entry\'s `wakeUp`: when it runs next, and how its latest run went.',
   input: NewCalendarEntry.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
   output: CalendarWriteResult,
 });

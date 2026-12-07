@@ -11,6 +11,7 @@ import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
 import type { SpaceAgentModels } from './models.js';
+import type { WakeUpOutcome } from './wake-ups.js';
 import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
 import { StoreTurnRepo } from './turn-store.js';
@@ -29,14 +30,14 @@ import { StoreTurnRepo } from './turn-store.js';
 // carrying an ever longer transcript.
 //
 // Wake-ups (2026-12-05, "space agent schedule" in rowboat): the agent is
-// also started by its space's calendar. The org's scheduler (wake-ups.ts)
-// finds the entries that came due and calls `wakeUp` here, which runs a turn
-// told the entry's title and description. It is not an Invocation: an
-// invocation is a message's and a thread's (its trigger, its conversation),
-// and a wake-up has neither, so no thread shows it working and only stopping
-// the connector stops it. Such a turn chains to nothing (Arjun: "you
-// shouldn't programatically give it history"): the agent reads what it
-// posted and wrote before with its tools.
+// also started by its space's calendar. The org's worker (wake-ups.ts)
+// decides when a run is due and calls `wakeUp` here, which runs one turn
+// told the entry's title and description and answers how it ended. It is
+// not an Invocation: an invocation is a message's and a thread's (its
+// trigger, its conversation), and a wake-up has neither; its record is the
+// worker's run. Such a turn chains to nothing (Arjun: "you shouldn't
+// programatically give it history"): the agent reads what it posted and
+// wrote before with its tools.
 
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
@@ -251,26 +252,38 @@ class SpaceAgentConnector implements RunningConnector {
     return { turnId, outcome: await execution.outcome };
   }
 
-  /** A wake-up of this agent came due: one turn, told the entry, in no thread. */
-  wakeUp(entry: CalendarEntry): void {
-    // Still at the last one: this time is let go rather than run beside it.
-    if (this.stopped || this.running.has(wakeKey(entry))) return;
+  /**
+   * One run of a wake-up: a turn told the entry, in no thread, to its end.
+   * The worker (wake-ups.ts) owns when, how often and what is recorded; its
+   * signal is the run's timeout, and stopping this connector stops the turn.
+   */
+  async wakeUp(entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> {
+    if (this.stopped) return { status: 'cancelled' };
     const abort = new AbortController();
-    const done = (async () => {
+    const stop = () => abort.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    let settle!: () => void;
+    const key = `wake:${entry.id}:${this.ids()}`;
+    this.running.set(key, { done: new Promise<void>((resolve) => (settle = resolve)), abort });
+    try {
       const scene = await this.scene(entry.spaceId);
-      if (!scene) return;
+      if (!scene) return { status: 'cancelled' };
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
-      const { outcome } = await this.turn(scene, {
+      const { turnId, outcome } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),
         activity: () => {},
         signal: abort.signal,
       });
-      // No one is waiting and there is no thread to say it in: a wake-up that failed is in the log only.
-      if (outcome.status === 'failed') this.env.log('wake-up failed', { entry: entry.id, error: failureLine(outcome.error, outcome.code) });
-    })()
-      .catch((err) => this.env.log('wake-up failed unexpectedly', { entry: entry.id, error: (err as Error).message }))
-      .finally(() => this.running.delete(wakeKey(entry)));
-    this.running.set(wakeKey(entry), { done, abort });
+      if (outcome.status === 'completed') return { status: 'completed', turnId };
+      // Stopped by the run's timeout, not by Harbor closing: that is a failure, tried again.
+      if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'I stopped: this took longer than a wake-up may.' } : { status: 'cancelled', turnId };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code) };
+      return { status: 'failed', turnId, error: 'I stopped waiting on something I cannot ask for on a wake-up.' };
+    } finally {
+      signal.removeEventListener('abort', stop);
+      this.running.delete(key);
+      settle();
+    }
   }
 
   /** What the thread said since this agent last heard it, before the trigger, never its own posts. */
@@ -301,11 +314,6 @@ class SpaceAgentConnector implements RunningConnector {
       return fallback;
     }
   }
-}
-
-/** A wake-up among the running turns, which are otherwise keyed by invocation id. */
-function wakeKey(entry: CalendarEntry): string {
-  return `wake:${entry.id}`;
 }
 
 /** A failure in words for the thread: the gateway's refusal for credits says so. */
