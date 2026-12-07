@@ -144,14 +144,14 @@ describe('read marks', () => {
     ]);
 
     const off = await arjun.post(`/v1/spaces/${main}/threads/${r4.id}/follow`, { following: false });
-    expect(off.body).toEqual({ following: false, readOffset: arjunReply.offset });
+    expect(off.body).toEqual({ following: false, state: 'followed', readOffset: arjunReply.offset });
     expect((await unreadOf(arjun))!.threads).toEqual([]);
     // Ramnique's unfollowed mark advances like any other, and still badges nothing.
     expect((await ramnique.post(`/v1/spaces/${main}/read`, { threadRootId: r4.id, offset: h1.offset })).body).toEqual({ readOffset: h1.offset });
     expect((await unreadOf(ramnique))!.threads).toEqual([]);
 
     const on = await arjun.post(`/v1/spaces/${main}/threads/${r4.id}/follow`, { following: true });
-    expect(on.body).toEqual({ following: true, readOffset: arjunReply.offset });
+    expect(on.body).toEqual({ following: true, state: 'notify', readOffset: arjunReply.offset });
     expect((await unreadOf(arjun))!.threads).toMatchObject([{ rootMessageId: r4.id, unreadReplies: 1 }]);
   });
 

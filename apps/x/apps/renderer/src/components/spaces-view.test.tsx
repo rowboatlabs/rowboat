@@ -26,7 +26,7 @@ vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => fix
 vi.mock('@/hooks/use-space-boards', () => ({ noteListingFromEntries: vi.fn() }))
 vi.mock('@/hooks/use-org-settings', () => ({ useOrgSettings: () => ({}), canInvite: () => false }))
 vi.mock('@/lib/spaces-read-state', () => ({
-    useStreamReadOffset: () => 0, useReadStateVersion: () => 0,
+    useStreamReadOffset: () => 0, useReadStateVersion: () => 0, useUnfollowedThreads: () => new Set(),
     streamBadge: () => ({ unread: 0, forYou: 0 }), threadsBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
 }))
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))

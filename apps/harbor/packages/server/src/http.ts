@@ -1297,7 +1297,7 @@ export function buildHttpApp(deps: {
     return reply(
       c,
       routes.followThread.response,
-      await service.followThread(actor(c), spaceId, rootMessageId, input.following),
+      await service.followThread(actor(c), spaceId, rootMessageId, input),
     );
   });
 

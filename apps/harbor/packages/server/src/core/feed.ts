@@ -21,6 +21,7 @@ import {
   type SearchKind,
   type SearchResults,
   type StreamEvent,
+  type ThreadFollowState,
   type Topic,
   type TopicListing,
   type TopicRemoval,
@@ -36,6 +37,7 @@ import type { MessageWindow, StoredPollVote, StoredReaction } from '../store.js'
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
 import { Kernel, type ActorCtx } from './kernel.js';
+import { followStateOf } from './read-state.js';
 
 // The conversation (the annotation model, spec §7): one stream of root
 // messages, flat threads, topics as annotation rows, reactions, polls, edits
@@ -137,10 +139,15 @@ export class Feed {
     return { members, here: parsed.here, rowboat: parsed.rowboat };
   }
 
-  /** A mention follows you into the thread (the org's rule; @here follows nobody). */
+  /**
+   * A mention follows you into the thread (the org's rule; @here follows
+   * nobody). Not into one you unfollowed (2026-12-07): the mention still
+   * reaches you (Activity, a push), and the thread stays out of your world.
+   */
   private async followMentioned(spaceId: string, rootMessageId: string, stamps: MentionStamps, authorId: string, at: string): Promise<void> {
     for (const id of stamps.members) {
       if (id === authorId) continue;
+      if ((await this.k.store.getThreadReadMark(spaceId, rootMessageId, id))?.unfollowed) continue;
       await this.k.store.setThreadFollowing(spaceId, rootMessageId, id, true, at);
     }
   }
@@ -340,6 +347,7 @@ export class Feed {
     hasMoreAfter: boolean;
     readOffset: number | null;
     following: boolean;
+    state: ThreadFollowState;
   }> {
     await this.k.requireReadableSpace(ctx, spaceId);
     const root = await this.resolveRoot(spaceId, rootMessageId);
@@ -355,6 +363,7 @@ export class Feed {
       // The mark, followed or not (null = the member never read or followed it).
       readOffset: mark?.readOffset ?? null,
       following: mark?.following ?? false,
+      state: followStateOf(mark),
     };
   }
 
@@ -516,6 +525,8 @@ export class Feed {
         // reply on (lazily — a reply-less root holds no row). The replier's
         // mark advances to the reply (posting reads). Direct acts only: an
         // agent's 3am reply must not read as you having seen the thread.
+        // Since 2026-12-07 "follows" is the bell, and replying in a thread
+        // you unfollowed brings it back (setThreadFollowing clears the unfollow).
         if (author.actingMode === 'direct') {
           await this.k.store.setThreadFollowing(spaceId, root.id, ctx.memberId, true, at);
           await this.k.store.advanceThreadReadMark(spaceId, root.id, ctx.memberId, offset, at);

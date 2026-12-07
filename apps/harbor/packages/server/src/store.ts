@@ -328,7 +328,10 @@ export interface ActivityRow {
 }
 
 export interface ThreadReadMark {
+  /** The bell: every reply pings and badges. */
   following: boolean;
+  /** Out of the member's world (2026-12-07); never also following. */
+  unfollowed: boolean;
   readOffset: number;
 }
 
@@ -644,6 +647,14 @@ export interface Store {
     following: boolean,
     at: string,
   ): Promise<ThreadReadMark>;
+  /** Set the follow and the bell together (2026-12-07): one write, the mark untouched. */
+  setThreadFollowState(
+    spaceId: string,
+    rootMessageId: string,
+    memberId: string,
+    state: { following: boolean; unfollowed: boolean },
+    at: string,
+  ): Promise<ThreadReadMark>;
   /**
    * Monotone upsert — greatest(stored, offset). A thread the member does not
    * follow takes a mark too (the row is created with `following: false`):
@@ -670,6 +681,8 @@ export interface Store {
    * activity first within each space.
    */
   listUnreadFollowedThreads(memberId: string, spaceIds: string[]): Promise<UnreadThreadRow[]>;
+  /** The threads the member unfollowed in these spaces (2026-12-07). */
+  listUnfollowedThreads(memberId: string, spaceIds: string[]): Promise<Array<{ spaceId: string; rootMessageId: string }>>;
   /** Members following a thread (notifications, 2026-09-10): who a reply in it is told about. */
   listThreadFollowers(spaceId: string, rootMessageId: string): Promise<string[]>;
 

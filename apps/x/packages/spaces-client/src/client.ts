@@ -1028,16 +1028,20 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/read'), routes.markRead.response, input);
   }
 
+  /**
+   * Follow and the bell (2026-12-07): a state sets both in one write; a
+   * boolean is the bell alone, as before. An older org answers no `state`.
+   */
   async followThread(
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
+    change: boolean | { state: 'unfollowed' | 'followed' | 'notify' },
+  ): Promise<{ following: boolean; state?: 'unfollowed' | 'followed' | 'notify'; readOffset: number }> {
     return this.request(
       'POST',
       this.space(spaceId, `/threads/${encodeURIComponent(rootMessageId)}/follow`),
-      routes.followThread.response,
-      { following },
+      routes.followThread.response.partial({ state: true }),
+      typeof change === 'boolean' ? { following: change } : change,
     );
   }
 

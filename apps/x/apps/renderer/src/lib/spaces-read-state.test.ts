@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 
-import { NO_BADGE, forgetOrg, loadUnread, markStreamRead, markThreadRead, spaceBadge, streamBadge, threadBadge } from '@/lib/spaces-read-state'
+import { NO_BADGE, forgetOrg, getThreadFollowState, getUnfollowedThreads, loadUnread, markStreamRead, markThreadRead, noteThreadFollowState, spaceBadge, streamBadge, threadBadge } from '@/lib/spaces-read-state'
 
 const snapshot = {
     spaces: [
@@ -22,6 +22,7 @@ const snapshot = {
         { spaceId: 'dm-harsh', head: 12, readOffset: 0, unreadRoots: 12, unreadMentions: 0, threads: [] },
     ],
 }
+const withUnfollowed = { spaces: [{ ...snapshot.spaces[0]!, unfollowed: ['bot-thread'] }, snapshot.spaces[1]!] }
 
 beforeEach(async () => {
     forgetOrg('org')
@@ -73,5 +74,30 @@ describe('badges', () => {
     it('an unknown space has no badge', () => {
         expect(spaceBadge('org', 'nowhere', false)).toBe(NO_BADGE)
         expect(streamBadge('other-org', 'road', false)).toBe(NO_BADGE)
+    })
+})
+
+describe('follow and notify (2026-12-07)', () => {
+    beforeEach(async () => {
+        forgetOrg('org')
+        vi.stubGlobal('ipc', { invoke: vi.fn().mockResolvedValue(withUnfollowed) })
+        await loadUnread('org', 'me')
+    })
+
+    it('reads the unfollowed threads from the snapshot; the rest are followed, belled when the org says so', () => {
+        expect([...getUnfollowedThreads('org', 'road')]).toEqual(['bot-thread'])
+        expect(getThreadFollowState('org', 'road', 'bot-thread')).toBe('unfollowed')
+        expect(getThreadFollowState('org', 'road', 'pricing')).toBe('notify')
+        expect(getThreadFollowState('org', 'road', 'never-touched')).toBe('followed')
+    })
+
+    it('one change moves the follow and the bell together, and replaces the set', () => {
+        const before = getUnfollowedThreads('org', 'road')
+        noteThreadFollowState('org', 'road', 'pricing', 'unfollowed', 12)
+        expect(getThreadFollowState('org', 'road', 'pricing')).toBe('unfollowed')
+        expect(threadBadge('org', 'road', 'pricing', false)).toBe(NO_BADGE)
+        expect(getUnfollowedThreads('org', 'road')).not.toBe(before)
+        noteThreadFollowState('org', 'road', 'bot-thread', 'notify', null)
+        expect(getThreadFollowState('org', 'road', 'bot-thread')).toBe('notify')
     })
 })

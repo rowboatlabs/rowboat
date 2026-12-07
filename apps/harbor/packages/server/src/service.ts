@@ -4,7 +4,7 @@ import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './cor
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
 import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
-import type { SpaceGraph } from '@rowboat/spaces-protocol';
+import type { SpaceGraph, ThreadFollowState } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import type { BlobStore } from './blobs.js';
 import { Agents, type AgentConnectorHooks } from './core/agents.js';
@@ -1018,9 +1018,9 @@ export class HarborService {
     ctx: ActorCtx,
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
-    return this.readState.followThread(ctx, spaceId, rootMessageId, following);
+    input: { following?: boolean; state?: ThreadFollowState },
+  ): Promise<{ following: boolean; state: ThreadFollowState; readOffset: number }> {
+    return this.readState.followThread(ctx, spaceId, rootMessageId, input);
   }
   activity(
     ctx: ActorCtx,

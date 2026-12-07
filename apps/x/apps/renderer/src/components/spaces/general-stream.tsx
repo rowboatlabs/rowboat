@@ -30,7 +30,7 @@ import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread } from '@/lib/spaces-read-state'
+import { getSpaceReadState, getStreamReadOffset, getThreadReadState, isThreadUnread, markStreamRead, markThreadRead, noteThread, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
@@ -178,7 +178,10 @@ export function GeneralStream({
     // The target locks at the first keystroke (a message landing mid-sentence
     // must not move the reply) and frees when the box empties. "New message
     // instead" (or Esc) dismisses it until a newer message lands at the bottom.
-    const bottom = stream.messages.at(-1)
+    // Threads I unfollowed are out of my world (2026-12-07, "follow and
+    // notify" in rowboat): neither view draws them, root or replies.
+    const unfollowed = useUnfollowedThreads(org.id, space.id)
+    const bottom = stream.messages.findLast((m) => !unfollowed.has(m.threadRoot ?? m.id))
     const bottomRoot = inline && !stream.hasMoreAfter && bottom && !bottom.failed ? (bottom.threadRoot ?? bottom.id) : undefined
     const [dismissedFor, setDismissedFor] = useState<string | null>(null)
     const [locked, setLocked] = useState<{ rootMessageId: string | null } | null>(null)
@@ -1206,6 +1209,7 @@ export function GeneralStream({
         // replies quoting it have somewhere to land).
         const thread = inline ? null : threadRowFor(message)
         if (message.deletedAt && !thread && !(inline && (message.replyCount ?? 0) > 0)) return
+        if (unfollowed.has(message.threadRoot ?? message.id)) return
         const day = dayKey(message.postedAt)
         if (!newShown && newSince && message.offset > newSince && message.author.memberId !== org.memberId) {
             closeCard()

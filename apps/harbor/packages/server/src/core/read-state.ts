@@ -1,4 +1,4 @@
-import type { ActivityItem, ActivityKind, ActivityPage, InvocationState, Routes, ThreadListing, ThreadStatus } from '@rowboat/spaces-protocol';
+import type { ActivityItem, ActivityKind, ActivityPage, InvocationState, Routes, ThreadFollowState, ThreadListing, ThreadStatus } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
 import type { Feed } from './feed.js';
@@ -13,6 +13,13 @@ export type MarkReadInput = z.infer<Routes['markRead']['request']>;
 export type UnreadSnapshot = z.infer<Routes['unread']['response']>;
 
 const DEFAULT_ACTIVITY_PAGE = 30;
+
+/** A thread mark's follow and bell as the one state the wire carries (2026-12-07); no row = followed. */
+export function followStateOf(mark: { following: boolean; unfollowed: boolean } | undefined): ThreadFollowState {
+  if (!mark) return 'followed';
+  if (mark.unfollowed) return 'unfollowed';
+  return mark.following ? 'notify' : 'followed';
+}
 
 /** How many of a member's threads the cross-space list carries (newest activity first). */
 const MY_THREADS_LIMIT = 200;
@@ -75,17 +82,28 @@ export class ReadState {
     return { readOffset };
   }
 
-  /** Follow or unfollow a thread; the mark survives an unfollow. */
+  /**
+   * Follow and the bell (2026-12-07, "follow and notify" in rowboat): `state`
+   * sets both in one write; an older client's `following` is the bell alone
+   * (notify ↔ followed), and turning it off leaves an unfollow standing. The
+   * mark survives every change, so coming back never floods.
+   */
   async followThread(
     ctx: ActorCtx,
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
+    input: { following?: boolean; state?: ThreadFollowState },
+  ): Promise<{ following: boolean; state: ThreadFollowState; readOffset: number }> {
     await this.k.requireMember(ctx, spaceId);
     const root = await this.feed.resolveRoot(spaceId, rootMessageId);
-    const mark = await this.k.store.setThreadFollowing(spaceId, root.id, ctx.memberId, following, this.k.now());
-    return { following: mark.following, readOffset: mark.readOffset };
+    const at = this.k.now();
+    const mark = input.state !== undefined
+      ? await this.k.store.setThreadFollowState(spaceId, root.id, ctx.memberId, {
+          following: input.state === 'notify',
+          unfollowed: input.state === 'unfollowed',
+        }, at)
+      : await this.k.store.setThreadFollowing(spaceId, root.id, ctx.memberId, input.following === true, at);
+    return { following: mark.following, state: followStateOf(mark), readOffset: mark.readOffset };
   }
 
   // --- activity (2026-09-10) -------------------------------------------------
@@ -252,6 +270,10 @@ export class ReadState {
   async unread(ctx: ActorCtx): Promise<UnreadSnapshot> {
     const spaceIds = (await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: true })).map((s) => s.id);
     const counts = await this.k.store.listUnreadSpaceCounts(ctx.memberId, spaceIds);
+    const unfollowedBySpace = new Map<string, string[]>();
+    for (const { spaceId, rootMessageId } of await this.k.store.listUnfollowedThreads(ctx.memberId, spaceIds)) {
+      unfollowedBySpace.set(spaceId, [...(unfollowedBySpace.get(spaceId) ?? []), rootMessageId]);
+    }
     const threadsBySpace = new Map<string, UnreadSnapshot['spaces'][number]['threads']>();
     for (const { spaceId, ...thread } of await this.k.store.listUnreadFollowedThreads(ctx.memberId, spaceIds)) {
       threadsBySpace.set(spaceId, [...(threadsBySpace.get(spaceId) ?? []), thread]);
@@ -267,6 +289,7 @@ export class ReadState {
           // The number on the space: mentions in unread roots plus mentions in the unread replies of followed threads.
           unreadMentions: c.unreadRootMentions + threads.reduce((sum, t) => sum + t.unreadMentions, 0),
           threads,
+          unfollowed: unfollowedBySpace.get(c.spaceId) ?? [],
         };
       }),
     };
