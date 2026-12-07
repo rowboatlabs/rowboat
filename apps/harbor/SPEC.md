@@ -553,7 +553,8 @@ The client-side notification-level module that predated this (a per-install scan
 - **Who is left out:** the author of their own direct post. An agent's post is the agent's act, so your own agent addressing you reaches you — the same symmetry read state keeps (an agent's post never advances your mark).
 - **The org renders the text** (names resolved from the roster, tokens flattened, a short excerpt) so a toast and a banner read identically; clients add nothing. The desktop shows it only while the app is in the background, links to the space or thread, and keeps no policy of its own.
 - **Never replayed.** A closed desktop catches up from badges, a phone from push. A missed toast is not a lost fact — the Activity inbox (next layer) makes the same decision durable, with these reasons as its rows.
-- **Open (§13 question 4, narrowed):** per-space levels and mutes, quiet hours, suppression when you are active on another device (presence is already in the hub), `@channel`, mentions added by edit. All org-side, all on top of this decision function — none change the frame.
+- **Open (§13 question 4, narrowed):** per-space levels and mutes, quiet hours, `@channel`, mentions added by edit.
+- **No push while you are active anywhere** *(2026-12-07, Slack's rule)*. A member with any connection active in the last 10 minutes (input on desktop or web with the screen unlocked, or the phone app in the foreground) gets the frame and no push. The app in front of you already shows it. The phone hears once you are inactive everywhere: 10 minutes after your last input, or within about 15 seconds of locking the screen. A push skipped this way is not sent later. All org-side, all on top of this decision function — none change the frame.
 
 Wire shape: [CONTRACT.md](./CONTRACT.md) — the notifications and push bullets.
 

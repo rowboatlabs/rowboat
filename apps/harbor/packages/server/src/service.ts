@@ -156,6 +156,7 @@ export class HarborService {
     this.agents = new Agents(this.k, this.spaces);
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
     this.humanPresence = new HumanPresence(this.k, undefined, options.presenceGraceMs);
+    notifier?.skipPushWhen(id => this.humanPresence.active(id));
     this.presence = new AgentPresence(this.k, options.presenceGraceMs);
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
