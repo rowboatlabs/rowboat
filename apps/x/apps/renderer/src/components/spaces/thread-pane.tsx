@@ -8,7 +8,7 @@ import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, Bell, BellOff, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -56,7 +56,7 @@ import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
 import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getThreadReadState, markThreadRead, noteThread, useReadStateVersion } from '@/lib/spaces-read-state'
+import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
@@ -307,6 +307,8 @@ export function ThreadPane({
             readOffset: res.readOffset,
             ...(res.root.lastReplyOffset !== undefined ? { lastReplyOffset: res.root.lastReplyOffset } : {}),
         })
+        // Follow and the bell (2026-12-07); an older org sends no state, and its `following` is the bell.
+        if (res.state) noteThreadFollowState(org.id, space.id, rootMessageId, res.state, res.readOffset)
     }
     useEffect(() => {
         let cancelled = false
@@ -623,23 +625,24 @@ export function ThreadPane({
     const rootCard = useHuddleCard(root)
     const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
 
-    // Following (org-owned read state): only a followed thread badges you.
-    // The org follows you in when you reply, when someone replies to your
-    // root, or when you are mentioned; this is the manual override.
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
+    // subscribe and bell): Follow is whether the thread is in your world at
+    // all (the stream, the rail), the bell whether every reply pings and
+    // badges you. One state, one write; unfollowing takes the bell with it,
+    // and the bell follows. The org puts the bell on when you reply, when
+    // someone replies to your root, or when you are mentioned.
     useReadStateVersion()
-    const following = getThreadReadState(org.id, space.id, rootMessageId)?.following ?? false
-    const toggleFollow = async () => {
-        const next = !following
+    const followState = getThreadFollowState(org.id, space.id, rootMessageId)
+    const following = followState === 'notify'
+    const setFollowState = async (next: ThreadFollowState) => {
+        const previous = followState
         const current = getThreadReadState(org.id, space.id, rootMessageId)
-        noteThread(org.id, space.id, rootMessageId, {
-            following: next,
-            readOffset: current?.readOffset ?? null,
-            ...(root?.lastReplyOffset !== undefined ? { lastReplyOffset: root.lastReplyOffset } : {}),
-        })
+        noteThreadFollowState(org.id, space.id, rootMessageId, next, current?.readOffset ?? null)
         try {
-            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, following: next })
-            noteThread(org.id, space.id, rootMessageId, { following: res.following, readOffset: res.readOffset })
+            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, state: next })
+            noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
+            noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
             toast(err instanceof Error ? err.message : 'Could not update following', 'error')
         }
     }
@@ -1158,15 +1161,34 @@ export function ThreadPane({
                     </Button>
                 )}
                 {root && (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        className={cn('gap-1 px-2', following ? 'text-foreground' : 'text-muted-foreground')}
-                        disabled={!member} onClick={() => void toggleFollow()}
-                        title={following ? 'Following — new replies here badge you. Click to stop.' : 'Follow — new replies here will badge you.'}
-                    >
-                        {following ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />} {following ? 'Following' : 'Follow'}
-                    </Button>
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className={cn('gap-1 px-2', followState === 'unfollowed' ? 'text-muted-foreground' : 'text-foreground')}
+                            disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
+                            aria-pressed={followState !== 'unfollowed'}
+                            title={followState === 'unfollowed'
+                                ? 'Follow: show this thread in your messages and sidebar again'
+                                : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
+                        >
+                            {/* The button's gap spaces icon and word; no text space beside it (2026-12-07, "alignments are off" in rowboat). */}
+                            {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
+                            <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            className={cn('px-1.5', following ? 'text-foreground' : 'text-muted-foreground')}
+                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
+                            aria-pressed={following} aria-label={following ? 'Notifications on' : 'Notifications off'}
+                            title={following
+                                ? 'Notifications on: every reply here notifies you. Click to turn off'
+                                : 'Notify me of every reply here'}
+                        >
+                            {following ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
+                        </Button>
+                    </>
                 )}
                 {session && !root?.archived && (
                     <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" disabled={!writable} onClick={() => void archiveThread(true)}

@@ -534,7 +534,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
         offset: args.offset,
       }),
 
-    'spaces:followThread': async (args) => getClient(args.orgId).followThread(args.spaceId, args.rootMessageId, args.following),
+    'spaces:followThread': async (args) => getClient(args.orgId).followThread(args.spaceId, args.rootMessageId, args.state ? { state: args.state } : args.following === true),
 
     'spaces:getUnread': async (args) => getClient(args.orgId).unread(),
     'spaces:getActivity': async ({ orgId, ...query }) => getClient(orgId).activity(query),

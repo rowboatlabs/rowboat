@@ -643,7 +643,7 @@ describe('read state', () => {
     expect((await ramnique.unread()).spaces.find((s) => s.spaceId === space.id)!.threads).toEqual([
       { rootMessageId: message.id, readOffset: message.offset, lastReplyOffset: reply.offset, unreadReplies: 1, unreadMentions: 0 },
     ]);
-    expect(await ramnique.followThread(space.id, message.id, false)).toEqual({ following: false, readOffset: message.offset });
+    expect(await ramnique.followThread(space.id, message.id, false)).toEqual({ following: false, state: 'followed', readOffset: message.offset });
     expect((await ramnique.unread()).spaces.find((s) => s.spaceId === space.id)!.threads).toEqual([]);
   });
 });

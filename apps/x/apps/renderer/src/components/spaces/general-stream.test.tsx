@@ -18,6 +18,8 @@ import type { SpacePresence, StreamState } from '@/hooks/use-space-chat'
 
 const composer = vi.hoisted(() => ({ onDraftChange: undefined as ((draft: string) => void) | undefined }))
 const followUp = vi.hoisted(() => ({ byRoot: new Map<string, { id: string; displayName: string }>(), roots: [] as (string | undefined)[] }))
+// The threads the reader unfollowed (2026-12-07): the stream draws none of them.
+const unfollowedThreads = vi.hoisted(() => new Set<string>())
 // The first-run page mints the group's link; not this test's concern.
 vi.mock('@/components/spaces/empty-space-start', () => ({ EmptySpaceStart: ({ space }: { space: { name: string } }) => <h2>Welcome to #{space.name}</h2> }))
 vi.mock('@/lib/spaces-my-threads', () => ({
@@ -81,6 +83,7 @@ vi.mock('@/hooks/use-spaces', () => ({ useSpaceNames: () => new Map(), getSpaceF
 vi.mock('@/lib/spaces-compose', () => ({ subscribeComposeInsert: () => () => {} }))
 vi.mock('@/lib/spaces-read-state', () => ({
     getSpaceReadState: () => null,
+    useUnfollowedThreads: () => unfollowedThreads,
     getStreamReadOffset: () => 0,
     getThreadReadState: () => null,
     isThreadUnread: () => false,
@@ -406,6 +409,19 @@ describe('inline view (2026-10-25)', () => {
         // Another thread keeps its Reply and its plain band.
         expect(cardOf('r5')).not.toHaveAttribute('data-replying')
         expect(cardOf('r5').querySelector('.spaces-inline-card-foot button')).not.toBeNull()
+    })
+
+    it('draws no thread the reader unfollowed, root or replies (2026-12-07)', async () => {
+        unfollowedThreads.add('root')
+        try {
+            renderInline([root, msg(3), reply(4, 'root'), reply(5, 'other')], { threadRoots: new Map([['other', { ...msg(2), id: 'other', body: 'Other thread' } as spaces.Message]]) })
+            await screen.findByText('body 5')
+            expect(document.querySelector('[data-mid="root"]')).toBeNull()
+            expect(document.querySelector('[data-mid="r4"]')).toBeNull()
+            expect(document.querySelector('[data-mid="m3"]')).not.toBeNull()
+        } finally {
+            unfollowedThreads.clear()
+        }
     })
 
     it('reads each thread up to its newest reply on screen', async () => {

@@ -5069,9 +5069,14 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), threadRootId: z.string().optional(), offset: z.number() }),
     res: z.object({ readOffset: z.number() }),
   },
+  // Follow and notify (2026-12-07): `state` sets both; `following` alone is the bell (older callers).
   'spaces:followThread': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(), following: z.boolean() }),
-    res: z.object({ following: z.boolean(), readOffset: z.number() }),
+    req: z.object({
+      orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(),
+      following: z.boolean().optional(),
+      state: z.enum(['unfollowed', 'followed', 'notify']).optional(),
+    }),
+    res: z.object({ following: z.boolean(), state: z.enum(['unfollowed', 'followed', 'notify']).optional(), readOffset: z.number() }),
   },
   'spaces:getUnread': {
     req: z.object({ orgId: z.string() }),

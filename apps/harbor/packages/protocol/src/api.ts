@@ -202,10 +202,23 @@ export const UnreadSpace = z.object({
       unreadMentions: z.number().int().nonnegative(),
     }),
   ),
+  /** The threads the member unfollowed here (2026-12-07): the app leaves them out. Absent from older orgs. */
+  unfollowed: z.array(MessageId).default([]),
 });
 export type UnreadSpace = z.infer<typeof UnreadSpace>;
 
 export const UnreadSnapshot = z.object({ spaces: z.array(UnreadSpace) });
+
+/**
+ * Where a member stands with a thread (2026-12-07, "follow and notify" in
+ * rowboat; YouTube's subscribe and bell): `unfollowed` = the thread is out of
+ * their world (the app does not draw it, it never badges, no reply pings;
+ * an @-mention still reaches them), `followed` = shown, quiet, `notify` =
+ * shown, and every reply pings and badges (what `following` meant before).
+ * A thread they hold nothing on is `followed`.
+ */
+export const ThreadFollowState = z.enum(['unfollowed', 'followed', 'notify']);
+export type ThreadFollowState = z.infer<typeof ThreadFollowState>;
 
 /**
  * Where a thread stands for the member asking (2026-11-05): `needs_you` when
@@ -1721,7 +1734,10 @@ export const routes = {
       hasMoreAfter: z.boolean().optional(),
       /** The caller's mark in this thread, followed or not; null = never read nor followed. */
       readOffset: StreamOffset.nullable(),
+      /** The bell: `state === 'notify'`. */
       following: z.boolean(),
+      /** Absent from older orgs: read as `notify` when `following`, else `followed`. */
+      state: ThreadFollowState.optional(),
     }),
   },
   /**
@@ -2209,8 +2225,12 @@ export const routes = {
     method: 'POST',
     path: '/v1/spaces/:spaceId/threads/:rootMessageId/follow',
     params: z.object({ spaceId: SpaceId, rootMessageId: MessageId }),
-    request: z.object({ following: z.boolean() }),
-    response: z.object({ following: z.boolean(), readOffset: StreamOffset }),
+    // `state` (2026-12-07) sets the follow and the bell together; an older
+    // client's `following` is the bell alone (notify ↔ followed). One of the two.
+    request: z
+      .object({ following: z.boolean().optional(), state: ThreadFollowState.optional() })
+      .refine((r) => (r.following === undefined) !== (r.state === undefined), 'send exactly one of following, state'),
+    response: z.object({ following: z.boolean(), state: ThreadFollowState, readOffset: StreamOffset }),
   },
   /**
    * The unread snapshot: one call at boot and on reconnect, every space the

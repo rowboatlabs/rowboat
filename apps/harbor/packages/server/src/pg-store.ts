@@ -1945,12 +1945,12 @@ export class PgStore implements Store {
   }
 
   async getThreadReadMark(spaceId: string, rootMessageId: string, memberId: string): Promise<ThreadReadMark | undefined> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      'select following, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      'select following, unfollowed, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
       [spaceId, rootMessageId, memberId],
     );
     const r = rows[0];
-    return r ? { following: r.following, readOffset: r.read_offset } : undefined;
+    return r ? { following: r.following, unfollowed: r.unfollowed, readOffset: r.read_offset } : undefined;
   }
 
   async setThreadFollowing(
@@ -1960,15 +1960,48 @@ export class PgStore implements Store {
     following: boolean,
     at: string,
   ): Promise<ThreadReadMark> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      `insert into thread_read_marks (space_id, root_message_id, member_id, following, read_offset, updated_at)
-       values ($1, $2, $3, $4, 0, $5)
+    // The bell on clears an unfollow (a thread you are belled on is in your world).
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, false, 0, $5)
        on conflict (space_id, root_message_id, member_id) do update set
-         following = excluded.following, updated_at = excluded.updated_at
-       returning following, read_offset`,
+         following = excluded.following,
+         unfollowed = thread_read_marks.unfollowed and not excluded.following,
+         updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
       [spaceId, rootMessageId, memberId, following, at],
     );
-    return { following: rows[0]!.following, readOffset: rows[0]!.read_offset };
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async setThreadFollowState(
+    spaceId: string,
+    rootMessageId: string,
+    memberId: string,
+    state: { following: boolean; unfollowed: boolean },
+    at: string,
+  ): Promise<ThreadReadMark> {
+    const following = state.following && !state.unfollowed;
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, $5, 0, $6)
+       on conflict (space_id, root_message_id, member_id) do update set
+         following = excluded.following, unfollowed = excluded.unfollowed, updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
+      [spaceId, rootMessageId, memberId, following, state.unfollowed, at],
+    );
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async listUnfollowedThreads(memberId: string, spaceIds: string[]): Promise<Array<{ spaceId: string; rootMessageId: string }>> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ space_id: string; root_message_id: string }>(
+      `select space_id, root_message_id from thread_read_marks
+        where member_id = $1 and space_id = any($2::text[]) and unfollowed
+        order by space_id, updated_at desc`,
+      [memberId, spaceIds],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, rootMessageId: r.root_message_id }));
   }
 
   async advanceThreadReadMark(

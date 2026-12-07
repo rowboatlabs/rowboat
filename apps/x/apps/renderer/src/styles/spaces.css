@@ -504,6 +504,7 @@
 }
 
 /* The open space's threads under its row (2026-12-07): a hairline guide, as Zulip's topic list. */
+.spaces-thread-tree button[data-unfollowed] { opacity: .55; }
 .spaces-thread-tree {
   display: flex;
   flex-direction: column;

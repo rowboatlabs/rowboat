@@ -70,6 +70,8 @@ vi.mock('@/hooks/use-topic-agent-permission', () => ({ useTopicAgentPermissionWa
 vi.mock('@/lib/spaces-agent-activity', () => ({ useSpaceAgentActivity: () => new Map() }))
 vi.mock('@/lib/spaces-read-state', () => ({
     getThreadReadState: () => null,
+    getThreadFollowState: () => 'followed',
+    noteThreadFollowState: vi.fn(),
     markThreadRead: vi.fn(),
     noteThread: vi.fn(),
     useReadStateVersion: () => 0,

@@ -29,7 +29,12 @@ export interface SpaceReadState {
     /** Of the unread roots, the ones addressed to me (a mention token naming me, or @here). Threads keep their own. */
     unreadRootMentions: number
     threads: Map<string, ThreadReadState>
+    /** The threads I unfollowed here (2026-12-07): out of my world, the app leaves them out. Replaced, never mutated, so a hook can compare it. */
+    unfollowed: ReadonlySet<string>
 }
+
+/** Where I stand with a thread (2026-12-07, Harbor's ThreadFollowState): followed and quiet unless told otherwise. */
+export type ThreadFollowState = 'unfollowed' | 'followed' | 'notify'
 
 /**
  * What a row's badge shows (the dot-and-count design, 2026-09-10): messages
@@ -74,7 +79,7 @@ function space(orgId: string, spaceId: string, create = false): SpaceReadState |
     }
     let state = byOrg.get(spaceId)
     if (!state && create) {
-        state = { head: 0, readOffset: 0, unreadRoots: 0, unreadRootMentions: 0, threads: new Map() }
+        state = { head: 0, readOffset: 0, unreadRoots: 0, unreadRootMentions: 0, threads: new Map(), unfollowed: new Set() }
         byOrg.set(spaceId, state)
     }
     return state
@@ -93,6 +98,40 @@ export function getStreamReadOffset(orgId: string, spaceId: string): number {
 
 export function getThreadReadState(orgId: string, spaceId: string, rootMessageId: string): ThreadReadState | undefined {
     return space(orgId, spaceId)?.threads.get(rootMessageId)
+}
+
+const NO_THREADS: ReadonlySet<string> = new Set()
+
+/** The threads I unfollowed in a space (2026-12-07). */
+export function getUnfollowedThreads(orgId: string, spaceId: string): ReadonlySet<string> {
+    return space(orgId, spaceId)?.unfollowed ?? NO_THREADS
+}
+
+/** The same, re-rendering only when that space's set changes (not on every mark). */
+export function useUnfollowedThreads(orgId: string, spaceId: string): ReadonlySet<string> {
+    return useSyncExternalStore(subscribeReadState, () => getUnfollowedThreads(orgId, spaceId), () => NO_THREADS)
+}
+
+function withUnfollowed(s: SpaceReadState, rootMessageId: string, unfollowed: boolean): void {
+    if (s.unfollowed.has(rootMessageId) === unfollowed) return
+    const next = new Set(s.unfollowed)
+    if (unfollowed) next.add(rootMessageId)
+    else next.delete(rootMessageId)
+    s.unfollowed = next
+}
+
+/** One thread's follow and bell, as the pane shows them. */
+export function getThreadFollowState(orgId: string, spaceId: string, rootMessageId: string): ThreadFollowState {
+    const s = space(orgId, spaceId)
+    if (s?.unfollowed.has(rootMessageId)) return 'unfollowed'
+    return s?.threads.get(rootMessageId)?.following ? 'notify' : 'followed'
+}
+
+/** What the org said (or we just chose) about a thread's follow and bell: the bell and the unfollow move together. */
+export function noteThreadFollowState(orgId: string, spaceId: string, rootMessageId: string, state: ThreadFollowState, readOffset: number | null): void {
+    if (!canActInSpace(orgId, spaceId)) return
+    withUnfollowed(space(orgId, spaceId, true), rootMessageId, state === 'unfollowed')
+    noteThread(orgId, spaceId, rootMessageId, { following: state === 'notify', readOffset })
 }
 
 function threadUnread(t: ThreadReadState): boolean {
@@ -218,6 +257,8 @@ export function loadUnread(orgId: string, memberId: string): Promise<void> {
                     unreadRoots: s.unreadRoots,
                     unreadRootMentions: Math.max(0, s.unreadMentions - threadMentions),
                     threads,
+                    // An older org names none.
+                    unfollowed: new Set(s.unfollowed ?? []),
                 })
             }
             orgs.set(orgId, next)
@@ -428,6 +469,8 @@ function applyFrame(orgId: string, frame: spaces.ServerFrame): void {
                         if (m.offset > t.lastReplyOffset) t.lastReplyOffset = m.offset
                         if (mine) {
                             if (direct) {
+                                // Replying brings back a thread I unfollowed, with the bell (the org's rule, 2026-12-07).
+                                withUnfollowed(s, m.threadRoot, false)
                                 t.following = true
                                 if (m.offset > t.readOffset) t.readOffset = m.offset
                                 threadCaughtUp(t)
@@ -438,6 +481,7 @@ function applyFrame(orgId: string, frame: spaces.ServerFrame): void {
                         }
                     } else if (mine && direct) {
                         // Replying follows (the org's rule); our mark rides the reply.
+                        withUnfollowed(s, m.threadRoot, false)
                         s.threads.set(m.threadRoot, { following: true, readOffset: m.offset, lastReplyOffset: m.offset, unreadReplies: 0, unreadMentions: 0 })
                     } else if (!mine) {
                         // A reply in a thread we hold nothing on: we may follow it

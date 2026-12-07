@@ -14,7 +14,7 @@ import { threadRows } from '@/components/spaces/space-threads-view'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
-import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
+import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
@@ -583,10 +583,13 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
     // Inline, a reply's root may sit before the loaded window: the page's folded roots count too.
     const roots = useMemo(() => [...stream.messages, ...stream.threadRoots.values()], [stream.messages, stream.threadRoots])
-    const rows = useMemo(() => threadRows(feed.topics, roots, [], 'all', false, selfMemberId), [feed.topics, roots, selfMemberId])
+    // Unfollowed threads are out of my world (2026-12-07): not listed, unless it is the one open.
+    const unfollowed = useUnfollowedThreads(orgId, spaceId)
+    const allRows = useMemo(() => threadRows(feed.topics, roots, [], 'all', false, selfMemberId), [feed.topics, roots, selfMemberId])
+    const rows = useMemo(() => allRows.filter((row) => !unfollowed.has(row.rootMessageId)), [allRows, unfollowed])
     if (rows.length === 0) return null
     const shown = rows.slice(0, TREE_THREADS)
-    const selected = selectedThreadId && !shown.some((row) => row.rootMessageId === selectedThreadId) ? rows.find((row) => row.rootMessageId === selectedThreadId) : undefined
+    const selected = selectedThreadId && !shown.some((row) => row.rootMessageId === selectedThreadId) ? allRows.find((row) => row.rootMessageId === selectedThreadId) : undefined
     if (selected) shown.push(selected)
     return <div className="spaces-thread-tree">
         {shown.map((row) => {
@@ -594,6 +597,7 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
             const badge = threadBadge(orgId, spaceId, row.rootMessageId, false)
             const on = row.rootMessageId === selectedThreadId
             return <button key={row.rootMessageId} type="button" title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
+                data-unfollowed={unfollowed.has(row.rootMessageId) || undefined}
                 onClick={() => onOpen(row.rootMessageId)}
                 // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).

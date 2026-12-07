@@ -2,13 +2,13 @@ import { useThreadsPreference, useThreadsScroll } from '@/hooks/use-threads-view
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, EyeOff, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { prefetchThread, updateStreamMessage, type ChatMessage, type SpacePresence } from '@/hooks/use-space-chat'
-import { threadBadge, useReadStateVersion } from '@/lib/spaces-read-state'
+import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
@@ -113,8 +113,11 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     const [savedParticipants, setSavedParticipants] = useThreadsPreference(`spaces:threads-participant:${memoryKey}`, (raw) => raw || null)
     const participants = useMemo(() => savedParticipants?.split(',') ?? [], [savedParticipants])
     const setParticipants = (ids: string[]) => setSavedParticipants(ids.length ? ids.join(',') : null)
-    const [archiveFilter, setArchiveFilter] = useThreadsPreference(`spaces:threads-archive:${memoryKey}`, (raw) => raw === 'archived' ? 'archived' : 'active')
+    // Active, Unfollowed (2026-12-07: the threads I took out of my world, and the way back) or Archived.
+    // Archive is everyone's and unfollow is mine; a thread that is both shows under Archived.
+    const [archiveFilter, setArchiveFilter] = useThreadsPreference(`spaces:threads-archive:${memoryKey}`, (raw) => raw === 'archived' || raw === 'unfollowed' ? raw : 'active')
     const archived = archiveFilter === 'archived'
+    const unfollowed = useUnfollowedThreads(orgId, spaceId)
     const [pending, setPending] = useState<string | null>(null)
     const [fetchedArchived, setFetchedArchived] = useState<spaces.Message[]>([])
     useEffect(() => {
@@ -125,7 +128,15 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         return () => { live = false }
     }, [orgId, spaceId])
     const archivedPlain = useMemo(() => archivedPlainRoots(fetchedArchived, roots), [fetchedArchived, roots])
-    const allRows = useMemo(() => threadRows(topics, roots, archivedPlain, filter, archived, selfMemberId), [topics, roots, archivedPlain, filter, archived, selfMemberId])
+    const allRows = useMemo(() => {
+        const rows = threadRows(topics, roots, archivedPlain, filter, archived, selfMemberId)
+        if (archived) return rows
+        return archiveFilter === 'unfollowed' ? rows.filter((row) => unfollowed.has(row.rootMessageId)) : rows.filter((row) => !unfollowed.has(row.rootMessageId))
+    }, [topics, roots, archivedPlain, filter, archived, archiveFilter, unfollowed, selfMemberId])
+    const unfollowedCount = useMemo(
+        () => threadRows(topics, roots, [], filter, false, selfMemberId).filter((row) => unfollowed.has(row.rootMessageId)).length,
+        [topics, roots, filter, unfollowed, selfMemberId],
+    )
     const shownRoots = useMemo(() => allRows.flatMap((row) => row.root ? [row.root] : []), [allRows])
     const replyAuthors = useFallbackReplyAuthors(orgId, spaceId, shownRoots)
     const rows = participants.length ? allRows.filter((row) => participantsOf(row.root, replyAuthors).some((id) => participants.includes(id))) : allRows
@@ -181,7 +192,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             <FilterTabs label="Show threads" value={filter} onChange={setFilter}
                 options={[{ value: 'all', label: 'All' }, { value: 'named', label: 'Named' }, { value: 'sessions', label: 'Sessions' }, { value: 'huddles', label: 'Huddles' }, { value: 'mine', label: 'By me' }]} />
             <FilterTabs label="Show" value={archiveFilter} onChange={setArchiveFilter}
-                options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
+                options={[{ value: 'active', label: 'Active' }, { value: 'unfollowed', label: 'Unfollowed', count: unfollowedCount }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
             <ParticipantFilter chosen={participants} options={participantOptions} nameOf={nameOf} onChange={setParticipants} />
         </>}>
         <ThreadList items={items} nameOf={nameOf} writable={writable} pendingKey={pending} selectedRootMessageId={selectedRootMessageId} inline={inline}
@@ -199,6 +210,8 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             ? <p className="px-3 py-12 text-sm text-muted-foreground">Loading threads…</p>
             : archived
                 ? <SpacesEmpty icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</SpacesEmpty>
+                : archiveFilter === 'unfollowed'
+                    ? <SpacesEmpty icon={<EyeOff />} title="No unfollowed threads">Unfollow a thread from its header to take it out of your messages and sidebar. It waits here, and Follow brings it back.</SpacesEmpty>
                 : filter === 'huddles'
                     ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of the space. Its summary and tasks show up here.</SpacesEmpty>
                 : filter === 'sessions'

@@ -264,7 +264,10 @@ export interface SpacesThreadPage {
   hasMoreAfter?: boolean;
   /** The caller's mark in this thread; null = not following (no mark is kept). */
   readOffset: number | null;
+  /** The bell (since 2026-12-07); before, the only follow there was. */
   following: boolean;
+  /** Follow and the bell together (2026-12-07); absent from older orgs. */
+  state?: 'unfollowed' | 'followed' | 'notify';
 }
 
 export interface SpacesPostResult {

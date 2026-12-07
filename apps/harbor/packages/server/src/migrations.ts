@@ -1943,6 +1943,17 @@ export const MIGRATIONS: Migration[] = [
       `alter table messages add column if not exists chart_proposal jsonb`,
     ],
   },
+  {
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat): a thread
+    // a member unfollowed is out of their world. `following` stays the bell;
+    // `unfollowed` rides the same row, so the follow and the bell change in one
+    // write and an unfollowed thread is never also belled (the core keeps it so).
+    id: '075-thread-unfollowed',
+    statements: [
+      `alter table thread_read_marks add column if not exists unfollowed boolean not null default false`,
+      `create index if not exists thread_read_marks_unfollowed on thread_read_marks (member_id, space_id) where unfollowed`,
+    ],
+  },
 ];
 
 /**
