@@ -176,9 +176,18 @@ export function agentAccessConsequence(access: spaces.ConnectionAgentAccess, app
 }
 
 /** What agents may do, for a connection's row. Nothing while they may do nothing: the row then says only what it posts. */
-export function agentAccessSummary(access: spaces.ConnectionAgentAccess): string | undefined {
-    return access === 'read' ? 'Agents can read it' : access === 'write' ? 'Agents can read and, with approval, change it' : undefined
+export function agentAccessSummary(access: spaces.ConnectionAgentAccess, askBeforeChanges = true): string | undefined {
+    if (access === 'write') return askBeforeChanges ? 'Agents can read and, with approval, change it' : 'Agents can read and change it without asking'
+    return access === 'read' ? 'Agents can read it' : undefined
 }
+
+/**
+ * The space's browser (2026-12-07): a Browser Use cloud browser the control
+ * plane lists as an app. Authorising it again opens a live browser to sign in
+ * to more sites, so its row offers that while it is active.
+ */
+export const BROWSER_APP = 'rowboat_browser'
+export const isBrowserConnection = (connection: Pick<spaces.SpaceConnection, 'app'>) => connection.app.slug === BROWSER_APP
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

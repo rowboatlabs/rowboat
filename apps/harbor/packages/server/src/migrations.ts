@@ -1954,6 +1954,18 @@ export const MIGRATIONS: Migration[] = [
       `create index if not exists thread_read_marks_unfollowed on thread_read_marks (member_id, space_id) where unfollowed`,
     ],
   },
+  {
+    // Whether a connection's writes wait on a person's OK (spec §8 Space
+    // connections, 2026-12-07): true, as every connection behaved before.
+    id: '076-connection-ask-before-changes',
+    statements: [`alter table space_connections add column ask_before_changes boolean not null default true`],
+  },
+  {
+    // The space's browser asking someone to sign in (2026-12-07): the card's
+    // static facts ride the message row, as a chart proposal's do.
+    id: '077-message-browser-login',
+    statements: [`alter table messages add column if not exists browser_login jsonb`],
+  },
 ];
 
 /**

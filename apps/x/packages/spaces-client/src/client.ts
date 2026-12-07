@@ -462,6 +462,12 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/connections'), routes.createSpaceConnection.response, { ...input, actingMode: 'direct' });
   }
 
+  /** The live view of a space's browser (api.ts openConnectionBrowser, 2026-12-07). */
+  async openConnectionBrowser(spaceId: string, connectionId: string): Promise<{ url: string }> {
+    const { url } = await this.request('POST', this.connection(spaceId, connectionId, '/browser'), routes.openConnectionBrowser.response, {});
+    return { url };
+  }
+
   /** A new address to authorise a connection's app (api.ts authorizeSpaceConnection). */
   async authorizeSpaceConnection(spaceId: string, connectionId: string): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.request('POST', this.connection(spaceId, connectionId, '/authorize'), routes.authorizeSpaceConnection.response, { actingMode: 'direct' });
@@ -471,7 +477,7 @@ export class SpacesClient {
   async updateSpaceConnection(
     spaceId: string,
     connectionId: string,
-    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess },
+    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess; askBeforeChanges?: boolean },
   ): Promise<SpaceConnection> {
     return (await this.request('POST', this.connection(spaceId, connectionId, ''), routes.updateSpaceConnection.response, { ...input, actingMode: 'direct' })).connection;
   }

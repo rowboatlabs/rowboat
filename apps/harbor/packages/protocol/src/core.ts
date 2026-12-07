@@ -1,6 +1,7 @@
 import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
+import { BrowserLoginCard } from './connection.js';
 import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
@@ -1337,6 +1338,12 @@ export const Message = z.object({
    * card. Deletion redacts it with the body.
    */
   chartProposal: ChartProposal.optional(),
+  /**
+   * Present on the space's browser asking someone to sign in (2026-12-07):
+   * clients that know it draw Open browser and I've signed in; `body` says
+   * the same in words for the rest. Written once; deletion redacts it.
+   */
+  browserLogin: BrowserLoginCard.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
   /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */

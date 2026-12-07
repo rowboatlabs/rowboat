@@ -78,6 +78,8 @@ export interface StoredConnection {
   filter: boolean;
   paused: boolean;
   agentAccess: ConnectionAgentAccess;
+  /** With `write`: whether a change waits on an approval card (2026-12-07). */
+  askBeforeChanges: boolean;
   customer: string;
   sealedKey?: string;
   createdBy: string;

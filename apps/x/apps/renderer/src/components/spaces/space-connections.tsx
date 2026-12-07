@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSpaceConnections, useSpaceConnections } from '@/hooks/use-space-connections'
 import {
-    AGENT_ACCESS_OPTIONS, agentAccessConsequence, agentAccessLabel, agentAccessSummary, appOffers, callState,
+    AGENT_ACCESS_OPTIONS, agentAccessConsequence, agentAccessLabel, agentAccessSummary, appOffers, callState, isBrowserConnection,
     configFields, configFromValues, configProblems, connectionStatusLabel, initialValues, refusalText,
     type CallState, type ConfigField, type ConfigValues,
 } from '@/lib/spaces-connections'
@@ -245,12 +245,18 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
         onAuthorise(authorizeUrl)
     }, `Could not open ${app}’s authorisation page`)
 
+    // The browser's live view (2026-12-07): asked for, not authorised again, so the connection stays active while someone signs in.
+    const openBrowser = () => act(async () => {
+        const { url } = await window.ipc.invoke('spaces:openConnectionBrowser', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
+        openAuthorisation(url)
+    }, 'Could not open the browser')
+
     const posts = [...new Set(connection.triggers.map((t) => t.name))]
     // An app that sends no events is connected for agents to use (tools, 2026-12-01): its row says nothing of posts, counts or pausing.
     const eventless = connection.triggers.length === 0 && events?.types?.length === 0
     // Until the catalogue answers, a connection with nothing chosen is not yet known to be one that could post.
     const postsLine = posts.length > 0 ? `Posts: ${posts.join(', ')}` : eventless || !events ? undefined : 'Posts nothing yet'
-    const does = [postsLine, agentAccessSummary(connection.agentAccess) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
+    const does = [postsLine, agentAccessSummary(connection.agentAccess, connection.askBeforeChanges) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
     const id = useId()
     const [skippedOpen, setSkippedOpen] = useState(false)
     const [activityOpen, setActivityOpen] = useState(false)
@@ -282,6 +288,10 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                     {/* Pausing drops events that arrive: nothing to pause on an app that sends none. */}
                     {connection.status === 'active' && (!eventless || connection.paused) && (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => void setPaused(!connection.paused)}>{connection.paused ? 'Resume' : 'Pause'}</Button>
+                    )}
+                    {/* The browser's sign-in is a live browser on its profile: opened again to log in to more sites, earlier logins kept (2026-12-07). */}
+                    {connection.status === 'active' && isBrowserConnection(connection) && (
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>Open browser to log in</Button>
                     )}
                     <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
                     <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
@@ -448,6 +458,21 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
         }
     }
     const access = accessing ?? connection.agentAccess
+    // Whether changes wait on a card (2026-12-07): only meaningful once agents may change the app.
+    const [asking, setAsking] = useState(false)
+    const setAsk = async (askBeforeChanges: boolean) => {
+        if (asking || askBeforeChanges === connection.askBeforeChanges) return
+        setAsking(true)
+        setAccessError(null)
+        try {
+            await window.ipc.invoke('spaces:updateSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id, askBeforeChanges })
+        } catch (err) {
+            setAccessError(refusalText(err, 'Could not change whether agents ask first'))
+        } finally {
+            await onChanged()
+            setAsking(false)
+        }
+    }
 
     return (
         <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5 rounded-lg border border-border p-4">
@@ -489,6 +514,19 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                         )
                     })}
                 </div>
+                {access === 'write' && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
+                        <div className="max-w-xl">
+                            <h4 id={`${id}-ask`} className="text-base font-medium">Ask before each change</h4>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {connection.askBeforeChanges
+                                    ? 'Each change waits on a card until someone here allows it.'
+                                    : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
+                            </p>
+                        </div>
+                        <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
+                    </div>
+                )}
                 {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
                 {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
             </div>

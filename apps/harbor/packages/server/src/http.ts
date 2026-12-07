@@ -772,6 +772,11 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.createSpaceConnection.request);
     return reply(c, routes.createSpaceConnection.response, await service.createSpaceConnection(actor(c), spaceId, input));
   });
+  app.post(routes.openConnectionBrowser.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.openConnectionBrowser.params, c.req.param());
+    await body(c, routes.openConnectionBrowser.request);
+    return reply(c, routes.openConnectionBrowser.response, await service.openConnectionBrowser(actor(c), spaceId, connectionId));
+  });
   app.post(routes.authorizeSpaceConnection.path, async (c) => {
     const { spaceId, connectionId } = parseWith(routes.authorizeSpaceConnection.params, c.req.param());
     const input = await body(c, routes.authorizeSpaceConnection.request);

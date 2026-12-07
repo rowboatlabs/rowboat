@@ -106,6 +106,13 @@ export const SpaceConnection = z.object({
   paused: z.boolean(),
   /** What agents may do with the connected app; `off` from a server that predates tools. */
   agentAccess: ConnectionAgentAccess.default('off'),
+  /**
+   * With `agentAccess` `write`: whether each change waits on an approval card
+   * (true), or runs as soon as an agent asks (false), which an org admin
+   * chooses for a connection whose agents should act on their own, such as a
+   * space's browser (2026-12-07). True from a server that predates it.
+   */
+  askBeforeChanges: z.boolean().default(true),
   /** Who connected it; what it uses bills to their Rowboat account. */
   createdBy: MemberId,
   createdAt: z.string(),
@@ -152,6 +159,24 @@ export const ConnectionDelivery = z.object({
   data: z.unknown(),
 });
 export type ConnectionDelivery = z.infer<typeof ConnectionDelivery>;
+
+/**
+ * The space's browser asking a person to sign in (2026-12-07, Arjun: "can the
+ * agent not give me the link to the browser tab when it needs me to sign
+ * in"): rides the card the browser connection posts in the agent's thread.
+ * It carries no address: a person who presses the card's button gets the
+ * live view from `openConnectionBrowser`, so the address that controls the
+ * logged-in browser never passes through an agent or sits in the thread.
+ * Written once.
+ */
+export const BrowserLoginCard = z.object({
+  connectionId: ConnectionId,
+  /** The site to sign in to, as the agent named it ("linkedin.com"). */
+  site: z.string().min(1).max(200),
+  /** The agent waiting on it, mentioned when the person says they are done. */
+  agentId: MemberId,
+});
+export type BrowserLoginCard = z.infer<typeof BrowserLoginCard>;
 
 /** An action of a connected app, as Composio names it (`LINEAR_CREATE_LINEAR_ISSUE`). */
 export const ConnectionToolSlug = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, 'expected a tool slug');

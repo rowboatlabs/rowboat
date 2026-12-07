@@ -46,7 +46,7 @@ const linear = { id: 'conn-linear', displayName: 'Linear – Eng', role: 'member
 const members = [me, scout, linear]
 const LINEAR_APP = { slug: 'linear', name: 'Linear', logo: 'https://logos.test/linear.svg' }
 const connection = {
-    id: 'C1', spaceId: SPACE, memberId: linear.id, app: LINEAR_APP, name: linear.displayName, status: 'active', triggers: [], filter: true, paused: false, agentAccess: 'off',
+    id: 'C1', spaceId: SPACE, memberId: linear.id, app: LINEAR_APP, name: linear.displayName, status: 'active', triggers: [], filter: true, paused: false, agentAccess: 'off', askBeforeChanges: true,
     createdBy: 'me', createdAt: '2026-11-28T00:00:00.000Z', posted: 0, skipped: 0,
 } as spaces.SpaceConnection
 
