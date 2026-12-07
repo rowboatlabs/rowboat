@@ -489,6 +489,14 @@
   box-shadow: 0 -6px 0 6px var(--background);
 }
 .spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
+/* The box and its thread share one mark (2026-12-07, "how do we show what it is
+   linking to?" in rowboat): while the box replies in a thread, that thread's
+   bands in the stream and the box's own band are tinted blue with a left edge. */
+.spaces-surface { --spaces-reply-tint: color-mix(in srgb, var(--stream-link) 10%, var(--background)); }
+.spaces-inline-card[data-replying] > .spaces-inline-card-header {
+  background: var(--spaces-reply-tint);
+  box-shadow: inset 3px 0 0 var(--stream-link), 0 -6px 0 6px var(--background);
+}
 /* A soft pill (2026-12-07): the run's Reply, on the band's grey rather than outlined. */
 .spaces-soft-pill { background: var(--spaces-band); }
 .spaces-soft-pill:hover { background: color-mix(in srgb, var(--foreground) 8%, var(--spaces-band)); }
@@ -499,7 +507,8 @@
   margin: 10px 16px 6px;
   padding: 6px 10px 6px 12px;
   border-radius: 10px;
-  background: var(--spaces-band);
+  background: var(--spaces-reply-tint);
+  box-shadow: inset 3px 0 0 var(--stream-link);
 }
 .spaces-reply-header + .spaces-composer-dock { padding-top: 0; }
 @media (max-width: 640px) {
