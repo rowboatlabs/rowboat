@@ -171,7 +171,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
         const skip = (why: string): void => { skipped.push({ index, op, why }) }
         switch (op.op) {
             case 'create_position': {
-                if (op.reportsTo !== undefined && !positions.has(op.reportsTo)) return skip(`no position ${op.reportsTo} on your chart`)
+                if (op.reportsTo !== undefined && !positions.has(op.reportsTo)) return skip(`no box ${op.reportsTo} on your chart`)
                 if (op.ref !== undefined && taken(op.ref)) return skip(`${op.ref} is used twice`)
                 const count = op.count ?? 1
                 for (let i = 0; i < count; i++) {
@@ -190,9 +190,9 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
             }
             case 'update_position': {
                 const p = positions.get(op.position)
-                if (!p) return skip(`no position ${op.position} on your chart`)
-                if (op.reportsTo !== undefined && op.reportsTo !== null && !positions.has(op.reportsTo)) return skip(`no position ${op.reportsTo} on your chart`)
-                if (op.reportsTo === p.id) return skip('a position cannot report to itself')
+                if (!p) return skip(`no box ${op.position} on your chart`)
+                if (op.reportsTo !== undefined && op.reportsTo !== null && !positions.has(op.reportsTo)) return skip(`no box ${op.reportsTo} on your chart`)
+                if (op.reportsTo === p.id) return skip('a box cannot report to itself')
                 const next: DraftPosition = { ...p }
                 if (op.title !== undefined) next.title = op.title
                 if (op.holder !== undefined) {
@@ -210,7 +210,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
             }
             case 'remove_position': {
                 const p = positions.get(op.position)
-                if (!p) return skip(`no position ${op.position} on your chart`)
+                if (!p) return skip(`no box ${op.position} on your chart`)
                 // Its direct reports move up to its manager (a root's become roots), and a team it heads is unnamed.
                 for (const r of [...positions.values()]) if (r.reportsTo === p.id) positions.set(r.id, movedUp(r, p))
                 for (const t of [...teams.values()]) if (t.headId === p.id) teams.delete(t.id)
@@ -219,7 +219,7 @@ export function applyChartOps(chart: Chart, ops: readonly ChartOp[], facts: Spac
             }
             case 'name_team': {
                 const head = positions.get(op.position)
-                if (!head) return skip(`no position ${op.position} on your chart`)
+                if (!head) return skip(`no box ${op.position} on your chart`)
                 const already = [...teams.values()].find((t) => t.headId === head.id)
                 if (already) return skip(`${head.title} already heads ${already.name}`)
                 if (op.ref !== undefined && taken(op.ref)) return skip(`${op.ref} is used twice`)
@@ -415,7 +415,7 @@ export function pendingIn(chart: Chart, draft: DraftChart): { positions: Set<str
 
 export type Gesture = { draft: DraftChart; id?: string; note?: string } | { refused: string }
 
-const NEW_POSITION_TITLE = 'New position'
+const NEW_POSITION_TITLE = 'New role'
 
 function freshRef(taken: (id: string) => boolean, stem: string): string {
     // Zero-padded, so positions made in a draft sort in the order they were made (`directReports` orders by id).
@@ -433,7 +433,7 @@ const takenIn = (draft: DraftChart) => (id: string): boolean => draft.positions.
 
 /** Whether a position's channel is archived: nothing in it changes until it is unarchived. */
 function changeable(draft: DraftChart, p: DraftPosition | undefined): string | null {
-    if (!p) return 'That position is not on the chart any more.'
+    if (!p) return 'That box is not on the chart any more.'
     const team = p.teamId ? teamOfDraft(draft, p.teamId) : undefined
     if (team?.archived) return `${p.title} is in #${team.spaceName}, which is archived: unarchive it to change it.`
     return null
@@ -469,18 +469,11 @@ export function fillPosition(draft: DraftChart, positionId: string, memberId: st
     return { draft: withPosition(draft, positionId, (x) => ({ ...x, holder: memberId })), id: positionId }
 }
 
-/** Empty a position: its tasks wait with it for the next holder. */
-export function emptyPosition(draft: DraftChart, positionId: string): Gesture {
-    const p = positionOf(draft, positionId)
-    const no = changeable(draft, p)
-    if (no || !p) return { refused: no ?? '' }
-    return { draft: withPosition(draft, positionId, ({ holder: _holder, ...rest }) => rest), id: positionId }
-}
 
 export function renamePosition(draft: DraftChart, positionId: string, title: string): Gesture {
     const next = title.trim().slice(0, 120)
     const p = positionOf(draft, positionId)
-    if (!p) return { refused: 'That position is not on the chart any more.' }
+    if (!p) return { refused: 'That box is not on the chart any more.' }
     if (!next || next === p.title) return { draft, id: positionId }
     const no = changeable(draft, p)
     if (no) return { refused: no }
@@ -498,8 +491,8 @@ export function movePosition(draft: DraftChart, positionId: string, reportsTo: s
     }
     if (p.reportsTo === reportsTo) return { draft, id: positionId }
     const to = positionOf(draft, reportsTo)
-    if (!to) return { refused: 'That position is not on the chart any more.' }
-    if (reportsTo === positionId || positionsBelow(draft.positions, positionId).some((x) => x.id === reportsTo)) return { refused: `${p.title} cannot report to itself or to a position under it.` }
+    if (!to) return { refused: 'That box is not on the chart any more.' }
+    if (reportsTo === positionId || positionsBelow(draft.positions, positionId).some((x) => x.id === reportsTo)) return { refused: `${p.title} cannot report to itself or to anyone under it.` }
     const blocked = changeable(draft, to)
     if (blocked) return { refused: blocked }
     return { draft: withPosition(draft, positionId, ({ reportsToHidden: _hidden, ...rest }) => ({ ...rest, reportsTo })), id: positionId }
@@ -528,22 +521,6 @@ export function removePosition(draft: DraftChart, positionId: string): Gesture {
     }
 }
 
-/**
- * Another open position like this one, reporting to the same manager. It
- * takes the title, and the manual when the copy is in the same channel (a
- * manual is a file in one channel); one that cannot take it goes without,
- * and says so.
- */
-export function duplicatePosition(draft: DraftChart, positionId: string): Gesture {
-    const p = positionOf(draft, positionId)
-    if (!p) return { refused: 'That position is not on the chart any more.' }
-    const spec = p.manualSpec ?? (p.manual ? { assetId: p.manual.assetId } : undefined)
-    const made = addPosition(draft, p.reportsTo, { title: p.title, ...(spec ? { manualSpec: spec } : {}) })
-    if ('refused' in made || !spec || 'content' in spec) return made
-    const copy = positionOf(made.draft, made.id!)!
-    if (copy.spaceId === p.spaceId) return made
-    return { draft: withPosition(made.draft, copy.id, ({ manualSpec: _m, ...rest }) => rest), id: copy.id, note: `The copy of ${p.title} has no manual: a manual is a file in one channel.` }
-}
 
 /** Where a team's channel is: its own new one, autonomous unless made regular, or a space or another team's channel it shares. */
 export type TeamChannel = { kind: 'own'; visibility?: spaces.Team['visibility']; autonomous?: boolean } | { kind: 'share'; spaceId: string } | { kind: 'team'; teamId: string }
@@ -642,6 +619,125 @@ export function unnameTeam(draft: DraftChart, teamId: string): Gesture {
     return { draft: settle({ ...draft, teams: draft.teams.filter((o) => o.id !== teamId) }) }
 }
 
+// --- one member above and below themselves ---------------------------------------------------
+
+/**
+ * One member holding a box below another box they hold (2026-12-04, Arjun:
+ * Ada dragged in twice, managing Scout and reporting to Scout): `upper` is
+ * the box above, `lower` the one below it, at any depth.
+ */
+export interface HolderConflict {
+    memberId: string
+    upper: string
+    lower: string
+}
+
+/** The boxes from one up to the top, itself first, as far as this reader can see. */
+function chainUp(byId: ReadonlyMap<string, Pick<spaces.Position, 'id' | 'reportsTo'>>, id: string): string[] {
+    const out: string[] = []
+    let at: string | undefined = id
+    for (let depth = 0; at !== undefined && depth < 200; depth++) {
+        if (out.includes(at)) break
+        out.push(at)
+        at = byId.get(at)?.reportsTo
+    }
+    return out
+}
+
+/**
+ * Every member who holds a box anywhere below another box they hold: each
+ * lower box with the nearest box above it that the same member holds.
+ * Harbor refuses such a chart (`<Name> is already above <Name>`); the app
+ * says so before a gesture is sent.
+ */
+export function holderConflicts(chart: Pick<Chart, 'positions'>): HolderConflict[] {
+    const byId = new Map(chart.positions.map((p) => [p.id, p]))
+    const out: HolderConflict[] = []
+    for (const p of chart.positions) {
+        if (!p.holder) continue
+        const above = chainUp(byId, p.id).slice(1).find((id) => byId.get(id)?.holder === p.holder)
+        if (above) out.push({ memberId: p.holder, upper: above, lower: p.id })
+    }
+    return out
+}
+
+const conflictKey = (c: HolderConflict): string => `${c.memberId}/${c.upper}/${c.lower}`
+
+/**
+ * What a member is refused, in words, for a conflict a change made: "Ada is
+ * already above Scout" when the box that moved or was made is the lower one
+ * (Scout holds the box it would report to), "Ada is already below Scout"
+ * when it is the upper one, or a box moved in between (Ada's lower box is
+ * under Scout's). A box with no one in it is named by its title.
+ */
+export function conflictWords(after: Pick<Chart, 'positions'>, conflict: HolderConflict, changed: ReadonlySet<string>, nameOf: (memberId: string) => string): string {
+    const byId = new Map(after.positions.map((p) => [p.id, p]))
+    const path = chainUp(byId, conflict.lower)
+    const top = path.indexOf(conflict.upper)
+    const between = path.slice(0, top + 1)
+    const who = nameOf(conflict.memberId)
+    const named = (id: string | undefined): string | undefined => {
+        const box = id ? byId.get(id) : undefined
+        if (!box) return undefined
+        if (box.holder === conflict.memberId) return undefined
+        return box.holder ? nameOf(box.holder) : box.title
+    }
+    const self = `${who} cannot report to ${who}.`
+    if (changed.has(conflict.upper)) {
+        // Put in a box above one they hold: the box it would sit above is the next one down the path.
+        const under = named(between[between.length - 2])
+        return under ? `${who} is already below ${under}.` : self
+    }
+    // The changed box nearest the top, below the upper box: the lower one itself, or one moved in between.
+    const moved = [...between].reverse().find((id) => id !== conflict.upper && changed.has(id)) ?? conflict.lower
+    if (moved === conflict.lower) {
+        const manager = named(path[1])
+        return manager ? `${who} is already above ${manager}.` : self
+    }
+    const middle = named(moved)
+    return middle ? `${who} is already below ${middle}.` : self
+}
+
+/** The first conflict `after` has that `before` did not, in words; null when the change makes none. */
+export function newHolderConflict(before: Pick<Chart, 'positions'>, after: Pick<Chart, 'positions'>, nameOf: (memberId: string) => string): string | null {
+    const had = new Set(holderConflicts(before).map(conflictKey))
+    const fresh = holderConflicts(after).find((c) => !had.has(conflictKey(c)))
+    if (!fresh) return null
+    const was = new Map(before.positions.map((p) => [p.id, p]))
+    const changed = new Set(after.positions.filter((p) => {
+        const b = was.get(p.id)
+        return !b || b.holder !== p.holder || (b.reportsTo ?? null) !== (p.reportsTo ?? null)
+    }).map((p) => p.id))
+    return conflictWords(after, fresh, changed, nameOf)
+}
+
+/**
+ * Which of a member's boxes is their 2nd, 3rd… role (2026-12-04): their
+ * boxes nearest the top first (depth, then id), the first left unmarked.
+ */
+export function roleOrdinals(chart: Pick<Chart, 'positions'>): Map<string, number> {
+    const byId = new Map(chart.positions.map((p) => [p.id, p]))
+    const byHolder = new Map<string, Array<{ id: string; depth: number }>>()
+    for (const p of chart.positions) {
+        if (!p.holder) continue
+        byHolder.set(p.holder, [...(byHolder.get(p.holder) ?? []), { id: p.id, depth: chainUp(byId, p.id).length }])
+    }
+    const out = new Map<string, number>()
+    for (const boxes of byHolder.values()) {
+        if (boxes.length < 2) continue
+        boxes.sort((a, b) => a.depth - b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        boxes.forEach((b, at) => { if (at > 0) out.set(b.id, at + 1) })
+    }
+    return out
+}
+
+/** "2nd role", "3rd role", "11th role". */
+export function roleLabel(n: number): string {
+    const tens = n % 100
+    const suffix = tens >= 11 && tens <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
+    return `${n}${suffix} role`
+}
+
 // --- problems the app can already see -------------------------------------------------------
 
 export interface DraftProblem {
@@ -724,16 +820,23 @@ export function draftProblems(
         }
         // A chain of who reports to whom ends at a person. A holder the roster does not know yet is taken for one: Harbor knows.
         if (p.reportsTo === undefined && !p.reportsToHidden && (!p.holder || members.get(p.holder)?.kind === 'agent')) {
-            problems.push({ text: `${p.title} is at the top of the chart, so it is held by a person${p.holder ? `: ${nameOf(p.holder)} is an agent.` : ': it is open.'}`, positionIds: [id] })
+            problems.push({ text: `${p.title} is at the top of the chart, so it is held by a person${p.holder ? `: ${nameOf(p.holder)} is an agent.` : ': no one is in it.'}`, positionIds: [id] })
         }
         let up = p.reportsTo
         for (let depth = 0; up !== undefined; depth++) {
             if (up === id || depth > 200) {
-                problems.push({ text: `${p.title} would report to itself, through the positions under it.`, positionIds: [id] })
+                problems.push({ text: `${p.title} would report to itself, through those under it.`, positionIds: [id] })
                 break
             }
             up = positions.get(up)?.reportsTo
         }
+    }
+    // One member above and below themselves (2026-12-04): a conflict the chart did not have.
+    const had = new Set(holderConflicts(chart).map(conflictKey))
+    const changedNow = new Set(changed.positions)
+    for (const c of holderConflicts(draft)) {
+        if (had.has(conflictKey(c))) continue
+        problems.push({ text: conflictWords(draft, c, changedNow, nameOf), positionIds: [c.lower] })
     }
     for (const skip of extra.skipped ?? []) problems.push({ text: `One of these changes cannot be drawn (${skip.why}). Harbor will refuse it as it is.` })
     const opCount = extra.opCount ?? 0
@@ -759,16 +862,16 @@ export function applyBlockers(chart: Chart, draft: DraftChart, self: { memberId:
     const basePositions = new Map(chart.positions.map((p) => [p.id, p]))
     const positions = new Map(draft.positions.map((p) => [p.id, p]))
     const out = new Set<string>()
-    const title = (id: string): string => basePositions.get(id)?.title ?? positions.get(id)?.title ?? 'that position'
-    const top = (): void => void out.add('Only an admin can make or move a position at the top of the chart.')
+    const title = (id: string): string => basePositions.get(id)?.title ?? positions.get(id)?.title ?? 'that box'
+    const top = (): void => void out.add('Only an admin can put someone at the top of the chart, or move them from it.')
     const manages = (id: string): void => {
         if (!basePositions.has(id)) return
-        if (!holdsAbove(chart, id, self.memberId)) out.add(`Only an admin, or a person who holds a position above ${title(id)}, can change it.`)
+        if (!holdsAbove(chart, id, self.memberId)) out.add(`Only an admin, or a person above ${title(id)} on the chart, can change it.`)
     }
     const placeUnder = (id: string | undefined): void => {
         if (id === undefined) return top()
         if (!basePositions.has(id)) return
-        if (!holdsAbove(chart, id, self.memberId, true)) out.add(`Only an admin, or a person who holds ${title(id)} or a position above it, can put a position under it.`)
+        if (!holdsAbove(chart, id, self.memberId, true)) out.add(`Only an admin, or ${title(id)} or a person above them, can put someone under ${title(id)}.`)
     }
     const wasRoot = (was: spaces.Position): boolean => was.reportsTo === undefined && !was.reportsToHidden
     const keptAbove = (id: string | undefined): string | undefined => {
@@ -844,7 +947,7 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     const baseTeams = new Map(chart.teams.map((t) => [t.id, t]))
     const positions = new Map(draft.positions.map((p) => [p.id, p]))
     const teams = new Map(draft.teams.map((t) => [t.id, t]))
-    const titleOf = (id: string | undefined): string => (id === undefined ? 'no one' : positions.get(id)?.title ?? basePositions.get(id)?.title ?? 'a position')
+    const titleOf = (id: string | undefined): string => (id === undefined ? 'no one' : positions.get(id)?.title ?? basePositions.get(id)?.title ?? 'a box')
     const channelName = (spaceId: string | undefined): string => (spaceId === undefined ? 'no channel' : `#${channelInfo(draft, spaceId)?.name ?? channelInfo(chart, spaceId)?.name ?? 'a space'}`)
     const who = (id: string | undefined): string => (id === undefined ? 'no one' : id === ctx.selfId ? 'You' : ctx.members.get(id)?.displayName ?? id)
     /** Several names in a sentence: "Quill", "Quill and Gagan", "Quill, Gagan and you". */
@@ -877,10 +980,10 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         const with_ = others.length > 0 ? ` with ${list(others)}` : ''
         const size = spaces.positionsInTeam(draft, t.id).length
         if (!was) {
-            teamLines.push(`${t.name} is named on ${titleOf(t.headId)}, covering ${size} ${size === 1 ? 'position' : 'positions'}${ownsChannel(t) ? '' : `, in ${channelName(t.spaceId)}${with_}`}.`)
+            teamLines.push(`${t.name} is named on ${titleOf(t.headId)}, covering ${size} ${size === 1 ? 'box' : 'boxes'}${ownsChannel(t) ? '' : `, in ${channelName(t.spaceId)}${with_}`}.`)
         } else if (t.spaceId !== was.spaceId) {
             // Harbor: its holders join the new channel, a copy of each manual goes with them, and the tasks stay where they are.
-            teamLines.push(`${t.name} moves to ${channelName(t.spaceId)}${others.length > 0 ? `, which it will share${with_}` : ''}. Its ${size} ${size === 1 ? 'position moves' : 'positions move'} there: holders join it and manuals are copied; their open tasks stay in #${was.spaceName}, unassigned.`)
+            teamLines.push(`${t.name} moves to ${channelName(t.spaceId)}${others.length > 0 ? `, which it will share${with_}` : ''}. Its ${size} ${size === 1 ? 'box moves' : 'boxes move'} there: holders join it and manuals are copied; their open tasks stay in #${was.spaceName}, unassigned.`)
         }
     }
     section('Teams', teamLines)
@@ -942,10 +1045,10 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
             ? `One message in ${channelName(spaceId)} tells ${named(others)}.`
             : `One message in ${channelName(spaceId)} names ${named(others)}${people.length > 0 ? `, and notifies ${named(people)}` : ''}.`)
         if (agents.length > 0) bits.push(`It does not start ${named(agents)}: ${agents.length === 1 ? 'an agent starts' : 'agents start'} when someone gives ${agents.length === 1 ? 'it' : 'them'} a task or mentions ${agents.length === 1 ? 'it' : 'them'}.`)
-        if (!isRef(spaceId)) bits.push(`Any open tasks ${holders.length === 1 ? `${named(holders)} already ${holders[0] === ctx.selfId ? 'have' : 'has'}` : 'they already have'} in ${channelName(spaceId)} follow the position.`)
+        if (!isRef(spaceId)) bits.push(`Any open tasks ${holders.length === 1 ? `${named(holders)} already ${holders[0] === ctx.selfId ? 'have' : 'has'}` : 'they already have'} in ${channelName(spaceId)} follow the role.`)
         if (bits.length > 0) told.push(bits.join(' '))
     }
-    if (told.length > 0 && !applies) told.push('Whoever applies this is not told of a position they take themselves.')
+    if (told.length > 0 && !applies) told.push('Whoever applies this is not told of a role they take themselves.')
     section('Who is told', told)
 
     // --- positions that change hands, and that move -----------------------------------------------
@@ -958,22 +1061,22 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
         const implied = was.reportsTo !== undefined && !positions.has(was.reportsTo)
         if (managerMoved(p, was) && !implied) {
             const under = positionsBelow(draft.positions, p.id).length
-            const bits = [`${p.title}${p.holder ? ` (${who(p.holder)})` : ''} now reports to ${p.reportsTo === undefined ? 'no one, at the top of the chart' : titleOf(p.reportsTo)}${under > 0 ? `, with the ${under} ${under === 1 ? 'position' : 'positions'} under it` : ''}.`]
+            const bits = [`${p.title}${p.holder ? ` (${who(p.holder)})` : ''} now reports to ${p.reportsTo === undefined ? 'no one, at the top of the chart' : titleOf(p.reportsTo)}${under > 0 ? `, with the ${under} under it` : ''}.`]
             if (was.spaceId !== p.spaceId) {
                 bits.push(`It moves from ${channelName(was.spaceId)} to ${channelName(p.spaceId)}${under > 0 ? ' with what moves with it' : ''}${was.manual && p.manualSpec === undefined ? `; its manual ${was.manual.path} is copied there` : ''}.`)
-                if (was.liveTasks > 0) bits.push(`Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'stays' : 'stay'} in ${channelName(was.spaceId)}, with whoever has ${was.liveTasks === 1 ? 'it' : 'them'}, and no longer ${was.liveTasks === 1 ? 'follows' : 'follow'} the position.`)
+                if (was.liveTasks > 0) bits.push(`Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'stays' : 'stay'} in ${channelName(was.spaceId)}, with whoever has ${was.liveTasks === 1 ? 'it' : 'them'}, and no longer ${was.liveTasks === 1 ? 'follows' : 'follow'} the role.`)
             }
             moves.push(bits.join(' '))
         }
         if (p.holder !== was.holder) {
             const tasks = was.liveTasks === 0 || was.spaceId !== p.spaceId ? '' : p.holder
-                ? ` ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'follows' : 'follow'} the position to them.`
+                ? ` ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'follows' : 'follow'} the role to them.`
                 : ` Its ${tasksWords(was.liveTasks)} ${was.liveTasks === 1 ? 'waits' : 'wait'}, unassigned, for the next holder.`
-            hands.push(`${p.title}: ${was.holder ? who(was.holder) : 'open'} → ${p.holder ? who(p.holder) : 'open'}.${tasks}`)
+            hands.push(`${p.title}: ${was.holder ? who(was.holder) : 'no one'} → ${p.holder ? who(p.holder) : 'no one'}.${tasks}`)
         }
     }
-    section('Positions that change hands', hands)
-    section('Positions that move', moves)
+    section('Who replaces whom', hands)
+    section('Who moves', moves)
 
     // --- positions made -------------------------------------------------------------------------
     const byManager = new Map<string, DraftPosition[]>()
@@ -987,10 +1090,10 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
             if (p.holder) at.holders.push(who(p.holder))
             titles.set(p.title, at)
         }
-        const words = [...titles].map(([title, at]) => `${title}${at.n > 1 ? ` × ${at.n}` : ''}${at.holders.length > 0 ? ` (${at.holders.join(', ')}${at.holders.length < at.n ? `, ${at.n - at.holders.length} open` : ''})` : ' (open)'}`)
+        const words = [...titles].map(([title, at]) => `${title}${at.n > 1 ? ` × ${at.n}` : ''}${at.holders.length > 0 ? ` (${at.holders.join(', ')})` : ''}`)
         makes.push(`${manager ? `Reporting to ${titleOf(manager)}` : 'At the top of the chart'}: ${words.join(', ')}.`)
     }
-    section('New positions', makes)
+    section('New on the chart', makes)
 
     // --- manuals written -------------------------------------------------------------------------
     const manuals = new Set<string>()
@@ -1022,7 +1125,7 @@ export function reviewDraft(chart: Chart, draft: DraftChart, ctx: ReviewContext)
     const off: string[] = []
     for (const was of chart.teams) {
         if (teams.has(was.id)) continue
-        off.push(`${was.name} is unnamed: its positions join the team above, or the default team. Its channel #${was.spaceName}, with its messages, files and tasks, stays.`)
+        off.push(`${was.name} is unnamed: its people join the team above, or the default team. Its channel #${was.spaceName}, with its messages, files and tasks, stays.`)
     }
     for (const was of chart.positions) {
         if (positions.has(was.id)) continue
@@ -1122,6 +1225,40 @@ export function isBigChange(ops: readonly ChartOp[]): boolean {
         || (op.op === 'update_position' && op.reportsTo !== undefined)
         || (op.op === 'update_team' && op.space !== undefined)
         || (op.op === 'unname_team' && !isRef(op.team)))
+}
+
+/**
+ * Whether a gesture's batch is one to ask about before it is applied in place
+ * (2026-12-03): a big change (`isBigChange`), except a box with no one under
+ * it reconnected within its channel, which only changes whom it reports to.
+ * Moving a box with others under it, or into another channel, moves people,
+ * manuals or tasks with it, and still asks.
+ */
+export function needsConfirm(chart: Chart, draft: DraftChart, ops: readonly ChartOp[]): boolean {
+    if (!isBigChange(ops)) return false
+    return ops.some((op) => {
+        if (op.op !== 'update_position' || op.reportsTo === undefined) return isBigChange([op])
+        const was = chart.positions.find((p) => p.id === op.position)
+        const now = draft.positions.find((p) => p.id === op.position)
+        if (!was || !now) return true
+        return chart.positions.some((p) => p.reportsTo === was.id) || was.spaceId !== now.spaceId
+    })
+}
+
+/**
+ * What a batch adds up to, in the chart's own words (2026-12-03: no
+ * "position" in the app): "2 people or agents added, 1 team and 1 change".
+ */
+export function chartOpsWords(ops: readonly ChartOp[]): string {
+    const n = spaces.summarizeChartOps(ops)
+    const parts = [
+        ...(n.positions > 0 ? [`${n.positions} ${n.positions === 1 ? 'box' : 'boxes'} added`] : []),
+        ...(n.teams > 0 ? [`${n.teams} ${n.teams === 1 ? 'team' : 'teams'}`] : []),
+        ...(n.changes > 0 ? [`${n.changes} ${n.changes === 1 ? 'change' : 'changes'}`] : []),
+        ...(n.removals > 0 ? [`${n.removals} ${n.removals === 1 ? 'removal' : 'removals'}`] : []),
+    ]
+    if (parts.length <= 1) return parts[0] ?? 'no changes'
+    return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 }
 
 // --- the draft's history -------------------------------------------------------------------------

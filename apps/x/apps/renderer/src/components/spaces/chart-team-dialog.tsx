@@ -151,8 +151,8 @@ export function TeamDialog({ draft, head, team, spaces: mine, facts, onClose, on
                         {((!team && !sharing) || (own && choice === 'keep')) && (
                             <fieldset className="flex flex-col gap-2">
                                 <legend className="mb-1 text-xs font-medium text-muted-foreground">Who can find its channel</legend>
-                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'open'} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can read it and join, and sees its positions on the chart.</span></span></label>
-                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only its members read it, and only they see its positions on the chart.</span></span></label>
+                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'open'} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can read it and join, and sees its people on the chart.</span></span></label>
+                                <label className="flex items-start gap-2 text-sm"><input type="radio" name="team-visibility" className="mt-1" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only its members read it, and only they see its people on the chart.</span></span></label>
                                 {own && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autonomous} onChange={(e) => setAutonomous(e.target.checked)} />Autonomous</label>}
                             </fieldset>
                         )}

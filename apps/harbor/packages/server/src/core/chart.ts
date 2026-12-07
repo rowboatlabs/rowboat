@@ -20,7 +20,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
-import { canAccessSpace, canApplyChart, canBeDri, canChangeChartIn, canDismissChartProposal, canHoldPosition, canManagePosition, canPlaceAtTop, canWriteSpace, enforce } from '../policy.js';
+import { canAccessSpace, canApplyChart, canBeDri, canChangeChartIn, canDismissChartProposal, canHoldAlongChain, canHoldPosition, canManagePosition, canPlaceAtTop, canWriteSpace, enforce } from '../policy.js';
 import type { StoredPosition, StoredTeam } from '../store.js';
 import type { Assets } from './assets.js';
 import { chartProposalBody, positionsFilledBody, type NewHolder } from './chart-card.js';
@@ -584,6 +584,27 @@ export class OrgChart {
         if (up === id || depth > DEPTH_MAX) throw new HarborError('invalid_request', `${positions.get(id)!.title} would report to itself, through the positions under it`);
         up = positions.get(up)?.reportsTo;
       }
+    }
+    // No member holds a box below another they hold (2026-12-04): checked for every box whose holder or line of
+    // reporting the batch changed, which is what it touched and everything under what it touched or moved.
+    const affected = new Set<string>(plan.touched);
+    const under = (id: string): void => {
+      for (const r of positions.values()) if (r.reportsTo === id && !affected.has(r.id)) { affected.add(r.id); under(r.id); }
+    };
+    for (const id of [...plan.touched, ...plan.moved]) under(id);
+    for (const id of affected) {
+      const p = positions.get(id);
+      if (!p?.holder) continue;
+      const above: string[] = [];
+      for (let up = p.reportsTo, depth = 0; up !== undefined && depth < DEPTH_MAX; depth++) {
+        const holder = positions.get(up)?.holder;
+        if (holder !== undefined) above.push(holder);
+        up = positions.get(up)?.reportsTo;
+      }
+      if (!above.includes(p.holder)) continue;
+      const nameOf = async (memberId: string | undefined, fallback: string): Promise<string> => (memberId ? (await this.k.store.getMember(memberId))?.displayName ?? memberId : fallback);
+      const manager = p.reportsTo !== undefined ? positions.get(p.reportsTo) : undefined;
+      enforce(canHoldAlongChain({ id: p.holder, name: await nameOf(p.holder, p.title) }, above, { ...(manager?.holder ? { id: manager.holder } : {}), name: await nameOf(manager?.holder, manager?.title ?? p.title) }));
     }
     for (const id of plan.touched) {
       const p = positions.get(id);

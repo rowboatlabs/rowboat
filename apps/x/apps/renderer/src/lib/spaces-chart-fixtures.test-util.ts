@@ -35,12 +35,14 @@ export function member(id: string, fields: Partial<spaces.Member> = {}): spaces.
     return { id, displayName: id[0]!.toUpperCase() + id.slice(1), role: 'member', kind: 'human', ...fields } as spaces.Member
 }
 
-/** Arjun (an admin), Tushar and Priya; Scout, a team agent; and Helper, Arjun's personal agent. */
+/** Arjun (an admin), Tushar, Priya and Gagan; Scout and Quill, team agents; and Helper, Arjun's personal agent. */
 export const MEMBERS: spaces.Member[] = [
     member('arjun', { role: 'admin' }),
     member('tushar'),
     member('priya'),
+    member('gagan'),
     member('scout', { kind: 'agent', agentKind: 'claude-code' }),
+    member('quill', { kind: 'agent', agentKind: 'codex' }),
     member('helper', { kind: 'agent', personal: true, ownerId: 'arjun' }),
 ]
 
@@ -48,12 +50,14 @@ export const memberMap = (members: readonly spaces.Member[] = MEMBERS): Map<stri
 
 /**
  * The Product Manager (Arjun) heads the team product; under him the
- * Frontend Lead (Tushar) heads frontend, with two engineers (Scout and an
- * open one), the Backend Lead (Scout) heads backend, and an Analyst (open)
- * is in product itself. Beside it the Head of Sales (Arjun) heads sales,
- * with three SDRs (Priya and two open). Then the Ops Lead (Priya), a root
- * in no team, in the default space, general. frontend's channel is
- * autonomous and Scout is its DRI; backend's is private.
+ * Frontend Lead (Tushar) heads frontend, with two engineers (Scout and
+ * Quill, agents reporting to a person), the Backend Lead (Scout) heads
+ * backend, and an Analyst (Gagan) is in product itself. Beside it the Head
+ * of Sales (Arjun) heads sales, with two SDRs (Priya and Gagan) and one box
+ * Harbor still holds with no one in it, from before there were no seats
+ * (2026-12-03). Then the Ops Lead (Priya), a root in no team, in the default
+ * space, general. frontend's channel is autonomous and Scout is its DRI;
+ * backend's is private.
  */
 export function sampleChart(): spaces.Chart {
     return chartOf(
@@ -61,12 +65,12 @@ export function sampleChart(): spaces.Chart {
             position('p-pm', undefined, { title: 'Product Manager', holder: 'arjun' }),
             position('p-fe-lead', 'p-pm', { title: 'Frontend Lead', holder: 'tushar', liveTasks: 1, current: { taskId: 't1', title: 'Review the login screen', status: 'in_review' } }),
             position('p-fe-1', 'p-fe-lead', { title: 'Frontend Engineer', holder: 'scout', liveTasks: 2, current: { taskId: 't2', title: 'Build the login screen', status: 'in_progress' }, manual: { assetId: 'a-fe', path: 'manuals/frontend-engineer.md' } }),
-            position('p-fe-2', 'p-fe-lead', { title: 'Frontend Engineer' }),
+            position('p-fe-2', 'p-fe-lead', { title: 'Frontend Engineer', holder: 'quill' }),
             position('p-be-lead', 'p-pm', { title: 'Backend Lead', holder: 'scout' }),
-            position('p-pa', 'p-pm', { title: 'Analyst' }),
+            position('p-pa', 'p-pm', { title: 'Analyst', holder: 'gagan' }),
             position('p-sales', undefined, { title: 'Head of Sales', holder: 'arjun' }),
             position('p-sdr-1', 'p-sales', { title: 'SDR', holder: 'priya', liveTasks: 3 }),
-            position('p-sdr-2', 'p-sales', { title: 'SDR' }),
+            position('p-sdr-2', 'p-sales', { title: 'SDR', holder: 'gagan' }),
             position('p-sdr-3', 'p-sales', { title: 'SDR' }),
             position('p-ops', undefined, { title: 'Ops Lead', holder: 'priya' }),
         ],

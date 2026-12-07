@@ -11,7 +11,7 @@ vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: (listener: (event: un
 
 import {
     applyChart, canChangeChart, canHoldPosition, canManagePosition, chartLine, countHolders, holdersLine, holdsAbove, otherPositionsOf,
-    canBeDri, driChoices, positionsBelow, positionRows, positionWork, resetChartStore, runLabel, setAutonomy, useChart,
+    canBeDri, driChoices, positionsBelow, positionWork, resetChartStore, setAutonomy, useChart,
 } from './spaces-chart'
 import { MEMBERS, member, memberMap, position, sampleChart, team } from './spaces-chart-fixtures.test-util'
 
@@ -109,19 +109,12 @@ describe('useChart', () => {
 describe('what a chart says', () => {
     const chart = sampleChart()
 
-    it('counts different people and agents, a member in two positions once, and the positions left open', () => {
-        // Arjun heads product and sales; Scout heads backend and is an engineer in frontend.
-        expect(countHolders(chart.positions, members)).toEqual({ people: 3, agents: 1, open: 4 })
-        expect(chartLine(chart, members)).toBe('3 people · 1 agent · 4 teams')
-        expect(holdersLine(countHolders(chart.positions.filter((p) => p.teamId === 'sales'), members))).toBe('2 people · 0 agents · 2 open')
-        expect(holdersLine({ people: 1, agents: 2, open: 0 })).toBe('1 person · 2 agents')
-    })
-
-    it('folds neighbours with one title into a row', () => {
-        const rows = positionRows(chart.positions.filter((p) => p.teamId === 'sales'))
-        expect(rows.map((row) => (row.kind === 'one' ? row.position.title : runLabel(row)))).toEqual(['Head of Sales', 'SDR × 3, 2 open'])
-        expect(positionRows([position('a', 'p', { title: 'A' }), position('b', 'p', { title: 'B' }), position('c', 'p', { title: 'A' })]).map((row) => row.kind)).toEqual(['one', 'one', 'one'])
-        expect(runLabel({ title: 'SDR', positions: [1, 2, 3, 4, 5], open: 0 })).toBe('SDR × 5')
+    it('counts different people and agents, someone in two boxes once, and never an empty box (2026-12-03: there are no seats)', () => {
+        // Arjun heads product and sales; Scout heads backend and is an engineer in frontend; Gagan is an analyst and an SDR.
+        expect(countHolders(chart.positions, members)).toMatchObject({ people: 4, agents: 2 })
+        expect(chartLine(chart, members)).toBe('4 people · 2 agents · 4 teams')
+        expect(holdersLine(countHolders(chart.positions.filter((p) => p.teamId === 'sales'), members))).toBe('3 people · 0 agents')
+        expect(holdersLine({ people: 1, agents: 2, open: 3 })).toBe('1 person · 2 agents')
     })
 
     it('says what a position is working on: the task in hand, a count nobody has started, or idle', () => {
@@ -129,9 +122,7 @@ describe('what a chart says', () => {
         expect(positionWork(position('a', 'p', { holder: 'x', liveTasks: 3, current: { taskId: 't', title: 'Ship it', status: 'in_progress' } }))).toEqual({ status: 'in_progress', text: 'Ship it', more: 2 })
         expect(positionWork(position('a', 'p', { holder: 'x', liveTasks: 1, current: { taskId: 't', title: 'Ship it', status: 'open' } }))).toEqual({ status: 'open', text: 'Ship it', more: 0 })
         expect(positionWork(position('a', 'p', { holder: 'x', liveTasks: 4, current: { taskId: 't', title: 'Ship it', status: 'open' } }))).toEqual({ status: 'open', text: '4 open tasks', more: 0 })
-        // An open position's tasks wait for whoever holds it next.
-        expect(positionWork(position('a', 'p', { liveTasks: 2, current: { taskId: 't', title: 'Ship it', status: 'open' } }))).toEqual({ status: 'open', text: '2 tasks waiting', more: 0 })
-        expect(positionWork(position('a', 'p'))).toEqual({ text: 'No tasks waiting', more: 0 })
+        expect(positionWork(position('a', 'p'))).toEqual({ text: 'Idle', more: 0 })
     })
 
     it('finds everything under a position, which moves with it (2026-12-02)', () => {
@@ -141,9 +132,10 @@ describe('what a chart says', () => {
 
     it('finds what else a holder holds, and who may hold a position at all', () => {
         expect(otherPositionsOf(chart, chart.positions.find((p) => p.id === 'p-pm')!).map((p) => p.title)).toEqual(['Head of Sales'])
-        expect(otherPositionsOf(chart, chart.positions.find((p) => p.id === 'p-fe-2')!)).toEqual([])
+        expect(otherPositionsOf(chart, chart.positions.find((p) => p.id === 'p-fe-1')!).map((p) => p.title)).toEqual(['Backend Lead'])
+        expect(otherPositionsOf(chart, chart.positions.find((p) => p.id === 'p-sdr-3')!)).toEqual([])
         // People and team agents; never a personal agent, someone who left, or the retired Ro.
-        expect(MEMBERS.filter(canHoldPosition).map((m) => m.id)).toEqual(['arjun', 'tushar', 'priya', 'scout'])
+        expect(MEMBERS.filter(canHoldPosition).map((m) => m.id)).toEqual(['arjun', 'tushar', 'priya', 'gagan', 'scout', 'quill'])
         expect(canHoldPosition({ kind: 'human', removedAt: '2026-11-01T00:00:00.000Z' })).toBe(false)
         expect(canHoldPosition({ kind: 'agent', agentKind: 'jev' })).toBe(false)
         // A connection only posts its app's updates (harbor policy.ts canHoldPosition).
@@ -157,7 +149,7 @@ describe('what a chart says', () => {
         expect(canBeDri(by.get('helper')!)).toBe(false)
         expect(canBeDri(member('ro', { kind: 'agent', agentKind: 'jev' }))).toBe(false)
         expect(canBeDri(member('gh', { kind: 'agent', agentKind: 'connection' }))).toBe(false)
-        expect(driChoices(MEMBERS).map((m) => m.id)).toEqual(['scout'])
+        expect(driChoices(MEMBERS).map((m) => m.id)).toEqual(['scout', 'quill'])
     })
 })
 

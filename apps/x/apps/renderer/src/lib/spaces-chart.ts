@@ -223,48 +223,15 @@ export function countHolders(positions: readonly Pick<Position, 'holder'>[], mem
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
-/** "3 people · 10 agents", with "2 open" when positions stand open. */
+/** "3 people · 10 agents". There are no seats (2026-12-03): a box Harbor holds with no one in it is not counted, nor called open. */
 export function holdersLine(counts: Omit<ChartCounts, 'teams'>): string {
-    return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), ...(counts.open > 0 ? [`${counts.open} open`] : [])].join(' · ')
+    return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents')].join(' · ')
 }
 
 /** The page's own line: "3 people · 10 agents · 4 teams". */
 export function chartLine(chart: Chart, members: ReadonlyMap<string, Pick<Member, 'kind'>>): string {
     const counts = countHolders(chart.positions, members)
     return [plural(counts.people, 'person', 'people'), plural(counts.agents, 'agent', 'agents'), plural(chart.teams.length, 'team', 'teams')].join(' · ')
-}
-
-/** One row of a column of reports: a position, or several in a row that share a title. */
-export type PositionRow<P extends Pick<Position, 'title' | 'holder'> = Position> =
-    | { kind: 'one'; position: P }
-    | { kind: 'run'; title: string; positions: P[]; open: number }
-
-/**
- * A manager's reports with no reports of their own, as rows, in the order
- * given. Neighbours with one title fold into one row, "SDR × 5, 2 open", so a
- * manager of twenty agents doing one job is not twenty boxes.
- */
-export function positionRows<P extends Pick<Position, 'title' | 'holder'>>(positions: readonly P[]): PositionRow<P>[] {
-    const rows: PositionRow<P>[] = []
-    for (const position of positions) {
-        const last = rows.at(-1)
-        if (last?.kind === 'run' && last.title === position.title) {
-            last.positions.push(position)
-            if (!position.holder) last.open += 1
-            continue
-        }
-        if (last?.kind === 'one' && last.position.title === position.title) {
-            rows[rows.length - 1] = { kind: 'run', title: position.title, positions: [last.position, position], open: [last.position, position].filter((p) => !p.holder).length }
-            continue
-        }
-        rows.push({ kind: 'one', position })
-    }
-    return rows
-}
-
-/** "SDR × 5, 2 open". */
-export function runLabel(run: { title: string; positions: readonly unknown[]; open: number }): string {
-    return `${run.title} × ${run.positions.length}${run.open > 0 ? `, ${run.open} open` : ''}`
 }
 
 /** What a position's box says it is doing. The dot is a task status, or none for a position with nothing live. */
@@ -278,13 +245,11 @@ export interface PositionWork {
 /**
  * What a position is working on, from what the chart read worked out: the
  * task in hand by its title; a list nobody has started as its count; and
- * "Idle" when nothing live follows it. An open position's tasks wait for
- * whoever holds it next.
+ * "Idle" when nothing live follows it.
  */
 export function positionWork(position: Pick<Position, 'holder' | 'liveTasks' | 'current'>): PositionWork {
     const live = position.liveTasks
-    if (live === 0 || !position.current) return { text: position.holder ? 'Idle' : 'No tasks waiting', more: 0 }
-    if (!position.holder) return { status: 'open', text: `${plural(live, 'task', 'tasks')} waiting`, more: 0 }
+    if (live === 0 || !position.current) return { text: 'Idle', more: 0 }
     if (position.current.status === 'open' && live > 1) return { status: 'open', text: `${live} open tasks`, more: 0 }
     return { status: position.current.status, text: position.current.title, more: live - 1 }
 }

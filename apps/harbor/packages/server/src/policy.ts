@@ -573,6 +573,20 @@ export function canHoldPosition(member: Member | undefined, memberId: string): D
   return null;
 }
 
+/**
+ * A member holds no box below another box they hold (2026-12-04, Arjun:
+ * Ada dragged in twice, once above Scout and once under Scout, was both
+ * Scout's manager and Scout's report). Two roles for one member are fine
+ * side by side, never on one line of reporting, so no member reports to
+ * themself through others. `above` is the holder of a box above this one,
+ * nearest first; `under` is whom the box is placed under, for the words.
+ */
+export function canHoldAlongChain(holder: { id: string; name: string }, above: readonly string[], under: { id?: string; name: string }): Decision {
+  if (!above.includes(holder.id)) return null;
+  if (under.id === holder.id) return { code: 'invalid_request', message: `${holder.name} cannot report to ${holder.name}` };
+  return { code: 'invalid_request', message: `${holder.name} is already above ${under.name}` };
+}
+
 /** Dismissing a chart proposal: a person in its space, acting directly, or whoever proposed it. */
 export function canDismissChartProposal(ctx: { memberId: string; agent?: boolean }, actingMode: string, proposal: { by: { memberId: string } }): Decision {
   if (proposal.by.memberId === ctx.memberId) return null;

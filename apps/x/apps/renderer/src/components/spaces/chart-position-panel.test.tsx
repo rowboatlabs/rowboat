@@ -54,14 +54,14 @@ describe('a position’s panel', () => {
     it('says the job, who holds it with an agent’s kind, whom it reports to, and its team and channel', async () => {
         mount('p-fe-1')
         expect(screen.getByRole('heading', { name: 'Frontend Engineer' })).toBeInTheDocument()
-        expect(within(field('Holder')).getByText('Scout')).toBeInTheDocument()
-        expect(within(field('Holder')).getByTestId('agent-kind')).toHaveTextContent('claude-code')
+        expect(within(field('Who')).getByText('Scout')).toBeInTheDocument()
+        expect(within(field('Who')).getByTestId('agent-kind')).toHaveTextContent('claude-code')
         const above = within(field('Reports to')).getByRole('button')
         expect(above).toHaveTextContent('Frontend Lead · Tushar · frontend')
         fireEvent.click(above)
         expect(handlers.onOpenPosition).toHaveBeenCalledWith('p-fe-lead')
         // What else the holder holds, anywhere on the chart.
-        expect(within(field('Also holds')).getByRole('button')).toHaveTextContent('Backend Lead · backend')
+        expect(within(field('Also on the chart as')).getByRole('button')).toHaveTextContent('Backend Lead · backend')
         // Its team opens its channel: the space, not the team.
         fireEvent.click(screen.getByRole('button', { name: 'frontend' }))
         expect(handlers.onOpenSpace).toHaveBeenCalledWith('s-frontend')
@@ -69,7 +69,7 @@ describe('a position’s panel', () => {
 
     it('lists who reports to it (2026-12-02)', () => {
         mount('p-fe-lead')
-        expect(within(field('Reports')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Frontend Engineer · Scout · frontend', 'Frontend Engineer · open · frontend'])
+        expect(within(field('Reports')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Frontend Engineer · Scout · frontend', 'Frontend Engineer · Quill · frontend'])
         cleanup()
         mount('p-fe-1')
         expect(screen.queryByText('Reports', { selector: 'dt' })).toBeNull()
@@ -77,11 +77,11 @@ describe('a position’s panel', () => {
 
     it('says the holder runs the channel when they are its DRI, and names a channel the team shares (2026-12-02)', () => {
         const { unmount } = mount('p-fe-1')
-        expect(field('Holder').querySelector('[data-position-dri]')).toHaveTextContent('DRI')
+        expect(field('Who').querySelector('[data-position-dri]')).toHaveTextContent('DRI')
         unmount()
         // Scout holds the Backend Lead too, in a regular channel.
         const again = mount('p-be-lead')
-        expect(field('Holder').querySelector('[data-position-dri]')).toBeNull()
+        expect(field('Who').querySelector('[data-position-dri]')).toBeNull()
         again.unmount()
         const chart = sampleChart()
         const shared = chartOf(chart.positions, [...chart.teams, team('web', 'p-pa', { spaceId: 's-frontend', spaceName: 'frontend' })], chart.defaultSpace)
@@ -89,7 +89,7 @@ describe('a position’s panel', () => {
         expect(screen.getByRole('button', { name: /web in #frontend/ })).toHaveAttribute('title', 'Open #frontend')
     })
 
-    it('reports to its manager, to no one at the top, and to a position the reader cannot see; one in no team is in the default channel', () => {
+    it('reports to its manager, to no one at the top, and to someone the reader cannot see; one in no team is in the default channel', () => {
         const { unmount } = mount('p-fe-lead')
         expect(field('Reports to')).toHaveTextContent('Product Manager · you · product')
         unmount()
@@ -98,13 +98,22 @@ describe('a position’s panel', () => {
         expect(screen.getByRole('button', { name: '#general' })).toHaveAttribute('title', 'Open #general')
         top.unmount()
         mount('f-lead', chartOf([position('f-lead', undefined, { title: 'Finance Lead', holder: 'priya', reportsToHidden: true })], []))
-        expect(field('Reports to')).toHaveTextContent('a position you can’t see')
+        expect(field('Reports to')).toHaveTextContent('someone you can’t see')
     })
 
-    it('says an open position is open', () => {
-        mount('p-fe-2')
-        expect(field('Holder')).toHaveTextContent('Open: no one holds it yet')
-        expect(screen.queryByText('Also holds')).toBeNull()
+    it('says which of its holder’s roles a box is, after their first (2026-12-04)', () => {
+        const { unmount } = mount('p-fe-1')
+        expect(field('Who').querySelector('[data-role-ordinal]')).toHaveTextContent('2nd role')
+        unmount()
+        mount('p-be-lead')
+        expect(field('Who').querySelector('[data-role-ordinal]')).toBeNull()
+    })
+
+    it('says no one is in an empty box from before, without calling it open (2026-12-03)', () => {
+        mount('p-sdr-3')
+        expect(field('Who')).toHaveTextContent('No one')
+        expect(screen.getByRole('complementary')).not.toHaveTextContent(/\bopen\b(?! tasks?)|seat|vacan|position/i)
+        expect(screen.queryByText('Also on the chart as')).toBeNull()
         expect(screen.getByText(/No manual/)).toBeInTheDocument()
     })
 
