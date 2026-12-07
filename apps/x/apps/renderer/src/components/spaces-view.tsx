@@ -1031,6 +1031,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [titleMenuOpen, setTitleMenuOpen] = useState(false)
     // The title stops short of the desktop's centred Spaces | Local tabs (2026-11-13).
     const titleRef = useRef<HTMLButtonElement | null>(null)
+    // The header's search box: the tabs measure the room it leaves them, and rest it and Huddle as icons when short (2026-12-07).
+    const searchBoxRef = useRef<HTMLDivElement | null>(null)
+    const [headerCompact, setHeaderCompact] = useState(false)
     useTitlebarTabsClearance(titleRef)
     const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
     const [peopleOpen, setPeopleOpen] = useState(false)
@@ -1196,12 +1199,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </PopoverContent>
                 </Popover>
 
+                {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect} graph={space.graph === true || selection.kind === 'graph'}
-                    entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select} />
+                    entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
+                    searchRef={searchBoxRef} titleRef={titleRef} onCompact={setHeaderCompact} />
 
-                <div className="min-w-0 flex-1" />
-
-                <SpaceSearch orgId={org.id} spaceId={space.id} selfMemberId={org.memberId} onNavigate={select} className="spaces-header-search shrink-0" />
+                <div ref={searchBoxRef} className="shrink-0">
+                    <SpaceSearch orgId={org.id} spaceId={space.id} selfMemberId={org.memberId} onNavigate={select} className={cn('spaces-header-search', headerCompact && 'is-compact')} />
+                </div>
 
                 {/* Members and invites are one control: the face pile opens the
                     roster with Invite on top (a DM's membership is fixed). */}
@@ -1272,13 +1277,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     <button
                         type="button"
                         aria-label="Huddle"
+                        data-header-huddle
                         title="Huddle with one of your agents"
                         onClick={() => void openHuddle()}
                         className={cn('spaces-header-button', !LOCAL_RUNTIME && 'font-medium text-foreground')}
                     >
                         <Headphones className="size-4" />
-                        {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. */}
-                        {!LOCAL_RUNTIME && <span className="max-[900px]:hidden">Huddle</span>}
+                        {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. The name
+                            goes with search's when the header is short of room (2026-12-07), not below a window width. */}
+                        {!LOCAL_RUNTIME && !headerCompact && <span>Huddle</span>}
                     </button>
                 )}
                 <button
