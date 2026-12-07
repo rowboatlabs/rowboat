@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronsUpDown, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronsUpDown, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
@@ -15,6 +15,7 @@ import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { openServerDialog } from '@/lib/server-dialog'
 import { AgentsDialog } from './agents-dialog'
 import { RemoveServerDialog } from './remove-server-dialog'
+import { OrgLogoDialog } from './org-logo-dialog'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
     org: OrgWithSpaces
@@ -27,6 +28,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const [menuOpen, setMenuOpen] = useState(false)
     const [confirmRemove, setConfirmRemove] = useState(false)
     const [agentsOpen, setAgentsOpen] = useState(false)
+    const [logoOpen, setLogoOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
@@ -58,7 +60,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || logoOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -74,6 +76,12 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     setAgentsOpen(true)
                     onMenuOpenChange?.(true)
                 }}><Bot className="size-4" /> Agents and bots</DropdownMenuItem>
+                {isAdmin && <DropdownMenuItem onSelect={(event) => {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    setLogoOpen(true)
+                    onMenuOpenChange?.(true)
+                }}><ImageIcon className="size-4" /> Organization logo</DropdownMenuItem>}
                 {isAdmin && <DropdownMenuSub>
                     <DropdownMenuSubTrigger><UserPlus className="size-4" /> Who can invite</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -96,6 +104,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
+        {logoOpen && <OrgLogoDialog org={org} onClose={() => { setLogoOpen(false); onMenuOpenChange?.(false) }} />}
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />
     </>

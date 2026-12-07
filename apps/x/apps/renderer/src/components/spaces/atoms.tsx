@@ -2,6 +2,7 @@ import { currentStatus, notificationsPaused } from '@x/shared/dist/spaces.js'
 import { usePeopleOnline } from '@/hooks/use-space-members'
 import { useAvailabilityClock } from '@/hooks/use-availability-clock'
 import { useProfileImage } from '@/hooks/use-profile-image'
+import { useOrgLogo } from '@/hooks/use-org-logo'
 import { EditProfile } from './edit-profile'
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { useRef, useState, type ReactNode } from 'react'
@@ -295,13 +296,16 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
 }
 
 export function OrgMonogram({ org, size = 'md', className }: {
-    org: { name: string; address: string }
+    /** With an id, the org's logo replaces the monogram once it loads (2026-12-07). */
+    org: { id?: string; name: string; address: string }
     size?: 'sm' | 'md' | 'xl'
     className?: string
 }) {
+    const logo = useOrgLogo(org.id)
     const dims = size === 'sm' ? 'size-4 text-[8px] rounded-[3px]'
         : size === 'xl' ? 'size-14 text-xl rounded-2xl'
         : 'size-6 text-[10px] rounded-md'
+    if (logo) return <img src={logo} alt="" title={org.address} className={cn('inline-block shrink-0 object-cover', dims, className)} />
     return (
         <span
             title={org.address}
