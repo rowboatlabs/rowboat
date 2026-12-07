@@ -5534,11 +5534,6 @@ function App() {
     void navigateToView({ type: 'spaces', orgId, view: 'threads' })
   }, [navigateToView])
 
-  /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"). */
-  const openMyTasks = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'tasks' })
-  }, [navigateToView])
-
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
   const openChart = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'chart' })
@@ -7705,7 +7700,6 @@ function App() {
                     onOpenBrowse={openBrowse}
                     onOpenAgents={openAgents}
                     onOpenThreads={openThreads}
-                    onOpenMyTasks={openMyTasks}
                     onOpenChart={openChart}
                     onOpenActivity={openActivity}
                     onOpenSession={openAssistantRun}

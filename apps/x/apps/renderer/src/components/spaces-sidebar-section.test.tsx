@@ -179,32 +179,9 @@ describe('the chat list', () => {
         }
     })
 
-    it('offers My tasks beside Activity and Threads, with how many there are (2026-12-01)', async () => {
-        const mine = ['T1', 'T2'].map((id) => ({ id, spaceId: 'main', title: id, status: 'open', waitsOn: [], outputs: [], createdBy: { memberId: 'me', actingMode: 'direct' }, createdAt: '2026-12-01T10:00:00.000Z' }))
-        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:myTasks' ? { tasks: mine, refs: [] } : { threads: [], spaces: [] })) })
-        const openMyTasks = vi.fn()
-        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn(), onOpenMyTasks: openMyTasks })
-        const row = screen.getByRole('button', { name: /My tasks/ })
-        expect(screen.getByRole('button', { name: /Threads/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(await within(row).findByLabelText('2 tasks')).toHaveTextContent('2')
-        fireEvent.click(row)
-        expect(openMyTasks).toHaveBeenCalledWith(org.id)
-        cleanup()
-        // Without a way to open it, there is no row.
-        nav({ onOpenActivity: vi.fn() })
+    it('has no My tasks or Org chart rows (2026-12-07): those views open from their cards', () => {
+        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn() })
         expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
-    })
-
-    it('offers the org chart beside them, as a place with no number (2026-12-01)', () => {
-        const openChart = vi.fn()
-        nav({ onOpenActivity: vi.fn(), onOpenMyTasks: vi.fn(), onOpenChart: openChart, chartActive: true })
-        const row = screen.getByRole('button', { name: 'Org chart' })
-        expect(screen.getByRole('button', { name: /My tasks/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(row).toHaveAttribute('data-active', 'true')
-        fireEvent.click(row)
-        expect(openChart).toHaveBeenCalledWith(org.id)
-        cleanup()
-        nav({ onOpenActivity: vi.fn() })
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 
