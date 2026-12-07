@@ -270,6 +270,7 @@
   opacity: 0;
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
+.spaces-sec-add[data-always],
 .spaces-sec:hover .spaces-sec-add,
 .spaces-sec:focus-within .spaces-sec-add,
 .spaces-row:hover .spaces-row-more,
@@ -468,4 +469,14 @@
 .spaces-reply-header + .spaces-composer-dock .spaces-composer-frame { border-top-left-radius: 0; border-top-right-radius: 0; }
 @media (max-width: 640px) {
   .spaces-reply-header { margin: 8px 8px 0; }
+}
+
+/* The open space's threads under its row (2026-12-07): a hairline guide, as Zulip's topic list. */
+.spaces-thread-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 1px 0 4px 18px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
 }

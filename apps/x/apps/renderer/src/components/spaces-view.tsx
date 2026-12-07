@@ -267,6 +267,17 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     else onSwitchSpace(orgId, spaceId)
                 }}
                 onOpenSettings={(orgId, spaceId) => onSwitchSpace(orgId, spaceId, { kind: 'settings' })}
+                // The open space's threads in the rail (2026-12-07): one opens alone in the
+                // main pane; "All threads" is the space's Threads page.
+                onOpenThread={(spaceId, rootMessageId) => {
+                    if (selectedSpace && spaceId === selectedSpace.id) onRailSelect({ kind: 'thread', rootMessageId, focus: true })
+                    else onSwitchSpace(selectedOrg.id, spaceId, { kind: 'thread', rootMessageId, focus: true })
+                }}
+                onOpenSpaceThreads={(spaceId) => {
+                    if (selectedSpace && spaceId === selectedSpace.id) onRailSelect({ kind: 'discussions' })
+                    else onSwitchSpace(selectedOrg.id, spaceId, { kind: 'discussions' })
+                }}
+                selectedThreadId={selectedSpace && railSelection.kind === 'thread' && railSelection.focus ? railSelection.rootMessageId : undefined}
                 onOpenThreads={onOpenThreads} threadsActive={selection?.view === 'threads'}
                 onOpenMyTasks={onOpenMyTasks} myTasksActive={selection?.view === 'tasks'}
                 onOpenChart={onOpenChart} chartActive={selection?.view === 'chart'}
@@ -967,7 +978,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     else if ((selection.kind === 'file' || selection.kind === 'attachment') && selection.fromThreadRootId) chatContextRef.current = selection.fromThreadRootId
     const chatRootId = chatContextRef.current
 
-    const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && conversationWidth >= 840
+    // A thread opened from the rail's tree (2026-12-07) is the main pane on its own.
+    const threadFocused = selection.kind === 'thread' && !!selection.focus
+    const threadBesideStream = !!chatRootId && !docOpen && !threadExpanded && !threadFocused && conversationWidth >= 840
     const selectedTopic = chatRootId ? feed.topics.find((t) => t.rootMessageId === chatRootId) : undefined
     const selectedGroups = chatRootId ? artifactsForThread(feed.changeSets, chatRootId) : []
     const artifactsRailOpen = chatRootId ? (railPins.get(chatRootId) ?? selectedGroups.length > 0) : false
@@ -1394,8 +1407,11 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 memberNames={memberNames}
                                 refreshTick={refreshTick}
                                 showBack={!threadBesideStream}
-                                expanded={threadExpanded}
-                                onToggleExpanded={!docOpen && (conversationWidth >= 840 || threadExpanded) ? toggleThreadExpanded : undefined}
+                                expanded={threadExpanded || threadFocused}
+                                // A focused thread's "Show alongside Messages" drops the focus (and the expanded preference, so it really shows alongside).
+                                onToggleExpanded={docOpen ? undefined
+                                    : threadFocused ? (conversationWidth >= 840 ? () => { if (threadExpanded) toggleThreadExpanded(); select({ kind: 'thread', rootMessageId: chatRootId }) } : undefined)
+                                    : conversationWidth >= 840 || threadExpanded ? toggleThreadExpanded : undefined}
                                 onBack={() => select(threadsListOpen ? { kind: 'discussions' } : { kind: 'general' })}
                                 onCloseColumn={split ? closeChat : undefined}
                                 onOpenFile={openFileFromThread(chatRootId)}

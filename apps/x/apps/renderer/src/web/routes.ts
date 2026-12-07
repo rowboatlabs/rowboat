@@ -13,6 +13,7 @@ import type { RailSelection } from '@/lib/spaces-selection'
 //   …/discussions | …/files     the space's lists
 //   …/discussions/t/<root>      a thread beside the Threads list (2026-11-03)
 //   …/t/<root>                  a thread
+//   …/t/<root>/focus            a thread alone in the main pane, from the rail's tree (2026-12-07)
 //   …/a/<asset> | …/w/<asset>   a file | a whiteboard
 //   …/tasks | …/tasks/<task>    the space's tasks | one task open in the tab (2026-12-01)
 //
@@ -41,7 +42,7 @@ export function parseRoute(pathname: string): WebRoute {
         : kind === 'graph' ? { kind: 'graph' }
         : kind === 'calendar' ? { kind: 'calendar', ...(id === 'e' && parts[5] ? { entryId: parts[5] } : {}) }
         : kind === 'tasks' ? { kind: 'tasks', ...(id ? { taskId: id } : {}) }
-        : kind === 't' && id ? { kind: 'thread', rootMessageId: id }
+        : kind === 't' && id ? { kind: 'thread', rootMessageId: id, ...(parts[5] === 'focus' ? { focus: true } : {}) }
         : kind === 'a' && id ? { kind: 'file', assetId: id }
         : kind === 'w' && id ? { kind: 'whiteboard', assetId: id }
         : GENERAL
@@ -66,7 +67,7 @@ export function routePath(orgKey: string, target: { spaceId?: string; view?: Org
         case 'tasks':
             return `${space}/tasks${rail.taskId ? `/${encodeURIComponent(rail.taskId)}` : ''}`
         case 'thread':
-            return `${space}/t/${encodeURIComponent(rail.rootMessageId)}`
+            return `${space}/t/${encodeURIComponent(rail.rootMessageId)}${rail.focus ? '/focus' : ''}`
         case 'file':
             return `${space}/a/${encodeURIComponent(rail.assetId)}`
         case 'whiteboard':

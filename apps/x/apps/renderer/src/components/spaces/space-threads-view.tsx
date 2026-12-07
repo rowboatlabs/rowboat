@@ -30,7 +30,7 @@ import { isHuddleSession } from '@/lib/huddle-session'
  */
 type ThreadsFilter = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
 
-interface ThreadRow {
+export interface ThreadRow {
     rootMessageId: string
     topic?: spaces.TopicListing
     root?: spaces.Message
@@ -48,7 +48,7 @@ function archivedPlainRoots(fetched: readonly spaces.Message[], roots: readonly 
     return [...byId.values()].filter((root) => root.archived)
 }
 
-function threadRows(topics: readonly spaces.TopicListing[], roots: readonly ChatMessage[], archivedPlain: readonly spaces.Message[], filter: ThreadsFilter, archived: boolean, selfMemberId: string): ThreadRow[] {
+export function threadRows(topics: readonly spaces.TopicListing[], roots: readonly ChatMessage[], archivedPlain: readonly spaces.Message[], filter: ThreadsFilter, archived: boolean, selfMemberId: string): ThreadRow[] {
     const rows = new Map<string, ThreadRow>()
     for (const topic of topics) {
         if (!!topic.archived !== archived) continue
