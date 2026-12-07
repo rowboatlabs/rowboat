@@ -9,6 +9,7 @@ import { conductorPlatform } from './conductor/index.js';
 import { maritimePlatform } from './maritime/index.js';
 import { posthogPlatform } from './posthog/index.js';
 import { replicasPlatform } from './replicas/index.js';
+import { webhookPlatform } from './wake/index.js';
 
 // Connectors Harbor runs (spec §8 Connectors, 2026-09-30): for an agent whose
 // connection names a platform Harbor calls on its behalf (HARBOR_RUN_CONNECTIONS
@@ -85,6 +86,9 @@ export const PLATFORMS: Record<string, ConnectorPlatform> = {
   posthog: posthogPlatform(),
   cal: calPlatform(),
   attio: attioPlatform(),
+  // Chat apps (2026-12-03): Claude's scheduled task and Grok Bot's routine, woken by a POST. ChatGPT's
+  // connector needs the org's store for its subscriptions, so the host makes it (host.ts).
+  webhook: webhookPlatform(),
 };
 
 /** Every connection whose connector Harbor runs: the platforms it calls, and the agent it is. */

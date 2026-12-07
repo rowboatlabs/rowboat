@@ -1,5 +1,5 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
-import type { ActivityQuery, ActivityRow } from './store.js';
+import type { ActivityQuery, ActivityRow, StoredEventSubscription } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
@@ -2727,6 +2727,28 @@ export class PgStore implements Store {
       `update agent_connection_credentials set rejected_at = $3, rejected_reason = $4
        where org_id = $1 and agent_id = $2 and rejected_at is null returning agent_id`,
       [this.orgId, agentId, at, reason.slice(0, 280)],
+    );
+    return rows.length > 0;
+  }
+  async putEventSubscription(sub: StoredEventSubscription): Promise<void> {
+    const { sealed, agentId, id, updatedAt, ...data } = sub;
+    await this.sql.query(
+      `insert into agent_event_subscriptions (org_id, id, agent_id, data, sealed_secret, updated_at) values ($1, $2, $3, $4, $5, $6)
+       on conflict (org_id, id) do update set data = excluded.data, sealed_secret = excluded.sealed_secret, updated_at = excluded.updated_at`,
+      [this.orgId, id, agentId, JSON.stringify(data), sealed, updatedAt],
+    );
+  }
+  async listEventSubscriptions(agentId: string): Promise<StoredEventSubscription[]> {
+    const rows = await this.sql.query<{ id: string; agent_id: string; data: Omit<StoredEventSubscription, 'id' | 'agentId' | 'sealed' | 'updatedAt'>; sealed_secret: string; updated_at: string }>(
+      'select id, agent_id, data, sealed_secret, updated_at from agent_event_subscriptions where org_id = $1 and agent_id = $2 order by id',
+      [this.orgId, agentId],
+    );
+    return rows.map((r) => ({ ...r.data, id: r.id, agentId: r.agent_id, sealed: r.sealed_secret, updatedAt: r.updated_at }));
+  }
+  async deleteEventSubscription(agentId: string, id: string): Promise<boolean> {
+    const rows = await this.sql.query<{ id: string }>(
+      'delete from agent_event_subscriptions where org_id = $1 and agent_id = $2 and id = $3 returning id',
+      [this.orgId, agentId, id],
     );
     return rows.length > 0;
   }

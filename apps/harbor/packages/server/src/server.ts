@@ -71,6 +71,7 @@ export interface HarborOptions {
   connections?: OrgRuntimeInput['connections'];
   /** The space agent: a stand-in model and billing in tests (runtime.ts). */
   spaceAgent?: OrgRuntimeInput['spaceAgent'];
+  wakeTickMs?: number;
   /** Auth driver; defaults to dev tokens (never expose publicly). Pass an OidcAuthDriver for real deployments. */
   auth?: AuthDriver;
   /**
@@ -120,6 +121,7 @@ export async function startHarbor(options: HarborOptions): Promise<RunningHarbor
     ...(options.graph ? { graph: options.graph } : {}),
     ...(options.connections ? { connections: options.connections } : {}),
     ...(options.spaceAgent ? { spaceAgent: options.spaceAgent } : {}),
+    ...(options.wakeTickMs !== undefined ? { wakeTickMs: options.wakeTickMs } : {}),
     ...(options.agentPresenceGraceMs !== undefined ? { agentPresenceGraceMs: options.agentPresenceGraceMs } : {}),
   });
   await seedOrg(runtime.service, store, options);

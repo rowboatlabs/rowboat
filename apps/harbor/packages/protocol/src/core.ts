@@ -195,6 +195,28 @@ export const TRIAL_KINDS = ['hermes', 'codex'] as const;
  */
 export const LOCAL_CODING_AGENTS = ['claude-code', 'codex'] as const;
 export const LOCAL_CONNECTION = 'local';
+/**
+ * Chat apps as agents (2026-12-03, Arjun): ChatGPT, Claude, Grok Bot and Muse
+ * run on their vendors' clouds and call Spaces through the agent's own MCP
+ * address (`/mcp/a/<key>`). Harbor can't run them; it can only wake them,
+ * and each vendor wakes differently. ChatGPT subscribes to an MCP event
+ * (`mcp-events`, OpenAI's MCP Events, Harbor POSTs a signed webhook). Claude's
+ * cloud scheduled task and Grok Bot's routine each have a URL to POST to with
+ * a bearer token (`webhook`). Muse has no inbound webhook we could find, so it
+ * checks its inbox on its own schedule, as any contract agent does.
+ */
+export const MCP_EVENTS_CONNECTION = 'mcp-events';
+export const WEBHOOK_CONNECTION = 'webhook';
+export const WEBHOOK_AGENTS = ['claude', 'grok'] as const;
+/**
+ * Connections whose platform credential its owner can only make after the
+ * agent exists (2026-12-03): a Claude scheduled task or Grok routine needs the
+ * agent's MCP address before it can be made, and only then has the URL Harbor
+ * wakes it on. Added without one; the connector waits until it is set.
+ */
+export const CREDENTIAL_LATER_CONNECTIONS: readonly string[] = [WEBHOOK_CONNECTION];
+/** Connections Harbor runs a connector for that never take a platform credential (2026-12-03): ChatGPT's wake target arrives by its own subscription. */
+export const KEYLESS_RUN_CONNECTIONS: readonly string[] = [MCP_EVENTS_CONNECTION];
 export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = [
   { kind: 'custom', connection: 'contract' },
   { kind: 'hermes', connection: 'plugin' },
@@ -207,9 +229,13 @@ export const AGENT_PAIRS: ReadonlyArray<{ kind: string; connection: string }> = 
   { kind: 'posthog', connection: 'posthog' },
   { kind: 'cal', connection: 'cal' },
   { kind: 'attio', connection: 'attio' },
+  // Chat apps (2026-12-03): woken, never run, by Harbor.
+  { kind: 'chatgpt', connection: MCP_EVENTS_CONNECTION },
+  ...WEBHOOK_AGENTS.map((kind) => ({ kind, connection: WEBHOOK_CONNECTION })),
+  { kind: 'muse', connection: 'contract' },
 ];
 /** Connections whose connector Harbor runs, calling the platform with a credential it holds (spec §8 Connectors). */
-export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio'];
+export const HARBOR_RUN_CONNECTIONS: readonly string[] = ['replicas', 'agent37', 'conductor', 'maritime', 'posthog', 'cal', 'attio', WEBHOOK_CONNECTION, MCP_EVENTS_CONNECTION];
 /**
  * Connections whose agent is one instance on the platform (2026-10-05): the
  * agent is added with it, and Harbor checks the instance runs the agent's kind.
@@ -334,7 +360,7 @@ export function ownerSetsUp(action: ApprovalAction): boolean {
  * than setting the agent up where it runs (plugin, contract).
  */
 export function setupTakesKeyInChat(action: ApprovalAction): boolean {
-  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || HARBOR_RUN_CONNECTIONS.includes(action.connection));
+  return ownerSetsUp(action) && action.kind === 'create_agent' && (action.connection === undefined || (HARBOR_RUN_CONNECTIONS.includes(action.connection) && !KEYLESS_RUN_CONNECTIONS.includes(action.connection) && !CREDENTIAL_LATER_CONNECTIONS.includes(action.connection)));
 }
 
 export function isAgentPair(kind: string, connection: string): boolean {

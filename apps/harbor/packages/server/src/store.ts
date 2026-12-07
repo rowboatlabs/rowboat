@@ -709,6 +709,10 @@ export interface Store {
   putAgentHook(hook: StoredAgentHook): Promise<void>;
   deleteAgentHook(agentId: string): Promise<void>;
   /** A connector's own record for one thread (its shape is the connector's). */
+  /** A chat app's event subscriptions (2026-12-03): what ChatGPT asked to be told, and where. */
+  putEventSubscription(sub: StoredEventSubscription): Promise<void>;
+  listEventSubscriptions(agentId: string): Promise<StoredEventSubscription[]>;
+  deleteEventSubscription(agentId: string, id: string): Promise<boolean>;
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
   /**
@@ -871,4 +875,16 @@ export interface Store {
 
   // atomicity
   withSpaceLock<T>(spaceId: string, fn: () => Promise<T>): Promise<T>;
+}
+
+/** One MCP event subscription (2026-12-03): the callback is public, the signing secret sealed under the agent. */
+export interface StoredEventSubscription {
+  id: string;
+  agentId: string;
+  event: string;
+  url: string;
+  arguments: Record<string, unknown>;
+  refreshBefore: string;
+  sealed: string;
+  updatedAt: string;
 }

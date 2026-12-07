@@ -649,6 +649,39 @@ export const stopInvocation = tool({
   output: z.object({ invocation: Invocation }),
 });
 
+/**
+ * An agent's inbox on the agent face (2026-12-03, chat apps as agents): what
+ * the contract's REST routes (listAgentInvocations, acknowledge, update) give
+ * a connector, for an agent that reaches Spaces only through MCP: ChatGPT,
+ * Claude, Grok Bot, Muse. A wake says only that there is work; the run finds
+ * it here, so nothing it is asked to do arrives through the wake itself.
+ */
+export const listMyInvocations = tool({
+  name: 'list_my_invocations',
+  description:
+    'What you have been asked to do and have not finished: each invocation is a message that mentioned you ' +
+    '(its thread, its author, its text). Start each one with update_invocation state working, read its thread ' +
+    'with read_thread, reply in that thread with post_message, then set it done (or failed, with why). ' +
+    'Call this whenever you are woken or check in.',
+  input: z.object({}),
+  output: z.object({ invocations: z.array(Invocation) }),
+});
+
+export const updateInvocation = tool({
+  name: 'update_invocation',
+  description:
+    'Report on one of your invocations: working (you started; an optional activity line people see), ' +
+    'waiting (you need a person; say what for), done (after you replied in its thread) or failed (with the error). ' +
+    'Working on a new invocation claims it.',
+  input: z.object({
+    invocationId: InvocationId,
+    state: z.enum(['working', 'waiting', 'done', 'failed']),
+    activity: z.string().max(200).optional(),
+    error: z.string().max(1000).optional(),
+  }),
+  output: z.object({ invocation: Invocation }),
+});
+
 export const editMessage = tool({
   name: 'edit_message',
   description:
@@ -1398,6 +1431,8 @@ export const mcpTools = [
   createAgent,
   completeAgentSetup,
   deleteAgent,
+  listMyInvocations,
+  updateInvocation,
 ] as const;
 
 /**
@@ -1405,7 +1440,7 @@ export const mcpTools = [
  * 2026-11-02): Harbor lists them to agents only, and a person's own
  * assistant (the desktop's projection) leaves them out.
  */
-export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
+export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name, listMyInvocations.name, updateInvocation.name]);
 
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
@@ -1438,4 +1473,5 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   diff.name,
   getInvocations.name,
   getOrgSettings.name,
+  listMyInvocations.name,
 ]);

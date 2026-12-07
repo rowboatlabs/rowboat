@@ -15,7 +15,7 @@ import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
 import type { SpaceHub } from './hub.js';
-import { handleMcpRequest } from './mcp.js';
+import { handleMcpRequest, isMcpPath } from './mcp.js';
 import { Notifier } from './notify.js';
 import { PushSender } from './push.js';
 import { HarborService, type OrgInfo } from './service.js';
@@ -71,6 +71,8 @@ export interface OrgRuntimeInput {
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
   spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number };
+  /** How often a chat app's wake connector sweeps (2026-12-03; tests). */
+  wakeTickMs?: number;
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -130,6 +132,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
   const spaceAgent = input.spaceAgent ?? spaceAgentFromEnv();
   const connectors = new HostedConnectors({
     store, hub, service, orgId: input.orgId,
+    ...(input.wakeTickMs !== undefined ? { wakeTickMs: input.wakeTickMs } : {}),
     ...(spaceAgent ? { spaceAgent: { models: spaceAgent.models, ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}) } } : {}),
   });
   service.attachConnectors({
@@ -216,8 +219,8 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     service,
     auth,
     handle: (req, res) => {
-      if (req.url === '/mcp' || req.url?.startsWith('/mcp?')) {
-        void handleMcpRequest(req, res, { service, auth });
+      if (isMcpPath(req.url)) {
+        void handleMcpRequest(req, res, { service, auth, events: () => connectors.eventDeps() });
         return;
       }
       render(req, res);
