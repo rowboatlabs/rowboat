@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, ChevronRight } from 'lucide-react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 
 /** Pointer grace bridges the portal gap without trapping focus (2026-11-09). */
 export function NotificationMenu({ children, paused }: { children: ReactNode; paused: boolean }) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import * as analytics from '@/lib/analytics'
 import { listNames } from '@/lib/spaces-invites'

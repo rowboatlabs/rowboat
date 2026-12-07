@@ -12,10 +12,10 @@ import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
@@ -47,7 +47,7 @@ import { getStreamState, jumpToLatest } from '@/hooks/use-space-chat'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
-import { toast as notify } from 'sonner'
+import { toast as notify } from '@/components/kit/toast'
 import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'

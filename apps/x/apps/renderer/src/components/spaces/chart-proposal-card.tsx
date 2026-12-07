@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Network, X } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'

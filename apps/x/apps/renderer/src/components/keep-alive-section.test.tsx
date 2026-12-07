@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { KeepAliveSection } from '@/components/keep-alive-section'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 
 // A section switch used to strand whatever popover was open: React hides the
 // section by setting display:none on its own DOM, which never reaches content

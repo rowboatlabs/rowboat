@@ -7,9 +7,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 
 const GOOGLE_CLIENT_ID_SETUP_GUIDE_URL =
   "https://github.com/rowboatlabs/rowboat/blob/main/google-setup.md"

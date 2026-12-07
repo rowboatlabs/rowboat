@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CheckCircle2, Download, Folder, Laptop, Loader2, TriangleAlert } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { kindInfo } from '@/lib/agent-kinds'
 import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/code-mode-provisioning'

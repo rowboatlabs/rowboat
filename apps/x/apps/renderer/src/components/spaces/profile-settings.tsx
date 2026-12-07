@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
 import { EditProfile } from './edit-profile'
 
 export function ProfileSettings({ onClose }: { onClose: () => void }) {

@@ -1,11 +1,11 @@
 import { startTransition, useEffect, useState, type MutableRefObject } from 'react'
 import { Plus, SmilePlus, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
+import { Switch } from '@/components/kit/switch'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import {
     POLL_ANSWER_MAX, POLL_DEFAULT_HOURS, POLL_DURATIONS, POLL_MAX_ANSWERS, POLL_QUESTION_MAX,

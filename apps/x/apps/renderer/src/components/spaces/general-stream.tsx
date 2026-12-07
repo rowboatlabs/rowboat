@@ -53,7 +53,7 @@ import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-thre
 import { runFind, searchInstead } from '@/lib/spaces-find'
 import { toast } from '@/lib/toast'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
-import { toast as notify } from 'sonner'
+import { toast as notify } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'

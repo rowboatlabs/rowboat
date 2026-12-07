@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Minus, X } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { readAssistantPreference, writeAssistantPreference } from '@/lib/assistant-dock'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { ChatHeader } from '@/components/chat-header'
 import { CodeSessionControls, CodeSessionHeader, type CodeSessionHeaderProps } from '@/components/code/code-session-header'
 import { type PromptInputMessage, type Mention } from '@/components/ai-elements/prompt-input'
@@ -14,7 +14,7 @@ import { type CallPreset, type PermissionMode, type StagedAttachment, type Model
 import { ChatSessionPane, ChatSessionComposer } from '@/components/chat-session'
 import type { QueuedSessionMessage } from '@x/shared/src/sessions.js'
 import { useTabMeta } from '@/lib/tab-meta'
-import { useSidebar } from '@/components/ui/sidebar'
+import { useSidebar } from '@/components/kit/sidebar'
 import type { ChatPaneSize } from '@/contexts/theme-context'
 import type { PermissionDecision } from '@x/shared/src/code-mode.js'
 import {

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Hash } from 'lucide-react'
 import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directory'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
+import { Input } from '@/components/kit/input'
+import { Button } from '@/components/kit/button'
 
 
 export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; memberId?: string; onOpenSpace: (orgId: string, spaceId: string) => void; active: boolean }) {

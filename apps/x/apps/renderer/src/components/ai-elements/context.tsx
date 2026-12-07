@@ -1,12 +1,12 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/kit/button";
 import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
-} from "@/components/ui/hover-card";
-import { Progress } from "@/components/ui/progress";
+} from "@/components/kit/hover-card";
+import { Progress } from "@/components/kit/progress";
 import { cn } from "@/lib/utils";
 import { type ComponentProps, createContext, useContext } from "react";
 import { getUsage } from "tokenlens";

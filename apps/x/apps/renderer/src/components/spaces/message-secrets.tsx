@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Copy, Eye, EyeOff, KeyRound, Loader2, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
 import { toast } from '@/lib/toast'
 
 // Secrets in a thread (Harbor spec §8, 2026-11-04, "secrets card" in Main): a

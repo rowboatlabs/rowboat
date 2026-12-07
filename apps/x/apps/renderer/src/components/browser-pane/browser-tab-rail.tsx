@@ -5,7 +5,7 @@ import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 // The browser's edge rail: vertical tabs, following the Spaces rail pattern
 // (spaces/space-rail.tsx) — a plain sticky sidebar that collapses to a 28px

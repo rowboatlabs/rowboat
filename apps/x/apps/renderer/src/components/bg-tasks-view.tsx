@@ -7,16 +7,16 @@ import {
     Code2, FolderOpen, LayoutTemplate, MoreVertical,
 } from 'lucide-react'
 import type { BackgroundTask, BackgroundTaskSummary, Triggers } from '@x/shared/dist/background-task.js'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Switch } from '@/components/kit/switch'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+} from '@/components/kit/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { BgTaskMenuItems } from '@/components/bg-task-menu-items'
 import {
     Dialog,
@@ -24,7 +24,7 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/kit/dialog'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -34,7 +34,7 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
 import { useBackgroundTaskAgentStatus } from '@/hooks/use-bg-task-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/lib/toast'

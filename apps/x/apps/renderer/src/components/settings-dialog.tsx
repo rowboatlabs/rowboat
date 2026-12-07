@@ -8,24 +8,24 @@ import {
   Dialog,
   DialogContent,
   DialogTrigger,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Separator } from "@/components/ui/separator"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
+import { Separator } from "@/components/kit/separator"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
+} from "@/components/kit/select"
+import { Switch } from "@/components/kit/switch"
 import { cn, compactPath, parentPath } from "@/lib/utils"
 import { SPACES_ENABLED } from "@/lib/feature-flags"
 import * as analytics from "@/lib/analytics"
 import posthog from "posthog-js"
 import { useTheme } from "@/contexts/theme-context"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { AnthropicIcon, DiscordIcon, GitHubIcon, OpenAIIcon } from "@/components/onboarding/provider-icons"
 import { AccountSettings } from "@/components/settings/account-settings"
 import { ConnectedAccountsSettings } from "@/components/settings/connected-accounts-settings"

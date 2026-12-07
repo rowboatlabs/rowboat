@@ -77,13 +77,13 @@ import {
   SidebarInset,
   SidebarProvider,
   useSidebar,
-} from "@/components/ui/sidebar"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
+} from "@/components/kit/sidebar"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/kit/tooltip"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/kit/dialog"
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
-import { Button } from "@/components/ui/button"
-import { Toaster } from "@/components/ui/sonner"
+import { Button } from "@/components/kit/button"
+import { Toaster } from "@/components/kit/toast"
 import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
@@ -125,7 +125,7 @@ import { isChatListSession } from '@x/shared/src/sessions.js'
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { AgentScheduleConfig } from '@x/shared/dist/agent-schedule.js'
 import { AgentScheduleState } from '@x/shared/dist/agent-schedule-state.js'
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
 import { useVideoMode } from '@/hooks/useVideoMode'

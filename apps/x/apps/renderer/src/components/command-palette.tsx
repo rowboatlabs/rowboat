@@ -23,8 +23,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import * as analytics from '@/lib/analytics'
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { projectLabel, useCodeSessions } from '@/components/code/use-code-sessions'
 import { highlight } from '@/components/spaces/highlight'
 import { useOrgRosters } from '@/hooks/use-space-members'

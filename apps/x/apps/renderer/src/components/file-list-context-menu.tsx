@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 export function FileListContextMenu({ children, actions, onOpenChange }: {
   children: ReactNode

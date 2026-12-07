@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, Clock, Loader2, X as XIcon } from 'lucide-react'
 import type { ipc } from '@x/shared'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'

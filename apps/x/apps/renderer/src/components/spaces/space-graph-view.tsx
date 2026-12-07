@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {

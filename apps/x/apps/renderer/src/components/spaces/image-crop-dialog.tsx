@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
 import { cropToSquare, type CroppedImage } from '@/lib/image-crop'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
 
 // A square crop before a profile photo or org logo uploads (2026-12-07): people
 // pick any aspect ratio, and every place that draws these is a square. The

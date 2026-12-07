@@ -2,7 +2,7 @@ import { Bell, CreditCard, Download, LogOut, Monitor, Moon, Palette, Sun } from 
 import { useSyncExternalStore } from 'react'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { ACCOUNT_ROW } from '@/lib/spaces-account'
-import { Switch } from '@/components/ui/switch'
+import { Switch } from '@/components/kit/switch'
 import { useTheme, type Theme } from '@/contexts/theme-context'
 import { cn } from '@/lib/utils'
 import { sessionEmail, signOut } from './account'

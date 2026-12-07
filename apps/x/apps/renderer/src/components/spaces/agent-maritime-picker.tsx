@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import type { InstanceChoice } from '@/components/spaces/agent-instance-picker'
 import { AgentLogo } from '@/components/spaces/agent-setup'
 import { kindInfo } from '@/lib/agent-kinds'

@@ -4,12 +4,12 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+} from "@/components/kit/collapsible";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@/components/kit/tooltip";
 import { cn } from "@/lib/utils";
 import type { ToolUIPart } from "ai";
 import { ChevronDownIcon, LoaderIcon, ShieldCheckIcon } from "lucide-react";

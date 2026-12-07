@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
 import { Copy, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { toast } from "sonner"
+import { Button } from "@/components/kit/button"
+import { Switch } from "@/components/kit/switch"
+import { toast } from "@/components/kit/toast"
 
 type PairingInfo = {
   running: boolean

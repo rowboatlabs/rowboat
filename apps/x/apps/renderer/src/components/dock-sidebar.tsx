@@ -3,7 +3,7 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 "use client"
 
 import { Keys } from '@/components/keys'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { SHORTCUTS, type ShortcutKeys } from '@/lib/shortcuts'
 import { readLastSpace, resolveSpacesLocation } from '@/lib/spaces-navigation'
 
@@ -49,27 +49,27 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+} from "@/components/kit/alert-dialog"
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+} from "@/components/kit/context-menu"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+} from "@/components/kit/dropdown-menu"
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-} from "@/components/ui/popover"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/popover"
+import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import * as analytics from '@/lib/analytics'

@@ -17,18 +17,18 @@ import type { CodingAgent } from '@x/shared/src/code-mode.js'
 import { cn, compactPath, parentPath } from '@/lib/utils'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { SecondaryRail } from '@/components/secondary-rail'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+} from '@/components/kit/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 import { projectLabel, type ProjectRow } from './use-code-sessions'
 import { AGENT_LABEL, isAgentReady, type CodeAgentsStatus } from './code-agent-status'
 import { useUnreadCodeSessions } from './session-read-state'

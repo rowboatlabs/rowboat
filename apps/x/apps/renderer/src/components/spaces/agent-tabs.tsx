@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,

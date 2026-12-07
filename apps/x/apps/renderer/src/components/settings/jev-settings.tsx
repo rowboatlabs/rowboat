@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { CheckCircle2, Loader2 } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { toast } from "@/components/kit/toast"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
+import { Switch } from "@/components/kit/switch"
 import { TYPESAFE_CONFIG_EVENT, setTagSuggestionsEnabled, useTagSuggestionsEnabled } from "@/lib/spaces-auto-route"
 
 // Jev (TypeSafe) under Settings > Models > Decision Models (2026-09-23; it

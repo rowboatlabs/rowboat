@@ -1,6 +1,6 @@
 import { Lock, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
 
 // Who can use an agent (Harbor spec §4 Agent members): a channel agent is

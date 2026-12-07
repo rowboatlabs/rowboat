@@ -3,7 +3,7 @@ import { MoreHorizontal } from 'lucide-react'
 import { spaces } from '@x/shared'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import type { ChartDrag, ChartDropTarget, ChartEdit } from '@/components/spaces/chart-canvas'
 import { TeamDialog } from '@/components/spaces/chart-team-dialog'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'

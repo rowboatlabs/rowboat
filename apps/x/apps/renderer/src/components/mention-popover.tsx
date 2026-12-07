@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState, useCallback } from 'react'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
+import { Command, CommandGroup, CommandItem, CommandList } from '@/components/kit/command'
 import { Bot, FileTextIcon, Hash, PenTool } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {

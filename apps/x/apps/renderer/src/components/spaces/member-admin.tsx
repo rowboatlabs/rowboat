@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
 import { refreshMembers, refreshOrgRoster } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'

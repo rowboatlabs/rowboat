@@ -3,7 +3,7 @@ import { Copy } from 'lucide-react'
 import { toast } from '@/lib/toast'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 
 export function MessageContextMenu({ text, children }: { text: string; children: ReactNode }) {
   const [selectionText, setSelectionText] = useState('')

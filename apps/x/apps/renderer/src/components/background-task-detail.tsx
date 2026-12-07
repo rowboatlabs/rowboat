@@ -1,5 +1,5 @@
 import { Bot, Calendar, Clock, AlertCircle, CheckCircle } from "lucide-react"
-import { Switch } from "@/components/ui/switch"
+import { Switch } from "@/components/kit/switch"
 
 interface BackgroundTaskSchedule {
   type: "cron" | "window" | "once"

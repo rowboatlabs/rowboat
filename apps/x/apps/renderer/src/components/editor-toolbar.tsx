@@ -1,12 +1,12 @@
 import { useState, useCallback, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@/components/ui/popover'
+} from '@/components/kit/popover'
 import {
   BoldIcon,
   ItalicIcon,
@@ -42,7 +42,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { GoogleDocsIcon, GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
 

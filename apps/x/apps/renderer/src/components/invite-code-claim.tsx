@@ -2,8 +2,8 @@
 
 import { useState } from "react"
 import { CheckCircle2, Loader2, Ticket } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { Input } from "@/components/kit/input"
+import { Button } from "@/components/kit/button"
 import { useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
 

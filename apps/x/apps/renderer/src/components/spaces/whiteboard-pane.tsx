@@ -27,7 +27,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { avatarColorClass, blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
 

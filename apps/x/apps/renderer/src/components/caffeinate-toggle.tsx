@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 import { Coffee } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { cn } from "@/lib/utils"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/kit/tooltip"
 
 /**
  * Caffeinate (keep-system-awake) toggle for the fixed top-left control

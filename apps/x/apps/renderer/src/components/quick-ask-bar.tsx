@@ -28,16 +28,16 @@ import { Streamdown } from '@/components/streamdown'
 // calls useTheme(), which throws outside ThemeProvider — and this window
 // deliberately has no ThemeProvider. A render crash here paints the whole
 // transparent frame as a giant white sheet.
-import { Toaster as SonnerToaster } from 'sonner'
+import { StandaloneToaster as SonnerToaster } from '@/components/kit/toast'
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
 import { reduceTurn } from '@x/shared/src/turns.js'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'

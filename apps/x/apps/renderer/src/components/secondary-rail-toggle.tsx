@@ -1,6 +1,6 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Keys } from '@/components/keys'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import type { ShortcutKeys } from '@/lib/shortcuts'
 
 /** The same collapse/lock control for every secondary rail, independent of the main sidebar; the same glyphs and size as the header's "Show sidebar" (2026-11-09).

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Radio, Loader2, Square, AlertCircle } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
+import { Button } from '@/components/kit/button'
+import { Switch } from '@/components/kit/switch'
 import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
 import { toast } from '@/lib/toast'
 import { formatRelativeTime } from '@/lib/relative-time'

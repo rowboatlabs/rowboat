@@ -18,7 +18,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +28,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
 import { disposeDeck, parseAddedSlide, parsePptx } from '@x/shared/dist/pptx/parse.js'
 import { upgradeGeneratedDeck, DECK_PALETTES } from '@x/shared/dist/pptx/new-deck.js'
 import { buildThemeXml, resolveThemePath } from '@x/shared/dist/pptx/restyle.js'

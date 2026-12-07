@@ -265,6 +265,25 @@ own shape.
 
 ## 6. Components
 
+### The kit
+
+App code takes its UI from `src/components/kit/` and nowhere else (2026-12-07,
+"standardised components" in rowboat): `@/components/kit/button`, `…/dialog`, `…/toast`.
+The kit is our names for what the app uses; what sits underneath — shadcn's
+`src/components/ui/`, and Radix, cmdk and sonner under those — is its implementation, so
+it can change in one place, and `npx shadcn add` or an update to it never changes what
+the app sees. `src/kit.test.ts` fails on an import of `components/ui/` or one of those
+libraries anywhere else, and on a kit export nothing uses.
+
+- **A kit module exports only what the app uses.** It starts as a re-export of the shadcn
+  parts in use; when the app needs a variant or a behaviour, the kit component grows it,
+  not the call site.
+- **One piece, one component.** Where the app has built the same thing by hand in several
+  places (a search field, a segmented control), the kit gets one, and the copies move
+  onto it.
+- **Tests mock the kit**, not the module underneath it, except a library mocked for what
+  it does (sonner's toast).
+
 ### Buttons
 
 | Variant | Recipe |

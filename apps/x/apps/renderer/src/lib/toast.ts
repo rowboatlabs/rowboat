@@ -1,4 +1,4 @@
-import { toast as sonner } from 'sonner'
+import { toast as sonner } from '@/components/kit/toast'
 
 // The app's short notices, drawn by sonner, whose <Toaster /> both apps
 // mount (App.tsx on the desktop, web/app.tsx in the browser). Until

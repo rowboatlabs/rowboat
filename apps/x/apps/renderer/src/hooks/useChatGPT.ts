@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/components/kit/toast';
 
 // "Sign in with ChatGPT" state, modeled on useOAuth.ts but against the
 // dedicated chatgpt:* IPC surface: status is fetched on mount and re-derived

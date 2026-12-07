@@ -4,8 +4,8 @@ import type { spaces } from '@x/shared'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { InvocationsContext, RUNNING, atWork, plainActivity, sentence, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
 import { cn } from '@/lib/utils'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
+import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
 
 // What the space's agents are doing (Harbor spec §8, 2026-09-30), in two places
 // since 2026-12-07 ("improve agent activity display" in rowboat):

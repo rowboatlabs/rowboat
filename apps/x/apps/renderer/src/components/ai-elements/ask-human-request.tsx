@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/kit/button";
+import { Textarea } from "@/components/kit/textarea";
 import { ASK_HUMAN_SKIP_ANSWER } from "@/lib/chat-conversation";
 import { cn } from "@/lib/utils";
 import { MessageCircleQuestionMarkIcon } from "lucide-react";

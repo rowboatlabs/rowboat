@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Loader2, RefreshCw } from "lucide-react"
 import type { ipc as ipcShared } from "@x/shared"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/kit/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/kit/dialog"
 
 type UpdaterStatus = ipcShared.IPCChannels["updater:status"]["req"]
 type Versions = ipcShared.IPCChannels["app:getVersions"]["res"]

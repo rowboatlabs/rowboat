@@ -6,7 +6,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip"
+} from "@/components/kit/tooltip"
 import { toast } from "@/lib/toast"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/kit/select'
+import { Textarea } from '@/components/kit/textarea'
 import {
     moveTeamToChannel, nameTeam, ownsChannel, renameTeam, setTeamChannel, setTeamPurpose, unnameTeam,
     type DraftChart, type DraftPosition, type DraftTeam, type Gesture, type SpaceFacts, type TeamChannel,

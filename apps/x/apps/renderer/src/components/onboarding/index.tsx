@@ -5,7 +5,7 @@ import * as React from "react"
 import {
   Dialog,
   DialogContent,
-} from "@/components/ui/dialog"
+} from "@/components/kit/dialog"
 import { useOnboardingState } from "./use-onboarding-state"
 import { WelcomeStep } from "./steps/welcome-step"
 

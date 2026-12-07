@@ -1,6 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 
 type Choice = 'keep' | 'replace' | 'cancel'
 /** A live file already at the wanted path: its id + version are what "Replace" proposes against. */

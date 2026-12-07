@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { GitMerge, Trash2 } from 'lucide-react'
 import type { CodeSession } from '@x/shared/src/code-sessions.js'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { toast } from '@/components/kit/toast'
+import { Button } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import { refreshCodeSessions } from './use-code-sessions'
 
 // Workspace lifecycle remains available even when this session has coding off.

@@ -1,7 +1,7 @@
 import { isValidElement, useEffect, useRef, useState, type JSX, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, Copy, Maximize2, Minus, Plus } from 'lucide-react'
 import { MermaidRenderer } from '@/components/mermaid-renderer'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { cn } from '@/lib/utils'
 
 // A mermaid diagram in a Spaces message (2026-12-05). Streamdown's own block

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Circle, CircleCheck, Square, SquareCheck } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { myPollVotes, pollClosed, pollDeadlineLabel, pollVoterCount } from '@/lib/spaces-poll'
 

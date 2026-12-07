@@ -1,4 +1,4 @@
-import { Tabs } from 'radix-ui'
+import { Tabs } from '@/components/kit/tabs'
 import { Bot, Plug, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'

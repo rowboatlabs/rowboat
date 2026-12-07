@@ -3,8 +3,8 @@
 import { useCallback, useState } from "react"
 import { Check, ChevronRight, Copy, Gift, UserPlus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { useSidebar } from "@/components/ui/sidebar"
+import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/kit/popover"
+import { useSidebar } from "@/components/kit/sidebar"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars, type CreditActivityCode } from "@x/shared/dist/credits.js"
 
