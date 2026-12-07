@@ -28,7 +28,8 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
     useReadStateVersion()
     const discussionBadge = threadsBadge(orgId, spaceId, direct)
     const filesBadge = { unread: entries.filter((entry) => !entry.state && unreadAssetIds.has(entry.id)).length, forYou: 0 }
-    const current: Tab = selection.kind === 'discussions' || selection.kind === 'thread' ? 'discussions'
+    // A thread opened from the stream or the rail belongs to Messages (2026-12-07): Threads is the list, lit only while it shows.
+    const current: Tab = selection.kind === 'discussions' ? 'discussions'
         : ['files', 'file', 'whiteboard', 'attachment'].includes(selection.kind) ? 'files'
             : selection.kind === 'calendar' ? 'calendar'
             : selection.kind === 'tasks' ? 'tasks'

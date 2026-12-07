@@ -48,7 +48,8 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
         <DropdownMenu open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); onMenuOpenChange?.(open) }}>
             <DropdownMenuTrigger asChild>
                 <button type="button" aria-label={`Switch server: ${org.name}`} title={orgs.length > 1 ? 'Switch server · more servers available' : 'Switch server'}
-                    className="flex h-9 min-w-0 max-w-64 shrink items-center gap-2 rounded-md px-1.5 text-left hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    // The rail's heading (2026-12-07, "no distinction" from the rows below in rowboat): a step bigger and heavier than them.
+                    className="flex h-10 min-w-0 max-w-64 shrink items-center gap-2 rounded-md px-1.5 text-left hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <span className="relative isolate flex size-7 shrink-0 items-start justify-start">
                         {orgs.length > 1 && <span aria-hidden="true" className="pointer-events-none absolute inset-0">
                             <span className="absolute left-1 top-1 size-6 rounded-md border border-foreground/20 bg-muted" />
@@ -56,7 +57,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                         </span>}
                         <OrgMonogram org={org} className="relative size-6 rounded-md text-[10px] font-medium" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{org.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-base font-bold tracking-[-0.01em]">{org.name}</span>
                     {/* A menu opens below: a down caret says so (2026-12-07, "a down caret only" in rowboat). */}
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </button>

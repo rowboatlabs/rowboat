@@ -18,7 +18,19 @@ export function threadLabelOf(rootBody: string, max = 80): string {
         .map((l) => l.trim())
         .find((l) => l.length > 0)
     if (!firstLine) return 'Thread'
-    const stripped = firstLine.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
+    // Plain text (2026-12-07, "thread titles … show raw text" in rowboat): a
+    // label drops the Markdown it was written in: emphasis, code ticks, a
+    // link's address. Mention and space tokens stay for resolveMentions.
+    const stripped = firstLine
+        .replace(/^#{1,6}\s+/, '').replace(/^(?:[-*+]|\d+[.)]|>)\s+/, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\((?!#(?:member|space):|#here\)|#rowboat\))[^)]*\)/g, '$1')
+        .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
+        .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+        .replace(/(^|[\s(])([*_])(?=\S)(.+?)(?<=\S)\2(?=[\s).,!?:;]|$)/g, '$1$3')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\*\*|~~/g, '')
+        .trim()
     const label = stripped.length > 0 ? stripped : 'Thread'
     return label.length > max ? `${label.slice(0, max - 1)}…` : label
 }
