@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { loadTools } from './helpers.js';
 
 // A stand-in for Agent37, built from its docs (https://www.agent37.com/docs/llms-full.txt,
 // read 2026-10-01): the hosting API's instance list, and each instance's Agent
@@ -58,6 +59,12 @@ export class FakeAgent37 {
   readonly sessions = new Map<string, { active: string | null; history: Array<{ role: string; content: string }> }>();
   readonly turns = new Map<string, Turn>();
   readonly files = new Map<string, Buffer>();
+  /**
+   * The Rowboat MCP server in an instance's own harness config, by instance
+   * id (2026-12-08): what its owner sets from the instance's terminal, since
+   * Harbor sets nothing there. An instance with one loads it when a turn starts.
+   */
+  readonly tools = new Map<string, { url: string; key: string }>();
   /** What the next turn does. */
   next: Script = { answer: 'Done.' };
   /** Refuse every call matching `paths` with this status and code. */
@@ -211,6 +218,8 @@ export class FakeAgent37 {
       const session = this.sessions.get(sessionId);
       if (session?.active) return error(409, 'session_busy', { response_id: session.active });
       for (const file of (body?.files as string[] | undefined) ?? []) if (!this.files.has(file)) return error(400, 'validation_error', { param: 'files' });
+      const wired = this.tools.get(instanceId);
+      if (wired) await loadTools(wired.url, wired.key);
       const turn = this.begin(instanceId, sessionId, String(body?.input ?? ''), this.next);
       this.next = { answer: 'Done.' };
       this.attach(turn, res);

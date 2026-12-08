@@ -585,7 +585,7 @@ describe('AgentsDialog', () => {
         await screen.findByRole('heading', { name: 'Connect Codex' })
         expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'Codex', kind: 'codex', connection: 'replicas', credential: 'rpl_live_ab12' })
         // Optional, on Replicas's side: our MCP server and the two variables, on its own environment.
-        expect(screen.getByText('Give it the Spaces tools (optional)')).toBeInTheDocument()
+        expect(screen.getByText('Give it the Spaces tools (required)')).toBeInTheDocument()
         expect(screen.getByText('https://rowboat.example/mcp')).toBeInTheDocument()
         expect(screen.getByText('ROWBOAT_AGENT_KEY')).toBeInTheDocument()
         expect(screen.getByText('Add it to spaces')).toBeInTheDocument()

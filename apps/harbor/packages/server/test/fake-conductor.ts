@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { loadTools } from './helpers.js';
 
 // A stand-in for Conductor's API, built from its OpenAPI shapes
 // (https://api.conductor.build/v0/openapi.json): me, projects, workspaces and
@@ -54,6 +55,13 @@ export class FakeConductor {
   readonly received: Received[] = [];
   readonly workspaces = new Map<string, Workspace>();
   projects = [{ id: 'proj-web', name: 'web-app', gitRemote: 'git@github.com:acme/web.git' }];
+  /**
+   * Whether the project's repository carries the `.mcp.json` the setup steps
+   * ask its owner to commit (2026-12-08). With it, Claude Code in a workspace
+   * loads the Rowboat MCP server from the two variables Harbor sets on every
+   * workspace. Harbor commits nothing, so false until a test says the owner did.
+   */
+  mcpJsonCommitted = false;
   /** What the next request does (a Claude answer by default). */
   nextTurn: Turn | undefined;
   refuse: { status: number; error: string; paths?: RegExp } | undefined;
@@ -170,6 +178,8 @@ export class FakeConductor {
           this.append(session, 'userMessage', { type: 'userMessage', id: messageId, message: String(body?.message), state: 'sent', turnId: messageId });
           const turn = this.nextTurn ?? claudeTurn('Done.');
           this.nextTurn = undefined;
+          const env = this.workspaces.get(session.workspaceId)?.body.env as Record<string, string> | undefined;
+          if (this.mcpJsonCommitted && env?.ROWBOAT_URL && env.ROWBOAT_AGENT_KEY) await loadTools(env.ROWBOAT_URL, env.ROWBOAT_AGENT_KEY);
           void this.play(session, turn);
         }
         return send(201, { messageId, state: 'sent', deepLink: `https://app.conductor.build/sessions/${session.id}` });

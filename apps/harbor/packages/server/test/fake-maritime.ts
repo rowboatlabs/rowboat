@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Invocation, ServerFrame } from '@rowboat/spaces-protocol';
 import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
+import { loadTools } from './helpers.js';
 
 // A stand-in for Maritime's API, built from its OpenAPI and what was measured
 // on 2026-10-26 (the plan's section 11): the agent record, start with the
@@ -125,6 +126,9 @@ export class FakeMaritime {
     };
     ws.on('open', () => {
       void (async () => {
+        // The managed image writes the Rowboat MCP server into Hermes's config from these same two
+        // variables (images/hermes-maritime/managed.py), and the gateway loads it as it starts.
+        await loadTools(url, key);
         await post('/v1/agent/capabilities', { stop: true, options: [] });
         const response = await fetch(url + '/v1/agent/invocations', { headers: { Authorization: 'Bearer ' + key } });
         if (response.ok) for (const i of (await response.json()).invocations) await deliver(i);
@@ -475,6 +479,11 @@ export class FakeMaritime {
         if (!this.holdCatalog) Object.assign(execution, { status: 'completed', exitCode: 0 });
         return send(200, { executionId: execution.executionId, status: execution.status, exitCode: execution.exitCode });
       }
+      // A turn script hands its runtime the Rowboat MCP server and the key with it (runtimes.ts:
+      // Hermes's config, Codex's `-c mcp_servers.rowboat`, Claude Code's `--mcp-config`), and the
+      // runtime loads the server as the turn starts (2026-12-08).
+      const handed = /ROWBOAT_URL='([^']+)' ROWBOAT_AGENT_KEY='([^']+)'/.exec(script);
+      if (handed && /mcp_servers\.rowboat|--mcp-config/.test(script)) await loadTools(handed[1]!, handed[2]!);
       if (!execution.files.out && !execution.files.last) {
         // Not a turn: a command from the page, or a readiness check. It ran, and said what it echoed.
         const echoed = script.match(/echo ([A-Za-z0-9_-]+)/)?.[1] ?? '';

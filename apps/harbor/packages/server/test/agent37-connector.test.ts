@@ -5,9 +5,9 @@ import { MemoryBlobStore } from '../src/blobs.js';
 import { sessionFor } from '../src/connectors/agent37/connector.js';
 import { agent37Platform } from '../src/connectors/agent37/index.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
-import { startHarbor, type RunningHarbor } from '../src/server.js';
+import type { RunningHarbor } from '../src/server.js';
 import { FakeAgent37, GOOD_KEY } from './fake-agent37.js';
-import { freshStore, restClient } from './helpers.js';
+import { freshStore, restClient, startHarborAgain } from './helpers.js';
 
 // The Agent37 connector (spec §8 Connectors, 2026-10-01), end to end: a real
 // Harbor running the connector against a stand-in Agent37 built from its docs.
@@ -35,7 +35,7 @@ class Org {
   constructor(private readonly store: Awaited<ReturnType<typeof freshStore>>) {}
 
   async start(): Promise<this> {
-    this.harbor = await startHarbor({
+    this.harbor = await startHarborAgain({
       store: this.store.store,
       orgName: 'Rowboat Labs',
       // A second space: a one-space org is a group chat, where DMs are off (2026-10-07).
@@ -60,6 +60,11 @@ class Org {
     const created = await this.as('dev-ramnique').post('/v1/agents', { displayName: name, kind, connection: 'agent37', credential: GOOD_KEY, instance });
     expect(created.status).toBe(200);
     await this.as('dev-ramnique').post(`/v1/spaces/${this.spaceId}/members`, { memberIds: [created.body.agent.id], actingMode: 'direct' });
+    // The owner's half of setup, which Harbor leaves to them on Agent37 (spec §8 Setup is the app's):
+    // a key of the agent's and the Rowboat MCP server, in the instance's own config. Without it the
+    // agent has no way to speak and its turns fail (core/agent-tools.ts, 2026-12-08).
+    const key = await this.as('dev-ramnique').post(`/v1/agents/${created.body.agent.id}/keys`);
+    fake.tools.set(instance, { url: this.harbor.url, key: key.body.key.secret });
     return created.body.agent;
   }
   async post(body: string, extra: Record<string, unknown> = {}, token = 'dev-harsh') {

@@ -2321,6 +2321,32 @@ export class PgStore implements Store {
     );
   }
 
+  async markAgentKeyReachedTools(id: string, at: string): Promise<void> {
+    const rows = await this.sql.query<{ agent_id: string }>(
+      'update agent_keys set tools_at = $3 where org_id = $1 and id = $2 and tools_at is null returning agent_id',
+      [this.orgId, id, at],
+    );
+    // The owner is told again only if the agent loses its tools again, so the notice goes with the first reach.
+    if (rows[0]) await this.sql.query('delete from agent_tools_notices where org_id = $1 and agent_id = $2', [this.orgId, rows[0].agent_id]);
+  }
+
+  async agentReachedTools(agentId: string): Promise<boolean> {
+    const rows = await this.sql.query(
+      'select 1 from agent_keys where org_id = $1 and agent_id = $2 and revoked_at is null and tools_at is not null limit 1',
+      [this.orgId, agentId],
+    );
+    return rows.length > 0;
+  }
+
+  async noteAgentToolsMissing(agentId: string, at: string): Promise<boolean> {
+    const rows = await this.sql.query<{ agent_id: string }>(
+      `insert into agent_tools_notices (org_id, agent_id, told_at) values ($1, $2, $3)
+       on conflict (org_id, agent_id) do nothing returning agent_id`,
+      [this.orgId, agentId, at],
+    );
+    return rows.length > 0;
+  }
+
   // --- invocations -------------------------------------------------------------
 
   async insertInvocation(invocation: Invocation, messageOffset: number): Promise<void> {

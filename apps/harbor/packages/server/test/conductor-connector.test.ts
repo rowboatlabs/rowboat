@@ -3,9 +3,9 @@ import { routes, type Invocation, type Member, type Message } from '@rowboat/spa
 import { MemoryBlobStore } from '../src/blobs.js';
 import { conductorPlatform } from '../src/connectors/conductor/index.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
-import { startHarbor, type RunningHarbor } from '../src/server.js';
+import type { RunningHarbor } from '../src/server.js';
 import { claudeTurn, FakeConductor, GOOD_KEY } from './fake-conductor.js';
-import { freshStore, restClient } from './helpers.js';
+import { freshStore, restClient, startHarborAgain } from './helpers.js';
 
 // The Conductor connector (spec §8 Connectors, 2026-10-06), end to end: a real
 // Harbor running the connector against a stand-in Conductor built from its
@@ -32,7 +32,7 @@ class Org {
   constructor(private readonly store: Awaited<ReturnType<typeof freshStore>>) {}
 
   async start(): Promise<this> {
-    this.harbor = await startHarbor({
+    this.harbor = await startHarborAgain({
       store: this.store.store,
       orgName: 'Rowboat Labs',
       seedMembers: [
@@ -82,6 +82,10 @@ const userEntries = (name: string) => fake.named(name)!.session.transcript.filte
 beforeAll(async () => {
   process.env.HARBOR_INTEGRATION_KEY = 'c'.repeat(64);
   fake = await new FakeConductor().start();
+  // The owner's half of setup, which Harbor leaves to them on Conductor (spec §8 Setup is the app's):
+  // `.mcp.json` committed to the repository. Without it the agent has no way to speak and its
+  // turns fail (core/agent-tools.ts, 2026-12-08).
+  fake.mcpJsonCommitted = true;
   PLATFORMS.conductor = conductorPlatform(fake.url, { pollMs: 40 });
 });
 

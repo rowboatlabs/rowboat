@@ -34,6 +34,21 @@ export async function startTestHarbor(options: Omit<HarborOptions, 'store'> = {}
   };
 }
 
+/**
+ * startHarbor on a store a test restarts it over, at the address it had
+ * before (2026-12-08). A deployed org keeps its address across a restart, so
+ * what a platform was handed before one (a workspace's ROWBOAT_URL, the MCP
+ * server in an instance's config) still reaches it; on a fresh ephemeral port
+ * a turn recovered after the restart would find its agent cut off from the tools.
+ */
+const PORTS = new WeakMap<object, number>();
+export async function startHarborAgain(options: HarborOptions & { store: object }): Promise<RunningHarbor> {
+  const port = PORTS.get(options.store);
+  const harbor = await startHarbor({ ...options, ...(port !== undefined ? { port } : {}) });
+  PORTS.set(options.store, harbor.port);
+  return harbor;
+}
+
 // --- fake authorization server ----------------------------------------------
 // RFC 8414 discovery + JWKS + JWTs minted in-test — CI never needs a real IdP.
 
@@ -140,6 +155,26 @@ export async function agentClient(
   });
   await client.connect(transport);
   return client;
+}
+
+/**
+ * What a harness does with the Rowboat MCP server in its config when it
+ * starts a turn: connects on the key and lists the tools (2026-12-08). The
+ * fake platforms call this with what they were handed and nothing else, so an
+ * agent in a test has the tools exactly where a real one would. Answers the
+ * tool names; none when the server or the key is refused, as a harness that
+ * fails to load a server carries on without it.
+ */
+export async function loadTools(orgUrl: string, key: string): Promise<string[]> {
+  const client = new Client({ name: 'fake-harness', version: '0.0.1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${orgUrl}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
+    return (await client.listTools()).tools.map((t) => t.name);
+  } catch {
+    return [];
+  } finally {
+    await client.close().catch(() => {});
+  }
 }
 
 export async function callStructured<T>(client: Client, name: string, args: Record<string, unknown>): Promise<T> {

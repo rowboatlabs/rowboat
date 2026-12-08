@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
+import { AGENT_KEY_ISSUER, authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
 import { publicOriginOf } from './origin.js';
 import type { ActorCtx, HarborService } from './service.js';
@@ -38,7 +38,11 @@ export interface McpActor {
 export async function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: Deps): Promise<void> {
   let actor: McpActor;
   try {
-    const { member } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization });
+    const { member, identity } = await authenticateRequest(deps.auth, { authorization: req.headers.authorization });
+    // An agent's own key reached the tools (core/agent-tools.ts, 2026-12-08): what says the agent can speak at all.
+    if (identity.iss === AGENT_KEY_ISSUER) {
+      await deps.service.agentKeyReachedTools(identity.sub).catch((err) => console.warn('[harbor] could not record a key reaching the tools:', (err as Error).message));
+    }
     actor = member.kind === 'agent'
       // An agent member on its own key is not a person's agent: no "via".
       ? { memberId: member.id, actingMode: 'direct', agent: true }
