@@ -34,7 +34,8 @@ import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
 import { buildPendingMessage, getThreadSnapshot, ingestTopic, putThreadSnapshot, removeTopicByRoot, updateStreamMessage, usePresenceSender } from '@/hooks/use-space-chat'
 import { useTopicAgentPermissionWait } from '@/hooks/use-topic-agent-permission'
 import { useSpaceAgentActivity } from '@/lib/spaces-agent-activity'
-import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { useSpaceLive, useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { threadEventAction } from '@/lib/spaces-thread-events'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
 import {
     clearStagedThreadDraft, peekStagedReply, releaseStagedThreadDraft, stageThreadDraft, subscribeStagedThreadDraft, threadDraftKey, useStagedThreadDraft,
@@ -77,7 +78,7 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 
 export function ThreadPane({
-    org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames, refreshTick,
+    org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
     showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
@@ -91,7 +92,6 @@ export function ThreadPane({
     entries: spaces.SpacesAssetEntry[]
     presence: SpacePresence
     memberNames: Map<string, string>
-    refreshTick: number
     showBack: boolean
     onBack: () => void
     expanded?: boolean
@@ -311,6 +311,35 @@ export function ThreadPane({
         // Follow and the bell (2026-12-07); an older org sends no state, and its `following` is the bell.
         if (res.state) noteThreadFollowState(org.id, space.id, rootMessageId, res.state, res.readOffset)
     }
+    // Live (2026-12-08): only what touches this thread reaches the pane, where
+    // every durable event in the space used to refetch it. A reply is merged
+    // from the event (an agent streaming replies refetches nothing); anything
+    // else on the root or a loaded reply refetches; a resubscribe refetches,
+    // since frames published while the socket was dead may never arrive.
+    // Detached, a reply refetches too: it counts for the pill, not the window.
+    const [liveTick, setLiveTick] = useState(0)
+    useSpaceLive(org.id, space.id, (frame) => {
+        if (frame.kind === 'subscribed') { setLiveTick((t) => t + 1); return }
+        if (frame.kind !== 'event') return
+        const action = threadEventAction(frame.event, rootMessageId, root ? [root, ...messages] : messages)
+        if (action === 'reply' && frame.event.type === 'message' && !hasMoreAfterRef.current) {
+            const reply = frame.event.message
+            // The same merge as a refetch: our own pending row gives way to its echo.
+            setMessages((prev) => [
+                ...mergeMessages(prev.filter((m) => !m.pending && !m.failed), [reply]),
+                ...prev.filter((m) => (m.pending || m.failed) && !(m.author.memberId === reply.author.memberId && m.body === reply.body)),
+            ])
+            setRoot((current) => current && (current.lastReplyOffset ?? 0) < reply.offset ? {
+                ...current,
+                replyCount: (current.replyCount ?? 0) + 1,
+                lastReplyAt: reply.postedAt,
+                lastReplyOffset: reply.offset,
+                replyAuthors: (current.replyAuthors ?? []).includes(reply.author.memberId) ? current.replyAuthors : [...(current.replyAuthors ?? []), reply.author.memberId],
+            } : current)
+            return
+        }
+        if (action) setLiveTick((t) => t + 1)
+    })
     useEffect(() => {
         let cancelled = false
         // Detached: the newest page cannot merge into a window that floats
@@ -355,7 +384,7 @@ export function ThreadPane({
             cancelled = true
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [org.id, space.id, rootMessageId, refreshTick])
+    }, [org.id, space.id, rootMessageId, liveTick])
     // Write the settled thread back to the cache: the next open (and live
     // replies arriving while it is closed) paints from it, no round trip.
     // Never a detached window — the cache is the tail.
@@ -1004,7 +1033,7 @@ export function ThreadPane({
         }
         // workingAgents.length: the session is born on first invoke — the
         // moment a chip appears is the moment the link becomes real.
-    }, [org.id, space.id, rootMessageId, refreshTick, workingAgents.length])
+    }, [org.id, space.id, rootMessageId, liveTick, workingAgents.length])
 
     // The stop square beside your working chip: cancel the run from here.
     // The chip clears when the cancelled turn releases its presence lease.

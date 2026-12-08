@@ -69,6 +69,9 @@ vi.mock('@/hooks/use-space-chat', () => ({
 vi.mock('@/hooks/use-topic-agent-permission', () => ({ useTopicAgentPermissionWait: () => [] }))
 vi.mock('@/lib/spaces-agent-activity', () => ({ useSpaceAgentActivity: () => new Map() }))
 vi.mock('@/lib/spaces-read-state', () => ({
+    getSpaceReadState: () => undefined,
+    loadUnread: async () => {},
+    dropSpaceReadState: vi.fn(),
     getThreadReadState: () => null,
     getThreadFollowState: () => 'followed',
     noteThreadFollowState: vi.fn(),
@@ -80,6 +83,17 @@ vi.mock('@/lib/spaces-saved', () => ({ toggleSaved: vi.fn(), useSaved: () => [] 
 vi.mock('@/lib/spaces-rowboat', () => ({ maybeInvokeRowboat: vi.fn() }))
 vi.mock('@/lib/spaces-response-chat', () => ({ openResponseChat: vi.fn() }))
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+const live = vi.hoisted(() => ({ listeners: new Set<(event: unknown) => void>() }))
+vi.mock('@/lib/spaces-feed', () => ({
+    subscribeSpacesFeed: (listener: (event: unknown) => void) => {
+        live.listeners.add(listener)
+        return () => live.listeners.delete(listener)
+    },
+}))
+/** One durable event in the thread's space, as the live bus delivers it. */
+function emitLive(event: unknown, offset = 99) {
+    for (const l of live.listeners) l({ orgId: org.id, frame: { kind: 'event', spaceId: space.id, offset, at: '2026-12-08T00:00:00.000Z', event } })
+}
 vi.mock('@/lib/analytics', () => ({
     spacesInviteLinkCopied: vi.fn(),
     spacesMessagePosted: vi.fn(),
@@ -156,7 +170,7 @@ afterEach(() => {
 function mount(visible = true, extra: { taskId?: string; showBack?: boolean; rootFromStream?: spaces.Message } = {}) {
     const props = {
         org, space, rootMessageId: 'root', rootFromStream: root, topicFromStream: undefined, changeSets: [], entries: [], presence,
-        members: [], memberNames: new Map([['alex', 'Alex']]), refreshTick: 0, showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
+        members: [], memberNames: new Map([['alex', 'Alex']]), showBack: true, onBack: vi.fn(), onOpenFile: vi.fn(),
         artifactsRailOpen: false, onToggleArtifactsRail: vi.fn(), ...extra,
     }
     const utils = render(<ThreadPane {...props} visible={visible} />)
@@ -167,8 +181,8 @@ function mount(visible = true, extra: { taskId?: string; showBack?: boolean; roo
         ...utils,
         list,
         box,
-        rerender: (next: { visible?: boolean; refreshTick?: number }) =>
-            utils.rerender(<ThreadPane {...props} visible={next.visible ?? visible} refreshTick={next.refreshTick ?? 0} />),
+        rerender: (next: { visible?: boolean }) =>
+            utils.rerender(<ThreadPane {...props} visible={next.visible ?? visible} />),
     }
 }
 
@@ -294,15 +308,17 @@ describe('ThreadPane jump to a reply outside the window', () => {
 
     it('uses the offset the producer passed; live replies count on the pill, which reloads the newest page', async () => {
         const org = threadOrg()
-        const { rerender } = mount()
+        mount()
         await screen.findByText('reply 2')
         await act(async () => {
             requestJump({ topicId: 'root', messageId: 'r0', offset: 2 })
         })
         await screen.findByText('reply 0')
         expect(org.calls('spaces:getMessage')).toHaveLength(0)
-        // A live event refetches the newest page: not merged into the detached window, counted.
-        rerender({ refreshTick: 1 })
+        // A live reply refetches the newest page: not merged into the detached window, counted.
+        await act(async () => {
+            emitLive({ type: 'message', message: { ...root, id: 'live', offset: 99, threadRoot: 'root' } })
+        })
         await screen.findByText('Jump to latest · 2 new')
         expect(screen.queryByText('reply 2')).toBeNull()
         fireEvent.click(screen.getByText('Jump to latest · 2 new'))
@@ -411,5 +427,31 @@ describe('thread follow-ups (Harbor spec §8, 2026-10-27)', () => {
         follow.invocations = new Map([['r1', [{ ...asked, trigger: { ...asked.trigger, authorId: 'alex' } }]]])
         mount()
         expect(screen.queryByText('Replying to')).toBeNull()
+    })
+})
+
+// Live (2026-12-08): only what touches this thread reaches the pane.
+describe('ThreadPane live events', () => {
+    it('merges a reply from the event, refetches on a reaction to its root, and ignores the rest of the space', async () => {
+        const fixture = threadOrg()
+        mount()
+        await screen.findByText('reply 2')
+        const fetched = () => fixture.calls('spaces:listThread').length
+        const before = fetched()
+        await act(async () => {
+            emitLive({ type: 'message', message: message('r3', 'reply 3', 30, 'root') }, 30)
+        })
+        await screen.findByText('reply 3')
+        expect(fetched()).toBe(before)
+        await act(async () => {
+            emitLive({ type: 'message', message: message('x1', 'elsewhere', 31, 'other-root') }, 31)
+            emitLive({ type: 'reaction', action: 'added', reaction: { messageId: 'other-root', emoji: '👍', by: { memberId: 'alex', actingMode: 'direct' } } }, 32)
+        })
+        expect(fetched()).toBe(before)
+        expect(screen.queryByText('elsewhere')).toBeNull()
+        await act(async () => {
+            emitLive({ type: 'reaction', action: 'added', reaction: { messageId: 'root', emoji: '👍', by: { memberId: 'alex', actingMode: 'direct' } } }, 33)
+        })
+        expect(fetched()).toBe(before + 1)
     })
 })

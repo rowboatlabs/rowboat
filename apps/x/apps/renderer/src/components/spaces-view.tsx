@@ -413,6 +413,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // real entries carry it and it's pruned), or until removed.
     const [draftFolders, setDraftFolders] = useState<string[]>([])
     const [refreshTick, setRefreshTick] = useState(0)
+    /** Bumped by file changes only: the file list, an open file and its history refetch on it. */
+    const [filesTick, setFilesTick] = useState(0)
     const [, setFolding] = useState(false)
 
     const feed = useSpaceFeed(org.id, space.id)
@@ -455,9 +457,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
 
     useEffect(() => {
         let cancelled = false
-        // The roster store fetches on its own mount; the tick keeps it fresh
-        // on live activity (throttled inside — one refetch per burst).
-        refreshMembers(org.id, space.id)
+        // The roster store fetches on its own mount; live activity keeps it
+        // fresh (below, throttled inside — one refetch per burst).
         void invokeSpace('spaces:listAssets', { orgId: org.id, spaceId: space.id })
             .then((assetsRes) => {
                 if (cancelled) return
@@ -475,7 +476,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         return () => {
             cancelled = true
         }
-    }, [org.id, space.id, refreshTick])
+    }, [org.id, space.id, filesTick])
 
     // A draft folder is done the moment a real file lives under it.
     useEffect(() => {
@@ -494,12 +495,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         setDraftFolders((prev) => prev.filter((f) => f !== path && !f.startsWith(`${path}/`)))
 
     useSpaceLive(member || active ? org.id : null, member || active ? space.id : null, (frame) => {
-        // Coarse-grained on purpose: any durable event refreshes the open
-        // panes — and so does a (re)subscribe, since events published while a
-        // socket was dead may have no replay to arrive by.
+        // Any durable event refreshes the graph, and a (re)subscribe refreshes
+        // everything, since events published while a socket was dead may have
+        // no replay to arrive by. Files refetch only on a file change
+        // (2026-12-08); the thread pane listens for its own thread.
         if (frame.kind === 'event' && frame.event.type === 'membership') refreshMembers(org.id, space.id, { force: true })
         if (frame.kind !== 'event' && frame.kind !== 'subscribed') return
+        refreshMembers(org.id, space.id)
         setRefreshTick((t) => t + 1)
+        if (frame.kind === 'subscribed' || frame.event.type === 'change') setFilesTick((t) => t + 1)
     })
 
     const invite = async () => {
@@ -1342,7 +1346,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 entries={entries}
                                 presence={presence}
                                 memberNames={memberNames}
-                                refreshTick={refreshTick}
                                 showBack={false}
                                 onBack={() => openTask()}
                                 onOpenFile={openFileFromThread(rootMessageId)}
@@ -1359,7 +1362,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>
                         {filesError && <div role="alert" className="flex items-center gap-3 px-5 py-2 text-sm text-destructive">
-                            Could not refresh files. <TextButton type="button" variant="inherit" onClick={() => setRefreshTick((tick) => tick + 1)}>Retry</TextButton>
+                            Could not refresh files. <TextButton type="button" variant="inherit" onClick={() => setFilesTick((tick) => tick + 1)}>Retry</TextButton>
                         </div>}
                         {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
@@ -1432,7 +1435,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 entries={entries}
                                 presence={presence}
                                 memberNames={memberNames}
-                                refreshTick={refreshTick}
                                 showBack={!threadBesideStream}
                                 expanded={threadExpanded || threadFocused}
                                 // A focused thread's "Show alongside Messages" drops the focus (and the expanded preference, so it really shows alongside).
@@ -1475,7 +1477,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     <div style={docAnim ? { width: docAnim.width } : undefined} className={cn('flex min-w-0 min-h-0', docAnim ? 'shrink-0' : 'flex-1', !split && !boardId && 'justify-center')}>
                         {isAttachmentKey(docRender) ? (
                             <AttachmentColumn key={docRender} src={docRender} onDismiss={closeDoc} onSaved={(saved) => {
-                                setRefreshTick((tick) => tick + 1)
+                                setFilesTick((tick) => tick + 1)
                                 select({ kind: 'file', assetId: saved.assetId, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
                             }} />
                         ) : boardId ? (
@@ -1514,8 +1516,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     assetId={centerAssetId}
                                     entries={entries}
                                     memberNames={memberNames}
-                                    refreshTick={refreshTick}
-                                    onChanged={() => setRefreshTick((t) => t + 1)}
+                                    refreshTick={filesTick}
+                                    onChanged={() => setFilesTick((t) => t + 1)}
                                     onOpenFile={openFile}
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
@@ -1543,7 +1545,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
             )}
             {writable && trashOpen && (
-                <TrashDialog org={org} space={space} onClose={() => { setTrashOpen(false); setRefreshTick((t) => t + 1) }} />
+                <TrashDialog org={org} space={space} onClose={() => { setTrashOpen(false); setFilesTick((t) => t + 1) }} />
             )}
             {writable && uploadFiles && (
                 <UploadFilesDialog
@@ -1552,7 +1554,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     files={uploadFiles}
                     entries={entries}
                     onClose={() => setUploadFiles(null)}
-                    onDone={() => setRefreshTick((t) => t + 1)}
+                    onDone={() => setFilesTick((t) => t + 1)}
                 />
             )}
         </div>
