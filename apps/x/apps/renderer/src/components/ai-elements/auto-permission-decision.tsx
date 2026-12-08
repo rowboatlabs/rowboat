@@ -3,7 +3,8 @@
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
+import { RowButton } from "@/components/kit/button";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
@@ -51,10 +52,10 @@ export function AutoPermissionDecision({
 
   return (
     <div className={cn(quietRowContainerClass, className)} {...props}>
-      <button
+      <RowButton
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className={quietRowTriggerClass}
+        className="group/row -mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
       >
         <span className={quietRowGlyphSlotClass}>
           {!allowed && <span className="size-1.5 rounded-full bg-destructive" />}
@@ -69,7 +70,7 @@ export function AutoPermissionDecision({
             expanded && "rotate-180 opacity-100",
           )}
         />
-      </button>
+      </RowButton>
       {!allowed && !expanded && (
         <p className="mb-0.5 ml-5 truncate text-sm text-muted-foreground" title={reason}>
           {reason}

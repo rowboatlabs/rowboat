@@ -2,7 +2,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, FolderOpen, Download, FileIcon, FileSpreadsheet, FileText, Image, Maximize2, Music, Pause, Play, Video } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
+import { ButtonGroup } from '@/components/kit/button-group'
 import { ImageLightbox, ImageOverlayButton } from '@/components/kit/image-lightbox'
 import { useFileCard } from '@/contexts/file-card-context'
 import { useSidebarSection } from '@/contexts/sidebar-context'
@@ -93,17 +94,17 @@ function useOpenFilePath(filePath: string): () => Promise<void> {
 }
 
 function OpenFileActions({ filePath, onOpen }: { filePath: string; onOpen: () => void }) {
-  return <div className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-    <Button variant="outline" size="sm" className="h-8 rounded-r-none border-r-0 text-sm" onClick={onOpen}>Open</Button>
+  return <ButtonGroup className="shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+    <Button variant="outline" size="sm" onClick={onOpen}>Open</Button>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-8 w-7 rounded-l-none px-0" aria-label="File open options"><ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><IconButton variant="outline" label="File open options"><ChevronDown className="size-3.5" /></IconButton></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => { void window.ipc.invoke('shell:showItemInFolder', { path: filePath }).catch((error) => toast.error(error instanceof Error ? error.message : 'Could not open Finder')) }}>
           <FolderOpen className="size-4" />Open in Finder
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  </div>
+  </ButtonGroup>
 }
 
 // Shared card shell used by all variants
@@ -213,16 +214,17 @@ function AudioFileCard({ filePath }: { filePath: string }) {
   return (
     <CardShell
       icon={
-        <button
+        <IconButton
+          label={isPlaying ? 'Pause' : 'Play'}
+          size="xl"
           onClick={handlePlayPause}
           disabled={isLoading}
-          className="flex h-full w-full items-center justify-center"
         >
           {isPlaying
-            ? <Pause className="h-5 w-5 text-muted-foreground" />
-            : <Play className="h-5 w-5 text-muted-foreground" />
+            ? <Pause />
+            : <Play />
           }
-        </button>
+        </IconButton>
       }
       title={getFileNameWithoutExt(filePath)}
       subtitle={`Audio \u00b7 ${extLabel}`}

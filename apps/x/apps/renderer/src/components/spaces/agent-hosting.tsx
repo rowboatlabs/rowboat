@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Folder, Loader2, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
@@ -111,18 +111,18 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
             </div>
             <div role="radiogroup" aria-label="Memory" className="flex flex-wrap gap-1.5">
                 {size.memOptions.map((o) => (
-                    <button
+                    <RowButton
                         key={o.memMb}
-                        type="button"
                         role="radio"
                         aria-checked={memMb === o.memMb}
+                        selected={memMb === o.memMb}
                         disabled={!size.resizable || busy}
                         onClick={() => setMemMb(o.memMb)}
-                        className={cn('flex min-w-20 flex-col items-start rounded-md border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-60', memMb === o.memMb ? 'border-foreground bg-muted' : 'border-border')}
+                        className="flex w-auto min-w-20 flex-col items-start px-2.5 py-1.5"
                     >
                         <span className="text-sm font-medium text-foreground">{gb(o.memMb)}</span>
                         {o.centsPerMonth !== undefined && <span className="text-xs text-muted-foreground">{perMonth(o.centsPerMonth)}</span>}
-                    </button>
+                    </RowButton>
                 ))}
             </div>
             <label className="flex items-center gap-2 text-sm text-foreground">
@@ -387,16 +387,16 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             />
             <div role="group" aria-label="Level" className="inline-flex self-start overflow-hidden rounded-md border border-border">
                 {LEVELS.map((l) => (
-                    <button
+                    <Button
                         key={l.label}
-                        type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-pressed={l.level === level}
                         disabled={busy}
                         onClick={() => setLevel(l.level)}
-                        className={cn('h-7 border-l border-border px-2.5 text-sm font-medium first:border-l-0', l.level === level ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
                     >
                         {l.label}
-                    </button>
+                    </Button>
                 ))}
             </div>
             {logs === null ? (
@@ -538,11 +538,11 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     {entries.length === 0 && <Row className="text-muted-foreground">Empty.</Row>}
                     {entries.map((e) => (
                         <Row key={e.path} className="font-mono">
-                            <button type="button" disabled={busy} onClick={() => (e.kind === 'dir' ? void list(e.path) : void read(e.path))} className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-foreground">
+                            <RowButton disabled={busy} onClick={() => (e.kind === 'dir' ? void list(e.path) : void read(e.path))} className="flex min-w-0 flex-1 items-center gap-2">
                                 {e.kind === 'dir' ? <Folder className="size-3.5 shrink-0 text-muted-foreground" /> : <FileText className="size-3.5 shrink-0 text-muted-foreground" />}
                                 <span className="truncate">{e.name}{e.kind === 'dir' ? '/' : ''}</span>
                                 {e.size !== undefined && <span className="ml-auto shrink-0 text-muted-foreground">{e.size} B</span>}
-                            </button>
+                            </RowButton>
                             {renaming?.from === e.path ? (
                                 <form
                                     className="flex items-center gap-1"

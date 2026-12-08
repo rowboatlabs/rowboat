@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import type { CodeRunEvent, PermissionAsk, PermissionDecision } from '@x/shared/src/code-mode.js'
 import { cn } from '@/lib/utils'
+import { Button, TextButton } from '@/components/kit/button'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { streamdownComponents } from '@/lib/markdown-render'
 import { Tool, ToolContent, ToolHeader } from '@/components/ai-elements/tool'
@@ -167,18 +168,19 @@ export function CodingRunTimeline({
                 <span className="truncate text-foreground/90">{row.title ?? row.toolKind ?? 'Tool call'}</span>
               </div>
               {row.diffs.length > 0 && (
-                <div className="ml-7 flex flex-col gap-0.5">
+                <div className="ml-7 flex flex-col gap-0.5 font-mono text-sm">
                   {row.diffs.map((d) => (
                     onOpenDiff ? (
-                      <button
+                      <TextButton
                         key={d}
                         type="button"
+                        variant="muted"
                         onClick={() => onOpenDiff(d)}
-                        className="truncate text-left font-mono text-sm text-muted-foreground hover:text-foreground hover:underline"
+                        className="truncate"
                         title={d}
                       >
                         {basename(d)}
-                      </button>
+                      </TextButton>
                     ) : (
                       <span key={d} className="truncate font-mono text-sm text-muted-foreground" title={d}>
                         {basename(d)}
@@ -238,7 +240,6 @@ export function CodeRunPermissionRequest({
     setBusy(true)
     onDecide(d)
   }
-  const btn = 'rounded-full px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50'
   return (
     <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm">
       <ShieldQuestion className="size-3.5 shrink-0 text-warning" />
@@ -246,18 +247,18 @@ export function CodeRunPermissionRequest({
         Allow <span className="font-medium">{ask.title}</span>?
       </span>
       <div className="ml-auto flex shrink-0 flex-wrap gap-1.5">
-        <button type="button" disabled={busy} onClick={() => decide('allow_once')}
-          className={cn(btn, 'bg-primary text-primary-foreground hover:bg-primary/90')}>
+        <Button type="button" disabled={busy} onClick={() => decide('allow_once')}
+          size="sm" pill>
           Allow
-        </button>
-        <button type="button" disabled={busy} onClick={() => decide('allow_always')}
-          className={cn(btn, 'border hover:bg-muted')}>
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => decide('allow_always')}
+          variant="outline" size="sm" pill>
           Always allow{ask.kind ? ` (${ask.kind})` : ''}
-        </button>
-        <button type="button" disabled={busy} onClick={() => decide('reject')}
-          className={cn(btn, 'border border-destructive/40 text-destructive hover:bg-destructive/10')}>
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => decide('reject')}
+          variant="destructive-ghost" size="sm" pill>
           Deny
-        </button>
+        </Button>
       </div>
     </div>
   )

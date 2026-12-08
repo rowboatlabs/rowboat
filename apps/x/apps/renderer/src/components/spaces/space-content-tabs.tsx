@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, ChevronDown, FileText, ListChecks, Network, type LucideIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
+import { Pressable } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { streamBadge, threadsBadge, useReadStateVersion, type SpaceBadge } from '@/lib/spaces-read-state'
@@ -158,17 +159,19 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         <nav ref={listRef} aria-label="Space content" className="spaces-segmented">
             {indicator && <span aria-hidden="true" className={cn('spaces-segmented-indicator', animate && 'is-animated')}
                 style={{ transform: `translateX(${indicator.x}px)`, width: indicator.width }} />}
-            {shown.map((tab) => <button key={tab.id} type="button" data-selected={current === tab.id}
+            {/* Exception (kit/button): a tab of the header's sliding segmented control, sized to match its measuring twin below. */}
+            {shown.map((tab) => <Pressable key={tab.id} data-selected={current === tab.id}
                 aria-current={current === tab.id ? 'page' : undefined}
                 className={cn('spaces-segmented-tab', current === tab.id && 'is-selected')}
                 onClick={() => onSelect(tab.go)}>
                 <span>{tab.label}</span>{' '}
                 <UnreadBadge badge={tab.badge} direct={direct} />
-            </button>)}
+            </Pressable>)}
             {folded.length > 0 && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     {/* On a folded view the chip takes its name and stays lit, so you can still see where you are. */}
-                    <button type="button" data-selected={foldedCurrent !== undefined}
+                    {/* Exception (kit/button): the segmented control's "More" tab, sized to match its measuring twin below. */}
+                    <Pressable data-selected={foldedCurrent !== undefined}
                         aria-current={foldedCurrent ? 'page' : undefined}
                         aria-label={foldedCurrent ? `${foldedCurrent.label}, more views` : 'More views'}
                         className={cn('spaces-segmented-tab spaces-segmented-more', foldedCurrent && 'is-selected')}>
@@ -176,7 +179,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
                         {!foldedCurrent && foldedBadge.unread > 0 && <span aria-hidden="true"
                             className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-[var(--stream-alert)]' : 'bg-muted-foreground')} />}
                         <ChevronDown aria-hidden="true" className="size-3.5" />
-                    </button>
+                    </Pressable>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={6} className="min-w-44 p-1.5">
                     {folded.map((tab) => {

@@ -5,8 +5,8 @@
 /** The search box's resting widths in spaces-header.css; the header trades the difference for tabs. */
 export const SEARCH_FULL_WIDTH = 200
 export const SEARCH_COMPACT_WIDTH = 36
-/** The Huddle button without its label: `.spaces-header-button`'s min-width. */
-export const HUDDLE_COMPACT_WIDTH = 32
+/** The Huddle button without its label: the kit's `lg` IconButton, 2rem at the 17px root. */
+export const HUDDLE_COMPACT_WIDTH = 34
 /** `.spaces-segmented`: 3px padding each side, 2px between tabs. */
 const TRACK_PADDING = 6
 const TAB_GAP = 2

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
+import { RowButton } from '@/components/kit/button'
 
 interface TreeEntry {
   name: string
@@ -71,16 +72,16 @@ export function CodeFileTree({
           <div key={childPath}>
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <button
+                <RowButton
                   type="button"
                   onClick={() => toggleDir(childPath)}
-                  className="flex w-full items-center gap-1.5 rounded-xs px-2 py-1 text-left text-sm hover:bg-muted"
+                  className="flex items-center gap-1.5 px-2 py-1 text-sm"
                   style={{ paddingLeft: depth * 12 + 8 }}
                 >
                   {isOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
                   <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{entry.name}</span>
-                </button>
+                </RowButton>
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem onSelect={() => toggleDir(childPath)}>{isOpen ? 'Collapse folder' : 'Expand folder'}</ContextMenuItem>
@@ -95,18 +96,19 @@ export function CodeFileTree({
       return (
         <ContextMenu key={childPath}>
           <ContextMenuTrigger asChild>
-            <button
+            <RowButton
               type="button"
               onClick={() => onSelectFile(childPath)}
+              selected={selectedPath === childPath}
               className={cn(
-                'flex w-full items-center gap-1.5 rounded-xs px-2 py-1 text-left text-sm hover:bg-muted',
-                selectedPath === childPath && 'bg-muted font-medium',
+                'flex items-center gap-1.5 px-2 py-1 text-sm',
+                selectedPath === childPath && 'font-medium',
               )}
               style={{ paddingLeft: depth * 12 + 22 }}
             >
               <FileText className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{entry.name}</span>
-            </button>
+            </RowButton>
           </ContextMenuTrigger>
           <ContextMenuContent>
             <ContextMenuItem onSelect={() => onSelectFile(childPath)}>Open file</ContextMenuItem>

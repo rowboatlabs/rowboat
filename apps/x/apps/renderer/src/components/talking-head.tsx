@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { TTSState } from '@/hooks/useVoiceTTS'
+import { IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 const POSITION_STORAGE_KEY = 'talking-head-position'
@@ -402,15 +403,18 @@ export function TalkingHeadOverlay({ ttsState, getLevel, onDismiss }: TalkingHea
         }
       `}</style>
       {onDismiss && (
-        <button
+        <IconButton
           type="button"
+          variant="overlay"
+          size="xs"
+          round
           onPointerDown={(e) => e.stopPropagation()}
           onClick={onDismiss}
-          className="absolute -right-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity hover:text-foreground group-hover:opacity-100"
-          aria-label="Hide talking head"
+          className="absolute -right-1 -top-1 z-10 opacity-0 transition-opacity group-hover:opacity-100"
+          label="Hide talking head"
         >
-          <X className="h-3 w-3" />
-        </button>
+          <X />
+        </IconButton>
       )}
       <TalkingHead ttsState={ttsState} getLevel={getLevel} />
     </div>

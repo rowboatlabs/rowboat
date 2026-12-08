@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
 import { Copy, Loader2 } from "lucide-react"
-import { Button } from "@/components/kit/button"
+import { Button, IconButton } from "@/components/kit/button"
 import { Switch } from "@/components/kit/switch"
 import { toast } from "@/components/kit/toast"
 
@@ -126,15 +126,15 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
         </p>
         <div className="flex items-center gap-2 text-sm">
           <code className="rounded-xs bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Server address", primaryUrl)}>
+          <IconButton label="Copy server address" onClick={() => copy("Server address", primaryUrl)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
         <div className="flex items-center gap-2 text-sm">
           <code className="rounded-xs bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Pairing token", token)}>
+          <IconButton label="Copy pairing token" onClick={() => copy("Pairing token", token)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
       </div>
 
@@ -145,9 +145,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
           pair again — use this if the code may have leaked.
         </p>
         <Button
-          variant="outline"
+          variant="destructive-ghost"
           size="sm"
-          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
           disabled={rotating}
           onClick={handleRotate}
         >

@@ -5,7 +5,7 @@ import { ChoiceRow, ChoiceTag, GettingReady, RowboatMark } from '@/components/sp
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -98,14 +98,13 @@ function Header({ title, description, icon, onBack, large = false }: { title: st
                 the line sat under the back arrow, not under the name. */}
             <div className="flex min-w-0 items-center gap-2.5 pr-8">
                 {onBack && (
-                    <button
-                        type="button"
-                        aria-label="Back"
+                    <IconButton
+                        label="Back"
                         onClick={onBack}
-                        className="-ml-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="-ml-1.5"
                     >
-                        <ArrowLeft className="size-4" />
-                    </button>
+                        <ArrowLeft />
+                    </IconButton>
                 )}
                 {icon}
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -147,16 +146,16 @@ function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (plac
                 </div>
                 <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
                     {choice.places.map((place) => (
-                        <button
+                        <Button
                             key={place.id}
-                            type="button"
+                            variant="outline"
+                            size="xs"
                             aria-label={`${choice.label} on ${place.label}`}
                             onClick={() => onPick(place.id)}
-                            className="flex items-center gap-1.5 rounded-md border border-border bg-raised px-2 py-1 text-xs font-medium text-foreground transition-colors hover:border-input hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                         >
                             <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
                             {place.label}
-                        </button>
+                        </Button>
                     ))}
                 </div>
             </div>
@@ -166,23 +165,20 @@ function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (plac
 
 function SetupTile({ setup, selected, onSelect }: { setup: AgentSetup; selected: boolean; onSelect: () => void }) {
     return (
-        <button
-            type="button"
+        <RowButton
             role="radio"
             aria-checked={selected}
             aria-label={setup.label}
+            selected={selected}
             onClick={onSelect}
-            className={cn(
-                'flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50',
-            )}
+            className="flex min-w-0 items-start gap-3 p-3"
         >
             <AgentLogo logo={setup.logo} className="size-9" />
             <span className="min-w-0">
                 <span className="block text-sm font-medium text-foreground">{setup.label}</span>
                 <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{setup.description}</span>
             </span>
-        </button>
+        </RowButton>
     )
 }
 
@@ -190,23 +186,20 @@ function SetupTile({ setup, selected, onSelect }: { setup: AgentSetup; selected:
 function KindTile({ kind, description, selected, onSelect }: { kind: string; description: string; selected: boolean; onSelect: () => void }) {
     const info = kindInfo(kind)
     return (
-        <button
-            type="button"
+        <RowButton
             role="radio"
             aria-checked={selected}
             aria-label={info.label}
+            selected={selected}
             onClick={onSelect}
-            className={cn(
-                'flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50',
-            )}
+            className="flex min-w-0 items-start gap-3 p-3"
         >
             <AgentLogo logo={info.logo} className="size-9" />
             <span className="min-w-0">
                 <span className="block text-sm font-medium text-foreground">{info.label}</span>
                 <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{description}</span>
             </span>
-        </button>
+        </RowButton>
     )
 }
 
@@ -251,13 +244,12 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
         <div className="mt-4 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-foreground">Add it to</span>
-                {list.length > 1 && <button
-                    type="button"
+                {list.length > 1 && <TextButton
+                    variant="muted"
                     onClick={() => onChange(allIn ? new Set(list.map((space) => space.id)) : new Set())}
-                    className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
                     {allIn ? 'None' : 'All spaces'}
-                </button>}
+                </TextButton>}
             </div>
             <ul aria-label="Add it to" className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
                 {direct !== null && (
@@ -286,13 +278,13 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
 
 function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: string; text?: string; icon: ReactNode; onClick: () => void }) {
     return (
-        <button type="button" role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-accent">
+        <RowButton role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="flex items-center gap-2 px-2.5 py-1.5">
             <span className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-xs border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
                 {on && <Check className="size-2.5" />}
             </span>
             {icon}
             <span className="min-w-0 flex-1 truncate text-sm text-foreground">{text ?? label}</span>
-        </button>
+        </RowButton>
     )
 }
 
@@ -303,21 +295,18 @@ function KindChoice({ label, kinds, selected, onSelect, first = false }: { label
             <span className="text-sm font-medium text-foreground">{label}</span>
             <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
                 {kinds.map((k) => (
-                    <button
+                    <Button
                         key={k}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         role="radio"
                         aria-checked={k === selected}
                         aria-label={kindInfo(k).label}
                         onClick={() => onSelect(k)}
-                        className={cn(
-                            'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm',
-                            k === selected ? 'border-foreground/50 bg-accent font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                        )}
                     >
                         <AgentLogo logo={kindInfo(k).logo} className="size-4" />
                         {kindInfo(k).label}
-                    </button>
+                    </Button>
                 ))}
             </div>
         </div>
@@ -708,10 +697,9 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                         const live = keys.filter((k) => !k.revokedAt)
                                                         return (
                                                             <li key={agent.id}>
-                                                                <button
-                                                                    type="button"
+                                                                <RowButton
                                                                     onClick={() => setScreen({ name: 'agent', agentId: agent.id })}
-                                                                    className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-accent"
+                                                                    className="flex items-center gap-3 px-2 py-2.5"
                                                                 >
                                                                     <MemberAvatar id={agent.id} name={agent.displayName} size="md" agent agentKind={agent.agentKind} />
                                                                     <div className="min-w-0 flex-1">
@@ -728,7 +716,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                         </div>
                                                                     </div>
                                                                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                                                                </button>
+                                                                </RowButton>
                                                             </li>
                                                         )
                                                     })}
@@ -1134,15 +1122,16 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </label>
                             )}
                             <div className="mt-4 flex flex-col gap-1.5">
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
                                     aria-expanded={envOpen}
                                     onClick={() => setEnvOpen((v) => !v)}
-                                    className="flex items-center gap-1 self-start text-sm font-medium text-foreground"
+                                    className="-ml-2.5 self-start"
                                 >
                                     <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', !envOpen && '-rotate-90')} />
                                     Environment variables
-                                </button>
+                                </Button>
                                 {envOpen && (
                                     <>
                                         <Textarea

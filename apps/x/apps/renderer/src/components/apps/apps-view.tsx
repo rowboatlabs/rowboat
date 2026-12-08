@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PanelLeft, PanelLeftClose, Plus, RefreshCw } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { AppFrame } from '@/components/apps/app-frame'
+import { Pressable, TextButton } from '@/components/kit/button'
 import { CatalogTab } from '@/components/apps/catalog'
 import { Segmented } from '@/components/kit/segmented'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
@@ -50,7 +51,6 @@ const CARD_CSS = `
   font-size: var(--text-sm); color:var(--ma-desc); margin-bottom:clamp(14px,2cqw,20px);
   background:var(--muted);
 }
-.ma-welcome button { color:var(--ma-title); font-weight:600; text-decoration:underline; text-underline-offset:3px; background:none; border:none; padding:0; font-size:inherit; cursor:pointer; }
 .ma-owner { font-size: var(--text-sm); color:var(--ma-sub); margin:-4px 0 8px; }
 .ma-banner { border:1px solid color-mix(in srgb, var(--destructive) 40%, transparent); background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--ma-title); border-radius:var(--radius-xl); padding:10px 14px; font-size: var(--text-sm); margin-bottom:16px; }
 .ma-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%,248px),1fr)); gap:clamp(14px,2cqw,24px); }
@@ -135,8 +135,8 @@ function Card({ app, index, onOpen, isPinned, onTogglePin }: {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          type="button"
+        {/* Exception (kit/button): an app card in the grid, its themed gradient is the content. */}
+        <Pressable
           onClick={onOpen}
           title={invalid ? app.manifestError : undefined}
           className={`ma-card ma-pat-${pattern}`}
@@ -154,7 +154,7 @@ function Card({ app, index, onOpen, isPinned, onTogglePin }: {
             <span className="ma-source">v{app.manifest?.version ?? '?'}</span>
             <span className="ma-lastrun">{app.folder}</span>
           </div>
-        </button>
+        </Pressable>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onClick={onTogglePin}>
@@ -253,7 +253,7 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
             {noOwnApps && (
               <div className="ma-welcome">
                 You don&apos;t have any apps of your own yet. Install one from this catalog, or{' '}
-                <button type="button" onClick={onNewApp}>build your own</button>.
+                <TextButton onClick={onNewApp}>build your own</TextButton>.
               </div>
             )}
             <CatalogTab onInstalled={(folder) => { setSelectedFolder(folder); setTab('mine') }} />
@@ -274,11 +274,12 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
                   onTogglePin={() => (pinnedFolders.includes(app.folder) ? unpinApp(app.folder) : pinApp(app.folder))}
                 />
               ))}
-              <button type="button" className="ma-new" onClick={onNewApp}>
+              {/* Exception (kit/button): the dashed "new" tile closing the app card grid, sized as a card. */}
+              <Pressable className="ma-new" onClick={onNewApp}>
                 <Plus className="size-5" />
                 <div className="ma-new-title">New app</div>
                 <div className="ma-new-hint">Describe one to the copilot</div>
-              </button>
+              </Pressable>
             </div>
           </>
         )}

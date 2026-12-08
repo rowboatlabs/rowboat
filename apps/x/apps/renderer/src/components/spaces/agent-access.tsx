@@ -1,5 +1,6 @@
 import { Lock, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
+import { Pressable } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -73,7 +74,8 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
             <span className="text-sm font-medium text-foreground">Who can use it</span>
             <div role="radiogroup" aria-label="Who can use it" className="grid grid-cols-2 gap-2">
                 {OPTIONS.map((o) => (
-                    <button
+                    // Exception (kit/button): a bordered radio card in a two-card grid; the border marks the choice.
+                    <Pressable
                         key={o.label}
                         type="button"
                         role="radio"
@@ -88,7 +90,7 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
                     >
                         <span className="text-sm font-medium text-foreground">{o.label}</span>
                         <span className="mt-0.5 text-xs leading-snug text-muted-foreground">{o.description}</span>
-                    </button>
+                    </Pressable>
                 ))}
             </div>
             {note && <span className="text-xs text-muted-foreground">{note}</span>}

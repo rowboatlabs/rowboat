@@ -8,10 +8,10 @@ import { Bell, Clock, Settings, Smile, X } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/kit/dropdown-menu'
 import { NotificationMenu } from './notification-menu'
 import { Input } from '@/components/kit/input'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import type { spaces } from '@x/shared'
 
-const ROW = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+const ROW = 'flex items-center gap-2.5 px-3 py-2 text-base'
 const SELECT = 'w-full rounded-md border border-input bg-background px-2 py-1.5 text-base'
 
 export function AvailabilityMenu() {
@@ -53,13 +53,13 @@ function MemberAvailability({ orgId, member }: { orgId: string; member: spaces.M
         </div>
         {error && <p role="alert" className="px-3 py-1 text-sm text-destructive">{error}</p>}
         <div className="mx-2 mb-2 flex items-center rounded-lg border border-border bg-background">
-            <button type="button" className={`${ROW} min-w-0 flex-1`} onClick={() => setDialog('status')}>
+            <RowButton type="button" className={`${ROW} min-w-0 flex-1`} onClick={() => setDialog('status')}>
                 {status ? <span className="text-xl">{status.emoji || '💬'}</span> : <Smile className="size-4 shrink-0 text-muted-foreground" />}
                 <span className="truncate">{status?.text || 'Update status'}</span>
-            </button>
-            {status && <button type="button" aria-label="Clear status" disabled={busy} className="mr-1 rounded-md p-1.5 text-muted-foreground hover:bg-accent" onClick={() => void save({ status: null })}><X className="size-3.5" /></button>}
+            </RowButton>
+            {status && <IconButton type="button" label="Clear status" disabled={busy} className="mr-1" onClick={() => void save({ status: null })}><X className="size-3.5" /></IconButton>}
         </div>
-        <button type="button" className={ROW} disabled={busy} onClick={() => void save({ manualAway: online ? true : false })}><span className={`mx-0.5 size-3 rounded-full ${online ? 'border border-muted-foreground' : 'bg-success'}`} />Set yourself as {online ? 'away' : 'online'}</button>
+        <RowButton type="button" className={ROW} disabled={busy} onClick={() => void save({ manualAway: online ? true : false })}><span className={`mx-0.5 size-3 rounded-full ${online ? 'border border-muted-foreground' : 'bg-success'}`} />Set yourself as {online ? 'away' : 'online'}</RowButton>
         <NotificationMenu paused={paused}>
                 <DropdownMenuLabel>Pause notifications</DropdownMenuLabel>
                 {[30, 60, 120, 240, 1440].map(minutes => <DropdownMenuItem key={minutes} disabled={busy} onSelect={() => void save({ pausedUntil: new Date(Date.now() + minutes * 60_000).toISOString(), resumedUntil: null })}>{minutes < 60 ? `${minutes} minutes` : `${minutes / 60} ${minutes === 60 ? 'hour' : 'hours'}`}</DropdownMenuItem>)}
@@ -68,7 +68,7 @@ function MemberAvailability({ orgId, member }: { orgId: string; member: spaces.M
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setDialog('schedule')}>Set a notification schedule</DropdownMenuItem>
         </NotificationMenu>
-        <button type="button" className={ROW} onClick={() => setDialog('schedule')}><Settings className="size-4 text-muted-foreground" />Preferences</button>
+        <RowButton type="button" className={ROW} onClick={() => setDialog('schedule')}><Settings className="size-4 text-muted-foreground" />Preferences</RowButton>
         {dialog && <AvailabilityEditor mode={dialog} value={value} busy={busy} error={error} onSave={save} onClose={() => setDialog(null)} />}
     </>
 }

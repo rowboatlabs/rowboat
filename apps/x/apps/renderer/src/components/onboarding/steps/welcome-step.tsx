@@ -67,9 +67,9 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
             <Button
               onClick={() => void space.complete(state.handleComplete)}
               disabled={space.loading || space.busy}
-              size="lg"
+              size="xl"
               aria-label="Continue"
-              className="w-full h-12 text-lg font-medium"
+              className="w-full"
             >
               {space.loading || space.busy ? <Loader2 className="size-5 animate-spin" /> : "Continue"}
             </Button>
@@ -79,9 +79,9 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
             <Button
               onClick={() => void state.startConnect("rowboat")}
               disabled={loading || rowboatState.isConnecting}
-              size="lg"
+              size="xl"
               aria-label="Sign in with Rowboat"
-              className="w-full h-12 text-lg font-medium"
+              className="w-full"
             >
               {loading || rowboatState.isConnecting ? <Loader2 className="size-5 animate-spin" /> : "Sign in with Rowboat"}
             </Button>

@@ -191,7 +191,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
           What Rowboat can access on this {status.platform === "darwin" ? "Mac" : "device"}, grouped by the feature
           that uses it. Grant what you use — nothing here is required except for its feature.
         </p>
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 text-sm" onClick={refresh}>
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={refresh}>
           <RefreshCw className="h-3 w-3" />
           Refresh
         </Button>
@@ -221,7 +221,6 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-sm"
                           disabled={busy === row.request}
                           onClick={() => row.request && void request(row.request)}
                         >
@@ -231,7 +230,6 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1 text-sm text-muted-foreground"
                         onClick={() => openPane(row.settingsSection)}
                       >
                         <ExternalLink className="h-3 w-3" />

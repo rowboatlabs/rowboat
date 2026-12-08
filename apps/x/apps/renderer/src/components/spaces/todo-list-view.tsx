@@ -9,6 +9,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -392,9 +393,9 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 {writable && index > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`${section.title} options`} className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
-                                <MoreHorizontal className="size-3.5" />
-                            </button>
+                            <IconButton type="button" size="sm" label={`${section.title} options`} className="opacity-0 focus-visible:opacity-100 group-hover/section:opacity-100 data-[state=open]:opacity-100">
+                                <MoreHorizontal />
+                            </IconButton>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                             <DropdownMenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5 mr-2" /> Rename</DropdownMenuItem>
@@ -467,9 +468,9 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     }}
                 />
             ) : (
-                <button type="button" onClick={() => setAdding(true)} className="mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                <Button type="button" variant="ghost" onClick={() => setAdding(true)} className="mt-1">
                     <Plus className="size-3.5" /> Add item
-                </button>
+                </Button>
             ))}
         </div>
     )
@@ -530,12 +531,12 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     const menu = writable && (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button type="button" aria-label="Item options" className={cn(
-                    'inline-flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
-                    board && 'absolute right-1 top-1 bg-background',
+                <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn(
+                    'shrink-0 opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
+                    board && 'absolute right-1 top-1',
                 )}>
-                    <MoreHorizontal className="size-3.5" />
-                </button>
+                    <MoreHorizontal />
+                </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
                 <DropdownMenuItem onClick={onOpen}><Maximize2 className="size-3.5 mr-2" /> Open card</DropdownMenuItem>
@@ -579,13 +580,13 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
             >
                 <div className="flex items-start gap-2">
                     {toggle}
-                    <button
+                    <RowButton
                         type="button"
                         onClick={onOpen}
-                        className={cn('min-w-0 flex-1 break-words py-0.5 text-left text-base', item.done && 'text-muted-foreground line-through')}
+                        className={cn('min-w-0 flex-1 break-words py-0.5 text-base', item.done && 'text-muted-foreground line-through')}
                     >
                         {item.text || <span className="text-muted-foreground">Untitled</span>}
-                    </button>
+                    </RowButton>
                 </div>
                 {(details || item.assignee) && (
                     <div className="mt-1 flex items-center gap-2 pl-6 text-muted-foreground">
@@ -617,16 +618,16 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                 {writable && <GripVertical aria-hidden className="mt-[5px] size-3.5 shrink-0 cursor-grab text-muted-foreground opacity-0 group-hover/item:opacity-100" />}
                 <span className="inline-flex size-6 shrink-0 items-center justify-center">
                     {details && (
-                        <button
+                        <IconButton
                             type="button"
+                            size="sm"
                             aria-expanded={open}
-                            aria-label={open ? 'Hide details' : 'Show details'}
+                            label={open ? 'Hide details' : 'Show details'}
                             title={open ? 'Hide details' : 'Show details'}
                             onClick={() => setOpen(!open)}
-                            className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                             <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
-                        </button>
+                        </IconButton>
                     )}
                 </span>
                 {toggle}
@@ -658,9 +659,9 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             <SpaceMarkdown body={details} />
                         </div>
                     ) : (
-                        <button type="button" onClick={() => setOpen(true)} className="block w-full truncate pb-0.5 text-left text-sm text-muted-foreground hover:text-foreground">
+                        <RowButton type="button" onClick={() => setOpen(true)} className="block truncate pb-0.5 text-sm text-muted-foreground">
                             {detailsPreview(details) || 'Details'}
-                        </button>
+                        </RowButton>
                     ))}
                 </div>
                 {assign}
@@ -755,9 +756,9 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             {writable && sections.length > 0 ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button type="button" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 rounded-xs px-1 font-medium text-foreground hover:bg-accent">
+                                        <TextButton type="button" variant="inherit" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 font-medium">
                                             {sectionTitle} <ChevronDown className="size-3.5" />
-                                        </button>
+                                        </TextButton>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="start">
                                         {sections.map((s) => (
@@ -784,9 +785,9 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                     <div className="mb-1.5 flex items-center gap-2">
                         <h4 className="flex-1 text-base font-semibold">Details</h4>
                         {writable && details && !editingDetails && (
-                            <button type="button" onClick={() => setEditingDetails(true)} className="inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
-                                <Pencil className="size-3" /> Edit
-                            </button>
+                            <Button type="button" variant="ghost" size="xs" onClick={() => setEditingDetails(true)}>
+                                <Pencil /> Edit
+                            </Button>
                         )}
                     </div>
                     {editingDetails ? (
@@ -803,16 +804,16 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             <SpaceMarkdown body={details} />
                         </div>
                     ) : writable ? (
-                        <button type="button" onClick={() => setEditingDetails(true)} className="block w-full rounded-md bg-accent/60 px-3 py-3 text-left text-base text-muted-foreground hover:bg-accent">
+                        <RowButton type="button" onClick={() => setEditingDetails(true)} className="block px-3 py-3 text-base text-muted-foreground">
                             Add more detail…
-                        </button>
+                        </RowButton>
                     ) : <p className="text-base text-muted-foreground">No details.</p>}
                 </div>
                 {writable && (
                     <div className="flex justify-end border-t border-border pt-3">
-                        <button type="button" onClick={onDelete} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-base text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
-                            <Trash2 className="size-3.5" /> Delete
-                        </button>
+                        <Button type="button" variant="destructive-ghost" size="sm" onClick={onDelete}>
+                            <Trash2 /> Delete
+                        </Button>
                     </div>
                 )}
             </DialogContent>
@@ -845,19 +846,29 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <button
-                    type="button"
-                    title={assignee ? `Assigned to ${name}` : 'Assign'}
-                    aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
-                    className={cn(
-                        'inline-flex shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:text-foreground',
-                        labelled ? 'gap-2 px-1.5 py-1 -mx-1.5 hover:bg-accent'
-                            : assignee ? '' : 'size-6 opacity-0 hover:bg-accent focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100',
-                    )}
-                >
-                    {face}
-                    {labelled && <span className={assignee ? 'text-foreground' : ''}>{assignee ? name : 'Assign'}</span>}
-                </button>
+                {labelled ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title={assignee ? `Assigned to ${name}` : 'Assign'}
+                        aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
+                        className="-mx-1.5"
+                    >
+                        {face}
+                        <span className={assignee ? 'text-foreground' : ''}>{assignee ? name : 'Assign'}</span>
+                    </Button>
+                ) : (
+                    <IconButton
+                        type="button"
+                        size="sm"
+                        title={assignee ? `Assigned to ${name}` : 'Assign'}
+                        label={assignee ? `Assigned to ${name}` : 'Assign'}
+                        className={cn(!assignee && 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100')}
+                    >
+                        {face}
+                    </IconButton>
+                )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-0">
                 <Command>
@@ -889,9 +900,9 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
     const [adding, setAdding] = useState(false)
     if (!adding) {
         return (
-            <button type="button" onClick={() => setAdding(true)} className="inline-flex w-full items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-base text-muted-foreground hover:border-foreground/30 hover:text-foreground">
+            <Button type="button" variant="outline" size="lg" onClick={() => setAdding(true)} className="w-full justify-start">
                 <Plus className="size-3.5" /> Add section
-            </button>
+            </Button>
         )
     }
     const commit = (value: string) => {

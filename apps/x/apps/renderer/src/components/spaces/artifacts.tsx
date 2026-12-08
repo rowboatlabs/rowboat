@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bot, ChevronDown, ChevronRight, FileText, Loader2, PanelRightClose } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -36,14 +37,15 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     disabled={busy}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-sm text-foreground/90 hover:bg-accent disabled:opacity-50"
                     title="Ask your Rowboat to fold this topic’s decision into a file"
                 >
-                    {busy ? <Loader2 className="size-3 animate-spin" /> : <Bot className="size-3" />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
-                </button>
+                    {busy ? <Loader2 className="size-3 animate-spin" /> : <Bot />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
+                </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
                 <DropdownMenuLabel className="text-sm text-muted-foreground">Fold this topic into</DropdownMenuLabel>
@@ -95,9 +97,9 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
                 <span className="flex-1" />
                 <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />
-                <button type="button" title="Hide" onClick={onCollapse} className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <PanelRightClose className="size-3.5" />
-                </button>
+                <IconButton type="button" size="sm" label="Hide" title="Hide" onClick={onCollapse}>
+                    <PanelRightClose />
+                </IconButton>
             </div>
             <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
                 {groups.length === 0 && !working && (
@@ -107,7 +109,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 )}
                 {groups.map((g) => (
                     <div key={g.assetId} className="group/row flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 hover:border-foreground/20">
-                        <button type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2 text-left" title="Open the file">
+                        <RowButton type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2" title="Open the file">
                             <FileTile />
                             <div className="min-w-0 flex-1">
                                 <div className="text-sm"><code className="text-sm">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
@@ -116,16 +118,18 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                                     {g.latest.reason && stripThreadRef(g.latest.reason) ? <> · “<MemberText text={stripThreadRef(g.latest.reason)} />”</> : ''}
                                 </div>
                             </div>
-                        </button>
+                        </RowButton>
                         {g.fromVersion > 0 && (
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="xs"
                                 title="What this topic changed"
                                 onClick={() => void openDiff(g)}
-                                className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                                className="shrink-0"
                             >
                                 {diffBusy === g.assetId ? <Loader2 className="size-3 animate-spin" /> : 'diff'}
-                            </button>
+                            </Button>
                         )}
                     </div>
                 ))}
@@ -157,11 +161,14 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
 }) {
     return (
         <div className="mt-1.5 flex items-center gap-2 px-1">
-            <button
+            <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={onToggleRail}
+                aria-pressed={railOpen}
                 title={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="min-w-0"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
@@ -174,7 +181,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                 )}
                 {working && <Loader2 className="size-3 shrink-0 animate-spin" />}
                 {railOpen ? <ChevronRight className="size-3 shrink-0 rotate-180" /> : <ChevronRight className="size-3 shrink-0" />}
-            </button>
+            </Button>
             {groups.length === 0 && <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />}
         </div>
     )

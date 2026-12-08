@@ -15,7 +15,7 @@ import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { openServerDialog } from '@/lib/server-dialog'
@@ -96,6 +96,9 @@ export type SpaceSelection = {
 
 /** Chat never squeezes below this beside a doc; the doc takes the rest. */
 const CHAT_FLOOR = 460
+
+/** A row in the title and people popovers: RowButton's states, the old menu row's layout and 15px muted icons (2026-12-08, kit buttons). */
+const MENU_ROW = 'flex min-h-8 items-center gap-2.5 px-2.5 py-1.5 text-sm [&>svg]:size-[15px] [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 
 /**
  * Two columns need at least this much content width (CHAT_FLOOR of chat +
@@ -363,9 +366,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     ) : (
                         <Button size="sm" onClick={() => void refreshSpacesOrgs()}>Retry</Button>
                     )}
-                    <button type="button" className="text-sm text-muted-foreground hover:underline" onClick={() => openServerDialog({ kind: 'join' })}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => openServerDialog({ kind: 'join' })}>
                         Have an invite link, or your own server?
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>
@@ -1093,17 +1096,18 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     rail, click docks it. It carries the sliver's unread dot. */}
                 {!railOpen && <Tooltip delayDuration={500}>
                     <TooltipTrigger asChild>
-                        <button
+                        <IconButton
                             type="button"
-                            aria-label="Show sidebar"
+                            size="lg"
+                            label="Show sidebar"
                             onClick={() => { railPeekRef.current?.leave(); onToggleRail() }}
                             onMouseEnter={() => railPeekRef.current?.enter()}
                             onMouseLeave={() => railPeekRef.current?.leave()}
-                            className="spaces-header-button spaces-rail-reveal relative -mr-1"
+                            className="spaces-rail-reveal relative -mr-1"
                         >
-                            <PanelLeftOpen className="size-4" />
+                            <PanelLeftOpen />
                             {railHasUnread && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" />}
-                        </button>
+                        </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">Show sidebar <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" /></TooltipContent>
                 </Tooltip>}
@@ -1114,27 +1118,28 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </>}
                 <Popover open={titleMenuOpen} onOpenChange={(open) => { setTitleMenuOpen(open); if (!open) setTitleMenuView('menu') }}>
                     <PopoverTrigger asChild>
-                        <button
+                        <Button
                             ref={titleRef}
                             type="button"
+                            variant="ghost"
                             aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
-                            className="spaces-title-button shrink"
+                            className="group min-w-0 max-w-[320px] shrink"
                         >
                             <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
                                     ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
                                     : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
-                                <h1 className="truncate text-base font-semibold">{spaceTitle}</h1>
+                                <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
                             </span>
-                            <ChevronDown className="spaces-title-chevron size-3.5 shrink-0 text-muted-foreground" />
-                        </button>
+                            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+                        </Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
                         {titleMenuView === 'bookmarks' ? (
                             <div className="spaces-subview">
-                                <button type="button" className="spaces-menu-row font-medium" onClick={() => setTitleMenuView('menu')}>
+                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setTitleMenuView('menu')}>
                                     <ChevronLeft /> Pinned & saved
-                                </button>
+                                </RowButton>
                                 <div className="spaces-menu-sep" />
                                 <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={feed.topics}
                                     onNavigate={navigateToMessage} onClose={() => setTitleMenuOpen(false)} />
@@ -1159,30 +1164,30 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     {here.length > 0 && ` · ${here.length} online`}
                                 </div>
                             </div>
-                            {canAdminSpace && <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</button>}
+                            {canAdminSpace && <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); select({ kind: 'settings' }) }}><Settings aria-hidden="true" /> Space settings</RowButton>}
                             <div className="spaces-menu-sep" />
-                            <button type="button" className="spaces-menu-row" onClick={() => setTitleMenuView('bookmarks')}>
+                            <RowButton type="button" className={MENU_ROW} onClick={() => setTitleMenuView('bookmarks')}>
                                 <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
-                            </button>
+                            </RowButton>
                             {LOCAL_RUNTIME && (
-                                <button type="button" className="spaces-menu-row" disabled={!writable} onClick={() => { setTitleMenuOpen(false); setScheduledOpen(true) }}>
+                                <RowButton type="button" className={MENU_ROW} disabled={!writable} onClick={() => { setTitleMenuOpen(false); setScheduledOpen(true) }}>
                                     <Clock /> Scheduled messages
-                                </button>
+                                </RowButton>
                             )}
-                            <button type="button" className="spaces-menu-row" disabled={!member} onClick={() => { setTitleMenuOpen(false); markAllRead() }}>
+                            <RowButton type="button" className={MENU_ROW} disabled={!member} onClick={() => { setTitleMenuOpen(false); markAllRead() }}>
                                 <Check /> Mark all as read
-                            </button>
+                            </RowButton>
                             {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
-                            <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); setRepliesInline(streamView !== 'inline') }}>
+                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); setRepliesInline(streamView !== 'inline') }}>
                                 {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
-                            </button>
-                            <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.spaceUrl(org.address, space.id)) }}>
+                            </RowButton>
+                            <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.spaceUrl(org.address, space.id)) }}>
                                 <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
-                            </button>
+                            </RowButton>
                             {isDirect && (
-                                <button type="button" className="spaces-menu-row" onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.memberUrl(org.address, directOtherId)) }}>
+                                <RowButton type="button" className={MENU_ROW} onClick={() => { setTitleMenuOpen(false); void copySpacesLink(spaces.memberUrl(org.address, directOtherId)) }}>
                                     <LinkIcon /> Copy member link
-                                </button>
+                                </RowButton>
                             )}
 
                             <div className="spaces-menu-sep" />
@@ -1208,9 +1213,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     roster with Invite on top (a DM's membership is fixed). */}
                 <Popover open={peopleOpen} onOpenChange={(open) => { setPeopleOpen(open); if (!open) setPeopleView('list') }}>
                     <PopoverTrigger asChild>
-                        <button
+                        <Button
                             type="button"
-                            className="spaces-header-button"
+                            variant="ghost"
+                            size="sm"
                             aria-label={`Members — ${members.length}${here.length > 0 ? `, ${here.length} online` : ''}`}
                             title={here.length > 0 ? `${members.length} members · ${here.length} online` : `${members.length} members`}
                         >
@@ -1219,14 +1225,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             </span>
                             <span className="tabular-nums">{members.length}</span>
                             {here.length > 0 && <span aria-hidden="true" className="-ml-0.5 size-1.5 rounded-full bg-success" />}
-                        </button>
+                        </Button>
                     </PopoverTrigger>
                     <PopoverContent align="end" sideOffset={6} className={cn('max-w-[calc(100vw-24px)] p-1.5', peopleView === 'invite' ? 'w-96' : 'w-[400px]')}>
                         {peopleView === 'invite' ? (
                             <div className="spaces-subview">
-                                <button type="button" className="spaces-menu-row font-medium" onClick={() => setPeopleView('list')}>
+                                <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
                                     <ChevronLeft /> {`Invite to ${org.name}`}
-                                </button>
+                                </RowButton>
                                 <div className="spaces-menu-sep" />
                                 <div className="p-1.5"><InviteLinkPanel orgId={org.id} spaceIds={[space.id]} /></div>
                             </div>
@@ -1242,13 +1248,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                             <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
                                         </Button>
                                     )}
-                                    <button type="button" className="spaces-menu-row" onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
+                                    <RowButton type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); setAddMembersOpen(true) }}>
                                         <Users /> Add people from {org.name}
-                                    </button>
+                                    </RowButton>
                                     {mayInvite && (
-                                        <button type="button" className="spaces-menu-row" onClick={() => void invite()}>
+                                        <RowButton type="button" className={MENU_ROW} onClick={() => void invite()}>
                                             <LinkIcon /> Copy invite link
-                                        </button>
+                                        </RowButton>
                                     )}
                                 </div>
                             )}
@@ -1258,42 +1264,55 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </PopoverContent>
                 </Popover>
                 {!docOpen && lastDocEntry && !lastDocEntry.state && (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
                         onClick={reopenDoc}
                         title={`Reopen ${lastDocEntry.path} beside the conversation`}
-                        className="spaces-header-button max-w-[14rem]"
+                        className="max-w-[14rem]"
                     >
                         <FileText className="size-3.5 shrink-0" />
                         <span className="truncate font-mono text-xs">{lastDocEntry.path.split('/').pop()}</span>
                         <Columns2 className="size-3.5 shrink-0" />
-                    </button>
+                    </Button>
                 )}
-                {HUDDLES && writable && !isDirect && (
-                    <button
+                {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. The name
+                    goes with search's when the header is short of room (2026-12-07), not below a window width. */}
+                {HUDDLES && writable && !isDirect && (!LOCAL_RUNTIME && !headerCompact ? (
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label="Huddle"
                         data-header-huddle
                         title="Huddle with one of your agents"
                         onClick={() => void openHuddle()}
-                        className={cn('spaces-header-button', !LOCAL_RUNTIME && 'font-medium text-foreground')}
                     >
-                        <Headphones className="size-4" />
-                        {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. The name
-                            goes with search's when the header is short of room (2026-12-07), not below a window width. */}
-                        {!LOCAL_RUNTIME && !headerCompact && <span>Huddle</span>}
-                    </button>
-                )}
-                <button
+                        <Headphones />
+                        <span>Huddle</span>
+                    </Button>
+                ) : (
+                    <IconButton
+                        type="button"
+                        size="lg"
+                        label="Huddle"
+                        data-header-huddle
+                        title="Huddle with one of your agents"
+                        onClick={() => void openHuddle()}
+                    >
+                        <Headphones />
+                    </IconButton>
+                ))}
+                <IconButton
                     type="button"
-                    aria-label="Whiteboard"
+                    size="lg"
+                    label="Whiteboard"
                     aria-pressed={isWhiteboard}
                     title={isWhiteboard ? `Close the board ${chord('4')}` : `Whiteboard — draw together, live ${chord('4')}`}
                     onClick={toggleWhiteboard}
-                    className="spaces-header-button"
                 >
-                    <PenTool className="size-4" />
-                </button>
+                    <PenTool />
+                </IconButton>
             </header>
 
             <div ref={paneRef} className="flex-1 min-h-0 flex">
@@ -1340,7 +1359,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>
                         {filesError && <div role="alert" className="flex items-center gap-3 px-5 py-2 text-sm text-destructive">
-                            Could not refresh files. <button type="button" className="underline" onClick={() => setRefreshTick((tick) => tick + 1)}>Retry</button>
+                            Could not refresh files. <TextButton type="button" variant="inherit" onClick={() => setRefreshTick((tick) => tick + 1)}>Retry</TextButton>
                         </div>}
                         {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
@@ -1566,16 +1585,17 @@ function CopyLine({ text, title, className }: { text: string; title: string; cla
             () => toast('Could not copy', 'error'),
         )
     return (
-        <button
+        <TextButton
             type="button"
+            variant="muted"
             title={title}
             onClick={() => void copy()}
-            className="group/copy flex max-w-full items-center gap-1 text-muted-foreground hover:text-foreground"
+            className="group/copy flex max-w-full items-center gap-1"
         >
             <span className={cn('truncate', className)}>{text}</span>
             {copied
                 ? <Check className="size-3 shrink-0 text-success" />
                 : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover/copy:opacity-100" />}
-        </button>
+        </TextButton>
     )
 }

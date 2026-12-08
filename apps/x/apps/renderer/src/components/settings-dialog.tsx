@@ -9,7 +9,7 @@ import {
   DialogContent,
   DialogTrigger,
 } from "@/components/kit/dialog"
-import { Button } from "@/components/kit/button"
+import { Button, IconButton, Pressable, RowButton } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
 import { Separator } from "@/components/kit/separator"
 import {
@@ -305,9 +305,8 @@ function HelpSettings() {
         <h4 className="text-base font-medium">Help &amp; Support</h4>
         <p className="text-sm text-muted-foreground mt-0.5">Get help from our community</p>
       </div>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("https://github.com/rowboatlabs/rowboat/issues/new", "_blank")}
       >
         <GitHubIcon className="size-5 shrink-0" />
@@ -315,10 +314,9 @@ function HelpSettings() {
           <span className="text-base font-medium">Report a bug</span>
           <span className="text-sm text-muted-foreground">Send feedback to the Rowboat team</span>
         </div>
-      </Button>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      </RowButton>
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("https://discord.com/invite/wajrgmJQ6b", "_blank")}
       >
         <DiscordIcon className="size-5 shrink-0" />
@@ -326,10 +324,9 @@ function HelpSettings() {
           <span className="text-base font-medium">Join our Discord</span>
           <span className="text-sm text-muted-foreground">Chat with the community</span>
         </div>
-      </Button>
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
+      </RowButton>
+      <RowButton
+        className="flex items-center gap-3 px-3 py-3"
         onClick={() => window.open("mailto:contact@rowboatlabs.com", "_blank")}
       >
         <Mail className="size-5 shrink-0" />
@@ -337,7 +334,7 @@ function HelpSettings() {
           <span className="text-base font-medium">Contact us</span>
           <span className="text-sm text-muted-foreground">contact@rowboatlabs.com</span>
         </div>
-      </Button>
+      </RowButton>
       <div className="flex gap-3 text-sm text-muted-foreground">
         <a
           href="https://www.rowboatlabs.com/terms-of-service"
@@ -375,8 +372,10 @@ function ThemeOption({
   onClick: () => void
 }) {
   return (
-    <button
+    // Exception (kit/button): a bordered option tile in a card grid; the border is its selected state.
+    <Pressable
       onClick={onClick}
+      aria-pressed={isSelected}
       className={cn(
         "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all",
         isSelected
@@ -388,7 +387,7 @@ function ThemeOption({
       <span className={cn("text-base font-medium", isSelected ? "text-primary" : "text-foreground")}>
         {label}
       </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -714,12 +713,13 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                 <CheckCircle2 className="size-4" />
                 API key configured
               </div>
-              <button
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => setShowApiKeyInput(true)}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 Change
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="space-y-2">
@@ -828,7 +828,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                           variant="outline"
                           size="sm"
                           onClick={() => handleDisconnect(toolkit.slug)}
-                          className="text-sm h-7 shrink-0"
+                          className="shrink-0"
                         >
                           Disconnect
                         </Button>
@@ -837,7 +837,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                           size="sm"
                           onClick={() => handleConnect(toolkit.slug)}
                           disabled={isConnecting}
-                          className="text-sm h-7 shrink-0"
+                          className="shrink-0"
                         >
                           {isConnecting ? (
                             <><Loader2 className="size-3 animate-spin mr-1" />Connecting...</>
@@ -919,18 +919,19 @@ function TagGroupTable({
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={onToggle}
-          className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="-ml-1.5"
         >
           <ChevronRight className={cn("size-3.5 transition-transform", !collapsed && "rotate-90")} />
           {group.label}
           <span className="text-2xs ml-0.5">({group.tags.length})</span>
-        </button>
+        </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-6 px-2 text-sm"
+          size="xs"
           onClick={onAdd}
         >
           <Plus className="size-3 mr-1" />
@@ -986,12 +987,14 @@ function TagGroupTable({
                     />
                   </div>
                 )}
-                <button
+                <IconButton
+                  variant="destructive-ghost"
+                  size="sm"
+                  label={`Remove ${tag.tag || "tag"}`}
                   onClick={() => onRemove(globalIdx)}
-                  className="flex items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                 >
-                  <X className="size-3.5" />
-                </button>
+                  <X />
+                </IconButton>
               </div>
             )
           })}
@@ -1147,30 +1150,26 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
   return (
     <div className="h-full flex flex-col">
       <div className="flex items-center gap-1 mb-3 border-b">
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setActiveSection("notes")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border-b-2 -mb-px transition-colors",
-            activeSection === "notes"
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          )}
+          aria-pressed={activeSection === "notes"}
+          className="mb-1"
         >
-          <BookOpen className="size-3.5" />
+          <BookOpen />
           Note Tags
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setActiveSection("email")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border-b-2 -mb-px transition-colors",
-            activeSection === "email"
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          )}
+          aria-pressed={activeSection === "email"}
+          className="mb-1"
         >
-          <Mail className="size-3.5" />
+          <Mail />
           Email Labels
-        </button>
+        </Button>
       </div>
       <div className="flex-1 overflow-y-auto space-y-4 min-h-0">
         {currentGroups.map(group => (
@@ -1427,14 +1426,16 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Agent status</span>
-          <button
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => { void loadStatus() }}
             disabled={statusLoading}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="-mr-1.5"
           >
-            {statusLoading ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+            {statusLoading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
             Re-check
-          </button>
+          </Button>
         </div>
         <div className="space-y-2">
           <AgentStatusRow
@@ -1720,15 +1721,14 @@ function LimitStepper({
 
   return (
     <div className="flex h-8 items-center overflow-hidden rounded-md border border-input bg-background shadow-xs shrink-0">
-      <button
+      <IconButton
         type="button"
-        aria-label="Decrease limit"
+        label="Decrease limit"
         onClick={() => step(-1)}
         disabled={current !== null && current <= MODEL_CALL_LIMIT_MIN}
-        className="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
       >
         <Minus className="size-3" />
-      </button>
+      </IconButton>
       <input
         type="text"
         inputMode="numeric"
@@ -1745,15 +1745,14 @@ function LimitStepper({
           placeholder ? "w-24" : "w-16",
         )}
       />
-      <button
+      <IconButton
         type="button"
-        aria-label="Increase limit"
+        label="Increase limit"
         onClick={() => step(1)}
         disabled={current !== null && current >= MODEL_CALL_LIMIT_MAX}
-        className="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
       >
         <Plus className="size-3" />
-      </button>
+      </IconButton>
     </div>
   )
 }
@@ -1884,18 +1883,18 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {chatLimit.trim() !== "" && (
-              <button
+              <IconButton
                 type="button"
-                aria-label="Use the global limit"
+                size="xs"
+                label="Use the global limit"
                 title="Use the global limit"
                 onClick={() => {
                   setChatLimit("")
                   void saveLimits(globalLimit, "")
                 }}
-                className="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X className="size-3.5" />
-              </button>
+              </IconButton>
             )}
             <LimitStepper
               value={chatLimit}
@@ -2101,19 +2100,18 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                       </div>
                     ) : null}
                     {sectionTabs.map((tab) => (
-                      <button
+                      <RowButton
                         key={tab.id}
                         onClick={() => handleTabChange(tab.id)}
+                        selected={activeTab === tab.id}
                         className={cn(
-                          "flex items-center gap-2 px-2 py-1.5 rounded-md text-base transition-colors text-left",
-                          activeTab === tab.id
-                            ? "bg-background text-foreground"
-                            : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                          "flex items-center gap-2 px-2 py-1.5 text-base",
+                          activeTab === tab.id ? "text-foreground" : "text-muted-foreground"
                         )}
                       >
                         <tab.icon className="size-4" />
                         {tab.label}
-                      </button>
+                      </RowButton>
                     ))}
                   </div>
                 )

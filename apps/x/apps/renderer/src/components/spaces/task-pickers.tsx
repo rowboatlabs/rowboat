@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
@@ -47,8 +47,8 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
     return (
         <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
             <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="sm" aria-label={label} disabled={disabled}
-                    className={cn('h-8 max-w-full justify-between gap-2 px-2 text-sm font-normal', className)}>
+                <Button type="button" variant="outline" aria-label={label} disabled={disabled}
+                    className={cn('max-w-full justify-between', className)}>
                     {value ? (
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                             <MemberAvatar orgId={orgId} avatarUrl={chosen?.avatarUrl} id={value} name={chosen ? memberLabel(chosen) : value} size="sm" agent={chosen?.kind === 'agent'} agentKind={chosen?.agentKind} />
@@ -64,21 +64,21 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
                 </div>
                 <div role="listbox" aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                     {clearLabel !== null && !query.trim() && (
-                        <button type="button" role="option" aria-selected={!value} onClick={() => pick(undefined)}
-                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base text-muted-foreground hover:bg-accent/60', !value && 'bg-accent')}>
+                        <RowButton type="button" role="option" aria-selected={!value} onClick={() => pick(undefined)} selected={!value}
+                            className="flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground">
                             <span className="flex-1">{clearLabel}</span>
                             {!value && <Check className="size-3.5" />}
-                        </button>
+                        </RowButton>
                     )}
                     {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}
                     {candidates.map((m) => (
-                        <button key={m.id} type="button" role="option" aria-selected={m.id === value} onClick={() => pick(m.id)}
-                            className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', m.id === value && 'bg-accent')}>
+                        <RowButton key={m.id} type="button" role="option" aria-selected={m.id === value} onClick={() => pick(m.id)} selected={m.id === value}
+                            className="flex items-center gap-2 px-2 py-1.5 text-base">
                             <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                             <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                             {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                             {m.id === value && <Check className="size-3.5 shrink-0" />}
-                        </button>
+                        </RowButton>
                     ))}
                 </div>
             </PopoverContent>
@@ -131,13 +131,12 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                     <span key={taskRefKey(ref)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-2.5 pr-1 text-sm">
                         {info?.status && <span aria-hidden="true" className="space-task-dot" data-status={info.status} />}
                         {onOpenTask && info?.title
-                            ? <button type="button" className="truncate hover:underline" onClick={() => onOpenTask(ref)}>{title}</button>
+                            ? <TextButton type="button" variant="inherit" className="truncate" onClick={() => onOpenTask(ref)}>{title}</TextButton>
                             : <span className={cn('truncate', !info?.title && 'text-muted-foreground')}>{title}</span>}
                         {!disabled && (
-                            <button type="button" aria-label={`Remove ${title}`} onClick={() => onChange(value.filter((v) => taskRefKey(v) !== taskRefKey(ref)))}
-                                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
-                                <X className="size-3" />
-                            </button>
+                            <IconButton type="button" size="xs" round label={`Remove ${title}`} onClick={() => onChange(value.filter((v) => taskRefKey(v) !== taskRefKey(ref)))}>
+                                <X />
+                            </IconButton>
                         )}
                     </span>
                 )
@@ -146,7 +145,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
             {!disabled && (multiple || value.length === 0) && (
                 <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-sm font-normal text-muted-foreground">
+                        <Button type="button" variant="outline" size="sm" pill>
                             <Plus className="size-3.5" />{addLabel}
                         </Button>
                     </PopoverTrigger>
@@ -159,12 +158,12 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                             {candidates.map((t) => {
                                 const on = chosen.has(taskRefKey({ spaceId: t.spaceId, taskId: t.id }))
                                 return (
-                                    <button key={t.id} type="button" role="option" aria-selected={on} onClick={() => toggle(t)}
-                                        className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}>
+                                    <RowButton key={t.id} type="button" role="option" aria-selected={on} onClick={() => toggle(t)} selected={on}
+                                        className="flex items-center gap-2 px-2 py-1.5 text-base">
                                         <span className="min-w-0 flex-1 truncate">{t.title}</span>
                                         <TaskStatusPill status={t.status} className="h-5 border-0 bg-transparent px-0 text-xs text-muted-foreground" />
                                         {on && <Check className="size-3.5 shrink-0" />}
-                                    </button>
+                                    </RowButton>
                                 )
                             })}
                         </div>

@@ -9,7 +9,7 @@ import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/classic/theme.css'
 import { ChevronLeft, ChevronRight, Loader2, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -303,8 +303,8 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
             <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
                 <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>Today</Button>
                 <div className="flex items-center">
-                    <Button variant="ghost" size="icon" className="size-8" aria-label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></Button>
-                    <Button variant="ghost" size="icon" className="size-8" aria-label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></Button>
+                    <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
                 </div>
                 <h2 aria-live="polite" className="min-w-0 truncate text-lg font-semibold">{title}</h2>
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
@@ -360,9 +360,9 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                             // No thread yet: the first update starts it, with the event's card as its first message.
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
                                 <Input value={update} aria-label="Post an update" placeholder="Post an update…" className="h-8 text-base" onChange={(e) => setUpdate(e.target.value)} />
-                                <Button type="submit" size="icon" className="size-8 shrink-0" aria-label="Post" disabled={!update.trim() || posting}>
+                                <IconButton type="submit" variant="default" size="lg" className="shrink-0" label="Post" disabled={!update.trim() || posting}>
                                     {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                                </Button>
+                                </IconButton>
                             </form>
                         ) : null}
                         {writable && !shown.deletedAt && (

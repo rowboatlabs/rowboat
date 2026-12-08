@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react"
 import { Coffee } from "lucide-react"
+import { IconButton } from "@/components/kit/button"
 import { toast } from "@/components/kit/toast"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/kit/tooltip"
 
 /**
  * Caffeinate (keep-system-awake) toggle for the fixed top-left control
- * cluster, beside New chat. Grey when off, amber with rising steam when on;
- * one click either way. The Settings switch drives the same main-process
- * state and both follow `power:caffeinateChanged`.
+ * cluster, beside New chat. Grey when off; when on, the kit's pressed look
+ * with rising steam (2026-12-08, kit buttons: the standard toggle look
+ * replaced the amber). One click either way. The Settings switch drives the
+ * same main-process state and both follow `power:caffeinateChanged`.
  */
 export function CaffeinateToggle() {
   const [enabled, setEnabled] = useState(false)
@@ -37,7 +39,7 @@ export function CaffeinateToggle() {
       .then((res) => {
         setEnabled(res.enabled)
         // There is no time limit, so say so at the moment of the click —
-        // the amber icon covers the rest of the time it is on.
+        // the pressed, steaming icon covers the rest of the time it is on.
         if (res.enabled) toast.success("Caffeinate on — your Mac won't sleep until you turn this off.")
       })
       .catch(() => {
@@ -48,18 +50,13 @@ export function CaffeinateToggle() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
+        <IconButton
           onClick={toggle}
           aria-pressed={enabled}
-          aria-label={enabled ? "Caffeinate is on — click to turn off" : "Caffeinate — keep your Mac awake"}
-          className={cn(
-            "flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-accent",
-            enabled ? "text-warning hover:text-warning/80" : "text-muted-foreground hover:text-foreground",
-          )}
+          label={enabled ? "Caffeinate is on — click to turn off" : "Caffeinate — keep your Mac awake"}
         >
           <Coffee className={cn("size-[17px]", enabled && "caffeinate-steam")} strokeWidth={1.5} />
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {enabled ? (

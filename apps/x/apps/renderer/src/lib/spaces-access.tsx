@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { spaces } from '@x/shared'
 import { useSpaceMembers } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
+import { Button } from '@/components/kit/button'
 
 // `writable` (2026-10-14, harbor #1186): a member of an archived space keeps
 // reading, read marks and presence, but every write control goes; `member`
@@ -46,9 +47,9 @@ export function JoinSpacePrompt() {
     }
     return <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-base text-muted-foreground">
         <span>Join this space to post</span>
-        <button type="button" onClick={join} disabled={joining} className="rounded-md bg-foreground px-3 py-2 text-background disabled:opacity-50">
+        <Button type="button" size="lg" onClick={join} disabled={joining}>
             {joining ? 'Joining…' : 'Join space'}
-        </button>
+        </Button>
     </div>
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink, FileText, Hash, Loader2, Lock, X } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { IconButton, TextButton } from '@/components/kit/button'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { ChartTag } from '@/components/spaces/chart-canvas'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
@@ -74,10 +75,10 @@ function PositionLink({ position, chart, members, selfId, onOpen, holder: showHo
     const holder = position.holder ? members.get(position.holder) : undefined
     const name = !position.holder ? 'open' : position.holder === selfId ? 'you' : holder ? memberLabel(holder) : position.holder
     return (
-        <button type="button" onClick={() => onOpen(position.id)} className="max-w-full text-left hover:underline focus-visible:underline focus-visible:outline-none">
+        <TextButton variant="inherit" onClick={() => onOpen(position.id)} className="max-w-full">
             <span className="font-medium">{position.title}</span>
             <span className="text-muted-foreground">{showHolder ? ` · ${name}` : ''}{team ? ` · ${team.name}` : ''}</span>
-        </button>
+        </TextButton>
     )
 }
 
@@ -104,9 +105,9 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
             {shown?.content !== undefined && (shown.content.trim()
                 ? <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={shown.content} /></div>
                 : <p className="text-sm text-muted-foreground">The file is empty.</p>)}
-            <button type="button" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex min-h-7 items-center gap-1.5 self-start text-sm font-medium text-[var(--stream-link)] hover:underline">
+            <TextButton variant="stream" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
                 <ExternalLink aria-hidden="true" className="size-3.5" />Open the file
-            </button>
+            </TextButton>
         </div>
     )
 }
@@ -115,7 +116,7 @@ function TaskLine({ task, onOpen }: { task: spaces.Task; onOpen: () => void }) {
     return (
         <li className="flex min-h-7 items-center gap-2 text-sm">
             <span aria-hidden="true" className="space-task-dot" data-status={task.status} />
-            <button type="button" onClick={onOpen} className="min-w-0 truncate text-left hover:underline focus-visible:underline focus-visible:outline-none" title={task.title}>{task.title}</button>
+            <TextButton variant="inherit" onClick={onOpen} className="min-w-0 truncate" title={task.title}>{task.title}</TextButton>
             <span className="ml-auto shrink-0 text-sm text-muted-foreground">{TASK_STATUS_LABEL[task.status]}</span>
         </li>
     )
@@ -170,14 +171,14 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                     </h2>
                     {/* Its team and channel: the nearest named team at or above it, else the default team's channel. */}
                     {channelName && (
-                        <button type="button" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} title={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm text-muted-foreground hover:text-foreground enabled:hover:underline">
+                        <TextButton variant="muted" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} title={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm">
                             <Mark aria-label={team?.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team?.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
                             <span className="truncate">{team ? team.name : channelName}</span>
                             {team && team.spaceName !== team.name && <span className="truncate">in #{team.spaceName}</span>}
-                        </button>
+                        </TextButton>
                     )}
                 </div>
-                <button type="button" aria-label="Close" onClick={onClose} className="-mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-4" /></button>
+                <IconButton label="Close" onClick={onClose} className="-mr-1"><X /></IconButton>
             </header>
 
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 pb-4">

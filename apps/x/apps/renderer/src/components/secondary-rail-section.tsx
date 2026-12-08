@@ -1,4 +1,5 @@
 import type { MouseEventHandler, ReactNode } from 'react'
+import { RowButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 /**
@@ -17,16 +18,15 @@ export function SecondaryRailSectionHeader({ label, collapsed, count, onToggle, 
 }) {
     return (
         <div className="flex h-8 shrink-0 items-center gap-1 pl-3 pr-1.5">
-            <button
-                type="button"
+            <RowButton
                 onClick={onToggle}
                 aria-expanded={!collapsed}
                 title={collapsed ? `Show ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`}
-                className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-semibold text-muted-foreground hover:text-foreground"
+                className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold text-muted-foreground"
             >
                 <span className="truncate">{label}</span>
                 {collapsed && count > 0 && <span className="font-normal tabular-nums">{count}</span>}
-            </button>
+            </RowButton>
             {children}
         </div>
     )

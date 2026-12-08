@@ -4,7 +4,7 @@ import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, 
 import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { SpacesPage } from '@/components/spaces/page-shell'
 import { FileTree } from '@/components/spaces/files-tab'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -74,9 +74,9 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Files options">
-                                <MoreHorizontal className="size-4" />
-                            </Button>
+                            <IconButton size="lg" label="Files options">
+                                <MoreHorizontal />
+                            </IconButton>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={onOpenTrash}>

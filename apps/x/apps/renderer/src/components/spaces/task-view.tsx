@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Briefcase, ExternalLink, Loader2, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
@@ -169,7 +169,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     return (
         <div data-task-view={task.id} className="@container flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-border px-4">
-                <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
+                <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
                 <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
                 {saving && <Loader2 aria-label="Saving" className="size-3.5 animate-spin text-muted-foreground" />}
             </div>
@@ -214,7 +214,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                 {can.cancel && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
-                                            <Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label="More task actions"><MoreHorizontal className="size-4" /></Button>
+                                            <IconButton size="lg" label="More task actions"><MoreHorizontal /></IconButton>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="start">
                                             <DropdownMenuItem onSelect={() => moves.ask('cancel', task)}>Cancel task…</DropdownMenuItem>
@@ -227,7 +227,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         {refused && (
                             <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                                 <span className="min-w-0 [overflow-wrap:anywhere]">{refused}</span>
-                                <button type="button" aria-label="Dismiss" className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setRefused(null)}><X className="size-3.5" /></button>
+                                <IconButton type="button" label="Dismiss" size="xs" className="shrink-0" onClick={() => setRefused(null)}><X className="size-3.5" /></IconButton>
                             </p>
                         )}
 
@@ -263,7 +263,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                 {writable
                                     ? <span className="flex items-center gap-1">
                                         <Input type="date" aria-label="Due" value={task.due ?? ''} className="h-8 w-auto text-sm" onChange={(e) => void write({ due: e.target.value || null })} />
-                                        {task.due && <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Clear the due date" onClick={() => void write({ due: null })}><X className="size-3.5" /></Button>}
+                                        {task.due && <IconButton size="lg" label="Clear the due date" onClick={() => void write({ due: null })}><X className="size-3.5" /></IconButton>}
                                     </span>
                                     : <span className="inline-block pt-1.5 text-sm">{task.due ? day(`${task.due}T12:00:00`) : 'No due date'}</span>}
                             </Field>
@@ -282,7 +282,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         </dl>
 
                         <Section title="Description" action={writable && describing === null && task.description
-                            ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setDescribing(task.description ?? '')}><Pencil className="size-3" />Edit</Button> : undefined}>
+                            ? <Button variant="ghost" size="xs" onClick={() => setDescribing(task.description ?? '')}><Pencil className="size-3" />Edit</Button> : undefined}>
                             {describing !== null ? (
                                 <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void saveDescription() }}>
                                     <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" className="text-base" onChange={(e) => setDescribing(e.target.value)} />
@@ -294,7 +294,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             ) : task.description ? (
                                 <div className={MESSAGE_PROSE}><SpaceMarkdown body={task.description} /></div>
                             ) : writable ? (
-                                <button type="button" className="text-sm text-muted-foreground hover:text-foreground hover:underline" onClick={() => setDescribing('')}>Add a description: what does done look like?</button>
+                                <TextButton className="text-sm" type="button" variant="muted" onClick={() => setDescribing('')}>Add a description: what does done look like?</TextButton>
                             ) : <p className="text-sm text-muted-foreground">No description.</p>}
                         </Section>
 
@@ -305,7 +305,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         )}
 
                         <Section title="Outputs" action={writable && !output
-                            ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setOutput({ title: '', url: '' })}><Plus className="size-3" />Add a link</Button> : undefined}>
+                            ? <Button variant="ghost" size="xs" onClick={() => setOutput({ title: '', url: '' })}><Plus className="size-3" />Add a link</Button> : undefined}>
                             {task.outputs.length === 0 && !output && <p className="text-sm text-muted-foreground">Nothing yet. Outputs are links to what the task produced: a pull request, a file, a page.</p>}
                             {task.outputs.length > 0 && (
                                 <ul aria-label="Outputs" className="flex flex-col">
@@ -314,8 +314,8 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                             <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="min-w-0 truncate font-medium text-[var(--stream-link)] hover:underline">{o.title}</a>
                                             {writable && (
-                                                <button type="button" aria-label={`Remove ${o.title}`} className="ml-auto shrink-0 rounded-xs p-1 text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-                                                    onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X className="size-3.5" /></button>
+                                                <IconButton type="button" label={`Remove ${o.title}`} variant="destructive-ghost" size="sm" className="ml-auto shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                                                    onClick={() => void write({ outputs: task.outputs.filter((_, i) => i !== at) })}><X /></IconButton>
                                             )}
                                         </li>
                                     ))}
@@ -332,14 +332,14 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         </Section>
 
                         <Section title="Tasks that are part of this" action={writable
-                            ? <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setAddingPart(true)}><Plus className="size-3" />Add a task</Button> : undefined}>
+                            ? <Button variant="ghost" size="xs" onClick={() => setAddingPart(true)}><Plus className="size-3" />Add a task</Button> : undefined}>
                             {children.length === 0
                                 ? <p className="text-sm text-muted-foreground">None.</p>
                                 : (
                                     <ul aria-label="Tasks that are part of this" className="flex flex-col">
                                         {children.map((child) => (
                                             <li key={taskRefKey(child)} className="flex min-h-8 items-center gap-2 text-sm">
-                                                <button type="button" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpenTask(child)}>{child.title ?? 'A task you can’t see'}</button>
+                                                <TextButton type="button" variant="inherit" className="min-w-0 truncate font-medium" onClick={() => onOpenTask(child)}>{child.title ?? 'A task you can’t see'}</TextButton>
                                                 {child.status && <TaskStatusPill status={child.status} className="ml-auto h-5 text-xs" />}
                                             </li>
                                         ))}

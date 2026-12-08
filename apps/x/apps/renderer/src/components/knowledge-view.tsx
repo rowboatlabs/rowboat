@@ -23,6 +23,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/kit/context-menu'
 import { Input } from '@/components/kit/input'
+import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
@@ -335,14 +336,13 @@ function QuickAction({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-base text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
     >
-      <Icon className="size-4" />
+      <Icon />
       <span>{label}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -423,16 +423,15 @@ function FolderCard({
               {peek.map((n) => (
                 <span key={n.path}>
                   <span className="text-muted-foreground/40">{' · '}</span>
-                  <button
-                    type="button"
+                  <TextButton
+                    variant="inherit"
                     onClick={(e) => {
                       e.stopPropagation()
                       onOpenNote(n.path)
                     }}
-                    className="transition-colors hover:text-foreground hover:underline"
                   >
                     {displayName(n)}
-                  </button>
+                  </TextButton>
                 </span>
               ))}
             </span>
@@ -494,26 +493,25 @@ function FolderDetail({
   return (
     <>
       <div className="mb-4 flex min-w-0 items-center gap-1.5 text-base">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => onNavigate(null)}
-          className="rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           Brain
-        </button>
+        </Button>
         {crumbs.map((c, i) => (
           <span key={c.path} className="flex min-w-0 items-center gap-1.5">
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
             {i === crumbs.length - 1 ? (
               <span className="truncate font-medium text-foreground">{c.name}</span>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => onNavigate(c.path)}
-                className="truncate rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="min-w-0 shrink"
               >
-                {c.name}
-              </button>
+                <span className="truncate">{c.name}</span>
+              </Button>
             )}
           </span>
         ))}

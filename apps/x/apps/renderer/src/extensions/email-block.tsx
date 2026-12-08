@@ -4,6 +4,7 @@ import { X, ExternalLink, Copy, Check, MessageSquare, ChevronDown } from 'lucide
 import { blocks } from '@x/shared'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '@/contexts/theme-context'
+import { Button, IconButton } from '@/components/kit/button'
 
 // --- Helpers ---
 
@@ -150,23 +151,25 @@ function EmailExpandedBody({
       {!hasDraft && (
         <div className="email-gmail-reply-row">
           {gmailUrl && (
-            <button
-              className="email-gmail-btn"
+            <Button
+              variant="outline"
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); window.open(gmailUrl, '_blank') }}
             >
               <ExternalLink size={13} />
               Open in Gmail
-            </button>
+            </Button>
           )}
-          <button
-            className="email-gmail-btn email-gmail-btn-primary email-gmail-reply-row-end"
+          <Button
+            size="sm"
+            className="ml-auto"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); draftWithAssistant() }}
           >
             <MessageSquare size={13} />
             Draft with Rowboat
-          </button>
+          </Button>
         </div>
       )}
 
@@ -188,31 +191,33 @@ function EmailExpandedBody({
             rows={3}
           />
           <div className="email-gmail-compose-footer">
-            <button
-              className="email-gmail-btn email-gmail-btn-primary"
+            <Button
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); draftWithAssistant() }}
             >
               <MessageSquare size={13} />
               {hasDraft ? 'Refine with Rowboat' : 'Draft with Rowboat'}
-            </button>
-            <button
-              className="email-gmail-btn"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); copyDraft() }}
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
               {copied ? 'Copied!' : 'Copy draft'}
-            </button>
+            </Button>
             {gmailUrl && (
-              <button
-                className="email-gmail-btn"
+              <Button
+                variant="outline"
+                size="sm"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); window.open(gmailUrl, '_blank') }}
               >
                 <ExternalLink size={13} />
                 Open in Gmail
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -249,7 +254,7 @@ function EmailsBlockView({ node, deleteNode }: {
   return (
     <NodeViewWrapper className="email-block-wrapper" data-type="emails-block">
       <div className="email-block-card email-inbox-card" onMouseDown={(e) => e.stopPropagation()}>
-        <button className="email-block-delete" onClick={deleteNode} aria-label="Remove block"><X size={14} /></button>
+        <IconButton label="Remove block" variant="destructive-ghost" size="sm" className="email-block-delete" onClick={deleteNode}><X size={14} /></IconButton>
 
         {config.title && (
           <div className="email-inbox-title">{config.title}</div>
@@ -396,7 +401,7 @@ function EmailBlockView({ node, deleteNode, updateAttributes }: {
   return (
     <NodeViewWrapper className="email-block-wrapper" data-type="email-block">
       <div className="email-block-card" onMouseDown={(e) => e.stopPropagation()}>
-        <button className="email-block-delete" onClick={deleteNode} aria-label="Delete email block"><X size={14} /></button>
+        <IconButton label="Delete email block" variant="destructive-ghost" size="sm" className="email-block-delete" onClick={deleteNode}><X size={14} /></IconButton>
 
         <div
           className={`email-gmail-row${expanded ? ' email-gmail-row-expanded' : ''}`}

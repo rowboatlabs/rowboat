@@ -53,6 +53,45 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // One button family (2026-12-08, "standardise button look and feel" in
+    // rowboat): a button takes its look from its variant and size, and
+    // className carries layout only. Pressable is the exception, and each one
+    // says why in a comment just above it.
+    it('draws every button from the kit, and lets className carry layout only', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|size-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black)|hover:|focus)/
+        const ROW_LAYOUT = /^(?:h-|p[xytrbl]?-|font-|text-(?:2xs|xs|sm|base|lg|xl|foreground|muted-foreground|ink-secondary))/
+        const TEXT_INLINE = /^(?:font-|text-(?:2xs|xs|sm|base|lg|xl))/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, (prefixes) => /(?:^|:)hover:/.test(prefixes) ? 'hover:' : '')
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const out: string[] = []
+                for (const m of text.matchAll(/<button[\s>]/g)) out.push(`${file}:${at(m.index!)}  a raw <button> (use Button, IconButton, TextButton, RowButton or Pressable from @/components/kit/button)`)
+                for (const m of text.matchAll(/<(Button|IconButton|TextButton|RowButton|Pressable)\b((?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
+                    const [, kind, attrs] = m
+                    const line = at(m.index!)
+                    if (kind === 'Pressable') {
+                        if (!lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) out.push(`${file}:${line}  a Pressable without an "Exception: why" comment just above it`)
+                        continue
+                    }
+                    const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs!)?.[1] ?? ''
+                    const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
+                    for (const c of literals.split(/\s+/).filter(Boolean)) {
+                        const u = utility(c)
+                        if (kind === 'RowButton' && ROW_LAYOUT.test(u)) continue
+                        if (kind === 'TextButton' && TEXT_INLINE.test(u)) continue
+                        if (LOOK.test(u)) out.push(`${file}:${line}  ${kind} restyled through className: ${c} (choose a variant or size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()

@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, BarChart3, Bug, ChevronDown, MessageSquare, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { TokenUsageDialog } from '@/components/token-usage-menu'
@@ -94,18 +94,19 @@ export function ChatHeader({
       {hasHistory ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               ref={(el) => { titleRef.current = el }}
               type="button"
+              variant="ghost"
               // Hugs the title (2026-10-22): stretched across the bar, its hover
               // lit the whole header once the header became the top bar.
-              className="titlebar-no-drag flex h-8 min-w-0 max-w-full shrink items-center gap-2 rounded-md px-2.5 text-base font-medium text-foreground outline-none hover:bg-accent/60"
+              className="titlebar-no-drag min-w-0 max-w-full shrink"
               aria-label="Chat history"
             >
               <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{activeTitle}</span>
               <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
             {recentRuns.length > 0 && (
@@ -145,15 +146,14 @@ export function ChatHeader({
       <span className="min-w-2 flex-1" aria-hidden="true" />
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
+          <IconButton
+            size="lg"
             onClick={onNewChatTab}
-            className="titlebar-no-drag my-1 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label="New chat"
+            className="titlebar-no-drag my-1 shrink-0"
+            label="New chat"
           >
             <Plus className="size-5" />
-          </Button>
+          </IconButton>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="flex items-center gap-2">New chat <Keys keys={SHORTCUTS.newChat} tone="dark" /></TooltipContent>
       </Tooltip>
@@ -161,14 +161,13 @@ export function ChatHeader({
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="titlebar-no-drag my-1 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                aria-label="Chat options"
+              <IconButton
+                size="lg"
+                className="titlebar-no-drag my-1 shrink-0"
+                label="Chat options"
               >
                 <MoreHorizontal className="size-5" />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="bottom">Chat options</TooltipContent>

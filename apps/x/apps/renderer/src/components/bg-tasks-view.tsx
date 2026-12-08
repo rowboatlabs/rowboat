@@ -7,7 +7,7 @@ import {
     Code2, FolderOpen, LayoutTemplate, MoreVertical,
 } from 'lucide-react'
 import type { BackgroundTask, BackgroundTaskSummary, Triggers } from '@x/shared/dist/background-task.js'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -142,27 +142,29 @@ function TriggersEditor({
                                 placeholder="0 * * * *"
                                 className="h-7 max-w-[160px] font-mono text-sm"
                             />
-                            <button
+                            <IconButton
                                 type="button"
+                                size="sm"
                                 onClick={() => updateTriggers({ cronExpr: undefined })}
-                                className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                                aria-label="Remove cron"
+                                label="Remove cron"
                             >
                                 <X className="size-3" />
-                            </button>
+                            </IconButton>
                         </div>
                         {triggers.cronExpr && (
                             <div className="text-xs text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
                         )}
                     </div>
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => updateTriggers({ cronExpr: '0 * * * *' })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Cron
-                    </button>
+                        <Plus /> Cron
+                    </Button>
                 )}
             </div>
 
@@ -195,37 +197,41 @@ function TriggersEditor({
                                     placeholder="12:00"
                                     className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
                                 />
-                                <button
+                                <IconButton
                                     type="button"
+                                    size="sm"
                                     onClick={() => {
                                         const next = (triggers.windows ?? []).filter((_, i) => i !== idx)
                                         updateTriggers({ windows: next.length === 0 ? undefined : next })
                                     }}
-                                    className="ml-auto inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                                    aria-label="Remove window"
+                                    className="ml-auto"
+                                    label="Remove window"
                                 >
                                     <X className="size-3" />
-                                </button>
+                                </IconButton>
                             </div>
                         ))}
-                        <button
+                        <Button
                             type="button"
+                            variant="ghost"
+                            size="xs"
                             onClick={() => updateTriggers({
                                 windows: [...(triggers.windows ?? []), { startTime: '13:00', endTime: '15:00' }],
                             })}
-                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         >
-                            <Plus className="size-3" /> Window
-                        </button>
+                            <Plus /> Window
+                        </Button>
                     </div>
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => updateTriggers({ windows: [{ startTime: '09:00', endTime: '12:00' }] })}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Window
-                    </button>
+                        <Plus /> Window
+                    </Button>
                 )}
             </div>
 
@@ -245,48 +251,53 @@ function TriggersEditor({
                                 className="text-sm"
                             />
                             <div className="flex items-center gap-2">
-                                <button
+                                <Button
                                     type="button"
+                                    variant="outline"
+                                    size="xs"
                                     onClick={() => setEditingEvents(false)}
-                                    className="text-xs font-medium text-foreground hover:underline"
                                 >
                                     Done
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                     type="button"
+                                    variant="destructive-ghost"
+                                    size="xs"
                                     onClick={() => {
                                         updateTriggers({ eventMatchCriteria: undefined })
                                         setEditingEvents(false)
                                     }}
-                                    className="text-xs text-muted-foreground hover:text-destructive"
                                 >
                                     Remove
-                                </button>
+                                </Button>
                             </div>
                         </div>
                     ) : (
                         <div className="text-sm leading-relaxed text-foreground/85">
                             {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
-                            <button
+                            <TextButton
                                 type="button"
+                                variant="muted"
                                 onClick={() => setEditingEvents(true)}
-                                className="ml-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                                className="ml-1"
                             >
                                 {triggers.eventMatchCriteria ? 'Edit rule →' : 'Add →'}
-                            </button>
+                            </TextButton>
                         </div>
                     )
                 ) : (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => {
                             updateTriggers({ eventMatchCriteria: '' })
                             setEditingEvents(true)
                         }}
-                        className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        className="mt-0.5"
                     >
-                        <Plus className="size-3" /> Event rule
-                    </button>
+                        <Plus /> Event rule
+                    </Button>
                 )}
             </div>
         </div>
@@ -444,27 +455,27 @@ function NewTaskDialog({
             >
                 <div className="mb-4 flex items-center justify-between">
                     <h2 className="text-lg font-semibold">New background task</h2>
-                    <button
+                    <IconButton
                         type="button"
                         onClick={onClose}
-                        className="inline-flex size-7 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                        label="Close"
                     >
-                        <X className="size-4" />
-                    </button>
+                        <X />
+                    </IconButton>
                 </div>
 
                 {(mode === 'describe' || mode === 'manual') && (
-                    <button
+                    <RowButton
                         type="button"
                         onClick={() => setMode('templates')}
-                        className="mb-4 flex w-full items-center justify-between gap-2 rounded-md border border-dashed bg-muted/40 px-3 py-2 text-left text-sm hover:border-solid hover:bg-accent"
+                        className="mb-4 flex items-center justify-between gap-2 px-3 py-2 text-sm"
                     >
                         <span className="flex items-center gap-2">
                             <LayoutTemplate className="size-4 shrink-0 text-muted-foreground" />
                             <span className="font-medium">View available templates</span>
                         </span>
                         <ChevronRight className="size-4 text-muted-foreground" />
-                    </button>
+                    </RowButton>
                 )}
 
                 {mode === 'templates' ? (
@@ -479,29 +490,30 @@ function NewTaskDialog({
                                     onSelect: enterCodingMode,
                                 },
                             ].map(preset => (
-                                <button
+                                <RowButton
                                     key={preset.id}
                                     type="button"
                                     onClick={preset.onSelect}
-                                    className="flex w-full items-start gap-2.5 rounded-md border bg-muted/40 px-3 py-2.5 text-left hover:border-foreground/30 hover:bg-accent"
+                                    className="flex items-start gap-2.5 px-3 py-2.5"
                                 >
                                     <preset.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-medium">{preset.title}</span>
                                         <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{preset.description}</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             ))}
                         </div>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
-                            </button>
+                            </Button>
                             <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
                         </div>
                     </>
@@ -516,7 +528,7 @@ function NewTaskDialog({
                                             <FolderOpen className="size-4 text-muted-foreground" />
                                             <span className="font-medium">{projectName}</span>
                                         </span>
-                                        <button type="button" onClick={pickRepo} className="text-xs text-muted-foreground hover:text-foreground" disabled={addingProject}>Change</button>
+                                        <Button type="button" variant="ghost" size="xs" onClick={pickRepo} disabled={addingProject}>Change</Button>
                                     </div>
                                 ) : (
                                     <Button variant="outline" size="sm" onClick={pickRepo} disabled={addingProject}>
@@ -546,13 +558,14 @@ function NewTaskDialog({
                         </div>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode(copilotEnabled ? 'describe' : 'manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 ← Back
-                            </button>
+                            </Button>
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitCoding} disabled={!canSubmitCoding}>
@@ -585,13 +598,14 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                         </p>
 
                         <div className="mt-5 flex items-center justify-between gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => setMode('manual')}
-                                className="text-xs text-muted-foreground hover:text-foreground"
                             >
                                 Configure manually →
-                            </button>
+                            </Button>
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitDescribe} disabled={!canSubmitDescribe}>
@@ -636,13 +650,14 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
 
                         <div className="mt-5 flex items-center justify-between gap-2">
                             {copilotEnabled ? (
-                                <button
+                                <Button
                                     type="button"
+                                    variant="ghost"
+                                    size="sm"
                                     onClick={() => setMode('describe')}
-                                    className="text-xs text-muted-foreground hover:text-foreground"
                                 >
                                     ← Describe instead
-                                </button>
+                                </Button>
                             ) : <span />}
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
@@ -675,20 +690,17 @@ function TabButton({
     children: React.ReactNode
 }) {
     return (
-        <button
+        <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onClick}
             disabled={disabled}
-            className={`relative px-3 py-2.5 text-sm font-medium transition-colors ${
-                active
-                    ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-foreground'
-                    : disabled
-                        ? 'text-muted-foreground/50 cursor-not-allowed'
-                        : 'text-muted-foreground hover:text-foreground'
-            }`}
+            aria-pressed={active}
+            className="my-1.5"
         >
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -761,14 +773,16 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
     return (
         <div className="relative flex-1 overflow-hidden bg-background">
             {!isEmpty && !loading && (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => setViewSource(v => !v)}
-                    className="absolute right-4 top-3 z-10 rounded-md bg-background/70 px-2 py-0.5 text-xs text-muted-foreground backdrop-blur hover:bg-accent hover:text-foreground"
+                    className="absolute right-4 top-3 z-10"
                     aria-label={viewSource ? 'Show rendered output' : 'Show source'}
                 >
                     {viewSource ? 'Rendered' : 'Source'}
-                </button>
+                </Button>
             )}
 
             {showHtml ? (
@@ -866,13 +880,14 @@ function InstructionsBlock({
         <div>
             <div className="mb-2 flex items-center justify-between">
                 <div className="text-sm text-muted-foreground">Instructions</div>
-                <button
+                <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => setEditing(true)}
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                 >
-                    <Pencil className="size-3" /> Edit
-                </button>
+                    <Pencil /> Edit
+                </Button>
             </div>
             {draft.instructions.trim() ? (
                 <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
@@ -937,15 +952,15 @@ function SetupTab({
             </SectionRegion>
 
             <div className="border-b border-border px-4 py-3">
-                <button
+                <RowButton
                     type="button"
                     onClick={() => setShowAdvanced(!showAdvanced)}
-                    className="flex w-full items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+                    className="-mx-1.5 flex w-auto items-center gap-1.5 px-1.5 py-1 text-sm text-muted-foreground"
                     aria-expanded={showAdvanced}
                 >
                     {showAdvanced ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                     Advanced
-                </button>
+                </RowButton>
                 {showAdvanced && (
                     <div className="mt-3">
                         <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-sm">
@@ -973,13 +988,14 @@ function SetupTab({
                                     </div>
                                 </div>
                             ) : (
-                                <button
+                                <Button
                                     type="button"
+                                    variant="destructive-ghost"
+                                    size="sm"
                                     onClick={() => setConfirmingDelete(true)}
-                                    className="text-sm font-medium text-destructive hover:underline"
                                 >
                                     Delete task →
-                                </button>
+                                </Button>
                             )}
                         </div>
                     </div>
@@ -1090,11 +1106,11 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                         const inFlight = row.runId === currentInFlightRunId
                         const isError = !!row.error
                         return (
-                            <button
+                            <RowButton
                                 key={row.runId}
                                 type="button"
                                 onClick={() => setSelectedRunId(row.runId)}
-                                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/30"
+                                className="flex items-center gap-3 px-4 py-2.5"
                             >
                                 <div className={`size-1.5 shrink-0 rounded-full ${
                                     inFlight ? 'bg-progress animate-pulse'
@@ -1123,7 +1139,7 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
                                     )}
                                 </div>
                                 <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                            </button>
+                            </RowButton>
                         )
                     })}
                 </div>
@@ -1151,14 +1167,14 @@ function RunTranscriptView({
     return (
         <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-                <button
+                <IconButton
                     type="button"
+                    size="sm"
                     onClick={onBack}
-                    className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Back to runs"
+                    label="Back to runs"
                 >
-                    <ChevronLeft className="size-3.5" />
-                </button>
+                    <ChevronLeft />
+                </IconButton>
                 <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs text-muted-foreground">
                         {summary?.createdAt ? formatRunAt(summary.createdAt) : runId}
@@ -1303,15 +1319,14 @@ function ControlSidebar({
                     disabled={saving}
                     aria-label="Active"
                 />
-                <button
+                <IconButton
                     type="button"
                     onClick={onCollapse}
-                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Hide sidebar"
+                    label="Hide sidebar"
                     title="Hide sidebar"
                 >
-                    <PanelRightClose className="size-4" />
-                </button>
+                    <PanelRightClose />
+                </IconButton>
             </div>
 
             {/* Status strip */}
@@ -1555,26 +1570,26 @@ function TaskDetail({
         <div className="flex h-full flex-col overflow-hidden">
             {/* Top bar — back to list, sidebar toggle when collapsed */}
             <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
-                <button
+                <IconButton
                     type="button"
                     onClick={onBack}
-                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                    aria-label="Back to background tasks"
+                    label="Back to background tasks"
                 >
-                    <ChevronLeft className="size-4" />
-                </button>
+                    <ChevronLeft />
+                </IconButton>
                 <span className="truncate text-base font-medium text-muted-foreground">Background tasks</span>
                 <span className="ml-auto" />
                 {!sidebarOpen && (
-                    <button
+                    <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setSidebarOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-sm text-foreground hover:bg-accent hover:text-foreground"
                         aria-label="Show sidebar"
                     >
-                        <PanelRightOpen className="size-3.5" />
+                        <PanelRightOpen />
                         <span>Show details</span>
-                    </button>
+                    </Button>
                 )}
             </div>
 
@@ -1957,7 +1972,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                 >
                                                     <td className="px-4 py-3 align-top">
                                                         <div className="flex min-w-0 flex-col gap-1">
-                                                            <div className="flex items-center gap-1.5">
+                                                            <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
                                                                 {hasError && (
                                                                     <AlertCircle
                                                                         className="size-3.5 shrink-0 text-warning"
@@ -1966,14 +1981,15 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                         <title>Last run failed: {task.lastRunError}</title>
                                                                     </AlertCircle>
                                                                 )}
-                                                                <button
+                                                                <TextButton
                                                                     type="button"
+                                                                    variant="inherit"
                                                                     onClick={() => setSelectedSlug(task.slug)}
-                                                                    className="truncate text-left text-base font-medium text-foreground hover:text-primary"
+                                                                    className="truncate"
                                                                     title={task.name}
                                                                 >
                                                                     {task.name}
-                                                                </button>
+                                                                </TextButton>
                                                             </div>
                                                             <div className="truncate font-mono text-xs text-muted-foreground">
                                                                 {task.slug}
@@ -2005,10 +2021,9 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                 </span>
                                                                 <Button
                                                                     variant="destructive"
-                                                                    size="sm"
+                                                                    size="xs"
                                                                     onClick={() => handleStop(task.slug)}
                                                                     disabled={isStopping}
-                                                                    className="h-auto gap-1.5 rounded-md px-2 py-0.5 text-sm font-medium"
                                                                 >
                                                                     {isStopping ? <Loader2 className="size-3 animate-spin" /> : <Square className="size-3" />}
                                                                     Stop
@@ -2033,13 +2048,12 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                     <td className="px-2 py-3">
                                                         <DropdownMenu>
                                                             <DropdownMenuTrigger asChild>
-                                                                <button
+                                                                <IconButton
                                                                     type="button"
-                                                                    className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                                                                    aria-label={`Options for ${task.name}`}
+                                                                    label={`Options for ${task.name}`}
                                                                 >
-                                                                    <MoreVertical className="size-4" />
-                                                                </button>
+                                                                    <MoreVertical />
+                                                                </IconButton>
                                                             </DropdownMenuTrigger>
                                                             <DropdownMenuContent align="end" className="w-44">
                                                                 <BgTaskMenuItems {...menuProps} />

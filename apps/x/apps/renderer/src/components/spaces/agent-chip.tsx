@@ -6,9 +6,9 @@ import { ModelSelector, type ReasoningEffortLevel } from '@/components/model-sel
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
 import { useSpaceRefs } from '@/components/spaces/space-nav'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { AgentPicksContext, type AgentPicks } from '@/components/spaces/agent-picks'
 import { useAgentCapabilities, useAgentOptionDefaults } from '@/hooks/use-space-invocations'
-import { cn } from '@/lib/utils'
 
 // An agent's options on its own chip (2026-12-05, "steering with claude on
 // replicas" in Main; replaces the strip under the box, which wrapped badly
@@ -52,7 +52,8 @@ function useOffer(agentId: string) {
 
 interface CaretProps {
     agentId: string
-    className?: string
+    /** On the line above the box, a small icon button; else the right half of the mention's pill in the composer. */
+    inline?: boolean
     /** Where focus goes once the options close (the editor, for a caret inside it); else back to the caret. */
     onDone?: () => void
 }
@@ -63,7 +64,7 @@ export function AgentOptionsCaret(props: CaretProps) {
     return picks ? <Caret {...props} picks={picks} /> : null
 }
 
-function Caret({ agentId, className = 'composer-mention-caret', onDone, picks }: CaretProps & { picks: AgentPicks }) {
+function Caret({ agentId, inline = false, onDone, picks }: CaretProps & { picks: AgentPicks }) {
     const offer = useOffer(agentId)
     const names = useMemberNames()
     const [open, setOpen] = useState(false)
@@ -78,10 +79,18 @@ function Caret({ agentId, className = 'composer-mention-caret', onDone, picks }:
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <button type="button" className={className} aria-label={`${name}'s options`} title={summary} data-changed={changed || undefined}>
-                    {changed && <span className="composer-mention-dot pointer-events-none" aria-hidden />}
-                    <ChevronDown className="pointer-events-none size-3" aria-hidden />
-                </button>
+                {inline ? (
+                    <IconButton label={`${name}'s options`} size="xs" title={summary} data-changed={changed || undefined}>
+                        {changed && <span className="composer-mention-dot pointer-events-none" aria-hidden />}
+                        <ChevronDown className="pointer-events-none size-3" aria-hidden />
+                    </IconButton>
+                ) : (
+                    // Exception (kit/button): the right half of the agent's mention pill, drawn in the composer's text.
+                    <Pressable className="composer-mention-caret" aria-label={`${name}'s options`} title={summary} data-changed={changed || undefined}>
+                        {changed && <span className="composer-mention-dot pointer-events-none" aria-hidden />}
+                        <ChevronDown className="pointer-events-none size-3" aria-hidden />
+                    </Pressable>
+                )}
             </PopoverTrigger>
             <PopoverContent
                 align="start"
@@ -150,18 +159,17 @@ function AgentOptionsPanel({ agentId, name, options, usual, picked, picks }: {
                     if (option.type === 'toggle') {
                         const on = current(option.key) === true
                         return (
-                            <button
+                            <Button
                                 key={option.key}
-                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                pill
                                 aria-pressed={on}
                                 onClick={() => setMany({ [option.key]: !on })}
-                                className={cn(
-                                    'flex h-7 w-fit items-center rounded-full px-2.5 text-sm font-medium transition-colors',
-                                    on ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                                )}
+                                className="w-fit"
                             >
                                 {option.label}
-                            </button>
+                            </Button>
                         )
                     }
                     if (option.key === 'model' && model) {
@@ -198,9 +206,9 @@ function AgentOptionsPanel({ agentId, name, options, usual, picked, picks }: {
                 })}
             </div>
             {changed && (
-                <button type="button" onClick={() => setMany(Object.fromEntries(Object.keys(picked).map((k) => [k, undefined])))} className="w-fit text-sm text-muted-foreground hover:text-foreground hover:underline">
+                <TextButton variant="muted" onClick={() => setMany(Object.fromEntries(Object.keys(picked).map((k) => [k, undefined])))} className="w-fit text-sm">
                     Back to the usual settings
-                </button>
+                </TextButton>
             )}
         </div>
     )

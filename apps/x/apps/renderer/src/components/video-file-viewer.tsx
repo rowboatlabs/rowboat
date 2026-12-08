@@ -1,6 +1,7 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useState } from 'react'
 import { ExternalLinkIcon, FileVideoIcon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 interface VideoFileViewerProps {
   path: string
@@ -26,16 +27,16 @@ export function VideoFileViewer({ path }: VideoFileViewerProps) {
         <p className="max-w-md text-sm">
           The codec or container format isn&apos;t supported by Chromium (e.g. WMV, AVI, or some MKV files).
         </p>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }

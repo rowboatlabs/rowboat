@@ -13,7 +13,7 @@ import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
-import { Button } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
 import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
@@ -221,7 +221,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
                     ? <SpacesEmpty icon={<MessagesSquare />} title="No named threads yet">Give a thread a title from its ⋯ menu, or type /discussion in a reply, and it shows up here.</SpacesEmpty>
                     : participants.length
                         ? <SpacesEmpty icon={<Users />} title={`No threads with ${chosenNames}`}>
-                            Threads {chosenNames} started or replied to show up here. <button type="button" className="underline" onClick={() => setParticipants([])}>Show everyone</button>
+                            Threads {chosenNames} started or replied to show up here. <TextButton type="button" variant="stream" onClick={() => setParticipants([])}>Show everyone</TextButton>
                         </SpacesEmpty>
                     : filter === 'mine'
                         ? <SpacesEmpty icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</SpacesEmpty>

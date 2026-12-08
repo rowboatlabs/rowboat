@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphone
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
@@ -96,7 +96,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
                             <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
-                        </form> : <button type="button" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 pr-12 text-left"
+                        </form> : <RowButton type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 pr-12"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
                             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -113,10 +113,10 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
                             <UnreadBadge badge={item.badge} direct={item.direct} />
-                        </button>}
+                        </RowButton>}
                         {!editing && <DropdownMenu>
-                            <DropdownMenuTrigger asChild><button type="button" aria-label={`Options for ${title}`} disabled={pendingKey === key}
-                                className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
+                            <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pendingKey === key}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></IconButton></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
                                 {!topic && root && <>
@@ -220,7 +220,7 @@ function PickFilter({ chosen, options, onChange, label, summary, everyone, every
     return <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="ghost" aria-label={label}
-                className={cn('h-8 gap-1.5 px-2.5 text-sm', chosen.length ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
+                aria-pressed={chosen.length > 0}>
                 {chosen.length ? chosenFaces : everyoneIcon}
                 {summary}
                 <ChevronDown className="size-3.5 opacity-60" />

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { formatFeedTime } from '@/lib/spaces-presentation'
 import { SearchField } from '@/components/kit/search-field'
+import { RowButton } from '@/components/kit/button'
 
 // "Pick a thread" on a held stream verdict (2026-09-23): the same candidates
 // Auto sees, newest activity first, for the person to choose from when Jev
@@ -43,15 +44,15 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
                 <div className="-mx-2 max-h-80 overflow-y-auto">
                     {shown.length === 0 && <div className="px-3 py-6 text-center text-base text-muted-foreground">Nothing matches</div>}
                     {shown.map((r) => (
-                        <button
+                        <RowButton
                             key={r.id}
                             type="button"
                             onClick={() => onPick(r.id)}
-                            className="flex w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left hover:bg-accent/60"
+                            className="flex flex-col items-start gap-0.5 px-3 py-2"
                         >
                             <span className="w-full truncate text-base">{r.label}</span>
                             <span className="text-sm text-muted-foreground">{r.sub}</span>
-                        </button>
+                        </RowButton>
                     ))}
                 </div>
             </DialogContent>

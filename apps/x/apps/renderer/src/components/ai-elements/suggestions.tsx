@@ -1,4 +1,5 @@
 import { Mail, Calendar, FolderOpen, FileText, Presentation } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 export interface Suggestion {
@@ -61,21 +62,15 @@ export function Suggestions({
       className
     )}>
       {suggestions.map((suggestion) => (
-        <button
+        <Button
           key={suggestion.id}
+          variant="outline"
+          pill
           onClick={() => onSelect(suggestion.prompt)}
-          className={cn(
-            'inline-flex items-center gap-2 px-3 py-1.5 rounded-full',
-            'text-base text-muted-foreground',
-            'border border-border bg-background',
-            'hover:bg-muted hover:text-foreground hover:border-muted-foreground/30',
-            'transition-colors duration-150',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          )}
         >
           {suggestion.icon}
           <span>{suggestion.label}</span>
-        </button>
+        </Button>
       ))}
     </div>
   )

@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState, type MutableRefObject } from 'react'
 import { Plus, SmilePlus, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
@@ -104,13 +104,15 @@ export function PollDialog({ onClose, onSubmit }: {
                         {answers.map((answer, i) => (
                             <div key={i} className="flex items-center gap-1.5">
                                 <EmojiPickerPopover onPick={(emoji) => setAnswer(i, { emoji })}>
-                                    <button
+                                    <IconButton
                                         type="button"
+                                        variant="outline"
+                                        size="lg"
+                                        label={answer.emoji ? 'Change emoji' : 'Add emoji'}
                                         title={answer.emoji ? 'Change emoji' : 'Add emoji'}
-                                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"
                                     >
-                                        {answer.emoji ? <span className="text-lg leading-none">{answer.emoji}</span> : <SmilePlus className="size-4" />}
-                                    </button>
+                                        {answer.emoji ? <span className="text-lg leading-none">{answer.emoji}</span> : <SmilePlus />}
+                                    </IconButton>
                                 </EmojiPickerPopover>
                                 <Input
                                     value={answer.text}
@@ -119,25 +121,28 @@ export function PollDialog({ onClose, onSubmit }: {
                                     placeholder={`Answer ${i + 1}`}
                                 />
                                 {answers.length > 2 && (
-                                    <button
+                                    <IconButton
                                         type="button"
+                                        size="lg"
+                                        label="Remove answer"
                                         title="Remove answer"
                                         onClick={() => removeAnswer(i)}
-                                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                                     >
-                                        <X className="size-4" />
-                                    </button>
+                                        <X />
+                                    </IconButton>
                                 )}
                             </div>
                         ))}
                         {answers.length < POLL_MAX_ANSWERS && (
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => setAnswers((prev) => [...prev, { text: '' }])}
-                                className="inline-flex items-center gap-1.5 self-start rounded-md px-1.5 py-1 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                                className="self-start"
                             >
                                 <Plus className="size-3.5" /> Add answer
-                            </button>
+                            </Button>
                         )}
                     </div>
                     <div className="flex items-center gap-4">

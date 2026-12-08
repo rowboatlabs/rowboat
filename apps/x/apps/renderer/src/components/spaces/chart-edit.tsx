@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import { spaces } from '@x/shared'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -51,8 +52,6 @@ export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archive
         case 'run': return drag.kind === 'member' && !archived.has(target.reportsTo)
     }
 }
-
-const MENU_BUTTON = 'flex size-5 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
 
 export interface ChartEditing {
     org: OrgWithSpaces
@@ -159,7 +158,7 @@ export function useChartEditing(o: ChartEditing): {
         return (
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label={`Options for ${position.title}`} className={MENU_BUTTON}><MoreHorizontal className="size-3.5" /></button>
+                    <IconButton type="button" size="xs" label={`Options for ${position.title}`}><MoreHorizontal className="size-3.5" /></IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="min-w-44" onCloseAutoFocus={menuClosed}>
                     <DropdownMenuItem onSelect={() => renameAfterMenu(position.id)}>Rename</DropdownMenuItem>

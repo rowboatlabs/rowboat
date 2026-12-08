@@ -164,7 +164,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                 {layout === 'list' && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm" aria-label="Status" className="h-8 gap-1.5 px-3 text-sm font-normal">{statusLabel}<ChevronDown className="size-3.5 text-muted-foreground" /></Button>
+                            <Button variant="outline" aria-label="Status">{statusLabel}<ChevronDown className="size-3.5 text-muted-foreground" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="min-w-44">
                             {TASK_STATUSES.map((status) => (

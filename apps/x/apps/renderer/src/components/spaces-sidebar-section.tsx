@@ -2,6 +2,7 @@ import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Bell, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MessagesSquare, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
 import {
     ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger,
@@ -232,10 +233,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         ⋯ on hover opens the same menu so it can be found. */}
                     {!space.archived && <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`Options for ${space.name}`} title="Space options"
-                                className="spaces-row-more mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
-                                <MoreHorizontal className="size-3.5" />
-                            </button>
+                            <IconButton size="sm" label={`Options for ${space.name}`} title="Space options" className="spaces-row-more mr-1">
+                                <MoreHorizontal />
+                            </IconButton>
                         </DropdownMenuTrigger>
                         {/* Focus returning to the trigger would blur the rename input and commit it. */}
                         <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
@@ -282,10 +282,10 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const sectionHead = (label: string, action?: { label: string; text: string; onClick: () => void; always?: boolean }) => (
         <div className="flex items-center gap-0.5">
             <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
-            {action && <button type="button" onClick={action.onClick} aria-label={action.label} title={action.label} data-always={action.always || undefined}
-                className="spaces-sec-add flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+            {action && <TextButton variant="muted" onClick={action.onClick} aria-label={action.label} title={action.label} data-always={action.always || undefined}
+                className="spaces-sec-add mr-1.5 shrink-0 text-xs">
                 {action.text}
-            </button>}
+            </TextButton>}
         </div>
     )
     // The row that ends each section: its own "new", in the accent, one shape for all three.
@@ -506,16 +506,16 @@ function SpaceDiscussions({ orgId, spaceId, active, activeCount, renderActive, o
         {active ? renderActive(showAll ? Infinity : 3) : (showAll ? topics : topics.slice(0, 3)).map((topic) => {
             // Followed discussions only: one you are not in never bolds or counts.
             const badge = threadBadge(orgId, spaceId, topic.rootMessageId, false)
-            return <button key={topic.id} type="button" onClick={() => onSelect({ kind: 'thread', rootMessageId: topic.rootMessageId })}
-                title={topic.title} className={cn('flex h-8 w-full items-center gap-2 rounded-xs px-2 text-left text-sm hover:bg-accent/50', topic.archived && 'opacity-60')}>
+            return <RowButton key={topic.id} onClick={() => onSelect({ kind: 'thread', rootMessageId: topic.rootMessageId })}
+                title={topic.title} className={cn('flex h-8 items-center gap-2 px-2 text-sm', topic.archived && 'opacity-60')}>
                 <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && 'font-semibold')}>{topic.title}</span>
                 <UnreadBadge badge={badge} />
-            </button>
+            </RowButton>
         })}
-        {count > 3 && <button type="button" className="h-7 px-2 text-sm text-muted-foreground hover:text-foreground" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
+        {count > 3 && <Button variant="ghost" size="sm" onClick={() => setShowAll((value) => { sessionStorage.setItem(foldKey, String(!value)); return !value })}>
             {showAll ? 'Show less' : 'View all'}
-        </button>}
+        </Button>}
     </div>
 }
 
@@ -559,18 +559,18 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
             const label = resolveMentions(row.topic ? row.topic.title : row.root ? threadLabelOf(row.root.body) : 'Thread', names, spaceNames)
             const badge = threadBadge(orgId, spaceId, row.rootMessageId, false)
             const on = row.rootMessageId === selectedThreadId
-            return <button key={row.rootMessageId} type="button" title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
+            return <RowButton key={row.rootMessageId} title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
                 data-unfollowed={unfollowed.has(row.rootMessageId) || undefined}
+                selected={on}
                 onClick={() => onOpen(row.rootMessageId)}
                 // Full ink, not muted (2026-12-07, "the thread titles are also faint" in rowboat): unread bolds.
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).
-                className={cn('spaces-rail-row flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-base text-foreground/85 hover:bg-sidebar-accent hover:text-foreground',
-                    on && 'bg-sidebar-accent text-foreground')}>
+                className={cn('flex h-8 items-center gap-2 px-2 text-base', on ? 'text-foreground' : 'text-foreground/85')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
                 {!on && <UnreadBadge badge={badge} />}
-            </button>
+            </RowButton>
         })}
-        {onOpenAll && <button type="button" onClick={onOpenAll} className="h-6.5 px-2 text-left text-sm text-muted-foreground hover:text-foreground hover:underline">All threads</button>}
+        {onOpenAll && <TextButton variant="muted" onClick={onOpenAll} className="mx-2 my-1 self-start text-sm">All threads</TextButton>}
     </div>
 }
 
@@ -597,11 +597,10 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     // discussions there is no gutter (spaces redesign, 2026-10-21): one left edge.
     return <SidebarMenuItem>
         <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
-            {count > 0 ? <button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
-                className="shrink-0 rounded-xs p-1 text-muted-foreground hover:bg-accent"
+            {count > 0 ? <IconButton size="sm" label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
                 onClick={() => setSpaceExpanded(orgId, spaceId, !expanded)}>
                 <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />
-            </button> : enabled ? <span className="w-5.5 shrink-0" /> : null}
+            </IconButton> : enabled ? <span className="w-6 shrink-0" /> : null}
             {children(expanded)}
         </div>
         {count > 0 && expanded && discussions()}

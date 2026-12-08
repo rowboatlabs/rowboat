@@ -119,7 +119,7 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
                     variant="outline"
                     disabled={state.kind !== 'ready'}
                     onClick={() => void copyLink(link)}
-                    className="min-w-24 rounded-md"
+                    className="min-w-24"
                 >
                     {copy === 'copied'
                         ? <><Check className="size-3.5 text-success" /> Copied</>

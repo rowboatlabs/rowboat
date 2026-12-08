@@ -260,7 +260,6 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           size="sm"
           disabled={!hasPaidSubscription}
           onClick={() => appUrl && window.open(appUrl)}
-          className="gap-1.5"
         >
           <ExternalLink className="size-3" />
           Manage in Stripe
@@ -283,7 +282,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
         </p>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" size="sm" className="text-destructive hover:text-destructive">
+            <Button variant="destructive-ghost" size="sm">
               Log Out
             </Button>
           </AlertDialogTrigger>

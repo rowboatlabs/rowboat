@@ -5,6 +5,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { Segmented } from '@/components/kit/segmented'
+import { Button, TextButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
@@ -42,8 +43,10 @@ function shortened(text: string): string {
 function CopyButton({ text, label }: { text: string; label: string }) {
     const [copied, setCopied] = useState(false)
     return (
-        <button
+        <Button
             type="button"
+            variant="outline"
+            size="xs"
             aria-label={label}
             onClick={() =>
                 void navigator.clipboard.writeText(text).then(
@@ -54,11 +57,10 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                     () => toast('Could not copy', 'error'),
                 )
             }
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-accent"
         >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copied ? <Check /> : <Copy />}
             {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
     )
 }
 
@@ -162,15 +164,16 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
                         {added ? (
                             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> Added</span>
                         ) : (
-                            <button
+                            <Button
                                 type="button"
+                                variant="outline"
+                                size="xs"
                                 aria-label={`Add ${agentName} to #${space.name}`}
                                 disabled={!known || adding !== null}
                                 onClick={() => void add(space.id, space.name)}
-                                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                             >
-                                {adding === space.id ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />} Add
-                            </button>
+                                {adding === space.id ? <Loader2 className="size-3 animate-spin" /> : <Plus />} Add
+                            </Button>
                         )}
                     </li>
                 )
@@ -259,13 +262,14 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>Long values are shortened on screen; Copy copies them in full.</span>
                 {kind.docsUrl && (
-                    <button
+                    <TextButton
                         type="button"
+                        variant="muted"
                         onClick={() => window.open(kind.docsUrl, '_blank')}
-                        className="inline-flex shrink-0 items-center gap-1 underline-offset-2 hover:text-foreground hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1"
                     >
                         {kind.label} setup docs <ExternalLink className="size-3" />
-                    </button>
+                    </TextButton>
                 )}
             </div>
         </div>

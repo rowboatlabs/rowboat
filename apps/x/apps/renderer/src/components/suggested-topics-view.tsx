@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Lightbulb, Loader2 } from 'lucide-react'
 import { SuggestedTopicBlockSchema, type SuggestedTopicBlock } from '@x/shared/dist/blocks.js'
+import { Button } from '@/components/kit/button'
 
 const SUGGESTED_TOPICS_PATH = 'suggested-topics.md'
 const LEGACY_SUGGESTED_TOPICS_PATHS = [
@@ -90,11 +91,13 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
       <p className="text-sm leading-relaxed text-muted-foreground">
         {topic.description}
       </p>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={onTrack}
         disabled={isRemoving}
-        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-selected disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-auto w-fit"
       >
         {isRemoving ? (
           <>
@@ -107,7 +110,7 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
             <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
           </>
         )}
-      </button>
+      </Button>
     </div>
   )
 }

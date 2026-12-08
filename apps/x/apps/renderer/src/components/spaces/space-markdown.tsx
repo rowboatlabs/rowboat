@@ -9,7 +9,7 @@ import { Streamdown } from '@/components/streamdown'
 import { Eye, FileDown, FilePlus2, FileText, Loader2, MessageSquare, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
 import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
@@ -149,14 +149,14 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     return (
         <>
             <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
-                <button type="button" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} title="Preview file" className="inline-flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 hover:bg-accent">
+                <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} title="Preview file" className="min-w-0">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
-                </button>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to space files" aria-label="Save to space files" className="shrink-0 p-2 hover:bg-accent"><FilePlus2 className="size-3.5" /></button>
-                <button type="button" disabled={saving} onClick={() => void save()} title="Download" aria-label="Download" className="shrink-0 p-2 hover:bg-accent">
+                </Button>
+                <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
+                <IconButton type="button" disabled={saving} onClick={() => void save()} title="Download" label="Download">
                     {saving ? <Loader2 className="size-3.5 animate-spin" /> : <FileDown className="size-3.5" />}
-                </button>
+                </IconButton>
             </span>
             {writable && saveOpen && <SaveToSpaceDialog src={href} suggestedName={suggestedName} onClose={() => setSaveOpen(false)} />}
         </>
@@ -270,11 +270,11 @@ function SpaceImageActions({ src }: { src: string }) {
     }
     return (
         <>
-            <button type="button" disabled={saving} onClick={() => void save()} className={LIGHTBOX_ACTION}>
+            <TextButton type="button" variant="inherit" disabled={saving} onClick={() => void save()}>
                 {saving ? 'Saving…' : 'Download'}
-            </button>
+            </TextButton>
             {parsed ? (
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className={LIGHTBOX_ACTION}>Save to space files</button>
+                <TextButton type="button" variant="inherit" disabled={!writable} onClick={() => setSaveOpen(true)}>Save to space files</TextButton>
             ) : (
                 <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
             )}
@@ -491,7 +491,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-            {writable && parsed && <button type="button" title="Save to space files" aria-label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3 rounded-md border border-border bg-background p-1.5 text-foreground shadow-sm hover:bg-accent"><FilePlus2 className="size-3.5" /></button>}
+            {writable && parsed && <IconButton type="button" variant="overlay" title="Save to space files" label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
             </span>
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <SpaceImageActions src={src} />
@@ -569,9 +569,9 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 className={cn(TILE_CLASS, !inRow && TILE_FIT_CLASS)}
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
-                <button type="button" onClick={() => void save()} className={LIGHTBOX_ACTION}>
+                <TextButton type="button" variant="inherit" onClick={() => void save()}>
                     {saving ? 'Saving…' : 'Download'}
-                </button>
+                </TextButton>
                 <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>
                     Open original
                 </a>
@@ -735,9 +735,10 @@ function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; bro
     }
     return (
         <MemberProfilePopover id={memberId}>
-            <button type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+            {/* Exception (kit/button): a mention token, its tint (you or someone else) is the content and matches the plain token. */}
+            <Pressable type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
                 {label}
-            </button>
+            </Pressable>
         </MemberProfilePopover>
     )
 }
@@ -765,9 +766,10 @@ function SpaceChip({ spaceId, orgAddress, fallback }: { spaceId: string; orgAddr
     const label = `#${org.directLabels[space.id] ?? space.name}`
     if (!nav?.onOpenSpace) return <strong className={CHIP_CLASS}>{label}</strong>
     return (
-        <button type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        // Exception (kit/button): a #space token, drawn as the mention chip it sits among.
+        <Pressable type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {label}
-        </button>
+        </Pressable>
     )
 }
 
@@ -788,9 +790,10 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
     const name = `@${names.get(memberId) ?? hint}`
     if (!nav?.onOpenDirect) return <strong className={CHIP_CLASS}>{name}</strong>
     return (
-        <button type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        // Exception (kit/button): a person link, drawn as the mention chip it sits among.
+        <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {name}
-        </button>
+        </Pressable>
     )
 }
 
@@ -810,15 +813,16 @@ function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddr
         )
     }
     return (
-        <button
+        <TextButton
             type="button"
+            variant="stream"
             onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
             title="Go to message"
-            className="inline-flex max-w-full items-baseline gap-1 align-baseline text-primary underline underline-offset-2 hover:opacity-80"
+            className="inline-flex max-w-full items-baseline gap-1 align-baseline"
         >
             <MessageSquare className="size-3 shrink-0 self-center" />
             <span className="truncate">{text}</span>
-        </button>
+        </TextButton>
     )
 }
 
@@ -887,7 +891,8 @@ function FileCard({ name, path, muted, title, onOpen }: { name: string; path?: s
     )
     const frame = 'my-1 flex w-fit min-w-[300px] max-w-md items-center gap-3 rounded-xl border border-border bg-fill-soft px-3 py-2.5 no-underline'
     return onOpen ? (
-        <button type="button" onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent')}>{body}</button>
+        // Exception (kit/button): a file card, drawn the same whether or not it opens.
+        <Pressable onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent')}>{body}</Pressable>
     ) : (
         <span title={title} className={frame}>{body}</span>
     )
@@ -929,9 +934,9 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <button type="button" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} title="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline text-primary underline underline-offset-2 hover:opacity-80">
+            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} title="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
-            </button>
+            </TextButton>
         )
     }
     if (isBlobAppUrl(url)) {
@@ -971,15 +976,17 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
         const title = target.kind === 'open' ? target.title : 'Open in its space'
         if (asCard) return <FileCard name={bare ? fileName : plainLabel(children) ?? fileName} path={filePath} title={title} onOpen={open} />
         return (
-            <button
+            <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={open}
                 title={target.kind === 'open' ? target.title : 'Open in its space'}
-                className={cn(FILE_CHIP_CLASS, 'text-foreground hover:bg-accent')}
+                className="max-w-full align-middle"
             >
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
                 <span className="truncate">{fileLabel()}</span>
-            </button>
+            </Button>
         )
     }
     return <ExternalLink href={url}>{children}</ExternalLink>
@@ -1035,9 +1042,9 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to space files</button>
-                <button type="button" disabled={downloading} onClick={() => void download()} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FileDown className="size-3" /> Download</button>
-                <button type="button" aria-label="Close attachment preview" onClick={onDismiss} className="rounded-xs p-1 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+                <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
+                <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
+                <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
@@ -129,11 +129,11 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
                 <label className="flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.floor} onChange={(e) => set({ floor: e.target.checked })} />Never prune decision threads</label>
             </div>
             <fieldset><legend className="mb-2 text-sm font-medium text-muted-foreground">Threads in the graph</legend>
-                <div className="flex flex-wrap gap-1">{GRAPH_KINDS.map((kind) => <button key={kind} type="button" aria-pressed={settings.kinds.has(kind)} onClick={() => set({ kinds: toggle(settings.kinds, kind) })}
-                    className={cn('rounded-full border px-2 py-0.5 text-sm', settings.kinds.has(kind) ? 'border-border bg-muted text-foreground' : 'border-transparent text-muted-foreground hover:bg-muted')}>{kind} {kindCount(kind)}</button>)}</div>
+                <div className="flex flex-wrap gap-1">{GRAPH_KINDS.map((kind) => <Button key={kind} type="button" aria-pressed={settings.kinds.has(kind)} onClick={() => set({ kinds: toggle(settings.kinds, kind) })}
+                    variant="outline" size="xs" pill>{kind} {kindCount(kind)}</Button>)}</div>
                 <p className="mt-2 text-sm text-muted-foreground">{keptEdges.length} of {model.edges.length} edges drawn{heldByFloor > 0 ? `, ${heldByFloor} only because a decision was made there` : ''}.{graph.pending > 0 ? ` ${graph.pending} threads still to read.` : ''}</p>
             </fieldset>
-            <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => setReload((n) => n + 1)}><RefreshCw className="size-3.5" />Refresh</Button>
+            <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setReload((n) => n + 1)}><RefreshCw />Refresh</Button>
         </aside>
         <GraphCanvas drawn={drawn} model={model} selected={selected} trail={trail} onFocus={focus} onBack={goBack} tip={tip} setTip={setTip} />
         <aside aria-label="Graph details" className="w-[360px] shrink-0 overflow-y-auto border-l border-border p-4">
@@ -349,9 +349,9 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             {(['person', 'agent', 'topic', 'reference', 'thread'] as const).map((type) => <span key={type} className="inline-flex items-center gap-1.5"><Dot type={type} />{TYPE_LABEL[type]}</span>)}
         </div>
         <div className="absolute bottom-3 right-3 flex gap-1">
-            <Button variant="outline" size="icon-sm" aria-label="Zoom in" onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></Button>
-            <Button variant="outline" size="icon-sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></Button>
-            <Button variant="outline" size="icon-sm" aria-label="Fit the graph" onClick={() => api.current?.zoomToFit(500, 40, (n) => (live.current.focusId ? live.current.near.has(n.id) : n.main))}><Maximize2 className="size-3.5" /></Button>
+            <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label="Fit the graph" onClick={() => api.current?.zoomToFit(500, 40, (n) => (live.current.focusId ? live.current.near.has(n.id) : n.main))}><Maximize2 className="size-3.5" /></IconButton>
         </div>
     </div>
 }
@@ -370,10 +370,10 @@ function Heading({ children }: { children: ReactNode }) {
 }
 
 function Row({ type, label, meta, detail, dim, onClick }: { type: GraphNodeType; label: string; meta?: ReactNode; detail?: ReactNode; dim?: boolean; onClick: () => void }) {
-    return <button type="button" onClick={onClick} className={cn('-mx-2 block w-[calc(100%+16px)] rounded-md px-2 py-1 text-left hover:bg-muted', dim && 'opacity-50')}>
+    return <RowButton type="button" onClick={onClick} className={cn('-mx-2 block w-[calc(100%+16px)] px-2 py-1', dim && 'opacity-50')}>
         <span className="flex items-baseline gap-2"><Dot type={type} /><span className="min-w-0 flex-1 truncate" title={label}>{label}</span>{meta !== undefined && <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{meta}</span>}</span>
         {detail !== undefined && <span className="ml-[17px] flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">{detail}</span>}
-    </button>
+    </RowButton>
 }
 
 function WeightBar({ model, weight }: { model: GraphModel; weight: number }) {
@@ -432,7 +432,7 @@ function EntityPanel({ model, id, sort, setSort, onFocus }: { model: GraphModel;
             <p className="flex flex-wrap gap-1">{[...parts.entries()].sort((a, b) => b[1] - a[1]).map(([relation, count]) => <span key={relation} className="rounded-full bg-muted px-2 py-0.5 text-sm">{relation === 'participant' ? 'took part' : relation} {count}</span>)}</p></>}
         <Closest model={model} id={id} threads={false} onFocus={onFocus} />
         {edges.length > 0 && <><div className="mb-1 mt-5 flex items-center gap-2"><h3 className="text-sm font-medium text-muted-foreground">Threads</h3>
-            {(['weight', 'newest'] as const).map((s) => <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} className={cn('rounded-full px-2 py-0.5 text-sm', sort === s ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted')}>{s === 'weight' ? 'By weight' : 'Newest'}</button>)}</div>
+            {(['weight', 'newest'] as const).map((s) => <Button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} variant="ghost" size="xs" pill>{s === 'weight' ? 'By weight' : 'Newest'}</Button>)}</div>
             {edges.slice(0, 80).map((e) => <EdgeRow key={e.threadId} model={model} edge={e} show="thread" onFocus={onFocus} />)}
             {edges.length > 80 && <p className="mt-1 text-sm text-muted-foreground">And {edges.length - 80} more.</p>}</>}
     </>

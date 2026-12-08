@@ -2,7 +2,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
@@ -96,13 +96,14 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                         candidates.map((m) => {
                             const on = picked.has(m.id)
                             return (
-                                <button
+                                <RowButton
                                     key={m.id}
                                     type="button"
                                     role="checkbox"
                                     aria-checked={on}
+                                    selected={on}
                                     onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}
+                                    className="flex items-center gap-2 px-2 py-1.5 text-base"
                                 >
                                     <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{m.displayName}</span>
@@ -110,7 +111,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                                     <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
-                                </button>
+                                </RowButton>
                             )
                         })
                     )}

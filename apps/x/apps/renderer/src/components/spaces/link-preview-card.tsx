@@ -4,6 +4,7 @@ import { useLinkPreview } from '@/hooks/use-link-preview'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { previewUrls } from '@/lib/spaces-unfurl'
 import { cn } from '@/lib/utils'
+import { IconButton, TextButton } from '@/components/kit/button'
 
 // Conversation unfurls under a message: a compact horizontal card — favicon +
 // site name, the title as a link, a two-line description, and the og:image as
@@ -83,14 +84,17 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     </span>
                 </div>
                 {preview.title && (
-                    <button
-                        type="button"
-                        onClick={open}
-                        title={preview.url}
-                        className="mt-1 line-clamp-2 max-w-full text-left text-sm font-semibold leading-snug text-[var(--stream-link)] hover:underline"
-                    >
-                        {preview.title}
-                    </button>
+                    <div className="mt-1 line-clamp-2 text-sm font-semibold leading-snug">
+                        <TextButton
+                            type="button"
+                            variant="stream"
+                            onClick={open}
+                            title={preview.url}
+                            className="max-w-full"
+                        >
+                            {preview.title}
+                        </TextButton>
+                    </div>
                 )}
                 {preview.description && (
                     <div className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview.description}</div>
@@ -107,15 +111,18 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                 />
             )}
             {onHide && (
-                <button
+                <IconButton
                     type="button"
+                    variant="overlay"
+                    size="xs"
+                    round
                     onClick={onHide}
-                    aria-label="Remove preview"
+                    label="Remove preview"
                     title="Remove preview"
-                    className="absolute right-1.5 top-1.5 hidden size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-xs hover:text-foreground group-hover/unfurl:flex"
+                    className="absolute right-1.5 top-1.5 hidden group-hover/unfurl:flex"
                 >
-                    <X className="size-3" />
-                </button>
+                    <X />
+                </IconButton>
             )}
         </div>
     )

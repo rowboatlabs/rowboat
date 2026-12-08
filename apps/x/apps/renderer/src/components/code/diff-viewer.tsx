@@ -3,7 +3,7 @@ import { MergeView, unifiedMergeView } from '@codemirror/merge'
 import { EditorView } from '@codemirror/view'
 import { Columns2, FoldVertical, Rows2, UnfoldVertical, X } from 'lucide-react'
 import { useTheme } from '@/contexts/theme-context'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { cmBaseExtensions, cmLanguageFor } from './cm'
 
 // Read-only diff of one file's working-tree changes vs HEAD, side-by-side or
@@ -87,25 +87,22 @@ export function DiffViewer({
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 px-2 text-sm text-muted-foreground"
           onClick={() => setCollapseUnchanged((c) => !c)}
           title={collapseUnchanged ? 'Show the whole file' : 'Collapse unchanged regions'}
         >
-          {collapseUnchanged ? <UnfoldVertical className="size-3.5" /> : <FoldVertical className="size-3.5" />}
+          {collapseUnchanged ? <UnfoldVertical /> : <FoldVertical />}
           {collapseUnchanged ? 'Expand all' : 'Collapse'}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-sm"
+        <IconButton
+          label={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
           onClick={() => setMode((m) => (m === 'split' ? 'unified' : 'split'))}
           title={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
         >
           {mode === 'split' ? <Rows2 className="size-3.5" /> : <Columns2 className="size-3.5" />}
-        </Button>
-        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={onClose} title="Close diff">
+        </IconButton>
+        <IconButton label="Close diff" onClick={onClose} title="Close diff">
           <X className="size-3.5" />
-        </Button>
+        </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {error && <div className="p-4 text-base text-destructive">{error}</div>}

@@ -1,6 +1,7 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useMemo, useState } from 'react'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { Button } from '@/components/kit/button'
 import { AlertCircleIcon, ExternalLinkIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
 
 const MAX_SIZE_BYTES = 5 * 1024 * 1024
@@ -96,16 +97,17 @@ export function HtmlFileViewer({ path }: HtmlFileViewerProps) {
         <p className="text-sm">
           {state.sizeMB.toFixed(1)} MB — preview limit is {(MAX_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB.
         </p>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }

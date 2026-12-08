@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Radio, Loader2, Square, AlertCircle } from 'lucide-react'
 
-import { Button } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
 import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
 import { toast } from '@/lib/toast'
@@ -260,7 +260,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                     >
                       <td className="px-4 py-3 align-top">
                         <div className="flex min-w-0 flex-col gap-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
                             {hasError && (
                               <AlertCircle
                                 className="size-3.5 shrink-0 text-warning"
@@ -269,14 +269,15 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                                 <title>Last run failed: {note.lastRunError}</title>
                               </AlertCircle>
                             )}
-                            <button
+                            <TextButton
                               type="button"
+                              variant="inherit"
                               onClick={() => onOpenNote(note.path)}
-                              className="truncate text-left text-base font-medium text-foreground hover:text-primary"
+                              className="truncate"
                               title={note.path}
                             >
                               {wikiLabel(note.path)}
-                            </button>
+                            </TextButton>
                           </div>
                           <div className="truncate text-sm text-muted-foreground">
                             {stripKnowledgePrefix(note.path)}

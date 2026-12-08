@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { FileText, PenTool } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { spaces as spacesLib } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { filterAttachable } from '@/lib/spaces-documents'
 import { cn } from '@/lib/utils'
@@ -38,14 +38,11 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                     {shown.map((e) => {
                         const linked = e.id === current
                         return (
-                            <button
+                            <RowButton
                                 key={e.id}
-                                type="button"
+                                selected={linked}
                                 onClick={() => onPick(e.id)}
-                                className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
-                                    linked ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
-                                )}
+                                className={cn('flex items-center gap-2 px-2 py-1.5 text-sm', linked && 'text-foreground')}
                             >
                                 {spacesLib.isWhiteboardPath(e.path) ? (
                                     <PenTool className="size-3.5 shrink-0 text-muted-foreground" />
@@ -54,7 +51,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                                 )}
                                 <span className="min-w-0 flex-1 truncate font-mono text-sm">{e.path}</span>
                                 {linked && <span className="shrink-0 text-xs text-muted-foreground">linked</span>}
-                            </button>
+                            </RowButton>
                         )
                     })}
                     {shown.length === 0 && (

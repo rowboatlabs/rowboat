@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, Link } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 import { toast } from '@/lib/toast'
 
 // A floating Copy chip over selected message text. The app replaces the
@@ -129,9 +130,10 @@ export function SelectionCopy() {
     if (!chip) return null
     const link = chip.kind === 'link'
     return (
-        <button
+        <Button
             ref={chipRef}
-            type="button"
+            variant="overlay"
+            size="sm"
             style={{ position: 'fixed', left: chip.x, top: Math.max(8, chip.y - 36) }}
             // Without this the mousedown collapses the selection before click lands.
             onMouseDown={(e) => e.preventDefault()}
@@ -145,9 +147,9 @@ export function SelectionCopy() {
                 )
                 setPos(null)
             }}
-            className="z-50 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-lg border-none bg-popover px-2 py-1 text-sm font-medium text-foreground shadow-md hover:bg-accent"
+            className="z-50 -translate-x-1/2"
         >
             {link ? <><Link className="size-3" /> Copy link</> : <><Copy className="size-3" /> Copy</>}
-        </button>
+        </Button>
     )
 }

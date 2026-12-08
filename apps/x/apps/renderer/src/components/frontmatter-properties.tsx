@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { ChevronRight, X, Plus } from 'lucide-react'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 
 interface FrontmatterPropertiesProps {
   raw: string | null
@@ -93,10 +94,9 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
 
   return (
     <div className="frontmatter-properties">
-      <button
-        className="frontmatter-toggle"
+      <RowButton
+        className="flex items-center gap-1 px-3 py-1 text-sm text-muted-foreground select-none"
         onClick={() => setExpanded(!expanded)}
-        type="button"
       >
         <ChevronRight
           size={14}
@@ -105,12 +105,12 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
         <span className="frontmatter-label">
           Properties{count > 0 ? ` (${count})` : ''}
         </span>
-      </button>
+      </RowButton>
 
       {expanded && (
         <div className="frontmatter-fields">
           {fields.map((field, index) => (
-            <div key={`${field.key}-${index}`} className="frontmatter-row">
+            <div key={`${field.key}-${index}`} className="frontmatter-row group/property">
               <span className="frontmatter-key" title={field.key}>
                 {field.key}
               </span>
@@ -141,14 +141,16 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
                 )}
               </div>
               {editable && (
-                <button
-                  className="frontmatter-remove"
+                <IconButton
+                  variant="destructive-ghost"
+                  size="xs"
+                  className="opacity-0 group-hover/property:opacity-100"
                   onClick={() => removeField(index)}
-                  type="button"
+                  label="Remove property"
                   title="Remove property"
                 >
                   <X size={12} />
-                </button>
+                </IconButton>
               )}
             </div>
           ))}
@@ -177,14 +179,15 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
                 />
               </div>
             ) : (
-              <button
-                className="frontmatter-add"
+              <Button
+                variant="ghost"
+                size="xs"
+                className="mt-0.5"
                 onClick={() => setEditingNewKey(true)}
-                type="button"
               >
                 <Plus size={12} />
                 <span>Add property</span>
-              </button>
+              </Button>
             )
           )}
         </div>
@@ -218,13 +221,14 @@ function ArrayField({
         <span key={i} className="frontmatter-chip">
           <span className="frontmatter-chip-text">{item}</span>
           {editable && (
-            <button
-              className="frontmatter-chip-remove"
+            <IconButton
+              size="xs"
+              className="ml-0.5"
               onClick={() => removeItem(i)}
-              type="button"
+              label={`Remove ${item}`}
             >
               <X size={10} />
-            </button>
+            </IconButton>
           )}
         </span>
       ))}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Circle, CircleCheck, Square, SquareCheck } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
+import { Button, Pressable, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { myPollVotes, pollClosed, pollDeadlineLabel, pollVoterCount } from '@/lib/spaces-poll'
@@ -139,9 +140,9 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                     // The pick control rides the RIGHT edge, Discord-style.
                     const PickIcon = poll.allowMultiselect ? (picked ? SquareCheck : Square) : picked ? CircleCheck : Circle
                     return (
-                        <button
+                        // Exception (kit/button): a poll answer, in the same bordered frame as its result bar once results show.
+                        <Pressable
                             key={answer.id}
-                            type="button"
                             disabled={!onVote}
                             onClick={() => toggleSelect(answer.id)}
                             className={cn(
@@ -152,7 +153,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                             {answer.emoji && <span className="text-base leading-none">{answer.emoji}</span>}
                             <span className="min-w-0 flex-1 truncate font-medium">{answer.text}</span>
                             <PickIcon className={cn('size-[18px] shrink-0', picked ? 'text-foreground' : 'text-muted-foreground/70')} />
-                        </button>
+                        </Pressable>
                     )
                 })}
             </div>
@@ -164,35 +165,34 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                 {!closed && onEndPoll && selfMemberId === message.author.memberId && (
                     <>
                         <span>·</span>
-                        <button type="button" onClick={() => onEndPoll(message)} className="hover:text-foreground hover:underline">
+                        <TextButton variant="muted" onClick={() => onEndPoll(message)}>
                             End poll
-                        </button>
+                        </TextButton>
                     </>
                 )}
                 <span className="flex-1" />
                 {!voted && !closed && onVote && (
-                    <button
-                        type="button"
+                    <TextButton
+                        variant="muted"
                         onClick={() => setPeeking((v) => !v)}
-                        className="font-medium hover:text-foreground hover:underline"
+                        className="font-medium"
                     >
                         {peeking ? 'Hide results' : 'Show results'}
-                    </button>
+                    </TextButton>
                 )}
                 {voted && !closed && onRemoveVote && (
-                    <button type="button" onClick={() => onRemoveVote(message)} className="font-medium hover:text-foreground hover:underline">
+                    <TextButton variant="muted" onClick={() => onRemoveVote(message)} className="font-medium">
                         Remove vote
-                    </button>
+                    </TextButton>
                 )}
                 {!voted && !closed && onVote && !peeking && (
-                    <button
-                        type="button"
+                    <Button
+                        size="sm"
                         onClick={submit}
                         disabled={selected.size === 0}
-                        className="rounded-md bg-foreground px-3.5 py-1.5 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-40"
                     >
                         Vote
-                    </button>
+                    </Button>
                 )}
             </div>
         </div>

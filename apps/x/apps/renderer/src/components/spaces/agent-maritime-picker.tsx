@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import type { InstanceChoice } from '@/components/spaces/agent-instance-picker'
 import { AgentLogo } from '@/components/spaces/agent-setup'
 import { kindInfo } from '@/lib/agent-kinds'
@@ -78,16 +78,17 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
             ) : (
                 <div role="radiogroup" aria-label="Maritime agent" className="flex flex-col gap-1">
                     {agents.map((a) => (
-                        <button
+                        <RowButton
                             key={a.id}
                             type="button"
                             role="radio"
                             aria-checked={choice?.type === 'existing' && choice.id === a.id}
                             aria-label={a.name || a.id}
+                            selected={choice?.type === 'existing' && choice.id === a.id}
                             onClick={() => onChoice({ type: 'existing', id: a.id, kind: a.kind ?? (choice?.type === 'existing' ? choice.kind : 'hermes'), name: a.name })}
                             className={cn(
-                                'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm',
-                                choice?.type === 'existing' && choice.id === a.id ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 text-sm',
+                                choice?.type === 'existing' && choice.id === a.id && 'font-medium',
                             )}
                         >
                             <span className="flex min-w-0 items-center gap-2">
@@ -97,7 +98,7 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
                             <span className="shrink-0 text-xs text-muted-foreground">
                                 {a.kind ? `${kindInfo(a.kind).label} · ${a.status}` : `${a.template} · ${a.status}`}
                             </span>
-                        </button>
+                        </RowButton>
                     ))}
                 </div>
             )}
@@ -106,17 +107,17 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
                     <span className="text-xs text-muted-foreground">Maritime doesn’t say what this agent runs. Which is it?</span>
                     <div role="radiogroup" aria-label="Runs" className="flex gap-1.5">
                         {KINDS.map((k) => (
-                            <button
+                            <Button
                                 key={k}
-                                type="button"
+                                variant="outline"
+                                size="sm"
                                 role="radio"
                                 aria-checked={choice?.type === 'existing' && choice.kind === k}
                                 aria-label={kindInfo(k).label}
                                 onClick={() => onChoice({ type: 'existing', id: picked.id, kind: k, name: picked.name })}
-                                className={cn('rounded-md border px-2 py-1 text-sm', choice?.type === 'existing' && choice.kind === k ? 'border-foreground/50 bg-accent font-medium' : 'border-border')}
                             >
                                 {kindInfo(k).label}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 </div>

@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import * as analytics from '@/lib/analytics'
+import { Button, TextButton } from '@/components/kit/button'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { projectLabel, useCodeSessions } from '@/components/code/use-code-sessions'
@@ -49,7 +50,6 @@ import { SPACES_ENABLED } from '@/lib/feature-flags'
 import { chord } from '@/lib/shortcut'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import { spaceVisitedAt, useSpaceVisitsVersion } from '@/lib/spaces-visits'
-import { cn } from '@/lib/utils'
 
 // The app's one ⌘K: Spotlight for Rowboat. Navigation and search in a single
 // box — type a few letters and the best thing to open is first, whatever it
@@ -740,18 +740,15 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
           />
           <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
             {scopes.map((s) => (
-              <button
+              <Button
                 key={s.key}
-                type="button"
+                variant="ghost"
+                size="xs"
                 aria-pressed={scope === s.key}
                 onClick={() => setScope(s.key)}
-                className={cn(
-                  'rounded-md px-2 py-0.5 text-sm font-medium transition-colors',
-                  scope === s.key ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
               >
                 {s.label}
-              </button>
+              </Button>
             ))}
             {searching && needle.length >= 2 && <span className="ml-auto pr-1 text-xs text-muted-foreground">Searching…</span>}
           </div>
@@ -766,9 +763,9 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
                   <>
                     <p>{emptyLabel}</p>
                     {scope !== 'all' && !sigil && (
-                      <button type="button" onClick={() => setScope('all')} className="mt-1.5 text-sm text-primary hover:underline">
+                      <TextButton onClick={() => setScope('all')} className="mt-1.5 inline-block text-sm">
                         Search everything instead
-                      </button>
+                      </TextButton>
                     )}
                   </>
                 )}

@@ -10,6 +10,7 @@ import { AtSign, Bot, Copy, Link as LinkIcon, MessageSquare } from 'lucide-react
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Button, RowButton } from '@/components/kit/button'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
@@ -244,47 +245,47 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                     </div>
                 </div>
                 <div className="flex flex-col gap-2 text-base">
-                    {id === selfId && refs && member?.kind !== 'agent' && <button type="button" className="rounded-md border px-3 py-2 text-left font-medium hover:bg-accent" onClick={() => { setOpen(false); setEditing(true) }}>Edit profile</button>}
+                    {id === selfId && refs && member?.kind !== 'agent' && <Button type="button" variant="outline" size="lg" className="justify-start" onClick={() => { setOpen(false); setEditing(true) }}>Edit profile</Button>}
                     {id !== selfId && reachable && message && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={message}
                             title="Open your direct message with them"
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <MessageSquare className="size-4 shrink-0" />
                             <span className="truncate">Message</span>
-                        </button>
+                        </RowButton>
                     )}
                     {id !== selfId && reachable && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={mention}
                             title="Insert an @-mention into the composer"
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <AtSign className="size-4 shrink-0" />
                             <span className="truncate">Mention</span>
-                        </button>
+                        </RowButton>
                     )}
                     {refs && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={() => void copySpacesLink(memberUrl(refs.orgAddress, id))}
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <LinkIcon className="size-4 shrink-0" /> Copy member link
-                        </button>
+                        </RowButton>
                     )}
-                    <button
+                    <RowButton
                         type="button"
                         onClick={copyId}
                         title="Copy member id"
-                        className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                        className="flex items-center gap-2 px-3 py-2"
                     >
                         <Copy className="size-4 shrink-0" />
                         <span className="truncate font-mono">{id}</span>
-                    </button>
+                    </RowButton>
                 </div>
                 <MemberAdminActions member={member} onAct={() => setOpen(false)} />
             </SheetContent>

@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/kit/skeleton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2, MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
@@ -113,9 +113,9 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
 
 function FooterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" onClick={onClick} className="truncate text-sm text-muted-foreground hover:text-foreground hover:underline">
+        <TextButton variant="muted" onClick={onClick} className="truncate text-sm">
             {children}
-        </button>
+        </TextButton>
     )
 }
 
@@ -321,13 +321,9 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                     {LOCAL_RUNTIME && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label="More ways to join"
-                                    className="flex size-6 shrink-0 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
-                                >
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton size="sm" label="More ways to join">
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                                 <DropdownMenuItem onClick={onByAddress}>Add a server by address</DropdownMenuItem>

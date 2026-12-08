@@ -773,9 +773,9 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                     {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
-                    <button type="button" onClick={() => setEditing(true)} className="shrink-0 rounded-xs px-1.5 py-0.5 hover:bg-accent hover:text-foreground">
+                    <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
                         Replace
-                    </button>
+                    </Button>
                 )}
             </div>
             {editing && (
@@ -795,11 +795,11 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         className="h-7 text-sm"
                         autoFocus
                     />
-                    <Button type="submit" size="sm" className="h-7" disabled={!secret.trim() || saving}>
+                    <Button type="submit" size="sm" disabled={!secret.trim() || saving}>
                         {saving && <Loader2 className="size-3 animate-spin" />}
                         Save
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
                         Cancel
                     </Button>
                 </form>

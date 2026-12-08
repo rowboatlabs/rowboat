@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine, Phone, Search } from 'lucide-react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
@@ -137,11 +138,11 @@ export function HuddleStage(props: HuddleStageProps) {
                     onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
                     className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-3xl' : 'grow-0 rounded-2xl')}
                 >
-                    <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4 text-left">
+                    <RowButton type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4">
                         <span className="shrink-0 text-base font-semibold tracking-[-0.01em]">{taskCount(tasks.length)}</span>
                         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{open ? '' : tasks[tasks.length - 1]?.title}</span>
                         <ChevronUp className={cn('huddle-move size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} strokeWidth={2.2} />
-                    </button>
+                    </RowButton>
                     {open && (
                         <motion.div className="flex min-h-0 flex-1 flex-col px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24, delay: 0.08 }}>
                             {list}
@@ -159,9 +160,9 @@ export function HuddleStage(props: HuddleStageProps) {
                 className="h-[68px] pr-4"
                 right={<>
                     {time}
-                    <button type="button" onClick={() => setPanel(!panel)} aria-expanded={panel} className={cn('mx-1 h-10 rounded-full px-4 text-base font-medium transition-colors', panel ? 'bg-[var(--huddle-pill)]' : 'bg-muted hover:bg-[var(--huddle-pill)]')}>
+                    <Button type="button" variant="secondary" size="lg" pill onClick={() => setPanel(!panel)} aria-expanded={panel} className="mx-1">
                         {taskCount(tasks.length)}
-                    </button>
+                    </Button>
                 </>}
             />
             <div className={cn('huddle-move flex min-h-0 flex-1 flex-col transition-[padding]', panel ? 'pr-[400px]' : 'pr-0')}>
@@ -244,14 +245,14 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
                         >
                             <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-[var(--huddle-pill)] border-t-[var(--huddle-accent)] motion-reduce:animate-none" aria-hidden="true" />
                             {thread ? (
-                                <button type="button" onClick={() => onOpenThread(thread)} title={`${c.question}\nOpen the thread`} className="min-w-0 truncate text-left transition-colors hover:text-foreground">{doing}</button>
+                                <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} title={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
                             ) : (
                                 <span className="min-w-0 truncate" title={`Asked ${agentName}: ${c.question}`}>{doing}</span>
                             )}
                             <span className="-ml-2 shrink-0 tabular-nums">· <Since at={c.askedAt} /></span>
-                            <button type="button" onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('h-9 shrink-0 px-2 font-medium text-foreground transition-opacity hover:opacity-70', !wide && 'ml-auto')}>
+                            <Button type="button" variant="ghost" size={wide ? 'default' : 'sm'} onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('shrink-0', !wide && 'ml-auto')}>
                                 Stop
-                            </button>
+                            </Button>
                         </motion.div>
                     )
                 })}
@@ -412,10 +413,10 @@ function Answer({ question, answer, onOpenThread }: { question: string; answer?:
         <motion.div data-testid="huddle-answer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground">
             <div className="flex max-w-full items-center gap-2">
                 <Icon className="size-3.5 shrink-0" />
-                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} title={question} className="min-w-0 truncate text-left transition-colors enabled:hover:text-foreground">
+                <TextButton type="button" variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} title={question} className="min-w-0 truncate">
                     {failed ? 'Couldn’t check' : 'Checked'}: {question}
-                </button>
-                {thread && <button type="button" onClick={() => onOpenThread(thread)} title="Opens in the main window; the call goes on" className="shrink-0 font-medium text-foreground transition-opacity hover:opacity-70">Open thread</button>}
+                </TextButton>
+                {thread && <Button type="button" variant="ghost" size="xs" onClick={() => onOpenThread(thread)} title="Opens in the main window; the call goes on" className="shrink-0">Open thread</Button>}
             </div>
             {open && answer && <p className="whitespace-pre-line break-words pl-[22px] text-left leading-relaxed">{answer.text}</p>}
         </motion.div>

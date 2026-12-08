@@ -17,6 +17,7 @@ import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { IconButton, Pressable } from '@/components/kit/button'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
@@ -230,7 +231,8 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
         >
             {canOpen && !renaming && (
                 // The whole card opens the agent; the menu and rename sit above it.
-                <button type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" />
+                // Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface.
+                <Pressable type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-xl" />
             )}
             <div className="flex items-start justify-between gap-2">
                 <AgentFace agent={{ ...agent, displayName: shownName }} />
@@ -240,13 +242,13 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                 {canOpen && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button
+                            <IconButton
                                 type="button"
-                                aria-label={`${shownName} options`}
-                                className="relative z-10 -mr-1.5 -mt-1.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                                label={`${shownName} options`}
+                                className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
                             >
-                                <MoreHorizontal className="size-4" />
-                            </button>
+                                <MoreHorizontal />
+                            </IconButton>
                         </DropdownMenuTrigger>
                         {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
                         <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
@@ -351,17 +353,18 @@ function NewAgentCard({ creates, onNew }: { creates: boolean; onNew: () => void 
     const hint = ways.length === 1 ? 'Connect one you already run' : ways.length === 2 ? ways.join(' or ') : `${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}`
     return (
         <li className="flex min-h-[188px] flex-col rounded-xl border border-dashed border-foreground/20 transition-colors hover:border-foreground/35 hover:bg-accent dark:border-border dark:hover:border-foreground/25">
-            <button
+            {/* Exception (kit/button): the dashed card in the agents grid, the card is the surface. */}
+            <Pressable
                 type="button"
                 onClick={onNew}
-                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl text-base text-muted-foreground transition-colors hover:text-foreground"
             >
                 <span className="flex size-9 items-center justify-center rounded-full border border-foreground/15 bg-fill-soft dark:border-border dark:bg-transparent">
                     <Plus className="size-4" />
                 </span>
                 New agent
                 <span className="max-w-[16rem] px-4 text-center text-xs leading-snug text-muted-foreground/80">{hint.charAt(0).toUpperCase() + hint.slice(1)}</span>
-            </button>
+            </Pressable>
         </li>
     )
 }

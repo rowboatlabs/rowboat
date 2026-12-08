@@ -19,6 +19,7 @@ import { useSpaceAccess } from '@/lib/spaces-access'
 import { formatFeedTime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 
 // Huddles phase 3 (2026-11-24, docs/huddles.md): the message that handed a
 // huddle's tasks to the agent, as what came of it. Since 2026-12-01 it stands
@@ -63,9 +64,9 @@ export function HuddleTaskCard({ orgId, message, replies, memberNames }: {
                 <Heading progress={progress} name={name} tasks={tasks} />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label="Task options" className="-mr-2 -mt-2 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground">
+                        <IconButton label="Task options" size="xl" round className="-mr-2 -mt-2">
                             <MoreHorizontal className="size-4" />
-                        </button>
+                        </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => setRaw(!raw)}>{raw ? 'Hide' : 'Show'} the message {name} got</DropdownMenuItem>
@@ -143,8 +144,6 @@ function Heading({ progress, name, tasks }: { progress: HuddleProgress; name: st
     )
 }
 
-const PILL = 'flex h-10 items-center justify-center gap-2 rounded-full px-5 text-base transition-opacity hover:opacity-80 disabled:opacity-50'
-
 /** What there is to do about it: decide, stop, or have it carry on. */
 function Act({ orgId, message, progress, agent, tasks }: { orgId: string; message: spaces.Message; progress: HuddleProgress; agent: { id: string; name: string }; tasks: readonly HuddleTaskStatus[] }) {
     const { writable } = useSpaceAccess()
@@ -176,14 +175,14 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
                 {shown.detail.trim() && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-accent px-3.5 py-3 font-mono text-sm leading-[18px]">{shown.detail}</pre>}
                 <div className="mt-3 flex gap-2">
                     {allow && (
-                        <button type="button" disabled={busy !== null} onClick={() => void decide(allow)} className={cn(PILL, 'flex-1 bg-foreground font-semibold text-background')}>
+                        <Button size="lg" pill disabled={busy !== null} onClick={() => void decide(allow)} className="flex-1">
                             {busy === allow && <Loader2 className="size-3.5 animate-spin" />}{allow === 'allow_once' ? 'Allow once' : 'Allow'}
-                        </button>
+                        </Button>
                     )}
                     {shown.choices.includes('deny') && (
-                        <button type="button" disabled={busy !== null} onClick={() => void decide('deny')} className={cn(PILL, 'flex-1 bg-selected font-medium')}>
+                        <Button variant="secondary" size="lg" pill disabled={busy !== null} onClick={() => void decide('deny')} className="flex-1">
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}Deny
-                        </button>
+                        </Button>
                     )}
                 </div>
             </div>
@@ -192,9 +191,9 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
     if ((progress.kind === 'failed' || progress.kind === 'ended') && writable && message.threadRoot !== undefined) {
         return (
             <div className="mt-4 flex">
-                <button type="button" disabled={posting} onClick={() => void carryOn()} className={cn(PILL, 'bg-selected font-medium')}>
+                <Button variant="secondary" size="lg" pill disabled={posting} onClick={() => void carryOn()}>
                     {posting && <Loader2 className="size-3.5 animate-spin" />}{progress.kind === 'failed' ? 'Try again' : 'Carry on'}
-                </button>
+                </Button>
             </div>
         )
     }
@@ -202,8 +201,8 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
     if (!act && !link) return null
     return (
         <div className="mt-1 flex items-center gap-4 pl-[70px] text-sm font-medium">
-            {act && <button type="button" disabled={act.disabled} onClick={act.run} className="h-8 transition-opacity hover:opacity-70 disabled:opacity-50">{act.label}</button>}
-            {link && <button type="button" onClick={() => window.open(link)} className="flex h-8 items-center gap-0.5 transition-opacity hover:opacity-70">Open run <ArrowUpRight className="size-3" /></button>}
+            {act && <TextButton variant="inherit" disabled={act.disabled} onClick={act.run}>{act.label}</TextButton>}
+            {link && <TextButton variant="inherit" onClick={() => window.open(link)} className="inline-flex items-center gap-0.5">Open run <ArrowUpRight className="size-3" /></TextButton>}
         </div>
     )
 }
@@ -218,15 +217,15 @@ function Row({ task, on, needs, open, onToggle }: { task: HuddleTaskStatus; on: 
                 ) : (
                     <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full text-sm font-semibold', on && needs ? 'bg-warning/20 text-warning' : on ? 'bg-[color-mix(in_oklab,var(--huddle-accent)_20%,transparent)] text-[var(--huddle-accent)]' : 'bg-selected text-muted-foreground')}>{task.n}</span>
                 )}
-                <button
-                    type="button"
+                {/* Exception (kit/button): a task's title, which opens its detail and is disabled when it has none; a kit button would fade it then. */}
+                <Pressable
                     onClick={onToggle}
                     disabled={more.length === 0}
                     aria-expanded={more.length > 0 ? open : undefined}
                     className={cn('min-w-0 flex-1 py-2 text-left text-base leading-5', on && 'font-medium', !task.done && !on && 'text-muted-foreground')}
                 >
                     {task.title}
-                </button>
+                </Pressable>
                 {task.done && task.link
                     ? <a href={task.link} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-0.5 text-sm font-medium transition-opacity hover:opacity-70">{linkLabel(task.link)}<ArrowUpRight className="size-3" strokeWidth={2.2} /></a>
                     : <span className="shrink-0 text-sm text-muted-foreground">{task.kind === 'pr' ? 'PR' : 'Issue'}</span>}
@@ -277,10 +276,10 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
             />
             {title.trim() && (
                 <>
-                    <button type="button" onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`} className="h-[26px] shrink-0 rounded-full bg-selected px-2.5 text-sm transition-opacity hover:opacity-75">
+                    <Button variant="secondary" size="sm" pill onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`}>
                         {kind === 'pr' ? 'PR' : 'Issue'}
-                    </button>
-                    <button type="submit" disabled={posting} className="h-9 shrink-0 text-sm font-semibold transition-opacity hover:opacity-70">Add</button>
+                    </Button>
+                    <Button type="submit" variant="ghost" size="sm" disabled={posting}>Add</Button>
                 </>
             )}
         </form>
@@ -291,11 +290,11 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
 export function HuddleMoreLine({ message, title, name, onOpen }: { message: spaces.Message; title: string; name: string; onOpen: () => void }) {
     return (
         <div data-mid={message.id} className="py-1.5 pl-5 pr-5">
-            <button type="button" onClick={onOpen} title="Show the message" className="flex w-full items-center gap-2.5 text-left text-sm leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
+            <RowButton onClick={onOpen} title="Show the message" className="flex items-center gap-2.5 text-sm leading-[18px] text-muted-foreground">
                 <Plus className="mx-[11px] size-3.5 shrink-0" strokeWidth={2.4} />
                 <span className="min-w-0 flex-1 truncate">{name} added <span className="text-foreground">{title}</span></span>
                 <span className="shrink-0">{formatFeedTime(message.postedAt)}</span>
-            </button>
+            </RowButton>
             <div className="pl-12"><InvocationLines messageId={message.id} /></div>
         </div>
     )
@@ -305,11 +304,11 @@ export function HuddleMoreLine({ message, title, name, onOpen }: { message: spac
 export function HuddleDoneLine({ message, titles, name, onOpen }: { message: spaces.Message; titles: readonly string[]; name: string; onOpen: () => void }) {
     return (
         <div data-mid={message.id} className="px-5 py-1.5" style={huddleAccent(message.author.memberId)}>
-            <button type="button" onClick={onOpen} title="Show the reply" className="huddle-agent flex w-full items-center gap-2.5 text-left text-sm leading-[18px] text-muted-foreground transition-colors hover:text-foreground">
+            <RowButton onClick={onOpen} title="Show the reply" className="huddle-agent flex items-center gap-2.5 text-sm leading-[18px] text-muted-foreground">
                 <Check className="mx-[11px] size-3.5 shrink-0 text-[var(--huddle-accent-text)]" strokeWidth={3} />
                 <span className="min-w-0 flex-1 truncate">{name} finished <span className="text-foreground">{titles.join(', ')}</span></span>
                 <span className="shrink-0">{formatFeedTime(message.postedAt)}</span>
-            </button>
+            </RowButton>
         </div>
     )
 }

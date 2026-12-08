@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, Loader2, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
 import { Streamdown } from '@/components/streamdown'
 
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { ButtonGroup } from '@/components/kit/button-group'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from '@/components/meeting-context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { SettingsDialog } from '@/components/settings-dialog'
@@ -413,18 +414,18 @@ function PrepNoteRow({ title, subtitle, path, onOpenNote }: {
   onOpenNote: (path: string) => void
 }) {
   return (
-    <button
+    <RowButton
       type="button"
       onClick={() => onOpenNote(path)}
       title={`Open ${title}`}
-      className="flex w-full items-center gap-3 border-b px-5 py-1.5 text-left transition-colors last:border-b-0 hover:bg-muted/50"
+      className="flex items-center gap-3 px-5 py-1.5"
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold text-foreground">{title}</span>
         {subtitle ? <span className="truncate text-xs text-muted-foreground">{subtitle}</span> : null}
       </span>
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-    </button>
+    </RowButton>
   )
 }
 
@@ -441,29 +442,30 @@ function PrepUnmatchedSection({ attendees, meetingSummary }: { attendees: PrepAt
 
   return (
     <div className="border-t bg-muted/20">
-      <button
+      <RowButton
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-muted/40"
+        className="flex items-center gap-3 px-5 py-2.5"
       >
         {open ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
         <span className="text-sm font-medium text-muted-foreground">
           {attendees.length} {attendees.length === 1 ? 'other' : 'others'} — no notes yet
         </span>
-      </button>
+      </RowButton>
       {open ? (
         <div className="flex flex-col gap-1 px-5 pb-3 pl-12">
           {attendees.map((att, idx) => (
             <div key={`${att.email ?? att.label}-${idx}`} className="flex items-center justify-between gap-3 py-1">
               <span className="min-w-0 truncate text-base text-foreground">{att.label}</span>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => requestCreateNote(att, meetingSummary)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <UserPlus className="size-3.5" />
+                <UserPlus />
                 Create note
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -527,18 +529,19 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
   return (
     <div className="bg-muted/10">
       {prep.prepNote && prep.prepNote.brief ? (
-        <div className="border-b px-5 pb-3 pt-3">
+        <div className="border-b px-5 pb-3 pt-3 text-sm">
           <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
             {prep.prepNote.brief}
           </Streamdown>
-          <button
+          <TextButton
             type="button"
+            variant="muted"
             onClick={() => onOpenNote(prep.prepNote!.path)}
-            className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="mt-2 inline-flex items-center gap-1.5"
           >
             <FileText className="size-3.5" />
             Open full prep
-          </button>
+          </TextButton>
         </div>
       ) : null}
       <div className="flex items-center gap-1.5 px-5 pb-1 pt-2.5">
@@ -731,14 +734,14 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <Calendar className="size-7 text-muted-foreground opacity-50" />
             <p className="text-base text-muted-foreground">Connect your calendar to see upcoming meetings here.</p>
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-1.5 text-base font-medium text-foreground transition-colors hover:bg-accent"
             >
-              <Calendar className="size-4" />
+              <Calendar />
               Connect your calendar
-            </button>
+            </Button>
           </div>
         ) : loading && events.length === 0 ? (
           <div className="flex items-center justify-center py-6">
@@ -870,21 +873,19 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {prepEligible ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={(e) => { e.stopPropagation(); setPrepOpen((v) => !v) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   aria-expanded={prepOpen}
                   title={prepOpen ? 'Hide prep' : 'Show meeting prep'}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium transition-colors',
-                    prepOpen ? 'bg-accent text-foreground' : 'bg-background text-foreground hover:bg-accent',
-                  )}
                 >
-                  <Sparkles className="size-3.5" />
+                  <Sparkles />
                   Prep
                   <ChevronDown className={cn('size-3 transition-transform', prepOpen && 'rotate-180')} />
-                </button>
+                </Button>
               ) : null}
               {event.conferenceLink ? (
                 <SplitJoinButton
@@ -892,15 +893,16 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
                   onNotesOnly={() => triggerMeetingCapture(event, false)}
                 />
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(event, false) }}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
                 >
-                  <Mic className="size-3.5" />
+                  <Mic />
                   Take notes
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -931,25 +933,25 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
     >
       <div className="flex items-center justify-end gap-1 border-b border-border px-3 py-2">
         {event.htmlLink ? (
-          <button
+          <IconButton
             type="button"
+            size="lg"
             onClick={() => window.open(event.htmlLink!, '_blank')}
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background"
-            aria-label="Open in Google Calendar"
+            label="Open in Google Calendar"
             title="Open in Google Calendar"
           >
-            <ExternalLink className="size-4" />
-          </button>
+            <ExternalLink />
+          </IconButton>
         ) : null}
-        <button
+        <IconButton
           type="button"
+          size="lg"
           onClick={onClose}
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background"
-          aria-label="Close event details"
+          label="Close event details"
           title="Close"
         >
-          <X className="size-4" />
-        </button>
+          <X />
+        </IconButton>
       </div>
       <div className="space-y-4 px-5 py-4">
         <div className="flex gap-3">
@@ -1069,25 +1071,27 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
   }, [open, updatePos])
 
   return (
-    <div ref={containerRef} className="relative inline-flex items-stretch">
-      <button
+    <ButtonGroup ref={containerRef} className="relative">
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onJoinAndNotes() }}
-        className="inline-flex items-center gap-1.5 rounded-l-md border bg-background px-2.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
       >
-        <Video className="size-3.5" />
+        <Video />
         Join & take notes
-      </button>
-      <button
+      </Button>
+      <IconButton
         type="button"
+        variant="outline"
+        size="md"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
-        aria-label="More meeting options"
-        className="inline-flex items-center justify-center rounded-r-md border border-l-0 bg-background px-1.5 py-1.5 text-foreground transition-colors hover:bg-accent"
+        label="More meeting options"
       >
         <ChevronDown className="size-3" />
-      </button>
+      </IconButton>
       {open && menuPos
         ? createPortal(
             <div
@@ -1095,20 +1099,20 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
               style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 60 }}
               className="min-w-36 overflow-hidden rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
             >
-              <button
+              <RowButton
                 type="button"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); setOpen(false); onNotesOnly() }}
-                className="flex w-full items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-accent"
+                className="flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-sm"
               >
                 <Mic className="size-3" />
                 Take notes only
-              </button>
+              </RowButton>
             </div>,
             document.body,
           )
         : null}
-    </div>
+    </ButtonGroup>
   )
 }
 
@@ -1306,14 +1310,15 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
                 {notes.map((note) => (
                   <MeetingNoteContextMenu key={note.path} path={note.path} onOpen={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}>
                     <tr className="border-b border-border/50 last:border-b-0 hover:bg-muted/20">
-                      <td className="px-4 py-3 align-top">
-                        <button
+                      <td className="px-4 py-3 align-top text-base">
+                        <TextButton
                           type="button"
+                          variant="inherit"
                           onClick={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}
-                          className="block w-full min-w-0 text-left text-base font-medium text-foreground hover:underline"
+                          className="block w-full min-w-0"
                         >
                           <span className="block truncate">{note.name}</span>
-                        </button>
+                        </TextButton>
                       </td>
                       <td className="px-4 py-3 align-top text-base text-muted-foreground">{note.dateLabel}</td>
                       <td className="px-4 py-3 align-top text-base text-muted-foreground">

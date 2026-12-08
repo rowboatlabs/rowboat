@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Minus, X } from 'lucide-react'
 
-import { Button } from '@/components/kit/button'
+import { IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { readAssistantPreference, writeAssistantPreference } from '@/lib/assistant-dock'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
@@ -468,24 +468,24 @@ export function ChatSidebar({
             {isMaximized && onNavigateBack && onNavigateForward && (
               <>
                 <div className="titlebar-no-drag flex items-center gap-1 pr-2 shrink-0">
-                  <button
+                  <IconButton
                     type="button"
+                    size="lg"
                     onClick={onNavigateBack}
                     disabled={!canNavigateBack}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                    aria-label="Go back"
+                    label="Go back"
                   >
                     <ChevronLeft className="size-5" />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
                     type="button"
+                    size="lg"
                     onClick={onNavigateForward}
                     disabled={!canNavigateForward}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                    aria-label="Go forward"
+                    label="Go forward"
                   >
                     <ChevronRight className="size-5" />
-                  </button>
+                  </IconButton>
                 </div>
                 <div className="titlebar-no-drag self-stretch w-px bg-border/70" aria-hidden="true" />
               </>
@@ -510,23 +510,22 @@ export function ChatSidebar({
             {onOpenFullScreen && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
+                    size="lg"
                     onClick={onOpenFullScreen}
-                    className="titlebar-no-drag my-1 mr-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                    aria-label={isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock chat to side pane') : 'Expand chat'}
+                    className="titlebar-no-drag my-1 mr-2"
+                    label={isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock chat to side pane') : 'Expand chat'}
                   >
                     {isMaximized
                       ? (isMiddlePlacement ? <ArrowLeft className="size-5" /> : <ArrowRight className="size-5" />)
                       : (isMiddlePlacement ? <ArrowRight className="size-5" /> : <ArrowLeft className="size-5" />)}
-                  </Button>
+                  </IconButton>
                 </TooltipTrigger>
                 <TooltipContent side="bottom">{isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock to side pane') : 'Expand chat'}</TooltipContent>
               </Tooltip>
             )}
-            {onMinimize && <Button variant="ghost" size="icon" onClick={onMinimize} className="titlebar-no-drag my-1 size-8 shrink-0" aria-label="Minimize chat" title="Minimize chat"><Minus className="size-4" /></Button>}
-            {onCloseTab && <Button variant="ghost" size="icon" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1 size-8 shrink-0" aria-label="Close chat tab" title="Close tab — conversation stays in history"><X className="size-4" /></Button>}
+            {onMinimize && <IconButton size="lg" onClick={onMinimize} className="titlebar-no-drag my-1" label="Minimize chat" title="Minimize chat"><Minus /></IconButton>}
+            {onCloseTab && <IconButton size="lg" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1" label="Close chat tab" title="Close tab — conversation stays in history"><X /></IconButton>}
           </header>
 
           {codeSessionTabs ?? <div className="rowboat-header flex shrink-0 border-b border-border">

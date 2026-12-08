@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import type { ChartFilter, ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'
@@ -133,10 +133,10 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-                                        <Button variant="outline" size="icon-sm" aria-label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></Button>
+                                        <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
                                         <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                                        <Button variant="outline" size="icon-sm" aria-label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></Button>
-                                        <Button variant="outline" size="icon-sm" aria-label="Fit the chart" title="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></Button>
+                                        <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
+                                        <IconButton variant="outline" size="lg" label="Fit the chart" title="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
                                     </div>
                                 </div>
                             )}

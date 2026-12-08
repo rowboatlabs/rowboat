@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,
@@ -46,7 +46,7 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                     const selected = t.id === active.id
                     return (
                         <Fragment key={t.id}>
-                            <button
+                            <RowButton
                                 type="button"
                                 role="tab"
                                 id={`${prefix}tab-${t.id}`}
@@ -54,9 +54,10 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                                 aria-controls={`${prefix}panel-${t.id}`}
                                 tabIndex={selected ? 0 : -1}
                                 onClick={() => onChange(t.id)}
+                                selected={selected}
                                 className={cn(
-                                    'flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:w-full',
-                                    selected && 'bg-accent font-semibold text-foreground',
+                                    'flex w-auto shrink-0 items-center gap-2 px-2.5 py-1.5 text-sm font-medium text-muted-foreground sm:w-full',
+                                    selected && 'font-semibold text-foreground',
                                 )}
                             >
                                 <span className="shrink-0 [&>svg]:size-3.5">{t.icon}</span>
@@ -64,7 +65,7 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                                 {t.count !== undefined && (
                                     <span className={cn('ml-auto rounded-full px-1.5 text-2xs tabular-nums', selected ? 'bg-background text-foreground' : 'bg-muted text-muted-foreground')}>{t.count}</span>
                                 )}
-                            </button>
+                            </RowButton>
                         </Fragment>
                     )
                 })}
@@ -156,15 +157,17 @@ export function Tag({ children, tone = 'muted', title }: { children: ReactNode; 
 /** A plain text action at the end of a row: Replace, Rename, Open. */
 export function RowAction({ children, onClick, disabled, pressed, className }: { children: ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean; className?: string }) {
     return (
-        <button
+        <Button
             type="button"
+            variant="ghost"
+            size="xs"
             disabled={disabled}
             onClick={onClick}
             {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
-            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-success/10 text-success', className)}
+            className={className}
         >
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -178,7 +181,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
     onConfirm: () => void
     disabled?: boolean
     busy?: boolean
-    /** `outline`: a red outline button; `text`: red text in a row. */
+    /** `outline`: a button at a screen's size; `text`: the smaller one, in a row. */
     look?: 'outline' | 'text'
     className?: string
 }) {
@@ -194,15 +197,10 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
             onConfirm()
         } else setArmed(true)
     }
-    if (look === 'text') {
-        return (
-            <button type="button" disabled={disabled || busy} onClick={click} className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50', armed && 'bg-destructive/10', className)}>
-                {armed ? confirmLabel : label}
-            </button>
-        )
-    }
+    // Armed, it turns solid red: the second click is the one that acts
+    // (2026-12-08, kit buttons: replaces the red outline and the armed wash).
     return (
-        <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={click} className={cn('border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive', armed && 'bg-destructive/10', className)}>
+        <Button type="button" size={look === 'text' ? 'xs' : 'sm'} variant={armed ? 'destructive' : 'destructive-ghost'} disabled={disabled || busy} onClick={click} className={className}>
             {armed ? confirmLabel : label}
         </Button>
     )

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { instanceLabel, kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
@@ -88,53 +88,52 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
             ) : (
                 <div role="radiogroup" aria-label="Instance" className="flex flex-col gap-1">
                     {instances.map((i) => (
-                        <button
+                        <RowButton
                             key={i.id}
-                            type="button"
                             role="radio"
                             aria-checked={choice?.type === 'existing' && choice.id === i.id}
                             aria-label={instanceLabel(i)}
+                            selected={choice?.type === 'existing' && choice.id === i.id}
                             disabled={!i.kind}
                             onClick={() => i.kind && onChoice({ type: 'existing', id: i.id, kind: i.kind, name: i.name })}
                             className={cn(
-                                'flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm',
-                                choice?.type === 'existing' && choice.id === i.id ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50',
-                                !i.kind && 'cursor-not-allowed opacity-50 hover:bg-transparent',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 text-sm',
+                                choice?.type === 'existing' && choice.id === i.id && 'font-medium',
                             )}
                         >
                             <span className="min-w-0 truncate">{instanceLabel(i)}</span>
                             <span className="shrink-0 text-xs text-muted-foreground">
                                 {i.kind ? `${kindInfo(i.kind).label} · ${i.status}` : `${i.template}: not Hermes or OpenClaw`}
                             </span>
-                        </button>
+                        </RowButton>
                     ))}
-                    <button
-                        type="button"
+                    <RowButton
                         role="radio"
                         aria-checked={choice?.type === 'new'}
                         aria-label="A new instance"
+                        selected={choice?.type === 'new'}
                         onClick={() => setNew({})}
-                        className={cn('rounded-lg border px-2.5 py-1.5 text-left text-sm', choice?.type === 'new' ? 'border-foreground/50 bg-accent font-medium' : 'border-border hover:bg-accent/50')}
+                        className={cn('px-2.5 py-1.5 text-sm', choice?.type === 'new' && 'font-medium')}
                     >
                         A new instance
-                    </button>
+                    </RowButton>
                 </div>
             )}
             {newChoice && (
                 <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border p-2.5">
                     <div role="radiogroup" aria-label="New instance runs" className="flex gap-1.5">
                         {NEW_KINDS.map((k) => (
-                            <button
+                            <Button
                                 key={k}
-                                type="button"
+                                variant="outline"
+                                size="sm"
                                 role="radio"
                                 aria-checked={newChoice.kind === k}
                                 aria-label={kindInfo(k).label}
                                 onClick={() => setNew({ kind: k })}
-                                className={cn('rounded-md border px-2 py-1 text-sm', newChoice.kind === k ? 'border-foreground/50 bg-accent font-medium' : 'border-border')}
                             >
                                 {kindInfo(k).label}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                     <label className="flex items-center gap-2 text-sm">

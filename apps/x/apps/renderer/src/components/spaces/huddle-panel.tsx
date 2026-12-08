@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, X as XIcon } from 'lucide-react'
 import type { HuddleLiveTask, HuddleTask } from '@x/shared/dist/huddle.js'
+import { Button, IconButton } from '@/components/kit/button'
 import { KindPill } from '@/components/spaces/huddle-parts'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
 import { cn } from '@/lib/utils'
@@ -52,9 +53,9 @@ export function HuddleTaskList({ tasks, dropped, onEdit, onRemove, onPutBack, on
                 {dropped.map((t) => (
                     <div key={t.id} className="flex items-center gap-3 border-t text-sm text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate" title={t.title}>Removed “{t.title}”</span>
-                        <button type="button" onClick={() => onPutBack(t.id)} aria-label={`Put back: ${t.title}`} className="h-11 shrink-0 px-1 font-medium text-foreground transition-opacity hover:opacity-70">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => onPutBack(t.id)} aria-label={`Put back: ${t.title}`} className="shrink-0">
                             Undo
-                        </button>
+                        </Button>
                     </div>
                 ))}
                 <label className="flex h-12 shrink-0 cursor-text items-center gap-2.5 border-t text-muted-foreground">
@@ -93,15 +94,16 @@ function TaskRow({ n, task, onEdit, onRemove }: { n: number; task: HuddleLiveTas
                 <p className="mt-0.5 line-clamp-2 text-sm leading-[18px] text-muted-foreground">{task.detail || (task.quote ? `“${task.quote}”` : 'Added by you')}</p>
             </div>
             <KindPill n={n} kind={task.kind} onChange={(kind) => onEdit({ kind })} />
-            <button
+            <IconButton
                 type="button"
+                round
                 onClick={onRemove}
-                aria-label={`Remove task ${n}`}
+                label={`Remove task ${n}`}
                 title="Remove"
-                className="-mr-1.5 grid h-[26px] w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+                className="-mr-1.5"
             >
                 <XIcon className="size-3.5" />
-            </button>
+            </IconButton>
         </div>
     )
 }

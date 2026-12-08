@@ -9,6 +9,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
+import { Pressable } from "@/components/kit/button"
 
 export type ChatTab = {
   id: string
@@ -83,7 +84,8 @@ export function TabBar<T>({
             )}
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <button
+                {/* Exception (kit/button): a tab in the chat tab strip, whose raised active tab and its underline are one design in App.css (.rowboat-tab). */}
+                <Pressable
                   type="button"
                   onClick={() => onSwitchTab(tabId)}
                   data-busy={busy || undefined}
@@ -110,7 +112,7 @@ export function TabBar<T>({
                       <X className="size-3" />
                     </span>
                   )}
-                </button>
+                </Pressable>
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem

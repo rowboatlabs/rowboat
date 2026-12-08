@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bell, Clock, Loader2, X as XIcon } from 'lucide-react'
 import type { ipc } from '@x/shared'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { IconButton } from '@/components/kit/button'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
@@ -71,15 +72,16 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                                 </div>
                                 <div className="truncate text-base">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
                             </div>
-                            <button
-                                type="button"
-                                aria-label="Cancel"
+                            <IconButton
+                                label="Cancel"
                                 title="Cancel"
+                                variant="destructive-ghost"
+                                size="xs"
                                 onClick={() => void cancel(item.id)}
-                                className="mt-0.5 hidden rounded-xs p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/sched:block"
+                                className="mt-0.5 hidden group-hover/sched:inline-flex"
                             >
                                 <XIcon className="size-3.5" />
-                            </button>
+                            </IconButton>
                         </div>
                     ))}
                     {items?.length === 0 && (

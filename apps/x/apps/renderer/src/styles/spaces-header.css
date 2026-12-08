@@ -3,22 +3,6 @@
    members face pile and the board button. Motion stays under 300ms and turns
    off under reduced motion. */
 
-.spaces-title-button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  min-width: 0;
-  max-width: 320px;
-  padding: 0 8px 0 6px;
-  border-radius: var(--radius-md);
-  transition: background-color 120ms ease;
-}
-.spaces-title-button:hover,
-.spaces-title-button[data-state="open"] { background: var(--accent); }
-.spaces-title-button .spaces-title-chevron { transition: transform 200ms cubic-bezier(.2, 0, 0, 1); }
-.spaces-title-button[data-state="open"] .spaces-title-chevron { transform: rotate(180deg); }
-
 /* Segmented control: the tabs sit on the recessed track (--muted, 2026-12-07
    "consistent-ui": a grey mixed from ink read cool beside the warm rail), the
    selected one on the theme's --chip, with a deeper shadow in the dark. */
@@ -82,27 +66,7 @@
 .spaces-header-search.is-compact:not(:focus-within) label { overflow: hidden; }
 .spaces-header-search.is-compact:not(:focus-within) kbd { display: none; }
 
-/* Header icon buttons and the face pile share one shape. */
-.spaces-header-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  min-width: 32px;
-  flex-shrink: 0;
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
-}
-.spaces-header-button:hover,
-.spaces-header-button[data-state="open"],
-.spaces-header-button[aria-pressed="true"] { background: var(--accent); color: var(--foreground); }
-.spaces-header-button:active { transform: scale(.96); }
-
+/* The members face pile: each face ringed in the header's background, overlapping. */
 .spaces-facepile > * { box-shadow: 0 0 0 2px var(--background); }
 .spaces-facepile > * + * { margin-left: -6px; }
 
@@ -114,25 +78,7 @@
 .spaces-rail-reveal { animation: spaces-rail-reveal-in 180ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .spaces-rail-reveal { animation: none; } }
 
-/* Menu rows inside the title and people popovers. */
-.spaces-menu-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  text-align: left;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: background-color 100ms ease;
-}
-.spaces-menu-row:hover, .spaces-menu-row:focus-visible { background: var(--accent); outline: none; }
-.spaces-menu-row:disabled { opacity: .5; cursor: default; background: transparent; }
-.spaces-menu-row > svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--muted-foreground); }
-.spaces-menu-row--danger { color: var(--destructive); }
-.spaces-menu-row--danger > svg { color: currentColor; }
+/* Inside the title and people popovers (their rows are kit RowButtons, spaces-view.tsx MENU_ROW). */
 .spaces-menu-hint { margin-left: auto; font-size: var(--text-sm); color: var(--muted-foreground); }
 .spaces-menu-label { padding: 6px 10px 2px; font-size: var(--text-sm); color: var(--muted-foreground); }
 .spaces-menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
@@ -146,7 +92,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spaces-segmented-indicator.is-animated,
-  .spaces-header-search,
-  .spaces-title-button .spaces-title-chevron { transition: none; }
+  .spaces-header-search { transition: none; }
   .spaces-subview { animation: none; }
 }

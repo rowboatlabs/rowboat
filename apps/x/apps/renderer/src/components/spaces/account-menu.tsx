@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popove
 import { useOrgRosters, usePeopleOnline } from '@/hooks/use-space-members'
 import { useProfileImage } from '@/hooks/use-profile-image'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
-import { ACCOUNT_ROW } from '@/lib/spaces-account'
+import { Pressable, RowButton } from '@/components/kit/button'
 import { avatarColorClass, initials } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
 
@@ -58,19 +58,20 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
             <Popover>
                 <PopoverTrigger asChild>
                     {variant === 'row' ? (
-                        <button type="button" aria-label="Your account" title={name}
-                            className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <RowButton type="button" aria-label="Your account" title={name}
+                            className="flex h-11 items-center gap-2.5 px-2">
                             <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} />
                             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                                 <span className="truncate text-sm font-semibold">{name}</span>
                                 <span className="truncate text-xs text-muted-foreground">{status ? `${status.emoji || '💬'} ${status.text}` : `${presence} · set a status`}</span>
                             </span>
                             <MoreHorizontal className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        </button>
+                        </RowButton>
                     ) : (
-                        <button type="button" aria-label="Your account" title={name} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        // Exception (kit/button): your avatar tile, the face is the content.
+                        <Pressable type="button" aria-label="Your account" title={name} className="rounded-md">
                             <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} />
-                        </button>
+                        </Pressable>
                     )}
                 </PopoverTrigger>
                 <PopoverContent side={variant === 'row' ? 'top' : 'right'} align={variant === 'row' ? 'start' : 'end'} sideOffset={10} className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto p-0">
@@ -97,7 +98,7 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
                         </div>
                     )}
                     <div className="border-t border-border p-1">
-                        <button type="button" className={ACCOUNT_ROW} onClick={() => setEditing(true)}>Edit Spaces profile</button>
+                        <RowButton type="button" className="flex items-center gap-2 px-2 py-1.5 text-base" onClick={() => setEditing(true)}>Edit Spaces profile</RowButton>
                         {children}
                     </div>
                 </PopoverContent>

@@ -30,6 +30,7 @@ import { Streamdown } from '@/components/streamdown'
 // transparent frame as a giant white sheet.
 import { StandaloneToaster as SonnerToaster } from '@/components/kit/toast'
 
+import { Button, IconButton, Pressable } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
   DropdownMenu,
@@ -116,23 +117,9 @@ type PopoutAction =
   | 'end-call'
   | 'expand'
 
-// The card's chip recipe, spelled out once here: a faint rest fill, the
-// selected wash on hover and when on, a hairline ring that firms up when on.
-// Theme roles in both skins (2026-12-07, theme migration); the rest fill is
-// fill-soft rather than muted because the selected wash is translucent ink,
-// and over muted a hover would barely show in the light skin.
-//
-// Surface and resting ink are separate because the labelled destination chip
-// rests a shade darker than the icon-only buttons beside it. Only that
-// resting shade differs, so the hover ink stays with the surface.
-// The ring WIDTH (`ring-1 ring-inset`) stays at each call site — those
-// controls differ in shape, not in colour.
-const CHIP_SURFACE = 'active:scale-95 bg-fill-soft ring-border hover:bg-selected hover:text-foreground'
-const CHIP_INK = 'text-muted-foreground'
-const CHIP_INK_LABELLED = 'text-ink-secondary'
-const CHIP_IDLE = `${CHIP_SURFACE} ${CHIP_INK}`
-const CHIP_ACTIVE = 'active:scale-95 bg-selected text-foreground ring-input'
-const CHIP_DISABLED = 'cursor-default bg-fill-soft text-ink-faint ring-border/50'
+// The card's controls are kit buttons (2026-12-08, kit buttons): outline for
+// a control at rest, secondary for one that is on, so a toggle whose label
+// already names its state still shows it.
 
 /**
  * Content of the companion window (global ⌥⇧Space — see main's quick-ask.ts).
@@ -709,15 +696,18 @@ export function QuickAskBar() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
+                    pill
                     style={noDragRegion}
-                    className={`flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-xs font-medium ring-1 ring-inset transition ${CHIP_SURFACE} ${CHIP_INK_LABELLED}`}
+                    className="min-w-0"
                   >
                     <MessageCircle className="h-3 w-3 shrink-0" />
                     <span className="max-w-[220px] truncate">{chatContext?.activeTitle ?? 'New chat'}</span>
                     <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  </button>
+                  </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
               <TooltipContent side="top">
@@ -754,15 +744,16 @@ export function QuickAskBar() {
               in the fresh chat. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={newChat}
-                aria-label="New chat"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${CHIP_IDLE}`}
+                label="New chat"
+                variant="outline"
+                round
               >
                 <Plus className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">New chat</TooltipContent>
           </Tooltip>
@@ -772,22 +763,18 @@ export function QuickAskBar() {
               only on click). */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={activeRunId ? toggleHistory : undefined}
-                aria-label={showHistory ? 'Hide history' : 'Peek at recent history'}
+                label={showHistory ? 'Hide history' : 'Peek at recent history'}
                 aria-disabled={!activeRunId}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${
-                  showHistory
-                    ? CHIP_ACTIVE
-                    : activeRunId
-                      ? CHIP_IDLE
-                      : CHIP_DISABLED
-                }`}
+                variant={showHistory ? 'secondary' : 'outline'}
+                round
+                className={!showHistory && !activeRunId ? 'cursor-default opacity-50' : undefined}
               >
                 {showHistory ? <ChevronsDown className="h-3.5 w-3.5" /> : <ChevronsUp className="h-3.5 w-3.5" />}
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {showHistory
@@ -801,19 +788,16 @@ export function QuickAskBar() {
               exists while the text panel does (folding auto-unmutes). */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={() => sendAction('toggle-speaker')}
-                aria-label={callState.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${
-                  callState.speakerMuted
-                    ? CHIP_IDLE
-                    : 'bg-voice/15 text-voice ring-voice/30'
-                }`}
+                label={callState.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
+                variant={callState.speakerMuted ? 'outline' : 'secondary'}
+                round
               >
                 {callState.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {callState.speakerMuted
@@ -826,34 +810,37 @@ export function QuickAskBar() {
               side pane. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={openInApp}
-                aria-label="Open in Rowboat"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${CHIP_IDLE}`}
+                label="Open in Rowboat"
+                variant="outline"
+                round
               >
                 <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">Open this chat in Rowboat's side pane</TooltipContent>
           </Tooltip>
           {/* Device controls — the call owns them. The lit share button IS
               the consent badge (sky + pulsing dot while broadcasting). */}
-          <ShareButton state={callState} sendAction={sendAction} className="h-7 w-7" />
-          <TalkButton state={callState} sendAction={sendAction} className="h-7 w-7" />
+          <ShareButton state={callState} sendAction={sendAction} />
+          <TalkButton state={callState} sendAction={sendAction} size="md" />
           {/* End & close, as a small window-dismiss ✕ in the corner. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={() => sendAction('end-call')}
-                aria-label="End the voice session and close"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                label="End the voice session and close"
+                variant="destructive-ghost"
+                size="sm"
+                round
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
           </Tooltip>
@@ -974,14 +961,17 @@ export function QuickAskBar() {
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <IconButton
               type="button"
               onClick={() => requestCollapsed(true)}
-              aria-label="Tuck the text away"
-              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-md transition hover:translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
+              label="Tuck the text away"
+              variant="overlay"
+              size="sm"
+              round
+              className="pointer-events-auto"
             >
               <ChevronsRight className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent side="top">Tuck the text away — the session keeps going</TooltipContent>
         </Tooltip>
@@ -1553,17 +1543,19 @@ function PinnedPill({
             </span>
           )}
           {(state.status === 'speaking' || state.status === 'thinking') && (
-            <button
+            <Button
               type="button"
+              variant="destructive"
+              size="xs"
               onClick={() => sendAction('stop-speaking')}
-              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded-xs bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color hover:bg-destructive"
+              className="absolute bottom-1 right-1.5"
               style={noDragRegion}
               aria-label="Stop the assistant"
               title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
               <Square className="h-2.5 w-2.5 fill-current" />
               Stop
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -1573,8 +1565,11 @@ function PinnedPill({
         {/* Push-to-talk: hold to talk, quick tap to lock hands-free —
             mirrors the talk key. Pointer capture keeps the release edge
             even if the cursor slides off mid-hold. */}
-        <button
+        <Button
           type="button"
+          variant={state.status === 'listening' || state.pttLocked ? 'default' : 'secondary'}
+          size="xs"
+          pill
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             sendAction('ptt-down')
@@ -1582,96 +1577,90 @@ function PinnedPill({
           onPointerUp={() => sendAction('ptt-up')}
           onPointerCancel={() => sendAction('ptt-up')}
           disabled={state.micMuted}
-          className={`flex h-6 select-none items-center gap-1 rounded-full px-2 text-2xs font-medium transition-colors ${
-            state.status === 'listening' || state.pttLocked
-              ? 'bg-success text-on-color hover:bg-success/85'
-              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-          } ${state.micMuted ? 'opacity-50' : ''}`}
+          className="select-none"
           aria-label={`Hold to talk — or hold the ${PTT_LABEL} key from any app`}
           title={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
         >
           <Mic className="h-3 w-3" />
           {state.pttLocked ? 'Tap to send' : state.status === 'listening' ? 'Release to send' : 'Hold to talk'}
-        </button>
-        <button
+        </Button>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-mic')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.micMuted
-              ? 'bg-destructive text-on-color hover:bg-destructive/90'
-              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-          }`}
-          aria-label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
+          variant={state.micMuted ? 'destructive' : 'secondary'}
+          size="sm"
+          round
+          label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
           title={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
         >
           {state.micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-speaker')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.speakerMuted
-              ? 'bg-destructive text-on-color hover:bg-destructive/90'
-              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-          }`}
-          aria-label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
+          variant={state.speakerMuted ? 'destructive' : 'secondary'}
+          size="sm"
+          round
+          label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
           title={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
         >
           {state.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-camera')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.cameraOn
-              ? 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-              : 'bg-destructive text-on-color hover:bg-destructive/90'
-          }`}
-          aria-label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
+          variant={state.cameraOn ? 'secondary' : 'destructive'}
+          size="sm"
+          round
+          label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
           title={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
         >
           {state.cameraOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-share')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.screenSharing
-              ? 'bg-voice text-on-color hover:bg-voice/85'
-              : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
-          }`}
-          aria-label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
+          variant={state.screenSharing ? 'default' : 'secondary'}
+          size="sm"
+          round
+          label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
           title={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
         >
           <MonitorUp className="h-3.5 w-3.5" />
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('end-call')}
-          className="flex h-6 w-8 items-center justify-center rounded-full bg-destructive text-on-color transition-colors hover:bg-destructive/90"
-          aria-label="End call"
+          variant="destructive"
+          size="sm"
+          round
+          label="End call"
           title="End call"
         >
           <PhoneOff className="h-3.5 w-3.5" />
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('expand')}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
-          aria-label="Expand to full screen (stops screen sharing)"
+          variant="secondary"
+          size="sm"
+          round
+          label="Expand to full screen (stops screen sharing)"
           title="Expand to full screen (stops sharing)"
         >
           <Maximize2 className="h-3.5 w-3.5" />
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
           onClick={onCollapse}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-foreground/90 transition-colors hover:bg-secondary/80"
-          aria-label="Tuck down to just the mascot"
+          variant="secondary"
+          size="sm"
+          round
+          label="Tuck down to just the mascot"
           title="Tuck down to just the mascot — the call keeps going"
         >
           <ChevronsRight className="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
 
       {/* The real composer as the pill's typed input — messages land in the
@@ -1831,33 +1820,29 @@ function StatusLane({
 function ShareButton({
   state,
   sendAction,
-  className,
   tooltipDelay,
 }: {
   state: CallState
   sendAction: (action: PopoutAction) => void
-  className: string
   tooltipDelay?: number
 }) {
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => sendAction('toggle-share')}
-          aria-label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
-          className={`relative flex flex-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
-            state.screenSharing
-              ? 'bg-voice/15 text-voice ring-voice/30 hover:bg-voice/25'
-              : CHIP_IDLE
-          } ${className}`}
+          label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
+          variant={state.screenSharing ? 'secondary' : 'outline'}
+          round
+          className="relative flex-none"
         >
           <MonitorUp className="h-4 w-4" />
           {state.screenSharing && (
             <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-voice ring-2 ring-background" />
           )}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">
         {state.screenSharing
@@ -1882,34 +1867,32 @@ function ShareButton({
 function TalkButton({
   state,
   sendAction,
-  className,
+  size,
   tooltipDelay,
-  monochrome = false,
 }: {
   state: CallState
   sendAction: (action: PopoutAction) => void
-  className: string
+  size: 'md' | 'lg'
   tooltipDelay?: number
-  monochrome?: boolean
 }) {
-  const activeStyle = monochrome
-    ? 'bg-primary text-primary-foreground ring-primary hover:bg-primary/85'
-    : 'bg-voice text-on-color ring-voice hover:bg-voice/85'
   const busy = state.status === 'thinking' || state.status === 'speaking'
   const micOpen = !state.micMuted && (state.status === 'listening' || state.pttLocked)
   if (busy) {
     return (
       <Tooltip delayDuration={tooltipDelay}>
         <TooltipTrigger asChild>
-          <button
+          <IconButton
             type="button"
             style={noDragRegion}
             onClick={() => sendAction('stop-speaking')}
-            aria-label="Stop the assistant"
-            className={`flex flex-none items-center justify-center rounded-full transition active:scale-95 ${activeStyle} ${className}`}
+            label="Stop the assistant"
+            variant="default"
+            size={size}
+            round
+            className="flex-none"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-          </button>
+          </IconButton>
         </TooltipTrigger>
         <TooltipContent side="top">Stop — cut the reply short (the session keeps going)</TooltipContent>
       </Tooltip>
@@ -1918,7 +1901,7 @@ function TalkButton({
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => {
@@ -1938,16 +1921,13 @@ function TalkButton({
             sendAction('ptt-down')
             sendAction('ptt-up')
           }}
-          aria-label={
+          label={
             micOpen ? 'Send voice input' : state.micMuted ? 'Unmute the mic' : 'Voice input'
           }
-          className={`flex flex-none select-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
-            micOpen
-              ? (monochrome ? activeStyle : 'bg-voice text-on-color ring-voice')
-              : state.micMuted
-                ? 'bg-destructive/10 text-destructive ring-destructive/30 hover:bg-destructive/20'
-                : CHIP_IDLE
-          } ${className}`}
+          variant={micOpen ? 'default' : state.micMuted ? 'destructive' : 'outline'}
+          size={size}
+          round
+          className="flex-none select-none"
         >
           {micOpen ? (
             <Square className="h-3.5 w-3.5 fill-current" />
@@ -1956,7 +1936,7 @@ function TalkButton({
           ) : (
             <Mic className="h-4 w-4" />
           )}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">
         {micOpen
@@ -1972,25 +1952,25 @@ function TalkButton({
 /** End & close — a live session can't be hidden while it keeps listening. */
 function EndButton({
   sendAction,
-  className,
   tooltipDelay,
 }: {
   sendAction: (action: PopoutAction) => void
-  className: string
   tooltipDelay?: number
 }) {
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => sendAction('end-call')}
-          aria-label="End the voice session and close"
-          className={`flex flex-none items-center justify-center rounded-full text-muted-foreground ring-1 ring-inset ring-border transition hover:bg-destructive/10 hover:text-destructive active:scale-95 ${className}`}
+          label="End the voice session and close"
+          variant="destructive-ghost"
+          round
+          className="flex-none"
         >
           <X className="h-4 w-4" />
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
     </Tooltip>
@@ -2040,13 +2020,14 @@ function TuckedDock({
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
-              <button
+              {/* Exception (kit/button): the mascot, its face and status animation are the content. */}
+              <Pressable
                 type="button"
                 style={noDragRegion}
                 onClick={onExpand}
                 aria-label={vertical ? `${statusLabel} · Open text panel` : 'Bring the text back'}
                 aria-expanded={false}
-                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
+                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-lg hover:bg-accent' : ''}`}
               >
                 {vertical ? (
                   <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-foreground">
@@ -2061,16 +2042,16 @@ function TuckedDock({
                     )}
                   </span>
                 ) : <LogoTile size={34} glow={state.status === 'thinking'} />}
-              </button>
+              </Pressable>
             </TooltipTrigger>
             <TooltipContent side={vertical ? 'left' : 'top'}>{logoTip}</TooltipContent>
           </Tooltip>
           {vertical ? (
             <span role="status" className="sr-only">{statusLabel}</span>
           ) : <StatusLane state={state} activity={activity} bars={20} className="w-[112px]" />}
-          <ShareButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} className="h-7 w-7" />
-          <TalkButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} monochrome={vertical} className={vertical ? 'h-7 w-7' : 'h-8 w-8'} />
-          {!vertical && <EndButton tooltipDelay={tooltipDelay} sendAction={sendAction} className="h-7 w-7" />}
+          <ShareButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} />
+          <TalkButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} size={vertical ? 'md' : 'lg'} />
+          {!vertical && <EndButton tooltipDelay={tooltipDelay} sendAction={sendAction} />}
         </div>
         {/* The vertical dock expands through its Assistant icon. Keep the
             camera pill's existing external handle. */}
@@ -2080,14 +2061,17 @@ function TuckedDock({
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 onClick={onExpand}
-                aria-label="Bring the text back"
-                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-raised text-muted-foreground shadow-md transition hover:-translate-x-0.5 hover:bg-muted hover:text-foreground active:scale-90"
+                label="Bring the text back"
+                variant="overlay"
+                size="sm"
+                round
+                className="pointer-events-auto"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">{expandTip}</TooltipContent>
           </Tooltip>

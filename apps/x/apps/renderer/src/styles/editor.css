@@ -334,25 +334,6 @@
   color: var(--foreground);
 }
 
-.frontmatter-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  padding: 4px 12px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
-  font-size: var(--text-sm);
-  user-select: none;
-}
-
-.frontmatter-toggle:hover {
-  color: var(--foreground);
-  background-color: var(--accent);
-}
-
 .frontmatter-chevron {
   transition: transform 0.15s ease;
   flex-shrink: 0;
@@ -416,47 +397,6 @@
   flex-shrink: 0;
 }
 
-.frontmatter-remove {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  background: none;
-  border: none;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
-  opacity: 0;
-}
-
-.frontmatter-row:hover .frontmatter-remove {
-  opacity: 1;
-}
-
-.frontmatter-remove:hover {
-  background-color: var(--accent);
-  color: var(--foreground);
-}
-
-.frontmatter-add {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 4px;
-  margin-top: 2px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: var(--text-sm);
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
-}
-
-.frontmatter-add:hover {
-  color: var(--foreground);
-}
-
 /* Array field chips */
 .frontmatter-array {
   display: flex;
@@ -483,22 +423,6 @@
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.frontmatter-chip-remove {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
-  margin-left: 2px;
-}
-
-.frontmatter-chip-remove:hover {
-  color: var(--foreground);
 }
 
 .frontmatter-chip-input {
@@ -555,12 +479,6 @@
 .tiptap-editor .ProseMirror .wiki-link:hover,
 .tiptap-editor .ProseMirror a[data-type="wiki-link"]:hover {
   background-color: color-mix(in srgb, var(--primary) 20%, transparent);
-}
-
-/* Disabled button state */
-.editor-toolbar button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 /* Selection highlight for when editor loses focus (e.g., link popover open) */
@@ -628,33 +546,6 @@
   background-color: color-mix(in srgb, var(--muted) 40%, transparent);
   cursor: default;
   transition: background-color 0.15s ease;
-}
-
-.tiptap-editor .ProseMirror .task-block-delete {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: none;
-  cursor: pointer;
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
-  opacity: 0;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
-}
-
-.tiptap-editor .ProseMirror .task-block-card:hover .task-block-delete {
-  opacity: 1;
-}
-
-.tiptap-editor .ProseMirror .task-block-delete:hover {
-  background-color: var(--accent);
-  color: var(--foreground);
 }
 
 .tiptap-editor .ProseMirror .task-block-card:hover {
@@ -802,56 +693,30 @@
   outline-offset: 1px;
 }
 
-.tiptap-editor .ProseMirror .image-block-delete,
+/* A block's delete button is a kit IconButton (destructive-ghost, sm) that
+   takes its look from the kit; this only places it in the card's corner and
+   shows it while the card is hovered (2026-12-08, kit buttons). */
 .tiptap-editor .ProseMirror .embed-block-delete,
 .tiptap-editor .ProseMirror .iframe-block-delete,
-.tiptap-editor .ProseMirror .chart-block-delete,
 .tiptap-editor .ProseMirror .table-block-delete,
 .tiptap-editor .ProseMirror .calendar-block-delete,
 .tiptap-editor .ProseMirror .email-block-delete,
-.tiptap-editor .ProseMirror .email-draft-block-delete,
 .tiptap-editor .ProseMirror .mermaid-block-delete {
   position: absolute;
   top: 6px;
   right: 6px;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: none;
-  cursor: pointer;
-  color: color-mix(in srgb, var(--foreground) 40%, transparent);
   opacity: 0;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
-.tiptap-editor .ProseMirror .image-block-card:hover .image-block-delete,
 .tiptap-editor .ProseMirror .embed-block-card:hover .embed-block-delete,
 .tiptap-editor .ProseMirror .iframe-block-card:hover .iframe-block-delete,
-.tiptap-editor .ProseMirror .chart-block-card:hover .chart-block-delete,
 .tiptap-editor .ProseMirror .table-block-card:hover .table-block-delete,
 .tiptap-editor .ProseMirror .calendar-block-card:hover .calendar-block-delete,
 .tiptap-editor .ProseMirror .email-block-card:hover .email-block-delete,
-.tiptap-editor .ProseMirror .email-draft-block-card:hover .email-draft-block-delete,
 .tiptap-editor .ProseMirror .mermaid-block-card:hover .mermaid-block-delete {
   opacity: 1;
-}
-
-.tiptap-editor .ProseMirror .image-block-delete:hover,
-.tiptap-editor .ProseMirror .embed-block-delete:hover,
-.tiptap-editor .ProseMirror .iframe-block-delete:hover,
-.tiptap-editor .ProseMirror .chart-block-delete:hover,
-.tiptap-editor .ProseMirror .table-block-delete:hover,
-.tiptap-editor .ProseMirror .calendar-block-delete:hover,
-.tiptap-editor .ProseMirror .email-block-delete:hover,
-.tiptap-editor .ProseMirror .email-draft-block-delete:hover,
-.tiptap-editor .ProseMirror .mermaid-block-delete:hover {
-  background-color: var(--accent);
-  color: var(--foreground);
 }
 
 /* Mermaid block */
@@ -1346,27 +1211,6 @@
   background: color-mix(in srgb, var(--on-color) 15%, transparent);
 }
 
-.tiptap-editor .ProseMirror .calendar-block-join-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  padding: 4px 10px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--on-color);
-  background: color-mix(in srgb, var(--on-color) 20%, transparent);
-  border: none;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-  transition: background-color 0.12s ease;
-  width: fit-content;
-}
-
-.tiptap-editor .ProseMirror .calendar-block-join-btn:hover {
-  background: color-mix(in srgb, var(--on-color) 30%, transparent);
-}
-
 /* Email block – Gmail's layout in the editor's own font: the card is the
    app's summary of an email, not the email, so it drops Google Sans and the
    Roboto webfont it loaded (2026-12-07, consistent-ui theme). */
@@ -1532,26 +1376,6 @@
   color: color-mix(in srgb, var(--foreground) 40%, transparent);
 }
 
-.tiptap-editor .ProseMirror .email-gmail-open-btn {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: none;
-  color: color-mix(in srgb, var(--foreground) 50%, transparent);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.tiptap-editor .ProseMirror .email-gmail-open-btn:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
 /* Email body */
 .tiptap-editor .ProseMirror .email-gmail-exp-body {
   font-size: var(--text-base);
@@ -1649,39 +1473,6 @@
   padding-left: 50px;
 }
 
-.tiptap-editor .ProseMirror .email-gmail-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--foreground);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-  width: fit-content;
-}
-
-.tiptap-editor .ProseMirror .email-gmail-btn:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.tiptap-editor .ProseMirror .email-gmail-btn-primary {
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.tiptap-editor .ProseMirror .email-gmail-btn-primary:hover {
-  background: color-mix(in oklab, var(--primary) 90%, transparent);
-  border-color: color-mix(in oklab, var(--primary) 90%, transparent);
-  color: var(--primary-foreground);
-}
-
 .tiptap-editor .ProseMirror .email-block-error,
 .tiptap-editor .ProseMirror .email-draft-block-error {
   display: flex;
@@ -1696,31 +1487,6 @@
   display: flex;
   gap: 8px;
   padding-left: 50px;
-}
-
-.tiptap-editor .ProseMirror .email-gmail-reply-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 20px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: color-mix(in srgb, var(--foreground) 65%, transparent);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
-  border-radius: var(--radius-2xl);
-  cursor: pointer;
-  transition: background 0.12s ease, box-shadow 0.12s ease;
-}
-
-.tiptap-editor .ProseMirror .email-gmail-reply-btn:hover {
-  background: var(--accent);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
-  color: var(--foreground);
-}
-
-.tiptap-editor .ProseMirror .email-gmail-reply-row-end {
-  margin-left: auto;
 }
 
 /* ---- Emails inbox block (language-emails) ---- */
@@ -1850,25 +1616,6 @@
 }
 
 /* Transcript block */
-.tiptap-editor .ProseMirror .transcript-block-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 0;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: color 0.12s ease;
-}
-
-.tiptap-editor .ProseMirror .transcript-block-toggle:hover {
-  color: var(--foreground);
-}
-
 .tiptap-editor .ProseMirror .transcript-block-chevron {
   transition: transform 0.15s ease;
   flex-shrink: 0;
@@ -1924,26 +1671,6 @@
   align-items: center;
   gap: 6px;
   padding: 4px 20px 0;
-}
-
-.meeting-event-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: color-mix(in srgb, var(--foreground) 65%, transparent);
-  background-color: var(--muted);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-  border-radius: var(--radius-xl);
-  cursor: pointer;
-  transition: background-color 0.12s ease;
-}
-
-/* The hover wash laid over the chip's own fill, so hovering still darkens it. */
-.meeting-event-pill:hover {
-  background-image: linear-gradient(var(--accent), var(--accent));
 }
 
 .meeting-event-chevron {
@@ -2003,24 +1730,6 @@
   color: color-mix(in srgb, var(--foreground) 50%, transparent);
 }
 
-.meeting-event-dropdown-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  font-size: var(--text-sm);
-  color: var(--foreground);
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color 0.12s ease;
-}
-
-.meeting-event-dropdown-link:hover {
-  background: var(--accent);
-}
-
 
 /* Read-only renderer used by surfaces that need rich blocks without editor chrome. */
 .rich-markdown-viewer {
@@ -2039,15 +1748,11 @@
   outline: none;
 }
 
-.rich-markdown-viewer .ProseMirror .task-block-delete,
-.rich-markdown-viewer .ProseMirror .image-block-delete,
 .rich-markdown-viewer .ProseMirror .embed-block-delete,
 .rich-markdown-viewer .ProseMirror .iframe-block-delete,
-.rich-markdown-viewer .ProseMirror .chart-block-delete,
 .rich-markdown-viewer .ProseMirror .table-block-delete,
 .rich-markdown-viewer .ProseMirror .calendar-block-delete,
 .rich-markdown-viewer .ProseMirror .email-block-delete,
-.rich-markdown-viewer .ProseMirror .email-draft-block-delete,
 .rich-markdown-viewer .ProseMirror .mermaid-block-delete {
   display: none;
 }

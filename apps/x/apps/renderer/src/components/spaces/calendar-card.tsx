@@ -1,5 +1,6 @@
 import { CalendarDays, Repeat } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { TextButton } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
@@ -87,14 +88,14 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
         <div data-calendar-card className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
             <EventSummary entry={entry} />
             {nav?.onOpenCalendar && !entry.deletedAt && (
-                <button type="button" onClick={() => {
+                <TextButton type="button" variant="stream" onClick={() => {
                     // The calendar opens on this event's day: it has to know the event before it has asked for any range.
                     if (refs?.orgId) noteCalendarEntries(refs.orgId, entry.spaceId, [entry])
                     nav.onOpenCalendar?.(entry.id)
                 }}
-                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium text-[var(--stream-link)] hover:underline">
+                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium">
                     <CalendarDays aria-hidden="true" className="size-3.5" />Open in calendar
-                </button>
+                </TextButton>
             )}
         </div>
     )

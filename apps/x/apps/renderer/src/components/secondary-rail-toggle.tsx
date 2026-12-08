@@ -1,5 +1,6 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Keys } from '@/components/keys'
+import { IconButton } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import type { ShortcutKeys } from '@/lib/shortcuts'
 
@@ -7,15 +8,14 @@ import type { ShortcutKeys } from '@/lib/shortcuts'
  *  A rail with a keyboard toggle passes its `shortcut`, shown on hover (Spaces' ⌘B, 2026-11-13). */
 export function SecondaryRailToggle({ open, onToggle, shortcut }: { open: boolean; onToggle: () => void; shortcut?: ShortcutKeys }) {
     const label = open ? 'Close sidebar' : 'Lock sidebar open'
-    const button = <button
+    const button = <IconButton
         type="button"
         onClick={onToggle}
         title={shortcut ? undefined : label}
-        aria-label={label}
-        className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+        label={label}
     >
-        {open ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
-    </button>
+        {open ? <PanelLeftClose /> : <PanelLeftOpen />}
+    </IconButton>
     if (!shortcut) return button
     return <Tooltip delayDuration={500}>
         <TooltipTrigger asChild>{button}</TooltipTrigger>

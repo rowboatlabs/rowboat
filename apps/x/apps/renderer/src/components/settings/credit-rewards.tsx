@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Check, Copy, Gift, UserPlus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/kit/button"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { InviteCodeClaim } from "@/components/invite-code-claim"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
@@ -133,14 +134,15 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                     <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm tracking-wider">
                       {referral.code}
                     </code>
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={copyInviteCode}
-                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                      {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                      {copied ? <Check className="size-3 text-success" /> : <Copy />}
                       {copied ? "Copied" : "Copy"}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>

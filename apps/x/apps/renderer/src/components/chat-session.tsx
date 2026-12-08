@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Clock, X } from 'lucide-react'
+import { IconButton, TextButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import {
   Conversation,
@@ -386,23 +387,23 @@ export function ChatSessionComposer({
               className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-sm text-muted-foreground"
             >
               <Clock className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
-              <button
-                type="button"
+              <TextButton
+                variant="muted"
                 onClick={() => onPullQueued?.(entry.queueId)}
-                className="min-w-0 flex-1 truncate text-left transition-colors hover:text-foreground"
+                className="min-w-0 flex-1 truncate"
                 title="Queued — click to edit"
               >
                 {queuedMessageText(entry.message) || 'Attachment'}
-              </button>
+              </TextButton>
               <span className="shrink-0 text-sm text-muted-foreground">Queued</span>
-              <button
-                type="button"
+              <IconButton
+                label="Remove queued message"
+                size="xs"
+                round
                 onClick={() => onRemoveQueued?.(entry.queueId)}
-                aria-label="Remove queued message"
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 transition-[opacity,color] hover:opacity-100 hover:text-foreground"
               >
-                <X className="h-3 w-3" />
-              </button>
+                <X />
+              </IconButton>
             </div>
           ))}
         </div>

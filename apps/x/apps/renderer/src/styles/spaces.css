@@ -3,7 +3,6 @@
   --spaces-unit: 4px;
   --spaces-gutter: 20px;
   --spaces-avatar: 36px;
-  --spaces-control: 32px;
   --spaces-reaction: 28px;
   /* The app-wide section header height (App.css); Spaces set the standard. */
   --spaces-header: var(--rowboat-header);
@@ -23,11 +22,6 @@
   padding-inline: 16px;
 }
 
-.spaces-pane-header > button,
-.spaces-header > button {
-  min-height: var(--spaces-control);
-}
-
 /* The invite link's head: everything but the tail (--tail, set inline), cut
    with an ellipsis. Rounded DOWN to whole characters so the ellipsis lands
    flush against the tail — text-overflow stops at the last glyph that fits
@@ -40,8 +34,6 @@
 
 .spaces-navigation { background: var(--ground-soft); }
 
-.spaces-collection-filter { padding: 4px 8px; border-radius: var(--radius-xs); font-size: var(--text-sm); color: var(--muted-foreground); cursor: pointer; }
-.spaces-collection-filter[aria-pressed="true"], .spaces-collection-filter:hover { color: var(--foreground); background: var(--accent); }
 .spaces-files-view { --spaces-pane-header: 40px; }
 .spaces-message-list { scroll-padding-block: 24px; }
 .spaces-message {
@@ -70,13 +62,15 @@
   transform: none;
   transition-delay: 0s;
 }
-.spaces-message-actions svg { width: 18px; height: 18px; }
-.spaces-reaction {
+/* The reaction chips (Pressables). "Add reaction" carries the class too, for
+   the chips' reveal, press and touch height, but is a kit IconButton that
+   takes its size from the kit (2026-12-08, kit buttons). :where keeps this at
+   one class's weight, so the touch height below still wins. */
+.spaces-reaction:where(:not(.spaces-reaction-add)) {
   min-height: var(--spaces-reaction);
   min-width: 40px;
   padding: 3px 8px;
 }
-.spaces-reaction-add { min-width: var(--spaces-reaction); padding-inline: 5px; }
 .spaces-reply-link { min-height: 28px; }
 .spaces-day-divider { padding: 16px var(--spaces-gutter) 8px; }
 .spaces-membership-line { padding-inline: var(--spaces-gutter); }
@@ -95,9 +89,10 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 .spaces-formatting { gap: 2px; padding: 6px 8px 0; }
-.spaces-formatting button { min-width: 28px; min-height: 28px; }
 .spaces-compose-actions { min-height: 40px; }
-.spaces-surface :is(button, [role="button"]):focus-visible {
+/* Buttons wear the kit's focus ring (2026-12-08, kit buttons); this is for the
+   few elements that act as one without being one. */
+.spaces-surface [role="button"]:focus-visible {
   outline: 2px solid var(--stream-link);
   outline-offset: 2px;
 }
@@ -141,16 +136,14 @@
 .spaces-message:focus-within .spaces-reaction-add,
 .spaces-reaction-add[data-state="open"] { opacity: 1; }
 
-/* The reply line is the way into a thread: a rounded hit area, a chevron that
-   slides in on hover, and a persistent tint while its thread is open. */
+/* The reply line is the way into a thread: a kit RowButton, whose hover and
+   selected (its thread open) looks are the kit's (2026-12-08, kit buttons).
+   The padding is the row's own layout, pulled left so the icon lines up with
+   the text above; a chevron slides in on hover. */
 .spaces-reply-link {
   padding: 4px 10px 4px 4px;
   margin-left: -4px;
-  border-radius: var(--radius-md);
-  transition: background-color 140ms ease, color 140ms ease;
 }
-.spaces-reply-link:hover { background: var(--accent); }
-.spaces-reply-link[data-open] { background: color-mix(in srgb, var(--stream-link) 12%, transparent); }
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
@@ -183,7 +176,6 @@
   .spaces-message-actions { transform: none; }
   .spaces-message,
   .spaces-reaction,
-  .spaces-reply-link,
   .spaces-reply-link-go { transition: none; }
   .spaces-reaction:active:not(:disabled),
   .spaces-reply-link-go { transform: none; }
@@ -218,45 +210,12 @@
   color: var(--stream-link);
 }
 
-.spaces-ask-chip {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: var(--radius-xl);
-  font-size: var(--text-sm);
-  color: var(--muted-foreground);
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease;
-}
-.spaces-ask-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 24%, transparent); }
-.spaces-ask-chip:active { transform: scale(.96); }
-/* --background as the ink: white on the light theme's deep link blue, near-black
-   on the dark theme's bright one — readable in both without a new token. */
-.spaces-ask-chip.is-on,
-.spaces-ask-chip.is-on:hover {
-  background: var(--stream-link);
-  border-color: var(--stream-link);
-  color: var(--background);
-}
-
 .spaces-plus svg { transition: transform 200ms cubic-bezier(.2, .8, .2, 1); }
 .spaces-plus[data-state="open"] svg { transform: rotate(45deg); }
 
-.spaces-send {
-  transition: background-color 180ms ease, color 180ms ease, transform 220ms cubic-bezier(.3, 1.6, .5, 1);
-}
-.spaces-send:not(:disabled):active { transform: scale(.9); }
-
 @media (prefers-reduced-motion: reduce) {
   .spaces-collapse,
-  .spaces-ask-chip,
-  .spaces-plus svg,
-  .spaces-send { transition: none; }
-  .spaces-ask-chip:active,
-  .spaces-send:not(:disabled):active { transform: none; }
+  .spaces-plus svg { transition: none; }
 }
 
 /* Sidebar — spaces redesign 2026-10-21 */
@@ -475,10 +434,6 @@
   background: var(--spaces-reply-tint);
   box-shadow: inset 3px 0 0 var(--stream-link), 0 -6px 0 6px var(--background);
 }
-/* A soft pill (2026-12-07): the run's Reply, on the band's grey rather than outlined. */
-.spaces-soft-pill { background: var(--muted); }
-.spaces-soft-pill:hover { background: linear-gradient(var(--accent), var(--accent)) var(--muted); }
-
 /* The inline view's reply target (2026-12-05; flat 2026-12-07): the band the
    conversation's run wears in the stream, above the box. */
 .spaces-reply-header {

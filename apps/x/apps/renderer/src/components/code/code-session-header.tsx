@@ -6,7 +6,7 @@ import type { CodeSession, CodeSessionStatus } from '@x/shared/src/code-sessions
 import type { ApprovalPolicy, CodingAgent } from '@x/shared/src/code-mode.js'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { refreshCodeSessions } from './use-code-sessions'
 import { CODE_PANELS, type CodePanel } from './code-panels'
@@ -60,17 +60,19 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
       <span className="truncate" title={`${branch}\n${path}`}>{branch}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button
+          <IconButton
             type="button"
+            size="xs"
+            round
             onClick={() => void copy()}
-            aria-label="Copy worktree path"
+            label="Copy worktree path"
             className={cn(
-              'flex size-4 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/wt:opacity-100',
-              copied && 'opacity-100 text-progress',
+              'opacity-0 transition-opacity focus-visible:opacity-100 group-hover/wt:opacity-100',
+              copied && 'opacity-100',
             )}
           >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-          </button>
+            {copied ? <Check /> : <Copy />}
+          </IconButton>
         </TooltipTrigger>
         <TooltipContent side="bottom">{copied ? 'Copied' : 'Copy worktree path'}</TooltipContent>
       </Tooltip>
@@ -107,18 +109,14 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
         return (
           <Tooltip key={id}>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 onClick={() => onTogglePanel(id)}
                 aria-pressed={active}
-                aria-label={label}
-                className={cn(
-                  'flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                  active && 'bg-accent text-foreground',
-                )}
+                label={label}
               >
-                <Icon className="size-4" />
-              </button>
+                <Icon />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="bottom">{active ? `Hide ${label.toLowerCase()}` : label}</TooltipContent>
           </Tooltip>
@@ -127,7 +125,7 @@ export function CodeSessionControls({ session, panel, onTogglePanel }: CodeSessi
       </>}
       <WorktreeActions session={session} />
       <Button variant="ghost" size="sm"
-        className={cn('h-7 shrink-0 gap-1 text-sm text-muted-foreground hover:text-foreground', session.codeModeEnabled !== false && 'ml-auto')}
+        className={cn(session.codeModeEnabled !== false && 'ml-auto')}
         onClick={() => void setDone(!session.doneAt)}>{session.doneAt ? 'Reopen' : 'Mark as done'}</Button>
     </div>
   )
