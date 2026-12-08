@@ -35,6 +35,10 @@ export interface SessionChatSnapshot {
   queued: QueuedSessionMessage[]
   loading: boolean
   error: string | null
+  // The session no longer exists (its file was deleted, e.g. a reset of
+  // ~/.rowboat). Not an error to show: the owner unbinds the chat so the next
+  // message starts a fresh session (2026-12-08, stale restored tabs).
+  missing: boolean
 }
 
 export interface SessionChatStoreDeps {
@@ -111,6 +115,7 @@ export class SessionChatStore {
   private queued: QueuedSessionMessage[] = []
   private loading = false
   private error: string | null = null
+  private missing = false
   // Guards stale async loads after a session switch.
   private generation = 0
   // The turn whose deltas this window currently receives.
@@ -124,6 +129,7 @@ export class SessionChatStore {
     queued: [],
     loading: false,
     error: null,
+    missing: false,
   }
 
   constructor(deps: SessionChatStoreDeps) {
@@ -193,6 +199,7 @@ export class SessionChatStore {
     this.overlay = emptyOverlay()
     this.queued = []
     this.error = null
+    this.missing = false
     this.loading = sessionId !== null
     this.syncDeltas()
     this.emit()
@@ -217,7 +224,11 @@ export class SessionChatStore {
       if (generation !== this.generation) return
       console.error('[session-chat] failed to load session', sessionId, error)
       this.loading = false
-      this.error = error instanceof Error ? error.message : String(error)
+      const message = error instanceof Error ? error.message : String(error)
+      // Over IPC the message arrives wrapped ("Error invoking remote method
+      // 'sessions:get': Error: session not found: …"), so match, not equal.
+      if (/session not found/.test(message)) this.missing = true
+      else this.error = message
       this.emit()
     }
   }
@@ -399,6 +410,7 @@ export class SessionChatStore {
       queued: this.queued,
       loading: this.loading,
       error,
+      missing: this.missing,
     }
   }
 }

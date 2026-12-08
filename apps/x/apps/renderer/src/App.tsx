@@ -4942,6 +4942,29 @@ function App() {
     closeChatTabs([openTab.id])
   }, [chatTabs, assistantLayout, newChatAt, closeChatTabs])
 
+  // A chat's session no longer exists on disk (2026-12-08: open tabs live in
+  // localStorage, so they outlive a reset of ~/.rowboat). Unbind every tab and
+  // the companion from it, so the chat is empty instead of showing a load
+  // error, and the next send creates a fresh session rather than failing.
+  const handleSessionMissing = useCallback((rid: string) => {
+    setRuns((prev) => prev.filter((r) => r.id !== rid))
+    if (hoverRunIdRef.current === rid) {
+      hoverRunIdRef.current = null
+      setHoverRunId(null)
+    }
+    setChatTabs((prev) => prev.some((t) => t.runId === rid)
+      ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
+      : prev)
+    setRunId((current) => (current === rid ? null : current))
+  }, [])
+
+  useEffect(() => {
+    if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
+  }, [sessionChat.missing, sessionChat.sessionId, handleSessionMissing])
+  useEffect(() => {
+    if (hoverChat.missing && hoverChat.sessionId) handleSessionMissing(hoverChat.sessionId)
+  }, [hoverChat.missing, hoverChat.sessionId, handleSessionMissing])
+
   // The companion's "+": a fresh COMPANION conversation for its next
   // question. The app window's chat is untouched.
   useEffect(() => {
@@ -7989,6 +8012,7 @@ function App() {
                 voiceOwner={voiceOwner} callChatId={hoverRunId}
                 onStartRecordingForTab={(id) => { switchChatTab(id); handleStartRecording(chatIdForTab(id)) }}
                 onStartCallForTab={(id, preset) => { switchChatTab(id); handleStartCall(preset) }}
+                onSessionMissing={handleSessionMissing}
                 keepMounted placement={chatPanePlacement}
                 paneSize={codeChatMain ? 'chat-bigger' : chatPaneSize}
                 // Flex order of the legacy (Code / Projects) chat pane: after
