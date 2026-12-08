@@ -133,7 +133,7 @@ export default function SpaceThreadsScreen() {
     () => spaceThreadRows(topics ?? [], roots ?? [], archivedPlain, filters.kind, filters.archived, me),
     [topics, roots, archivedPlain, filters.kind, filters.archived, me],
   );
-  const rows = filters.people.length ? allRows.filter((r) => participantsOf(r.root).some((id) => filters.people.includes(id))) : allRows;
+  const rows = filters.people.length ? allRows.filter((r) => filters.people.every((id) => participantsOf(r.root).includes(id))) : allRows;
   const archivedCount = useMemo(() => spaceThreadRows(topics ?? [], [], archivedPlain, filters.kind, true, me).length, [topics, archivedPlain, filters.kind, me]);
   const people = useMemo(() => [...new Set(allRows.flatMap((r) => participantsOf(r.root)))], [allRows]);
   const unreadOf = (rootId: string) => unread?.spaces.find((s) => s.spaceId === space)?.threads.find((t) => t.rootMessageId === rootId);
@@ -159,7 +159,7 @@ export default function SpaceThreadsScreen() {
   };
 
   const pagesStream = filters.kind !== 'named' && !filters.archived;
-  const chosenNames = filters.people.map(nameOf).join(' or ');
+  const chosenNames = filters.people.map(nameOf).join(' and ');
   const clearAction = { label: 'Clear filters', onPress: () => setFilters(clearedFilters(filters)) };
 
   return (
@@ -191,7 +191,7 @@ export default function SpaceThreadsScreen() {
           <ThreadsEmpty
             icon="sf:person.2"
             title={`No threads with ${chosenNames}`}
-            detail={filters.kind === 'all' ? `Threads ${chosenNames} started or replied to show up here.` : `Nothing for ${filterSummary(filters, nameOf, () => '')}.`}
+            detail={filters.kind === 'all' ? `Threads with ${chosenNames} in them show up here.` : `Nothing for ${filterSummary(filters, nameOf, () => '')}.`}
             action={clearAction}
           />
         ) : filters.kind === 'sessions' ? (
