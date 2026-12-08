@@ -18,6 +18,7 @@ import {
 import type { CodeRunEvent, PermissionAsk, PermissionDecision } from '@x/shared/src/code-mode.js'
 import { cn } from '@/lib/utils'
 import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { MessageResponse } from '@/components/ai-elements/message'
 import { streamdownComponents } from '@/lib/markdown-render'
 import { Tool, ToolContent, ToolHeader } from '@/components/ai-elements/tool'
@@ -130,10 +131,10 @@ export function CodingRunTimeline({
     if (error) {
       return (
         <div className="py-1">
-          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-base text-destructive">
+          <Card tone="danger" size="sm" className="flex items-start gap-2 text-base text-destructive">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
-          </div>
+          </Card>
         </div>
       )
     }
@@ -194,7 +195,7 @@ export function CodingRunTimeline({
         }
         if (row.kind === 'plan') {
           return (
-            <div key={row.id} className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-2">
+            <Card key={row.id} variant="soft" size="sm" className="flex flex-col gap-1">
               {row.entries.map((entry, idx) => (
                 <div key={idx} className="flex items-center gap-2 text-base text-foreground/90">
                   {planMarker(entry.status)}
@@ -203,7 +204,7 @@ export function CodingRunTimeline({
                   </span>
                 </div>
               ))}
-            </div>
+            </Card>
           )
         }
         // resolved permission
@@ -216,10 +217,10 @@ export function CodingRunTimeline({
         )
       })}
       {error && (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-base text-destructive">
+        <Card tone="danger" size="sm" className="flex items-start gap-2 text-base text-destructive">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
-        </div>
+        </Card>
       )}
     </div>
   )
@@ -241,7 +242,7 @@ export function CodeRunPermissionRequest({
     onDecide(d)
   }
   return (
-    <div className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm">
+    <Card tone="warning" size="sm" className="my-1 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm">
       <ShieldQuestion className="size-3.5 shrink-0 text-warning" />
       <span className="min-w-0 flex-1 truncate" title={ask.title}>
         Allow <span className="font-medium">{ask.title}</span>?
@@ -260,7 +261,7 @@ export function CodeRunPermissionRequest({
           Deny
         </Button>
       </div>
-    </div>
+    </Card>
   )
 }
 

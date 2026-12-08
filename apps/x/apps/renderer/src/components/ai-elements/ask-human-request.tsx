@@ -34,6 +34,7 @@ const LetterChip = ({ char, active, selected }: { char: string; active?: boolean
 
 /** Circled-letter glyph for the answer line (no lucide equivalent). */
 const CircleAGlyph = () => (
+  // Exception (kit/badge): a circled letter drawn in place of an icon, not a label.
   <span
     aria-hidden
     className="flex size-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 font-mono text-2xs leading-none text-muted-foreground/70"

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Check, Copy, Gift, UserPlus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/kit/badge"
 import { Button } from "@/components/kit/button"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { InviteCodeClaim } from "@/components/invite-code-claim"
@@ -93,16 +94,9 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                     <p className="text-sm text-muted-foreground">{activity.description}</p>
                   )}
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-                    activity.claimed
-                      ? "bg-success/15 text-success"
-                      : "bg-muted text-foreground",
-                  )}
-                >
+                <Badge variant={activity.claimed ? "success" : "neutral"} size="md" pill className="tabular-nums">
                   {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
-                </span>
+                </Badge>
               </div>
             )
           })}
@@ -146,18 +140,11 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                   </div>
                 )}
               </div>
-              <span
-                className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums",
-                  inviteSlotsLeft === 0
-                    ? "bg-success/15 text-success"
-                    : "bg-muted text-foreground",
-                )}
-              >
+              <Badge variant={inviteSlotsLeft === 0 ? "success" : "neutral"} size="md" pill className="tabular-nums">
                 {inviteSlotsLeft === 0
                   ? "Earned"
                   : `+${formatCreditsAsDollars(referral.referrerCredits)} each`}
-              </span>
+              </Badge>
             </div>
           )}
         </div>

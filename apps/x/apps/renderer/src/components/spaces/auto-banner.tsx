@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { Check, Loader2, Route, X as XIcon } from 'lucide-react'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 // The strip Auto puts above a composer (2026-09-23) when it has something to
 // say about the text in the box: "Auto put this reply here" over a thread
@@ -38,7 +39,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
     // actions differ only by colour, not by size or weight.
     return (
         <div className="shrink-0 px-[16px] pt-3">
-            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-sm leading-5">
+            <Card variant="soft" size="none" role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-sm leading-5">
                 <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Route className="size-3.5 shrink-0" />
                     <span className="text-sm">{message}</span>
@@ -106,7 +107,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                         ))}
                     </div>
                 )}
-            </div>
+            </Card>
         </div>
     )
 }

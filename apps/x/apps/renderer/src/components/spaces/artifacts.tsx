@@ -3,6 +3,7 @@ import { Bot, ChevronDown, ChevronRight, FileText, Loader2, PanelRightClose } fr
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -102,13 +103,14 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 </IconButton>
             </div>
             <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
+                {/* Exception (kit/card): the empty state, a dashed placeholder where files will appear. */}
                 {groups.length === 0 && !working && (
                     <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
                         Nothing changed from this topic yet. Ask @rowboat to fold a decision into a file, or pick one above.
                     </div>
                 )}
                 {groups.map((g) => (
-                    <div key={g.assetId} className="group/row flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 hover:border-foreground/20">
+                    <Card key={g.assetId} size="none" interactive className="group/row flex items-center gap-2 px-2.5 py-2">
                         <RowButton type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2" title="Open the file">
                             <FileTile />
                             <div className="min-w-0 flex-1">
@@ -131,7 +133,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                                 {diffBusy === g.assetId ? <Loader2 className="size-3 animate-spin" /> : 'diff'}
                             </Button>
                         )}
-                    </div>
+                    </Card>
                 ))}
                 {working && (
                     <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> A Rowboat is working in this topic…</div>

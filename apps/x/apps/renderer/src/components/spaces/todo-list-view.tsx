@@ -9,6 +9,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
+import { Card } from '@/components/kit/card'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -451,6 +452,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     </div>
                 ))}
                 {drop?.section === index && drop.index === items.length && line}
+                {/* Exception (kit/card): an empty board column's dashed placeholder, where its cards will be. */}
                 {items.length === 0 && !adding && <p className={cn('px-2 py-1.5 text-sm text-muted-foreground', board && 'rounded-md border border-dashed border-border py-4 text-center')}>No items yet</p>}
             </div>
             {writable && (adding ? (
@@ -570,7 +572,10 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
     // open was unclear): the title and its badges, and a click opens it.
     if (board) {
         return (
-            <div
+            <Card
+                size="none"
+                interactive
+                lifted
                 draggable={writable}
                 onDragStart={onDragStart}
                 onDragOver={onDragOver}
@@ -580,7 +585,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                     const target = e.target as HTMLElement
                     if (e.currentTarget.contains(target) && !target.closest('button, input, a')) onOpen()
                 }}
-                className="group/item relative cursor-pointer rounded-md border border-border bg-background px-2.5 py-2 shadow-xs hover:border-foreground/25"
+                className="group/item relative px-2.5 py-2"
             >
                 <div className="flex items-start gap-2">
                     {toggle}
@@ -604,7 +609,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                     </div>
                 )}
                 {menu}
-            </div>
+            </Card>
         )
     }
 

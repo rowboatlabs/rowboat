@@ -6,6 +6,7 @@ import type { CodeSession, CodeSessionStatus } from '@x/shared/src/code-sessions
 import type { ApprovalPolicy, CodingAgent } from '@x/shared/src/code-mode.js'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { refreshCodeSessions } from './use-code-sessions'
@@ -22,18 +23,13 @@ type SessionPatch = { clearPolicy?: boolean; codeModeEnabled?: boolean; agent?: 
 function StatusPill({ status }: { status: CodeSessionStatus }) {
   if (status === 'idle') return null
   const working = status === 'working'
+  // The kit has no progress tint (2026-12-08, kit badges): working is a
+  // neutral pill whose dot carries the progress colour.
   return (
-    <span
-      className={cn(
-        'flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
-        working
-          ? 'bg-[color-mix(in_oklab,var(--progress)_12%,transparent)] text-progress'
-          : 'bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive',
-      )}
-    >
-      <span className={cn('size-1.5 rounded-full bg-current', !working && 'animate-pulse')} />
+    <Badge variant={working ? 'neutral' : 'danger'} size="md" pill>
+      <span className={cn('size-1.5 rounded-full', working ? 'bg-progress' : 'animate-pulse bg-current')} />
       {working ? 'Working' : 'Needs you'}
-    </span>
+    </Badge>
   )
 }
 
@@ -53,8 +49,10 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
     }
   }
   return (
-    <span
-      className="group/wt hidden max-w-56 shrink items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-xs text-muted-foreground @[520px]:flex"
+    <Badge
+      size="md"
+      pill
+      className="group/wt hidden max-w-56 shrink @[520px]:flex"
     >
       <GitBranch className="size-3 shrink-0" />
       <span className="truncate" title={`${branch}\n${path}`}>{branch}</span>
@@ -76,7 +74,7 @@ function WorktreeChip({ branch, path }: { branch: string; path: string }) {
         </TooltipTrigger>
         <TooltipContent side="bottom">{copied ? 'Copied' : 'Copy worktree path'}</TooltipContent>
       </Tooltip>
-    </span>
+    </Badge>
   )
 }
 

@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, FolderOpen, Download, FileIcon, FileSpreadsheet,
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton } from '@/components/kit/button'
 import { ButtonGroup } from '@/components/kit/button-group'
+import { Card } from '@/components/kit/card'
 import { ImageLightbox, ImageOverlayButton } from '@/components/kit/image-lightbox'
 import { useFileCard } from '@/contexts/file-card-context'
 import { useSidebarSection } from '@/contexts/sidebar-context'
@@ -122,12 +123,13 @@ function CardShell({
   action?: React.ReactNode
 }) {
   return (
-    <div
+    <Card interactive
+      size="sm"
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick() } } : undefined}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 pr-4 text-left transition-colors hover:bg-accent/50 cursor-pointer w-full my-2"
+      className="flex items-center gap-3 text-left cursor-pointer w-full my-2"
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
         {icon}
@@ -137,7 +139,7 @@ function CardShell({
         <div className="truncate text-sm text-muted-foreground">{subtitle}</div>
       </div>
       {action}
-    </div>
+    </Card>
   )
 }
 
@@ -152,7 +154,7 @@ function KnowledgeFileCard({ filePath }: { filePath: string }) {
 
   return (
     <CardShell
-      icon={<BookOpen className="h-5 w-5 text-muted-foreground" />}
+      icon={<BookOpen className="size-5 text-muted-foreground" />}
       title={label}
       subtitle={extLabel ? `Knowledge \u00b7 ${extLabel}` : 'Knowledge'}
       onClick={() => { setActiveSection('knowledge'); onOpenKnowledgeFile(filePath) }}
@@ -245,7 +247,7 @@ function SpreadsheetFileCard({ filePath }: { filePath: string }) {
 
   return (
     <CardShell
-      icon={<FileSpreadsheet className="h-5 w-5 text-muted-foreground" />}
+      icon={<FileSpreadsheet className="size-5 text-muted-foreground" />}
       title={getFileNameWithoutExt(filePath)}
       subtitle={`Spreadsheet · ${extLabel}`}
       onClick={() => { void handleOpen() }}
@@ -379,10 +381,10 @@ function InlineImageFile({ filePath }: { filePath: string }) {
         />
         <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           <ImageOverlayButton label={`Download ${name}`} onClick={() => { void handleDownload() }}>
-            <Download className="h-3.5 w-3.5" />
+            <Download className="size-3.5" />
           </ImageOverlayButton>
           <ImageOverlayButton label={`Expand ${name}`} onClick={() => setExpanded(true)}>
-            <Maximize2 className="h-3.5 w-3.5" />
+            <Maximize2 className="size-3.5" />
           </ImageOverlayButton>
         </div>
       </div>

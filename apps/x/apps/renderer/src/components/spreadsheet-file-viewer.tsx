@@ -15,6 +15,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 
@@ -426,10 +427,10 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
         <FileSpreadsheetIcon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-base font-medium text-foreground">{fileName}</span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-2xs font-medium text-muted-foreground">
+        <Badge variant="outline" pill>
           <EyeIcon className="size-3" />
           View only
-        </span>
+        </Badge>
         <div className="flex-1" />
         {findOpen ? (
           <SearchField

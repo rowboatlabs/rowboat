@@ -18,6 +18,7 @@ import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
@@ -29,11 +30,11 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 type Filter = 'all' | 'mine'
 
-// Light (2026-10-21): a white page with grey-filled cards on a firm hairline,
-// so the cards read as objects, not outlines; dark keeps the softer hairline.
+// Light (2026-10-21): a white page with grey-filled cards, so the cards read
+// as objects, not outlines; since 2026-12-08 ("standardised components") they
+// are the kit's soft Card, and CARD_BG matches its fill.
 // Faces are soft tints of the identity hues, not the stream's solid avatars.
 const PAGE = 'bg-background'
-const CARD = 'border-input bg-fill-soft shadow-xs dark:border-border'
 const CARD_BG = 'ring-fill-soft'
 const FACES = [
     'bg-identity-1/15 text-identity-1-ink',
@@ -223,107 +224,109 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
     const shownName = pendingName ?? agent.displayName
 
     return (
-        <li
-            className={cn(
-                'group relative flex min-h-[188px] flex-col rounded-xl border p-4 transition-[border-color,box-shadow,transform] duration-150', CARD,
-                canOpen && 'hover:-translate-y-px hover:border-foreground/15 hover:shadow-md',
-            )}
-        >
-            {canOpen && !renaming && (
-                // The whole card opens the agent; the menu and rename sit above it.
-                // Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface.
-                <Pressable type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-xl" />
-            )}
-            <div className="flex items-start justify-between gap-2">
-                <AgentFace agent={{ ...agent, displayName: shownName }} />
-                <div className="flex items-center gap-1">
-                {/* Channel or personal, on every agent with an owner (2026-10-27). */}
-                <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
-                {canOpen && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <IconButton
-                                type="button"
-                                label={`${shownName} options`}
-                                className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                            >
-                                <MoreHorizontal />
-                            </IconButton>
-                        </DropdownMenuTrigger>
-                        {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
-                        <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
-                            {yours && (
-                                <DropdownMenuItem onSelect={() => window.setTimeout(startRename, 0)}>
-                                    <Pencil className="size-3.5" /> Rename
-                                </DropdownMenuItem>
-                            )}
-                            {canOpen && (
-                                <DropdownMenuItem onSelect={onOpenSettings}>
-                                    <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
-                                </DropdownMenuItem>
-                            )}
-                            {/* The one place an agent is deleted (2026-11-13). */}
-                            {canOpen && (
-                                <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                                        <Trash2 className="size-3.5" /> Delete agent
+        <Card asChild variant="soft" interactive={canOpen}>
+            <li
+                className={cn(
+                    'group relative flex min-h-[188px] flex-col transition-transform duration-150',
+                    canOpen && 'hover:-translate-y-px',
+                )}
+            >
+                {canOpen && !renaming && (
+                    // The whole card opens the agent; the menu and rename sit above it.
+                    // Exception (kit/button): a transparent hit area over a card in a grid, the card is the surface.
+                    <Pressable type="button" aria-label={`Open ${shownName}`} onClick={onOpenSettings} className="absolute inset-0 rounded-lg" />
+                )}
+                <div className="flex items-start justify-between gap-2">
+                    <AgentFace agent={{ ...agent, displayName: shownName }} />
+                    <div className="flex items-center gap-1">
+                    {/* Channel or personal, on every agent with an owner (2026-10-27). */}
+                    <AccessBadge agent={agent} {...(typeof owner === 'object' ? { ownerName: owner.name } : {})} />
+                    {canOpen && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <IconButton
+                                    type="button"
+                                    label={`${shownName} options`}
+                                    className="relative z-10 -mr-1.5 -mt-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                                >
+                                    <MoreHorizontal />
+                                </IconButton>
+                            </DropdownMenuTrigger>
+                            {/* Rename focuses its field: the menu must not pull focus back to its trigger as it closes. */}
+                            <DropdownMenuContent align="end" className="w-48" onCloseAutoFocus={(e) => { if (renamingRef.current) e.preventDefault() }}>
+                                {yours && (
+                                    <DropdownMenuItem onSelect={() => window.setTimeout(startRename, 0)}>
+                                        <Pencil className="size-3.5" /> Rename
                                     </DropdownMenuItem>
-                                </>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )}
-                {canOpen && (
-                    <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
-                )}
-                </div>
-            </div>
-
-            <div className="mt-5 min-w-0">
-                {renaming ? (
-                    <Input
-                        variant="inline"
-                        size="sm"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onBlur={() => void saveRename()}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') void saveRename()
-                            if (e.key === 'Escape') setRenaming(false)
-                        }}
-                        aria-label="Agent name"
-                        maxLength={128}
-                        autoFocus
-                        className="relative z-10 -mx-2 text-base font-medium"
-                    />
-                ) : (
-                    <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
-                )}
-                <div className="mt-0.5 truncate text-sm text-ink-secondary">
-                    {agentLabel(agent.agentKind, agent.agentConnection)}
-                    {offline && <span className="text-muted-foreground"> · Offline</span>}
-                </div>
-                {/* Its description, from its owner (2026-10-29). */}
-                {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
-            </div>
-
-            <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
-                <span className="flex min-w-0 items-center gap-1.5">
-                    {owner === 'you' ? (
-                        <span>Yours</span>
-                    ) : owner === 'built-in' ? (
-                        <span>Built in</span>
-                    ) : (
-                        <>
-                            <MemberAvatar id={owner.id} name={owner.name} size="sm" agent={false} />
-                            <span className="truncate">{owner.name}</span>
-                        </>
+                                )}
+                                {canOpen && (
+                                    <DropdownMenuItem onSelect={onOpenSettings}>
+                                        <KeyRound className="size-3.5" /> {yours ? 'Keys and setup' : 'Keys'}
+                                    </DropdownMenuItem>
+                                )}
+                                {/* The one place an agent is deleted (2026-11-13). */}
+                                {canOpen && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                                            <Trash2 className="size-3.5" /> Delete agent
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
-                </span>
-                <SpacesBadge names={spaceNames} />
-            </div>
-        </li>
+                    {canOpen && (
+                        <DeleteAgentDialog orgId={orgId} agent={agent} open={deleting} onOpenChange={setDeleting} />
+                    )}
+                    </div>
+                </div>
+
+                <div className="mt-5 min-w-0">
+                    {renaming ? (
+                        <Input
+                            variant="inline"
+                            size="sm"
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onBlur={() => void saveRename()}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') void saveRename()
+                                if (e.key === 'Escape') setRenaming(false)
+                            }}
+                            aria-label="Agent name"
+                            maxLength={128}
+                            autoFocus
+                            className="relative z-10 -mx-2 text-base font-medium"
+                        />
+                    ) : (
+                        <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>
+                    )}
+                    <div className="mt-0.5 truncate text-sm text-ink-secondary">
+                        {agentLabel(agent.agentKind, agent.agentConnection)}
+                        {offline && <span className="text-muted-foreground"> · Offline</span>}
+                    </div>
+                    {/* Its description, from its owner (2026-10-29). */}
+                    {agent.title && <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-muted-foreground" title={agent.title}>{agent.title}</p>}
+                </div>
+
+                <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-sm text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        {owner === 'you' ? (
+                            <span>Yours</span>
+                        ) : owner === 'built-in' ? (
+                            <span>Built in</span>
+                        ) : (
+                            <>
+                                <MemberAvatar id={owner.id} name={owner.name} size="sm" agent={false} />
+                                <span className="truncate">{owner.name}</span>
+                            </>
+                        )}
+                    </span>
+                    <SpacesBadge names={spaceNames} />
+                </div>
+            </li>
+        </Card>
     )
 }
 

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Check, Network, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
@@ -55,13 +57,12 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
     }
 
     return (
-        <div data-chart-proposal={proposal.id} data-state={proposal.state} className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card variant="soft" size="sm" data-chart-proposal={proposal.id} data-state={proposal.state} className="mt-1 w-full max-w-md">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground"><Network aria-hidden="true" className="size-3.5 shrink-0" />Proposed chart change</div>
-                <span data-proposal-state className={cn('inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 text-sm font-medium',
-                    proposal.state === 'applied' && 'text-success', proposal.state === 'dismissed' && 'text-muted-foreground')}>
+                <Badge data-proposal-state variant={proposal.state === 'applied' ? 'success' : 'outline'} size="lg" pill>
                     {proposal.state === 'applied' ? <><Check aria-hidden="true" className="size-3" />Applied</> : proposal.state === 'dismissed' ? <><X aria-hidden="true" className="size-3" />Dismissed</> : <><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--stream-you-ink)]" />Open</>}
-                </span>
+                </Badge>
             </div>
             <div data-proposal-summary className={cn('mt-1 text-base font-semibold leading-snug first-letter:uppercase', !open && 'text-muted-foreground')}>{spaces.describeChartOps(proposal.ops)}</div>
             {proposal.note && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{proposal.note}</p>}
@@ -79,6 +80,6 @@ export function ChartProposalCard({ proposal: posted }: { proposal: spaces.Chart
                     {proposal.state === 'applied' ? '. What was applied may differ from what was proposed.' : '. The chart was not changed.'}
                 </p>
             )}
-        </div>
+        </Card>
     )
 }

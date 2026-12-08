@@ -5,6 +5,7 @@ import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
 import { cn } from '@/lib/utils'
@@ -124,15 +125,18 @@ function SpaceDot({ color, className }: { color: string; className?: string }) {
 /** The chip on a row: which space (and DM-ness) a thread session belongs to, and whose org. */
 function SpaceChip({ facet }: { facet: SpaceFacet }) {
   return (
-    <span
-      className="inline-flex max-w-[280px] shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
+    <Badge
+      variant="outline"
+      size="md"
+      pill
+      className="max-w-[280px]"
       title={facet.orgName ? `${facet.label} · ${facet.orgName}` : facet.label}
     >
       <SpaceDot color={spaceColor(facet.key)} />
       {facet.isDirect && <span className="text-muted-foreground/70">DM</span>}
       <span className="truncate text-foreground/80">{facet.label}</span>
       {facet.orgName && <span className="truncate text-muted-foreground/70">· {facet.orgName}</span>}
-    </span>
+    </Badge>
   )
 }
 
@@ -343,6 +347,7 @@ export function ChatHistoryView({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
           {visibleRuns.length === 0 ? (
+            // Exception (kit/card): the empty list's dashed placeholder, where the table would be.
             <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
               {emptyMessage}
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { toast } from '@/lib/toast'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
@@ -143,9 +144,10 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
             )}
             {expired && !device && <p className="basis-full text-xs text-destructive">That code expired before the sign-in finished. Get a new one to try again.</p>}
             {device && (
-                <div role="region" aria-label="ChatGPT sign-in" className="flex basis-full flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
+                <Card role="region" aria-label="ChatGPT sign-in" variant="soft" size="sm" className="flex basis-full flex-col gap-2">
                     <p className="text-sm text-foreground">Sign in on the ChatGPT page and enter this code:</p>
                     <div className="flex flex-wrap items-center gap-2">
+                        {/* Exception (kit/card): the one-time code itself, a value to read and type like inline code, not a card. */}
                         <span aria-label="Sign-in code" className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-lg font-semibold tracking-widest text-foreground select-all">
                             {device.code}
                         </span>
@@ -164,7 +166,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                             Cancel
                         </TextButton>
                     </p>
-                </div>
+                </Card>
             )}
         </>
     )

@@ -5,6 +5,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { previewUrls } from '@/lib/spaces-unfurl'
 import { cn } from '@/lib/utils'
 import { IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 // Conversation unfurls under a message: a compact horizontal card — favicon +
 // site name, the title as a link, a two-line description, and the og:image as
@@ -71,7 +72,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
     const open = () => window.open(preview.url)
     const showImage = !!preview.imageUrl && !imageFailed
     return (
-        <div className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5 rounded-xl border border-border bg-fill-soft p-3 transition-colors hover:border-foreground/15 hover:bg-accent">
+        <Card variant="soft" size="sm" interactive className="group/unfurl relative mt-2 flex max-w-[440px] items-center gap-3.5">
             <div className={cn('min-w-0 flex-1', onHide && !showImage && 'pr-5')}>
                 <div className="flex items-center gap-1.5">
                     {preview.favicon && !faviconFailed ? (
@@ -124,6 +125,6 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     <X />
                 </IconButton>
             )}
-        </div>
+        </Card>
     )
 }

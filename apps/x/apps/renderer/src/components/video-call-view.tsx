@@ -117,7 +117,7 @@ export function VideoCallView({
     <div className="dark fixed inset-0 z-[100] flex flex-col bg-ground text-foreground">
       {practiceMode && (
         <span className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-foreground/90">
-          <Presentation className="h-3.5 w-3.5" />
+          <Presentation className="size-3.5" />
           Practice session
         </span>
       )}
@@ -140,7 +140,7 @@ export function VideoCallView({
             />
           ) : (
             <span className="flex h-40 w-40 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-label="Camera off">
-              <User className="h-20 w-20" />
+              <User className="size-20" />
             </span>
           )}
           <span className="absolute bottom-3 left-3 rounded-md bg-scrim px-2 py-0.5 text-base text-foreground">
@@ -148,7 +148,7 @@ export function VideoCallView({
           </span>
           {micMuted && (
             <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-destructive/90 px-2 py-0.5 text-base font-medium text-on-color">
-              <MicOff className="h-3.5 w-3.5" />
+              <MicOff className="size-3.5" />
               Muted — nothing is heard or captured
             </span>
           )}
@@ -183,7 +183,7 @@ export function VideoCallView({
               aria-label="Stop the assistant"
               title={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
-              <Square className="h-3 w-3 fill-current" />
+              <Square className="size-3 fill-current" />
               Stop
             </Button>
           )}
@@ -256,7 +256,7 @@ export function VideoCallView({
               )}
               aria-label={pttStatus === 'idle' ? 'Hold to talk' : pttStatus === 'locked' ? 'Tap to send' : 'Release to send'}
             >
-              <Mic className="h-4 w-4" />
+              <Mic className="size-4" />
               {pttStatus === 'idle' ? 'Hold to talk' : pttStatus === 'locked' ? 'Tap to send' : 'Release to send'}
             </Pressable>
           </TooltipTrigger>

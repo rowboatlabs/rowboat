@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { IconButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 
 interface ChatInputBarProps {
@@ -32,7 +33,7 @@ export function ChatInputBar({ onSubmit, onOpen }: ChatInputBarProps) {
 
   return (
     <div className="fixed bottom-6 right-6 z-50">
-      <div className="flex items-center gap-2 bg-background border border-border rounded-lg shadow-none px-4 py-2.5 w-80">
+      <Card variant="floating" size="none" className="flex w-80 items-center gap-2 px-4 py-2.5">
         <Input
           variant="bare"
           type="text"
@@ -52,7 +53,7 @@ export function ChatInputBar({ onSubmit, onOpen }: ChatInputBarProps) {
         >
           <ArrowUp />
         </IconButton>
-      </div>
+      </Card>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, X, Check, ListFilter, Filter, Search, Save, Copy, FolderOpen, Pencil, Trash2 } from 'lucide-react'
-import { Badge } from '@/components/kit/badge'
+import { Badge, Count } from '@/components/kit/badge'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/kit/popover'
@@ -509,9 +509,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
               <Filter />
               Filter
               {filters.length > 0 && (
-                <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-2xs font-medium leading-tight">
-                  {filters.length}
-                </span>
+                <Count value={filters.length} />
               )}
             </Button>
           </PopoverTrigger>
@@ -542,9 +540,7 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
                     >
                       <span className="flex-1 truncate">{toTitleCase(cat)}</span>
                       {activeCount > 0 && (
-                        <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-2xs font-medium leading-tight shrink-0">
-                          {activeCount}
-                        </span>
+                        <Count value={activeCount} />
                       )}
                     </RowButton>
                   )
@@ -941,11 +937,8 @@ function CategoryBadge({
 }) {
   return (
     <Badge
-      variant={active ? 'default' : 'secondary'}
-      className={cn(
-        'text-2xs px-1.5 py-0 cursor-pointer',
-        !active && 'hover:bg-primary hover:text-primary-foreground',
-      )}
+      variant={active ? 'solid' : 'neutral'}
+      className="cursor-pointer"
       onClick={(e) => {
         e.stopPropagation()
         onClick(category, value)

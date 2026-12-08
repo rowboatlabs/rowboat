@@ -5,6 +5,7 @@ import type { z } from "zod"
 import { Coffee, Loader2, Smartphone } from "lucide-react"
 import { TelegramIcon, WhatsAppIcon } from "@/components/onboarding/provider-icons"
 import { Button } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
 import { toast } from "@/components/kit/toast"
@@ -175,7 +176,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
         </div>
 
         {config.whatsapp.enabled && wa?.state === "qr" && wa.qrDataUrl && (
-          <div className="flex items-center gap-4 rounded-md border p-3">
+          <Card size="sm" className="flex items-center gap-4">
             <img src={wa.qrDataUrl} alt="WhatsApp pairing QR" className="size-40 rounded-xs" />
             <div className="text-sm text-muted-foreground space-y-1">
               <p className="font-medium text-foreground">Link Rowboat to WhatsApp</p>
@@ -187,7 +188,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 to Rowboat.
               </p>
             </div>
-          </div>
+          </Card>
         )}
 
         {config.whatsapp.enabled && (

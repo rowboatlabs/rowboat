@@ -1,6 +1,7 @@
 import { CalendarDays, Repeat } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
@@ -85,7 +86,7 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
     // The entry as it stands: a card posted last week shows today's time.
     const entry = useCalendarEntry(refs?.orgId, posted)
     return (
-        <div data-calendar-card className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card data-calendar-card variant="soft" size="sm" className="mt-1 w-full max-w-md">
             <EventSummary entry={entry} />
             {nav?.onOpenCalendar && !entry.deletedAt && (
                 <TextButton type="button" variant="stream" onClick={() => {
@@ -97,6 +98,6 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
                     <CalendarDays aria-hidden="true" className="size-3.5" />Open in calendar
                 </TextButton>
             )}
-        </div>
+        </Card>
     )
 }

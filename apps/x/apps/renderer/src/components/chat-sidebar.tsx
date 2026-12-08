@@ -405,6 +405,7 @@ export function ChatSidebar({
   }, [isOpen, isMaximized, paneSize, width, floating, floatingSize])
 
   return (
+    // Exception (kit/card): the assistant's resizable pane, docked beside the page or floating over it.
     <div
       ref={paneRef}
       data-chat-sidebar-root

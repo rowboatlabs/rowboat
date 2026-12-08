@@ -30,6 +30,7 @@ import { Streamdown } from '@/components/streamdown'
 // transparent frame as a giant white sheet.
 import { StandaloneToaster as SonnerToaster } from '@/components/kit/toast'
 
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
@@ -704,9 +705,9 @@ export function QuickAskBar() {
                     style={noDragRegion}
                     className="min-w-0"
                   >
-                    <MessageCircle className="h-3 w-3 shrink-0" />
+                    <MessageCircle className="size-3 shrink-0" />
                     <span className="max-w-[220px] truncate">{chatContext?.activeTitle ?? 'New chat'}</span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+                    <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
@@ -719,7 +720,7 @@ export function QuickAskBar() {
                   every utterance operates Home — to-dos, dispatch, status —
                   with no "this is about my command center" preamble. */}
               <DropdownMenuItem onSelect={() => selectChat(COMMAND_CENTER_CHAT_SENTINEL)}>
-                <Anchor className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <Anchor className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-medium">Command Center</span>
                 {chatContext?.activeTitle === 'Command Center' && (
                   <span className="shrink-0 text-2xs text-muted-foreground">current</span>
@@ -752,7 +753,7 @@ export function QuickAskBar() {
                 variant="outline"
                 round
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="size-3.5" />
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">New chat</TooltipContent>
@@ -773,7 +774,7 @@ export function QuickAskBar() {
                 round
                 className={!showHistory && !activeRunId ? 'cursor-default opacity-50' : undefined}
               >
-                {showHistory ? <ChevronsDown className="h-3.5 w-3.5" /> : <ChevronsUp className="h-3.5 w-3.5" />}
+                {showHistory ? <ChevronsDown className="size-3.5" /> : <ChevronsUp className="size-3.5" />}
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
@@ -796,7 +797,7 @@ export function QuickAskBar() {
                 variant={callState.speakerMuted ? 'outline' : 'secondary'}
                 round
               >
-                {callState.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                {callState.speakerMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
@@ -818,7 +819,7 @@ export function QuickAskBar() {
                 variant="outline"
                 round
               >
-                <ArrowUpRight className="h-3.5 w-3.5" />
+                <ArrowUpRight className="size-3.5" />
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">Open this chat in Rowboat's side pane</TooltipContent>
@@ -839,7 +840,7 @@ export function QuickAskBar() {
                 size="sm"
                 round
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="size-3.5" />
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
@@ -888,7 +889,7 @@ export function QuickAskBar() {
                    footer status lane is gone): the running activity as
                    shimmer text behind a slow spinner. */
                 <span className="flex items-center gap-2">
-                  <Loader className="qa-spin h-3.5 w-3.5 flex-none text-voice" />
+                  <Loader className="qa-spin size-3.5 flex-none text-voice" />
                   <span className="qa-shimmer font-medium">{panelStatusText}</span>
                 </span>
               )
@@ -970,7 +971,7 @@ export function QuickAskBar() {
               round
               className="pointer-events-auto"
             >
-              <ChevronsRight className="h-3.5 w-3.5" />
+              <ChevronsRight className="size-3.5" />
             </IconButton>
           </TooltipTrigger>
           <TooltipContent side="top">Tuck the text away — the session keeps going</TooltipContent>
@@ -1463,27 +1464,27 @@ function PinnedPill({
           ) : (
             <div className="flex h-full w-full items-center justify-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <User className="h-6 w-6" />
+                <User className="size-6" />
               </span>
             </div>
           )}
-          <span className="absolute bottom-1 left-1.5 rounded-xs bg-scrim px-1 py-px text-2xs text-foreground">
+          <Badge variant="overlay" className="absolute bottom-1 left-1.5">
             You
-          </span>
+          </Badge>
           {/* Persistent consent badge — the user must always be able to see
               at a glance that their screen is going out. Muted pauses frame
               capture while keeping the share stream open, so say so. */}
           {state.screenSharing && (
-            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-voice/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
-              <span className={`block h-1.5 w-1.5 rounded-full bg-on-color ${state.micMuted ? '' : 'animate-pulse'}`} />
+            <Badge variant={state.micMuted ? 'overlay' : 'live'} pill className="absolute left-1.5 top-1.5">
+              <span className={`block size-1.5 rounded-full ${state.micMuted ? 'bg-voice' : 'animate-pulse bg-on-color'}`} />
               {state.micMuted ? 'Sharing paused' : 'Sharing screen'}
-            </span>
+            </Badge>
           )}
           {state.micMuted && (
-            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded-xs bg-destructive/90 px-1.5 py-0.5 text-2xs font-medium text-on-color">
-              <MicOff className="h-2.5 w-2.5" />
+            <Badge variant="alert" className="absolute bottom-1 right-1.5">
+              <MicOff className="size-2.5" />
               Muted
-            </span>
+            </Badge>
           )}
         </div>
         )}
@@ -1517,11 +1518,11 @@ function PinnedPill({
             size={voiceOnly ? 96 : 84}
             hat="cowboy"
           />
-          <span className="absolute bottom-1 left-1.5 rounded-xs bg-scrim px-1 py-px text-2xs text-foreground">
+          <Badge variant="overlay" className="absolute bottom-1 left-1.5">
             Rowboat
-          </span>
+          </Badge>
           {statusDisplay && (
-            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-scrim px-1.5 py-0.5 text-2xs font-medium text-foreground">
+            <Badge variant="overlay" pill className="absolute right-1.5 top-1.5">
               {/* Muted overrides the listening/PTT states — the green pulse
                   (or the "hold to talk" invite) would be a lie. */}
               {state.micMuted && (state.status === 'listening' || state.status === 'idle') ? (
@@ -1540,7 +1541,7 @@ function PinnedPill({
                   {state.status === 'thinking' && activity ? activity : statusDisplay.label}
                 </>
               )}
-            </span>
+            </Badge>
           )}
           {(state.status === 'speaking' || state.status === 'thinking') && (
             <Button
@@ -1553,7 +1554,7 @@ function PinnedPill({
               aria-label="Stop the assistant"
               title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
-              <Square className="h-2.5 w-2.5 fill-current" />
+              <Square className="size-2.5 fill-current" />
               Stop
             </Button>
           )}
@@ -1581,7 +1582,7 @@ function PinnedPill({
           aria-label={`Hold to talk — or hold the ${PTT_LABEL} key from any app`}
           title={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
         >
-          <Mic className="h-3 w-3" />
+          <Mic className="size-3" />
           {state.pttLocked ? 'Tap to send' : state.status === 'listening' ? 'Release to send' : 'Hold to talk'}
         </Button>
         <IconButton
@@ -1593,7 +1594,7 @@ function PinnedPill({
           label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
           title={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
         >
-          {state.micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          {state.micMuted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
         </IconButton>
         <IconButton
           type="button"
@@ -1604,7 +1605,7 @@ function PinnedPill({
           label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
           title={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
         >
-          {state.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+          {state.speakerMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
         </IconButton>
         <IconButton
           type="button"
@@ -1615,7 +1616,7 @@ function PinnedPill({
           label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
           title={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
         >
-          {state.cameraOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
+          {state.cameraOn ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
         </IconButton>
         <IconButton
           type="button"
@@ -1626,7 +1627,7 @@ function PinnedPill({
           label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
           title={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
         >
-          <MonitorUp className="h-3.5 w-3.5" />
+          <MonitorUp className="size-3.5" />
         </IconButton>
         <IconButton
           type="button"
@@ -1637,7 +1638,7 @@ function PinnedPill({
           label="End call"
           title="End call"
         >
-          <PhoneOff className="h-3.5 w-3.5" />
+          <PhoneOff className="size-3.5" />
         </IconButton>
         <IconButton
           type="button"
@@ -1648,7 +1649,7 @@ function PinnedPill({
           label="Expand to full screen (stops screen sharing)"
           title="Expand to full screen (stops sharing)"
         >
-          <Maximize2 className="h-3.5 w-3.5" />
+          <Maximize2 className="size-3.5" />
         </IconButton>
         <IconButton
           type="button"
@@ -1659,7 +1660,7 @@ function PinnedPill({
           label="Tuck down to just the mascot"
           title="Tuck down to just the mascot — the call keeps going"
         >
-          <ChevronsRight className="h-3.5 w-3.5" />
+          <ChevronsRight className="size-3.5" />
         </IconButton>
       </div>
 
@@ -1797,7 +1798,7 @@ function StatusLane({
         <SpeakLane bars={bars} className="w-full" />
       ) : kind === 'thinking' ? (
         <span className="flex min-w-0 items-center gap-2">
-          <Loader className="qa-spin h-3.5 w-3.5 flex-none text-voice" />
+          <Loader className="qa-spin size-3.5 flex-none text-voice" />
           <span className="qa-shimmer min-w-0 truncate text-sm font-medium">
             {activity ?? 'Thinking…'}
           </span>
@@ -1838,7 +1839,7 @@ function ShareButton({
           round
           className="relative flex-none"
         >
-          <MonitorUp className="h-4 w-4" />
+          <MonitorUp className="size-4" />
           {state.screenSharing && (
             <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-voice ring-2 ring-background" />
           )}
@@ -1891,7 +1892,7 @@ function TalkButton({
             round
             className="flex-none"
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="size-3.5 fill-current" />
           </IconButton>
         </TooltipTrigger>
         <TooltipContent side="top">Stop — cut the reply short (the session keeps going)</TooltipContent>
@@ -1930,11 +1931,11 @@ function TalkButton({
           className="flex-none select-none"
         >
           {micOpen ? (
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="size-3.5 fill-current" />
           ) : state.micMuted ? (
-            <MicOff className="h-4 w-4" />
+            <MicOff className="size-4" />
           ) : (
-            <Mic className="h-4 w-4" />
+            <Mic className="size-4" />
           )}
         </IconButton>
       </TooltipTrigger>
@@ -1969,7 +1970,7 @@ function EndButton({
           round
           className="flex-none"
         >
-          <X className="h-4 w-4" />
+          <X className="size-4" />
         </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
@@ -2070,7 +2071,7 @@ function TuckedDock({
                 round
                 className="pointer-events-auto"
               >
-                <ChevronsLeft className="h-3.5 w-3.5" />
+                <ChevronsLeft className="size-3.5" />
               </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">{expandTip}</TooltipContent>

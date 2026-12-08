@@ -8,6 +8,7 @@ import { uploadInputFor } from '@/lib/spaces-upload'
 import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Loader2, LoaderIcon, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -950,7 +951,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             onClick={cancelRecording}
                             label="Cancel recording"
                         >
-                            <XIcon className="h-4 w-4" />
+                            <XIcon className="size-4" />
                         </IconButton>
                         <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
                             <VoiceWaveform audioLevelsRef={voice.audioLevelsRef} />
@@ -973,9 +974,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 title="Stop — the text lands in the box to review (↵)"
                             >
                                 {finalizing === 'insert' ? (
-                                    <LoaderIcon className="h-4 w-4 animate-spin" />
+                                    <LoaderIcon className="size-4 animate-spin" />
                                 ) : (
-                                    <Square className="h-3 w-3 fill-current" />
+                                    <Square className="size-3 fill-current" />
                                 )}
                             </IconButton>
                             <IconButton
@@ -987,9 +988,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 title="Send it straight away (⌘↵)"
                             >
                                 {finalizing === 'send' ? (
-                                    <LoaderIcon className="h-4 w-4 animate-spin" />
+                                    <LoaderIcon className="size-4 animate-spin" />
                                 ) : (
-                                    <ArrowUp className="h-4 w-4" />
+                                    <ArrowUp className="size-4" />
                                 )}
                             </IconButton>
                         </div>
@@ -999,7 +1000,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     keeps the typed draft — it just hides behind the bar above. */}
                 <div className={cn(recording && 'hidden')}>
                     {showCommands && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-lg">
+                        <Card variant="floating" size="none" className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden p-1.5">
                             {cmdCandidates.map((c, i) => (
                                 <RowButton
                                     key={c.name}
@@ -1014,10 +1015,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 </RowButton>
                             ))}
                             <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
-                        </div>
+                        </Card>
                     )}
                     {showChoices && (
-                        <div role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg">
+                        <Card variant="floating" size="none" role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto p-1.5">
                             {choices.map((c, i) => (
                                 <div key={c.key}>
                                     {c.section && c.section !== choices[i - 1]?.section && (
@@ -1040,16 +1041,16 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 </div>
                             ))}
                             <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
-                        </div>
+                        </Card>
                     )}
                     {!showCommands && !showChoices && activeCommand && !showMentions && (
-                        <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 rounded-2xl border-none bg-popover px-3 py-2 text-sm text-muted-foreground shadow-lg">
+                        <Card variant="floating" size="none" className="absolute bottom-full left-0 right-0 z-20 mb-1.5 px-3 py-2 text-sm text-muted-foreground">
                             <span className="font-mono text-base font-medium text-foreground">/{activeCommand.name}</span>
                             {activeCommand.args && <span className="font-mono text-base"> {activeCommand.args}</span>} — {activeCommand.hint} · ↵ to run
-                        </div>
+                        </Card>
                     )}
                     {showEmoji && (
-                        <div className="absolute bottom-full left-2 z-20 mb-1 w-64 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-md">
+                        <Card variant="floating" size="none" className="absolute bottom-full left-2 z-20 mb-1 w-64 overflow-hidden p-1">
                             {emojiCandidates.map((c, i) => (
                                 <RowButton
                                     key={c.n}
@@ -1063,7 +1064,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 </RowButton>
                             ))}
                             <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
-                        </div>
+                        </Card>
                     )}
                     {/* Portalled, so the recording guard is explicit — the
                         `hidden` wrapper above can't reach it. */}
@@ -1092,31 +1093,35 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-2">
                             <DraftSecretChips secrets={secrets} readers={secretReaders(draft)} names={memberNames} onRemove={(gone) => setSecrets((all) => all.filter((x) => x !== gone))} />
                             {attachments.map((a) => (
-                                <span
+                                <Card
+                                    asChild
                                     key={a.id}
-                                    title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}
+                                    size="none"
+                                    tone={a.status === 'error' ? 'danger' : 'none'}
                                     className={cn(
-                                        'inline-flex max-w-56 items-center gap-1.5 rounded-lg border px-2 py-1 text-sm',
-                                        a.status === 'error' ? 'border-destructive/40 text-destructive' : 'border-border text-foreground/90',
+                                        'inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm',
+                                        a.status === 'error' ? 'text-destructive' : 'text-foreground/90',
                                     )}
                                 >
-                                    {a.status === 'uploading' ? (
-                                        <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
-                                    ) : refs && a.hash && isImageMime(a.mime) ? (
-                                        <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
-                                    ) : (
-                                        <FileText className="size-3 shrink-0 text-muted-foreground" />
-                                    )}
-                                    <span className="truncate">{a.name}</span>
-                                    <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
-                                    <IconButton
-                                        size="xs"
-                                        onClick={() => removeAttachment(a.id)}
-                                        label={`Remove ${a.name}`}
-                                    >
-                                        <XIcon />
-                                    </IconButton>
-                                </span>
+                                    <span title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}>
+                                        {a.status === 'uploading' ? (
+                                            <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+                                        ) : refs && a.hash && isImageMime(a.mime) ? (
+                                            <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
+                                        ) : (
+                                            <FileText className="size-3 shrink-0 text-muted-foreground" />
+                                        )}
+                                        <span className="truncate">{a.name}</span>
+                                        <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
+                                        <IconButton
+                                            size="xs"
+                                            onClick={() => removeAttachment(a.id)}
+                                            label={`Remove ${a.name}`}
+                                        >
+                                            <XIcon />
+                                        </IconButton>
+                                    </span>
+                                </Card>
                             ))}
                         </div>
                     )}

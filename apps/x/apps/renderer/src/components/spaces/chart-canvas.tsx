@@ -6,6 +6,7 @@ import { MemberAvatar } from '@/components/spaces/atoms'
 import { memberLabel } from '@/lib/spaces-direct'
 import { countHolders, holderKind, holdersLine, positionRows, positionsBelow, positionWork, runLabel, type PositionRow } from '@/lib/spaces-chart'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/kit/badge'
 import { IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import '@/styles/spaces-chart.css'
@@ -323,8 +324,8 @@ export function ChartViewport({ children, handle, onZoom, className, ...rest }: 
 // --- a position -------------------------------------------------------------------------
 
 /** A small label beside a title or a name: "DRI", "Agent". */
-export function ChartTag({ children, className, ...rest }: { children: ReactNode; className?: string } & Omit<React.HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) {
-    return <span {...rest} className={cn('shrink-0 rounded-xs bg-muted px-1 py-px text-2xs font-medium leading-4 text-muted-foreground', className)}>{children}</span>
+export function ChartTag(props: React.ComponentProps<typeof Badge>) {
+    return <Badge {...props} />
 }
 
 /** Who holds a position: their face and name, with "Agent" for an agent, or "Open". */
@@ -391,7 +392,7 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
                         {position.title}
                     </Pressable>
                 )}
-                {dri && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
+                {dri && team && <ChartTag data-position-dri variant="info" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                 {edit && <span className="relative z-10 ml-auto flex shrink-0 items-center">{edit.positionMenu(position)}</span>}
             </div>
             <PositionHolder position={position} member={member} orgId={view.orgId} />

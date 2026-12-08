@@ -1,5 +1,6 @@
 import { FilePlus2, Sparkles, UserPlus } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import type { spaces } from '@x/shared'
 
@@ -19,14 +20,14 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
     onOpenFiles?: () => void
 }) {
     const card = (icon: React.ReactNode, tint: string, title: string, hint: string, action: React.ReactNode) => (
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-accent/30 p-4">
+        <Card variant="soft" className="flex flex-col gap-3">
             <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint}`}>{icon}</span>
             <div className="flex flex-1 flex-col gap-1">
                 <span className="text-base font-semibold">{title}</span>
                 <span className="text-sm leading-relaxed text-muted-foreground">{hint}</span>
             </div>
             {action}
-        </div>
+        </Card>
     )
     return (
         <section aria-label="Get this space going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
@@ -47,9 +48,9 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
                     <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>Open files</Button>)}
             </div>
             {/* The space's link, minted on the spot: anyone with it is in. */}
-            <div className="rounded-xl border border-dashed border-border p-2">
+            <Card size="sm">
                 <InviteLinkPanel orgId={orgId} spaceIds={[space.id]} />
-            </div>
+            </Card>
         </section>
     )
 }

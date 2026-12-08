@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -695,40 +696,39 @@ function ChatInputInner({
             const Icon = getAttachmentIcon(getAttachmentIconKind(attachment))
 
             return (
-              <span
-                key={attachment.id}
-                className="group relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 rounded-xl border border-border/50 bg-muted/80 px-2.5 py-2"
-              >
-                <span
-                  className={cn(
-                    'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg',
-                    attachment.isImage && attachment.thumbnailUrl
-                      ? 'bg-muted'
-                      : getAttachmentToneClass(attachmentType)
-                  )}
-                >
-                  {attachment.isImage && attachment.thumbnailUrl ? (
-                    <img src={attachment.thumbnailUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    <Icon className="size-5" />
-                  )}
+              <Card asChild key={attachment.id} variant="soft" size="none" className="group relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 px-2.5 py-2">
+                <span>
+                  <span
+                    className={cn(
+                      'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg',
+                      attachment.isImage && attachment.thumbnailUrl
+                        ? 'bg-muted'
+                        : getAttachmentToneClass(attachmentType)
+                    )}
+                  >
+                    {attachment.isImage && attachment.thumbnailUrl ? (
+                      <img src={attachment.thumbnailUrl} alt="" className="size-full object-cover" />
+                    ) : (
+                      <Icon className="size-5" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                    <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
+                  </span>
+                  <IconButton
+                    type="button"
+                    onClick={() => removeAttachment(attachment.id)}
+                    label={`Remove ${attachmentName}`}
+                    variant="overlay"
+                    size="xs"
+                    round
+                    className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <X className="size-3.5" />
+                  </IconButton>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
-                </span>
-                <IconButton
-                  type="button"
-                  onClick={() => removeAttachment(attachment.id)}
-                  label={`Remove ${attachmentName}`}
-                  variant="overlay"
-                  size="xs"
-                  round
-                  className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                >
-                  <X className="size-3.5" />
-                </IconButton>
-              </span>
+              </Card>
             )
           })}
         </div>
@@ -782,7 +782,7 @@ function ChatInputInner({
             className="shrink-0"
           >
             {recordingState === 'stopping' ? (
-              <LoaderIcon className="h-4 w-4 animate-spin" />
+              <LoaderIcon className="size-4 animate-spin" />
             ) : (
               <ArrowUp />
             )}
@@ -795,7 +795,7 @@ function ChatInputInner({
         <div className="px-4 pt-3">
           <div className="flex items-center">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground">
-              {contextChip.icon === 'reply' ? <MessageCircle className="h-3 w-3" /> : <ListTodo className="h-3 w-3" />}
+              {contextChip.icon === 'reply' ? <MessageCircle className="size-3" /> : <ListTodo className="size-3" />}
               {contextChip.label}
               <IconButton
                 type="button"
@@ -849,7 +849,7 @@ function ChatInputInner({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-2">
-            <div className="rounded-xl border border-border/80 bg-background p-1">
+            <Card size="none" className="p-1">
               <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="h-9 rounded-lg px-2.5">
                 <ImagePlus className="size-4" />
                 <span>Add files or photos</span>
@@ -953,7 +953,7 @@ function ChatInputInner({
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               )}
-            </div>
+            </Card>
           </DropdownMenuContent>
         </DropdownMenu>
         {effectiveWorkDir && collapseLevel < 8 && (
@@ -973,8 +973,8 @@ function ChatInputInner({
                   className={cn("flex min-w-0 items-center gap-1.5", isCodeLocked && "cursor-default")}
                 >
                   {isCodeLocked
-                    ? <Lock className="h-3 w-3 shrink-0" />
-                    : <FolderCog className="h-3.5 w-3.5 shrink-0" />}
+                    ? <Lock className="size-3 shrink-0" />
+                    : <FolderCog className="size-3.5 shrink-0" />}
                   {collapseLevel < 4 && <span className="truncate">{basename(effectiveWorkDir) || effectiveWorkDir}</span>}
                 </TextButton>
                 <IconButton
@@ -999,7 +999,7 @@ function ChatInputInner({
                     size="xs"
                     className="ml-1 hidden shrink-0 group-hover:inline-flex group-focus-within:inline-flex"
                   >
-                    <X className="h-3.5 w-3.5 shrink-0" />
+                    <X className="size-3.5 shrink-0" />
                   </IconButton>
                 )}
               </div>
@@ -1041,7 +1041,7 @@ function ChatInputInner({
               )}
               aria-label="Assistant permission mode"
             >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <ShieldCheck className="size-3.5 shrink-0" />
               {collapseLevel < 2 && <span>{permissionMode === 'auto' ? 'Auto' : 'Manual'}</span>}
             </Button>
           </TooltipTrigger>
@@ -1165,9 +1165,9 @@ function ChatInputInner({
                 className="shrink-0"
               >
                 {isStopping ? (
-                  <LoaderIcon className="h-4 w-4 animate-spin" />
+                  <LoaderIcon className="size-4 animate-spin" />
                 ) : (
-                  <Square className="h-3 w-3 fill-current" />
+                  <Square className="size-3 fill-current" />
                 )}
               </IconButton>
             </TooltipTrigger>
@@ -1185,7 +1185,7 @@ function ChatInputInner({
             disabled={!canSubmit}
             className="shrink-0"
           >
-            <ArrowUp className="h-4 w-4" />
+            <ArrowUp className="size-4" />
           </IconButton>
         )}
       </div>

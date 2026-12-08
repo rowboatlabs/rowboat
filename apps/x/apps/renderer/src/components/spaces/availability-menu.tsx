@@ -9,6 +9,7 @@ import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/co
 import { NotificationMenu } from './notification-menu'
 import { Checkbox, Input, NativeSelect } from '@/components/kit/input'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import type { spaces } from '@x/shared'
 
 const ROW = 'flex items-center gap-2.5 px-3 py-2 text-base'
@@ -110,11 +111,12 @@ export function AvailabilityEditor({ mode, value, busy, error, onSave, onClose }
                 <label className="block text-base">Clear after<NativeSelect className="w-full" value={expiry} onChange={e => setExpiry(e.target.value)}><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="1440">24 hours</option><option value="never">Don’t clear</option></NativeSelect></label>
                 <label className="flex gap-2 text-base"><Checkbox checked={pause} onChange={e => setPause(e.target.checked)} />Pause notifications until status clears</label>
             </> : mode === 'pause' ? <label className="block text-base">Until (your local time)<Input type="datetime-local" required value={until} onChange={e => setUntil(e.target.value)} /></label> : <>
-                <div className="rounded-xl border border-border p-4">
+                <Card>
                     <label className="flex cursor-pointer items-center justify-between gap-3 text-base font-medium"><span>Working hours<span className="mt-1 block text-sm font-normal text-muted-foreground">Pause notifications outside your schedule.</span></span><Checkbox aria-label="Use a notification schedule" checked={enabled} onChange={e => setEnabled(e.target.checked)} /></label>
-                </div>
+                </Card>
                 {enabled && <>
                     <label className="block text-base">Allow notifications<NativeSelect className="w-full" value={dayPreset} onChange={event => { const preset = event.target.value; setDayPreset(preset); if (preset !== 'custom') setSchedule({ ...schedule, days: preset === 'every' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5] }) }}><option value="every">Every day</option><option value="weekdays">Weekdays</option><option value="custom">Custom</option></NativeSelect></label>
+                    {/* Exception (kit/card): each day is a checkbox's label drawn as a toggle chip, a control, not a card. */}
                     {dayPreset === 'custom' && <div className="flex flex-wrap gap-2">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, index) => <label key={day} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-2 text-sm has-checked:border-primary has-checked:bg-accent"><Checkbox checked={schedule.days.includes(index)} onChange={e => setSchedule({ ...schedule, days: e.target.checked ? [...schedule.days, index] : schedule.days.filter(d => d !== index) })} />{day}</label>)}</div>}
                     <div className="grid grid-cols-2 gap-3"><label className="block text-base">From<Input type="time" required value={schedule.start} onChange={e => setSchedule({ ...schedule, start: e.target.value })} /></label>
                     <label className="block text-base">Until<Input type="time" required value={schedule.end} onChange={e => setSchedule({ ...schedule, end: e.target.value })} /></label></div>

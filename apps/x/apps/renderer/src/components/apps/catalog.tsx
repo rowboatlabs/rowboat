@@ -4,6 +4,7 @@ import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -37,11 +38,11 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
   const agents = preview.agents ?? []
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
+      <Card variant="floating" size="lg" className="w-full max-w-md">
         <div className="mb-1 text-lg font-semibold">Install {preview.name} v{preview.version}?</div>
         {preview.description && <p className="mb-3 text-base text-muted-foreground">{preview.description}</p>}
 
-        <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3 text-base">
+        <Card variant="soft" size="sm" className="mb-3 text-base">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium">
             <ShieldAlert className="size-4 text-warning" /> This app will be able to:
           </div>
@@ -60,7 +61,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
               </ul>
             </div>
           )}
-        </div>
+        </Card>
 
         {preview.updateSource === 'none' && (
           <p className="mb-3 text-sm text-warning">Installed from a direct URL — updates will be unavailable.</p>
@@ -72,7 +73,7 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
             {busy ? 'Installing…' : 'Install'}
           </Button>
         </div>
-      </div>
+      </Card>
     </div>
   )
 }
@@ -97,7 +98,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
+      <Card variant="floating" size="lg" className="w-full max-w-md">
         <div className="mb-1 flex items-center gap-2 text-lg font-semibold">
           <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
         </div>
@@ -125,7 +126,7 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
             {busy ? 'Turning on…' : 'Turn on & run now'}
           </Button>
         </div>
-      </div>
+      </Card>
     </div>
   )
 }
@@ -308,7 +309,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         )}
       </div>
 
-      {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-base text-destructive">{error}</div>}
+      {error && <Card tone="danger" size="sm" className="mb-3 text-base text-destructive">{error}</Card>}
 
       {records.length === 0 ? (
         <div className="py-16 text-center text-base text-muted-foreground">
@@ -370,7 +371,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
 
       {urlDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-          <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
+          <Card variant="floating" size="lg" className="w-full max-w-md">
             <div className="mb-2 text-lg font-semibold">Install from URL</div>
             <p className="mb-3 text-base text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
             <Input
@@ -386,7 +387,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 Preview
               </Button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
 

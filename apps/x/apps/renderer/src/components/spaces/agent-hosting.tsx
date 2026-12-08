@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Folder, Loader2, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
@@ -46,7 +47,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
         </Button>
     )
     return (
-        <div role="group" aria-label="Machine" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
+        <Card role="group" aria-label="Machine" size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
                 <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-success ring-success/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-warning ring-warning/15')} />
                 <div className="min-w-0">
@@ -59,7 +60,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
                 {button('restart', 'Restart')}
                 {button('reload', 'Reload environment')}
             </div>
-        </div>
+        </Card>
     )
 }
 
@@ -104,7 +105,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
         }
     }
     return (
-        <div role="group" aria-label="Size" className="flex flex-col gap-2 rounded-lg border border-border p-3">
+        <Card role="group" aria-label="Size" size="sm" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
                 <p className="text-base font-semibold text-foreground">Size</p>
                 <p className="text-xs text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
@@ -148,7 +149,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                     )}
                 </div>
             )}
-        </div>
+        </Card>
     )
 }
 
@@ -331,6 +332,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                             </RowAction>
                         )}
                     </div>
+                    {/* Exception (kit/card): the command's output, a code block. */}
                     {(execution.stdout || execution.stderr) && (
                         <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-sm whitespace-pre-wrap">
                             {execution.stdout}
@@ -404,6 +406,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             ) : logs.length === 0 ? (
                 <Empty>No log lines.</Empty>
             ) : (
+                // Exception (kit/card): the machine's log lines, a code block.
                 <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
                     {logs.map((l) => {
                         const bad = /warn|error/i.test(l.level)

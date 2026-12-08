@@ -8,6 +8,7 @@ import { memo, useState, type ReactNode } from 'react'
 import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
+import { Card } from '@/components/kit/card'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import {
     ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub,
@@ -106,6 +107,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                         <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                     ))}
                                     {group.memberIds.length > REACTOR_AVATAR_CAP && (
+                                        /* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */
                                         <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-popover">
                                             +{group.memberIds.length - REACTOR_AVATAR_CAP}
                                         </span>
@@ -594,7 +596,7 @@ function MessageRowImpl({
                 </span>
             )}
             {showActions && (
-                <div className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 rounded-lg border border-border bg-raised p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
+                <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
                             <IconButton label="Add reaction" title="Add reaction" size="md">
@@ -674,7 +676,7 @@ function MessageRowImpl({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
-                </div>
+                </Card>
             )}
         </div>
     )

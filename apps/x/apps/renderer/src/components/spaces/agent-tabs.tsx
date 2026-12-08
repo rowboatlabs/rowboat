@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Badge, Count } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { cn } from '@/lib/utils'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,
@@ -63,7 +65,7 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                                 <span className="shrink-0 [&>svg]:size-3.5">{t.icon}</span>
                                 <span className="truncate">{t.label}</span>
                                 {t.count !== undefined && (
-                                    <span className={cn('ml-auto rounded-full px-1.5 text-2xs tabular-nums', selected ? 'bg-background text-foreground' : 'bg-muted text-muted-foreground')}>{t.count}</span>
+                                    <Count value={t.count} variant={selected ? 'solid' : 'muted'} className="ml-auto" />
                                 )}
                             </RowButton>
                         </Fragment>
@@ -107,26 +109,29 @@ export function Subhead({ children }: { children: ReactNode }) {
 /** A form for adding something, set off from the list it adds to. */
 export function FormCard({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
     return (
-        <form
-            aria-label={title}
-            className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
-            onSubmit={(e: FormEvent) => {
-                e.preventDefault()
-                onSubmit()
-            }}
-        >
-            <Subhead>{title}</Subhead>
-            {children}
-        </form>
+        <Card asChild variant="soft" size="sm" className="flex flex-col gap-2">
+            <form
+                aria-label={title}
+                onSubmit={(e: FormEvent) => {
+                    e.preventDefault()
+                    onSubmit()
+                }}
+            >
+                <Subhead>{title}</Subhead>
+                {children}
+            </form>
+        </Card>
     )
 }
 
 /** A list of things with their actions at the end of each row. */
 export function Rows({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
     return (
-        <ul aria-label={label} className={cn('flex flex-col divide-y divide-border rounded-lg border border-border bg-background', className)}>
-            {children}
-        </ul>
+        <Card asChild size="none" className={cn('flex flex-col divide-y divide-border', className)}>
+            <ul aria-label={label}>
+                {children}
+            </ul>
+        </Card>
     )
 }
 
@@ -138,20 +143,10 @@ export function Empty({ children }: { children: ReactNode }) {
     return <p className="text-sm text-muted-foreground">{children}</p>
 }
 
+const TAG_VARIANT = { muted: 'outline', warn: 'warning', accent: 'info' } as const
+
 export function Tag({ children, tone = 'muted', title }: { children: ReactNode; tone?: 'muted' | 'warn' | 'accent'; title?: string }) {
-    return (
-        <span
-            title={title}
-            className={cn(
-                'shrink-0 rounded-xs border px-1.5 text-2xs leading-4 whitespace-nowrap',
-                tone === 'muted' && 'border-border text-muted-foreground',
-                tone === 'warn' && 'border-warning/50 text-warning',
-                tone === 'accent' && 'border-current text-link',
-            )}
-        >
-            {children}
-        </span>
-    )
+    return <Badge variant={TAG_VARIANT[tone]} title={title}>{children}</Badge>
 }
 
 /** A plain text action at the end of a row: Replace, Rename, Open. */

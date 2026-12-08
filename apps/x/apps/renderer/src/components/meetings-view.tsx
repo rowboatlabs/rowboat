@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, Loader2, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
 import { Streamdown } from '@/components/streamdown'
 
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { ButtonGroup } from '@/components/kit/button-group'
+import { Card } from '@/components/kit/card'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from '@/components/meeting-context-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { SettingsDialog } from '@/components/settings-dialog'
@@ -784,9 +786,9 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
             {month} · {weekday}
           </span>
           {isToday ? (
-            <span className="shrink-0 rounded-md bg-foreground px-1.5 py-0.5 text-2xs font-semibold text-background">
+            <Badge variant="solid">
               Today
-            </span>
+            </Badge>
           ) : null}
         </div>
         <span className="shrink-0 text-sm text-muted-foreground">
@@ -816,9 +818,9 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
 
 function NowBadge() {
   return (
-    <span className="shrink-0 rounded-xs bg-success px-1.5 py-px text-2xs font-bold leading-[1.5] text-on-color">
+    <Badge variant="live">
       Now
-    </span>
+    </Badge>
   )
 }
 
@@ -1094,10 +1096,12 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
       </IconButton>
       {open && menuPos
         ? createPortal(
-            <div
+            <Card
+              variant="floating"
+              size="none"
               ref={menuRef}
               style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 60 }}
-              className="min-w-36 overflow-hidden rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
+              className="min-w-36 overflow-hidden p-2"
             >
               <RowButton
                 type="button"
@@ -1108,7 +1112,7 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
                 <Mic className="size-3" />
                 Take notes only
               </RowButton>
-            </div>,
+            </Card>,
             document.body,
           )
         : null}

@@ -1,5 +1,6 @@
 import { Bot, Calendar, Clock, AlertCircle, CheckCircle } from "lucide-react"
 import { Switch } from "@/components/kit/switch"
+import { Card } from "@/components/kit/card"
 
 interface BackgroundTaskSchedule {
   type: "cron" | "window" | "once"
@@ -86,7 +87,7 @@ export function BackgroundTaskDetail({
         {/* Schedule */}
         <section>
           <h2 className="text-base font-medium text-muted-foreground mb-2">Schedule</h2>
-          <div className="bg-muted/50 rounded-lg p-4 space-y-2">
+          <Card variant="soft" className="space-y-2">
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-muted-foreground" />
               <span className="text-base font-medium capitalize">{schedule.type} Schedule</span>
@@ -94,14 +95,14 @@ export function BackgroundTaskDetail({
             <p className="text-base text-muted-foreground">
               {formatScheduleDescription(schedule)}
             </p>
-          </div>
+          </Card>
         </section>
 
         {/* Enabled Toggle - hide for completed one-time schedules */}
         {status === "triggered" ? (
           <section>
             <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
-            <div className="bg-muted/50 rounded-lg p-4">
+            <Card variant="soft">
               <div className="flex items-center gap-2">
                 <CheckCircle className="size-4 text-success" />
                 <p className="text-base font-medium">Completed</p>
@@ -109,12 +110,12 @@ export function BackgroundTaskDetail({
               <p className="text-sm text-muted-foreground mt-1">
                 This one-time agent has finished running and will not run again.
               </p>
-            </div>
+            </Card>
           </section>
         ) : (
           <section>
             <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
-            <div className="flex items-center justify-between bg-muted/50 rounded-lg p-4">
+            <Card variant="soft" className="flex items-center justify-between">
               <div>
                 <p className="text-base font-medium">{enabled ? "Enabled" : "Disabled"}</p>
                 <p className="text-sm text-muted-foreground">
@@ -125,7 +126,7 @@ export function BackgroundTaskDetail({
                 checked={enabled}
                 onCheckedChange={onToggleEnabled}
               />
-            </div>
+            </Card>
           </section>
         )}
 
@@ -133,14 +134,14 @@ export function BackgroundTaskDetail({
         <section>
           <h2 className="text-base font-medium text-muted-foreground mb-2">Run History</h2>
           <div className="grid grid-cols-2 gap-4">
-            <div className="bg-muted/50 rounded-lg p-4">
+            <Card variant="soft">
               <p className="text-3xl font-semibold">{runCount}</p>
               <p className="text-sm text-muted-foreground">Total Runs</p>
-            </div>
-            <div className="bg-muted/50 rounded-lg p-4">
+            </Card>
+            <Card variant="soft">
               <p className="text-base font-medium">{formatDateTime(lastRunAt)}</p>
               <p className="text-sm text-muted-foreground">Last Run</p>
-            </div>
+            </Card>
           </div>
         </section>
 
@@ -148,12 +149,12 @@ export function BackgroundTaskDetail({
         {nextRunAt && schedule.type !== "once" && (
           <section>
             <h2 className="text-base font-medium text-muted-foreground mb-2">Next Scheduled Run</h2>
-            <div className="bg-muted/50 rounded-lg p-4">
+            <Card variant="soft">
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-muted-foreground" />
                 <span className="text-base">{formatDateTime(nextRunAt)}</span>
               </div>
-            </div>
+            </Card>
           </section>
         )}
 
@@ -161,12 +162,12 @@ export function BackgroundTaskDetail({
         {lastError && (
           <section>
             <h2 className="text-base font-medium text-destructive mb-2">Last Error</h2>
-            <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-4">
+            <Card tone="danger">
               <div className="flex items-start gap-2">
                 <AlertCircle className="size-4 text-destructive mt-0.5 shrink-0" />
                 <p className="text-base text-destructive">{lastError}</p>
               </div>
-            </div>
+            </Card>
           </section>
         )}
       </div>

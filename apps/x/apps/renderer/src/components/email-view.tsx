@@ -17,6 +17,7 @@ import { useTheme } from '@/contexts/theme-context'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { Card } from '@/components/kit/card'
 import { Textarea } from '@/components/kit/textarea'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import {
@@ -1045,49 +1046,52 @@ function RecipientField({
           }}
         />
         {showSuggestions && (
-          <ul
-            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
-            role="listbox"
-            ref={listRef}
+          <Card
+            asChild
+            variant="floating"
+            size="none"
+            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain p-2"
           >
-            {suggestions.map((c, idx) => {
-              return (
-                <li
-                  key={c.email}
-                  role="option"
-                  aria-selected={idx === activeIndex}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
-                    idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
-                  )}
-                  onMouseDown={(event) => {
-                    // Prevent input blur before click fires.
-                    event.preventDefault()
-                    pickSuggestion(c)
-                  }}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                >
-                  <span
-                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-sm font-semibold uppercase text-on-color"
-                    style={{ background: avatarColor(c.email) }}
-                    aria-hidden="true"
-                  >
-                    {contactInitial(c)}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="truncate font-medium">
-                      <HighlightedText text={c.name || c.email} query={queryShown} />
-                    </span>
-                    {c.name && (
-                      <span className="mt-0.5 truncate text-sm text-muted-foreground">
-                        <HighlightedText text={c.email} query={queryShown} />
-                      </span>
+            <ul role="listbox" ref={listRef}>
+              {suggestions.map((c, idx) => {
+                return (
+                  <li
+                    key={c.email}
+                    role="option"
+                    aria-selected={idx === activeIndex}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
+                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
                     )}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+                    onMouseDown={(event) => {
+                      // Prevent input blur before click fires.
+                      event.preventDefault()
+                      pickSuggestion(c)
+                    }}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                  >
+                    <span
+                      className="inline-flex size-6 flex-none items-center justify-center rounded-full text-sm font-semibold uppercase text-on-color"
+                      style={{ background: avatarColor(c.email) }}
+                      aria-hidden="true"
+                    >
+                      {contactInitial(c)}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className="truncate font-medium">
+                        <HighlightedText text={c.name || c.email} query={queryShown} />
+                      </span>
+                      {c.name && (
+                        <span className="mt-0.5 truncate text-sm text-muted-foreground">
+                          <HighlightedText text={c.email} query={queryShown} />
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
         )}
       </div>
       {trailing && <div className="flex-none pt-1.5">{trailing}</div>}
@@ -1890,9 +1894,11 @@ const ComposeBox = memo(function ComposeBox({
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-3 pt-2">
           {attachments.map((att) => (
-            <div
+            <Card
               key={att.id}
-              className="inline-flex max-w-60 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-sm text-foreground"
+              variant="soft"
+              size="none"
+              className="inline-flex max-w-60 items-center gap-1.5 px-2 py-1 text-sm text-foreground"
               title={att.filename}
             >
               <Paperclip className="size-3 shrink-0" />
@@ -1903,7 +1909,7 @@ const ComposeBox = memo(function ComposeBox({
                 onClick={() => removeAttachment(att.id)}
                 label={`Remove ${att.filename}`}
               ><X /></IconButton>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -2541,6 +2547,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
 function ShortcutKey({ children }: { children: React.ReactNode }) {
   return (
+    // Exception (kit/badge): a keycap in the shortcuts list.
     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
       {children}
     </kbd>

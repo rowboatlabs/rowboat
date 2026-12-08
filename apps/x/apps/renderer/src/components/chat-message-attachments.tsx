@@ -10,6 +10,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 
 import { Pressable } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { ImageLightbox } from '@/components/kit/image-lightbox'
 import type { MessageAttachment } from '@/lib/chat-conversation'
 import {
@@ -148,24 +149,28 @@ export function ChatMessageAttachments({ attachments, className }: ChatMessageAt
             const attachmentName = getAttachmentDisplayName(attachment)
             const attachmentType = getAttachmentTypeLabel(attachment)
             return (
-              <span
+              <Card
+                asChild
+                variant="soft"
+                size="sm"
                 key={`${attachment.path}-${index}`}
-                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 rounded-2xl border border-border/50 bg-muted/75 px-3 py-2.5 text-base text-foreground"
-                title={attachmentName}
+                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 text-base text-foreground"
               >
-                <span
-                  className={cn(
-                    'flex size-12 shrink-0 items-center justify-center rounded-xl',
-                    getAttachmentToneClass(attachmentType)
-                  )}
-                >
-                  <Icon className="size-6 shrink-0" />
+                <span title={attachmentName}>
+                  <span
+                    className={cn(
+                      'flex size-12 shrink-0 items-center justify-center rounded-xl',
+                      getAttachmentToneClass(attachmentType)
+                    )}
+                  >
+                    <Icon className="size-6 shrink-0" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                    <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
+                  </span>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
-                </span>
-              </span>
+              </Card>
             )
           })}
         </div>

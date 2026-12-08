@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input, Radio } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -108,7 +109,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                         <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
                     </fieldset>
                     {autonomous && (
-                        <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                        <Card variant="soft" size="sm" className="flex flex-col gap-3">
                             <div className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">DRI</span>
                                 <MemberPicker orgId={orgId} members={agents} value={dri} onChange={setDri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" className="w-full" />
@@ -121,7 +122,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                                     onChange={(event) => setCharter(event.target.value)} />
                             </label>
                             <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
-                        </div>
+                        </Card>
                     )}
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Visibility</legend>

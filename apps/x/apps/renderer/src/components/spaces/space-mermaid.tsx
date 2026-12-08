@@ -3,6 +3,7 @@ import { Check, Copy, Maximize2, Minus, Plus } from 'lucide-react'
 import { MermaidRenderer } from '@/components/mermaid-renderer'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Button, IconButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { cn } from '@/lib/utils'
 
 // A mermaid diagram in a Spaces message (2026-12-05). Streamdown's own block
@@ -61,14 +62,14 @@ export function SpaceMermaid({ source }: { source: string }) {
     }
     return (
         <div className="group/mermaid relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
-            <div className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border border-border bg-background/90 p-0.5 opacity-0 shadow-sm transition-opacity group-hover/mermaid:opacity-100 focus-within:opacity-100">
+            <Card variant="toolbar" size="none" className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 p-0.5 opacity-0 transition-opacity group-hover/mermaid:opacity-100 focus-within:opacity-100">
                 <IconButton type="button" size="sm" onClick={copy} title="Copy Mermaid source" label="Copy Mermaid source">
                     {copied ? <Check /> : <Copy />}
                 </IconButton>
                 <IconButton type="button" size="sm" onClick={() => setExpanded(true)} title="Expand" label="Expand diagram">
                     <Maximize2 />
                 </IconButton>
-            </div>
+            </Card>
             {/* Clicking the picture expands it too; the toolbar's button is the keyboard's way. */}
             <div ref={previewRef} onClick={() => setExpanded(true)} className={cn('max-h-[28rem] cursor-zoom-in overflow-hidden p-4', FIT_INLINE)}>
                 <MermaidRenderer source={source} />

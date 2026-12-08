@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, Loader2, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Checkbox, Input, NativeSelect } from '@/components/kit/input'
 import { CommandsScreen, EnvScreen, FilesScreen, LogsScreen, MachineBlock, SizeBlock, SkillsScreen, TriggersScreen } from '@/components/spaces/agent-hosting'
 import { HOME, useHostingState, type HostingState } from '@/components/spaces/agent-hosting-state'
@@ -472,7 +473,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     if (hosting.funding === 'own') {
         return (
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-                <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${llm ? 'border-border' : 'border-destructive/40 bg-destructive/5'}`}>
+                <Card size="sm" tone={llm ? 'none' : 'danger'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">
                             {plan ? 'Runs on your ChatGPT plan' : llm ? `Runs on your ${LLM_PROVIDER_INFO[llm.provider].label} key${llm.keyHint ? ` ${llm.keyHint}` : ''}` : 'No model access'}
@@ -495,7 +496,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     )}
                     {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} onChanged={onChanged} />}
                     {!canManage && !llm && <Tag tone="warn">owner needed</Tag>}
-                </div>
+                </Card>
                 {form}
             </div>
         )
@@ -504,7 +505,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     if (hosting.funding === 'credits') {
         return (
             <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
+                <Card size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
                         <p className="text-xs text-muted-foreground">
@@ -516,7 +517,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                             <KeyRound className="size-3.5" /> Use your own key
                         </Button>
                     )}
-                </div>
+                </Card>
                 {form}
             </div>
         )
@@ -526,7 +527,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const pct = spend && limit ? Math.min(100, Math.round((spend.spentCents / limit) * 100)) : undefined
     return (
         <div role="group" aria-label="Model access" className="flex flex-col gap-2">
-            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 ${closed ? 'border-destructive/40 bg-destructive/5' : 'border-border'}`}>
+            <Card size="sm" tone={closed ? 'danger' : 'none'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-1 basis-56">
                     <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
                     <p className="text-xs text-muted-foreground">
@@ -547,7 +548,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                     </Button>
                 )}
                 {!canManage && closed && <Tag tone="warn">owner needed</Tag>}
-            </div>
+            </Card>
             {form}
         </div>
     )

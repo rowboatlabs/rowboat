@@ -3,6 +3,8 @@ import { X, RotateCcw, Play, UploadCloud, ArrowUpCircle, Trash2 } from 'lucide-r
 import type { rowboatApp } from '@x/shared'
 import { PublishDialog } from '@/components/apps/publish-dialog'
 import { Button, IconButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
@@ -157,8 +159,8 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
-        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">{error}</div>}
-        {notice && <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground">{notice}</div>}
+        {error && <Card tone="danger" size="sm" className="mb-3 text-destructive">{error}</Card>}
+        {notice && <Card variant="soft" size="sm" className="mb-3 text-muted-foreground">{notice}</Card>}
         {!app ? (
           <div className="text-muted-foreground">Loading…</div>
         ) : (
@@ -166,9 +168,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
             <section className="space-y-1.5">
               <div className="text-sm text-muted-foreground">App</div>
               {app.status === 'invalid' && (
-                <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <Card tone="danger" size="sm" className="text-sm text-destructive">
                   Invalid manifest: {app.manifestError}
-                </div>
+                </Card>
               )}
               <InfoRow k="Version" v={manifest ? `v${manifest.version}` : '—'} />
               <InfoRow k="Folder" v={app.folder} />
@@ -181,7 +183,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               {manifest && manifest.capabilities.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {manifest.capabilities.map((c) => (
-                    <span key={c} className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-muted-foreground">{c}</span>
+                    <Badge key={c} size="lg" pill>{c}</Badge>
                   ))}
                 </div>
               ) : (
@@ -248,7 +250,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               {agents.length === 0 ? (
                 <p className="text-muted-foreground">No bundled agents.</p>
               ) : agents.map((a) => (
-                <div key={a.slug} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
+                <Card key={a.slug} size="sm" className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-base font-medium">{a.name}</div>
                     <div className="truncate text-sm text-muted-foreground">
@@ -268,14 +270,16 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                     checked={a.active}
                     onCheckedChange={(on) => void toggleAgent(a.slug, on)}
                   />
-                </div>
+                </Card>
               ))}
             </section>
 
             {readme && (
               <section className="space-y-1.5">
                 <div className="text-sm text-muted-foreground">README</div>
-                <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-sm leading-relaxed">{readme}</pre>
+                <Card asChild variant="soft" size="sm">
+                  <pre className="whitespace-pre-wrap text-sm leading-relaxed">{readme}</pre>
+                </Card>
               </section>
             )}
           </div>

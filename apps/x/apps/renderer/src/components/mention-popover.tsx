@@ -155,18 +155,18 @@ export function MentionPopover({
       >
         {target.kind === 'rowboat' ? (
           <>
-            <Bot className="mr-2 h-4 w-4 shrink-0 text-primary" />
+            <Bot className="mr-2 size-4 shrink-0 text-primary" />
             <span className="truncate font-medium">rowboat</span>
             <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">hand off a task</span>
           </>
         ) : target.kind === 'file' ? (
           <>
-            <FileTextIcon className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <FileTextIcon className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
           </>
         ) : target.kind === 'space' ? (
           <>
-            <Hash className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <Hash className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
             {multiOrg && (
               <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">{target.orgName}</span>
@@ -174,7 +174,7 @@ export function MentionPopover({
           </>
         ) : target.kind === 'board' ? (
           <>
-            <PenTool className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <PenTool className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
             {/* A board is named by its space: two spaces can each have a "roadmap". */}
             <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { CheckCircle2, Download, Folder, Laptop, Loader2, TriangleAlert } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { kindInfo } from '@/lib/agent-kinds'
 import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/code-mode-provisioning'
@@ -148,6 +149,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
         title = `Sign in to ${label}`
         note = (
             <>
+                {/* Exception (kit/badge): inline code, the command to run. */}
                 Run <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
             </>
         )
@@ -158,13 +160,13 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
         note = status.account?.email ? `Signed in as ${status.account.email}` : 'Enabled and signed in.'
     }
     return (
-        <div
+        <Card
+            variant={tone === 'todo' ? 'soft' : 'outline'}
+            tone={tone === 'error' ? 'danger' : 'none'}
+            size="sm"
             role={tone === 'error' ? 'alert' : 'status'}
             aria-label={`${label} on this computer`}
-            className={cn(
-                'flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5',
-                tone === 'error' ? 'border-destructive/40 bg-destructive/5' : tone === 'ok' ? 'border-border' : 'border-border bg-muted/40',
-            )}
+            className="flex min-w-0 items-center gap-3"
         >
             <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
                 {engine.installing || !status ? <Loader2 className="size-4 animate-spin" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
@@ -179,7 +181,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
                 )}
             </div>
             {action}
-        </div>
+        </Card>
     )
 }
 
@@ -191,10 +193,10 @@ async function pickFolder(current: string): Promise<string | null> {
 function FolderField({ value, onChange, disabled }: { value: string; onChange: (path: string) => void; disabled?: boolean }) {
     return (
         <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 text-sm">
+            <Card variant="soft" size="none" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
                 <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate font-mono" title={value}>{value || 'No folder chosen'}</span>
-            </div>
+            </Card>
             <Button
                 type="button"
                 size="sm"

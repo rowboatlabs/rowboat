@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Checkbox, Slider } from '@/components/kit/input'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -339,13 +340,13 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
         onMouseMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); live.current.pointer = { x: Math.min(e.clientX - box.left + 14, box.width - 300), y: Math.min(e.clientY - box.top + 14, box.height - 80) } }}
         onMouseLeave={() => setTip(null)}>
         <div ref={mount} className="absolute inset-0" />
-        {selected !== null && <div className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-lg border border-border bg-background py-1 pl-3 pr-1">
+        {selected !== null && <Card size="none" className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 py-1 pl-3 pr-1">
             <span className="text-sm text-muted-foreground">Focused on</span>
             <span className="max-w-72 truncate font-medium">{labelOf(model, selected)}</span>
             {trail.length > 0 && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />Back</Button>}
             <Button variant="ghost" size="sm" onClick={() => onFocus(null)}>Show all</Button>
-        </div>}
-        {tip && <div role="tooltip" className="pointer-events-none absolute z-10 max-w-72 rounded-lg border border-border bg-background px-3 py-2 shadow-md" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
+        </Card>}
+        {tip && <Card variant="floating" size="none" role="tooltip" className="pointer-events-none absolute z-10 max-w-72 px-3 py-2" style={{ left: tip.x, top: tip.y }}>{tip.body}</Card>}
         <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-140px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-sm text-muted-foreground" style={{ background: 'var(--graph-halo)' }}>
             {(['person', 'agent', 'topic', 'reference', 'thread'] as const).map((type) => <span key={type} className="inline-flex items-center gap-1.5"><Dot type={type} />{TYPE_LABEL[type]}</span>)}
         </div>

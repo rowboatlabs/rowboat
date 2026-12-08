@@ -54,6 +54,7 @@ function ThemeRow() {
         <div className="flex items-center gap-2 px-2 py-1.5 text-base">
             <Palette className="size-4 text-muted-foreground" />
             <span className="flex-1">Theme</span>
+            {/* Exception (kit/card): the track of an icon-only radio group, a segmented control; kit Segmented shows labels and pressed buttons, not radios. */}
             <div role="radiogroup" aria-label="Theme" className="flex rounded-md border border-border p-0.5">
                 {THEMES.map(({ value, label, Icon }) => (
                     <IconButton key={value} type="button" role="radio" aria-checked={theme === value} label={label} title={label}

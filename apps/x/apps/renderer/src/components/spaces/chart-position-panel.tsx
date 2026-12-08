@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink, FileText, Hash, Loader2, Lock, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { ChartTag } from '@/components/spaces/chart-canvas'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
@@ -103,7 +104,7 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
             {!shown && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Reading…</p>}
             {shown?.error && <p role="alert" className="text-sm text-muted-foreground">{shown.error}</p>}
             {shown?.content !== undefined && (shown.content.trim()
-                ? <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={shown.content} /></div>
+                ? <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={shown.content} /></Card>
                 : <p className="text-sm text-muted-foreground">The file is empty.</p>)}
             <TextButton variant="stream" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
                 <ExternalLink aria-hidden="true" className="size-3.5" />Open the file
@@ -189,7 +190,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
                             {position.holder === selfId && <span className="text-sm text-muted-foreground">you</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
-                            {runs && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
+                            {runs && team && <ChartTag data-position-dri variant="info" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                         </span>
                     ) : <span className="text-muted-foreground">Open: no one holds it yet</span>}
                 </Field>
@@ -223,7 +224,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <FileText aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                             <span className="min-w-0 truncate font-mono text-sm" title={draftManual.path}>{draftManual.path}</span>
                         </div>
-                        <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={draftManual.content} /></div>
+                        <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={draftManual.content} /></Card>
                         <p className="text-sm text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
                     </div>
                 ) : position.manual && spaceId

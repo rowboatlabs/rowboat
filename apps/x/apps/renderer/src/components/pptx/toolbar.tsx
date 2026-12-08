@@ -20,6 +20,7 @@ import {
 import { PaletteIcon } from 'lucide-react'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { isFontAvailable } from '@/components/pptx/text-dom'
@@ -214,7 +215,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
 
       {pos !== null &&
         createPortal(
-          <div
+          <Card
             ref={menuRef}
             role="listbox"
             aria-label="Font"
@@ -226,7 +227,9 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
               width: FONT_MENU_W,
               maxHeight: pos.maxHeight,
             }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
+            variant="floating"
+            size="none"
+            className="z-[100] overflow-y-auto p-2"
           >
             {deckFonts.length > 0 && (
               <>
@@ -248,7 +251,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
                 ))}
               </>
             )}
-          </div>,
+          </Card>,
           document.body,
         )}
     </div>
@@ -416,13 +419,15 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
 
       {pos !== null &&
         createPortal(
-          <div
+          <Card
             ref={menuRef}
             role="menu"
             aria-label="Insert"
             onMouseDown={(e) => e.preventDefault()}
             style={{ position: 'fixed', left: pos.left, top: pos.top, width: 200, maxHeight: pos.maxHeight }}
-            className="z-[100] overflow-y-auto rounded-2xl border-none bg-popover p-2 shadow-lg"
+            variant="floating"
+            size="none"
+            className="z-[100] overflow-y-auto p-2"
           >
             {INSERT_ITEMS.map((item) => (
               <RowButton
@@ -439,7 +444,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
                 {item.label}
               </RowButton>
             ))}
-          </div>,
+          </Card>,
           document.body,
         )}
     </div>
@@ -578,12 +583,7 @@ export function EditorHeader({
       <span className="truncate text-base font-medium text-foreground" title={filePath}>
         {fileName}
       </span>
-      <Badge
-        variant="outline"
-        className="rounded-xs px-1 py-0 text-2xs font-medium text-muted-foreground"
-      >
-        PPTX
-      </Badge>
+      <Badge variant="outline">PPTX</Badge>
       <SaveState status={saveStatus} />
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <ThemePalettePicker paletteId={paletteId} onChangeTheme={onChangeTheme} busy={themeBusy} />

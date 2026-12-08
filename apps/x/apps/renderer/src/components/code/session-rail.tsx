@@ -18,6 +18,7 @@ import { cn, compactPath, parentPath } from '@/lib/utils'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { SecondaryRail } from '@/components/secondary-rail'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -212,7 +213,7 @@ function SessionRow({
           </div>
           {/* 2026-09-22: float the actions like Spaces so titles can use the
               full row width without reserving a permanent button slot. */}
-          <div className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center rounded-md border border-border bg-raised p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
+          <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center p-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
                 <IconButton
@@ -239,7 +240,7 @@ function SessionRow({
                 <SessionMenuItems baseChange={worktree ? baseChange : undefined} done={done} onSetDone={onSetDone} onDelete={onDelete} />
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          </Card>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>

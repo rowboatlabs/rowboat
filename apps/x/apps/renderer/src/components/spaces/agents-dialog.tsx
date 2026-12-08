@@ -6,6 +6,7 @@ import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input, NativeSelect } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -136,30 +137,32 @@ function PlaceMark({ id }: { id: string }) {
 /** One agent on the New agent list (2026-12-07): its mark, what it is, and a chip for each place it runs. */
 function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (place: string) => void }) {
     return (
-        <li className="flex items-start gap-3 rounded-lg border border-border bg-fill-soft px-3 py-2.5">
-            <AgentLogo logo={choice.kind === 'custom' ? undefined : kindInfo(choice.kind).logo} className="size-7" />
-            <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground">
-                    {choice.label}
-                    {choice.tag && <ChoiceTag>{choice.tag}</ChoiceTag>}
-                    <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
+        <Card asChild variant="soft" size="sm" className="flex items-start gap-3">
+            <li>
+                <AgentLogo logo={choice.kind === 'custom' ? undefined : kindInfo(choice.kind).logo} className="size-7" />
+                <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-foreground">
+                        {choice.label}
+                        {choice.tag && <ChoiceTag>{choice.tag}</ChoiceTag>}
+                        <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
+                    </div>
+                    <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
+                        {choice.places.map((place) => (
+                            <Button
+                                key={place.id}
+                                variant="outline"
+                                size="xs"
+                                aria-label={`${choice.label} on ${place.label}`}
+                                onClick={() => onPick(place.id)}
+                            >
+                                <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
+                                {place.label}
+                            </Button>
+                        ))}
+                    </div>
                 </div>
-                <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
-                    {choice.places.map((place) => (
-                        <Button
-                            key={place.id}
-                            variant="outline"
-                            size="xs"
-                            aria-label={`${choice.label} on ${place.label}`}
-                            onClick={() => onPick(place.id)}
-                        >
-                            <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
-                            {place.label}
-                        </Button>
-                    ))}
-                </div>
-            </div>
-        </li>
+            </li>
+        </Card>
     )
 }
 

@@ -47,6 +47,7 @@ import {
   type TextOverlayHandle,
 } from './text-dom'
 import { TextEditOverlay } from './text-overlay'
+import { Badge } from '@/components/kit/badge'
 
 const PLACEHOLDER_META: Record<PlaceholderKind, { label: string; Icon: typeof ShapesIcon }> = {
   chart: { label: 'Chart', Icon: BarChart3Icon },
@@ -897,10 +898,10 @@ export function SlideCanvas({
       )}
 
       {gesture?.moved && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-md border border-border bg-background/90 px-2 py-1 text-xs tabular-nums text-muted-foreground shadow-sm backdrop-blur">
+        <Badge variant="overlay" size="md" className="pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 tabular-nums">
           x {inches(gesture.rect.x)}″ · y {inches(gesture.rect.y)}″ · w {inches(gesture.rect.w)}″ · h{' '}
           {inches(gesture.rect.h)}″
-        </div>
+        </Badge>
       )}
     </div>
   )

@@ -3,6 +3,7 @@ import { toast } from "@/components/kit/toast"
 import * as analytics from "@/lib/analytics"
 import { ArrowLeft, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react"
 import { Button, Pressable } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/kit/dialog"
 import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
@@ -165,12 +166,13 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
     <div className="space-y-4">
       <div className="space-y-2">
         {cards.length === 0 && (
+          // Exception (kit/card): the empty list's dashed placeholder, where the providers will be.
           <div className="rounded-md border border-dashed px-4 py-6 text-center text-base text-muted-foreground">
             Connect Rowboat, use your own API key, or choose a local provider to start using the Assistant.
           </div>
         )}
         {cards.map((c) => (
-          <div key={c.id} className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+          <Card key={c.id} size="sm" className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-base font-medium">{c.name}</span>
@@ -197,7 +199,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
                 Manage
               </Button>
             )}
-          </div>
+          </Card>
         ))}
       </div>
 
@@ -208,7 +210,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
 
       {/* Defer background tasks while chatting */}
       {variant === "settings" && (
-        <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+        <Card size="sm" className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="text-base font-medium">Defer background tasks while chatting</div>
             <div className="text-sm text-muted-foreground mt-0.5">
@@ -216,7 +218,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
             </div>
           </div>
           <Switch checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
-        </div>
+        </Card>
       )}
 
       <AddProviderDialog
@@ -712,13 +714,13 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
+          <Card size="sm" className="flex items-center justify-between gap-3">
             <div className="text-sm text-muted-foreground">Refresh to pull the latest models from {card.name}.</div>
             <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void handleRefreshModels()}>
               <RefreshCw className={cn("size-3.5 mr-1", refreshing && "animate-spin")} />
               {refreshing ? "Refreshing…" : "Refresh models"}
             </Button>
-          </div>
+          </Card>
 
           <div className="space-y-1.5">
             <span className="text-sm text-muted-foreground">Used by</span>

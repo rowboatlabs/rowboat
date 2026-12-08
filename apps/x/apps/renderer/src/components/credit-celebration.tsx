@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { Sparkles } from "lucide-react"
+import { Card } from "@/components/kit/card"
 import { formatCreditsAsDollars, type CreditActivatedEvent } from "@x/shared/dist/credits.js"
 
 // Deterministic pseudo-random confetti geometry — stable per piece index so a
@@ -82,27 +83,29 @@ export function CreditCelebration() {
           </div>
 
           {/* reward card */}
-          <motion.div
-            initial={{ scale: 0.7, y: 24, opacity: 0 }}
-            animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.9, y: -12, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 320, damping: 22 }}
-            className="relative flex items-center gap-3 rounded-2xl border bg-background/95 px-5 py-4 shadow-2xl backdrop-blur"
-          >
+          <Card asChild variant="floating" size="none">
             <motion.div
-              className="flex size-10 items-center justify-center rounded-full bg-warning/15"
-              animate={{ rotate: [0, -12, 12, 0] }}
-              transition={{ duration: 0.9, delay: 0.15 }}
+              initial={{ scale: 0.7, y: 24, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.9, y: -12, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 320, damping: 22 }}
+              className="relative flex items-center gap-3 px-5 py-4"
             >
-              <Sparkles className="size-5 text-warning" />
+              <motion.div
+                className="flex size-10 items-center justify-center rounded-full bg-warning/15"
+                animate={{ rotate: [0, -12, 12, 0] }}
+                transition={{ duration: 0.9, delay: 0.15 }}
+              >
+                <Sparkles className="size-5 text-warning" />
+              </motion.div>
+              <div>
+                <p className="text-base font-semibold">
+                  {formatCreditsAsDollars(event.credits)} in credits earned!
+                </p>
+                <p className="text-sm text-muted-foreground">{event.title}</p>
+              </div>
             </motion.div>
-            <div>
-              <p className="text-base font-semibold">
-                {formatCreditsAsDollars(event.credits)} in credits earned!
-              </p>
-              <p className="text-sm text-muted-foreground">{event.title}</p>
-            </div>
-          </motion.div>
+          </Card>
         </div>
       )}
     </AnimatePresence>

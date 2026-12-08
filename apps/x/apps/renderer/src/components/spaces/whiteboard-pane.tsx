@@ -643,6 +643,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                         {initials(c.username)}
                                     </div>
                                 ))}
+                                {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
                                 {liveCollabs.length > 5 && (
                                     <div className="flex size-[1.6rem] items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-background">
                                         +{liveCollabs.length - 5}

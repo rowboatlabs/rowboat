@@ -9,7 +9,9 @@ import {
   DialogContent,
   DialogTrigger,
 } from "@/components/kit/dialog"
+import { Badge } from "@/components/kit/badge"
 import { Button, IconButton, Pressable, RowButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { Input } from "@/components/kit/input"
 import { Textarea } from "@/components/kit/textarea"
 import { Separator } from "@/components/kit/separator"
@@ -413,7 +415,7 @@ function LaunchAtLoginSetting() {
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+    <Card size="sm" className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <div className="text-base font-medium">Start Rowboat when you log in</div>
         <div className="text-sm text-muted-foreground mt-0.5">
@@ -421,7 +423,7 @@ function LaunchAtLoginSetting() {
         </div>
       </div>
       <Switch checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
-    </div>
+    </Card>
   )
 }
 
@@ -452,7 +454,7 @@ function TelemetryOptOutSetting() {
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5 mt-2">
+    <Card size="sm" className="flex items-center justify-between gap-4 mt-2">
       <div className="min-w-0">
         <div className="text-base font-medium">Anonymous usage analytics</div>
         <div className="text-sm text-muted-foreground mt-0.5">
@@ -460,7 +462,7 @@ function TelemetryOptOutSetting() {
         </div>
       </div>
       <Switch checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
-    </div>
+    </Card>
   )
 }
 
@@ -813,9 +815,9 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                         <div className="flex items-center gap-1.5">
                           <span className="text-base font-medium truncate">{toolkit.name}</span>
                           {isConnected && (
-                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-2xs font-medium leading-none text-success">
+                            <Badge variant="success" pill>
                               Connected
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground truncate">
@@ -1239,7 +1241,7 @@ function AgentStatusRow({
   const plan = formatPlan(agent, status?.account?.plan)
   const active = installed && signedIn
   return (
-    <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+    <Card size="sm" className="flex items-center gap-3">
       {agent === 'claude' ? (
         <AnthropicIcon className="size-5 shrink-0" />
       ) : (
@@ -1249,9 +1251,9 @@ function AgentStatusRow({
         <div className="flex items-center gap-2">
           <span className="text-base font-medium">{name}</span>
           {signedIn && plan && (
-            <span className="rounded-full border px-1.5 py-px text-2xs font-medium leading-4 text-muted-foreground shrink-0">
+            <Badge variant="outline" pill>
               {plan}
-            </span>
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground mt-0.5">
@@ -1269,6 +1271,7 @@ function AgentStatusRow({
             ) : installed ? (
               <>
                 Run{' '}
+                {/* Exception (kit/badge): inline code, a command to type, not a badge. */}
                 <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{signInCommand}</code>{' '}
                 in your terminal, then Re-check
               </>
@@ -1291,7 +1294,7 @@ function AgentStatusRow({
           Enable
         </Button>
       ) : null}
-    </div>
+    </Card>
   )
 }
 
@@ -1417,6 +1420,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         <p>
           To set up an agent, click <strong className="text-foreground">Enable</strong> below to download
           it, then sign in by running{' '}
+          {/* Exception (kit/badge): inline code, commands to type, not badges. */}
           <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">claude login</code>{' '}
           or <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">codex login</code>{' '}
           in your terminal. You need a <strong className="text-foreground">Claude</strong> or{' '}
@@ -1456,7 +1460,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
         </div>
       </div>
 
-      <div className="rounded-md border px-3 py-3 flex items-start gap-3">
+      <Card size="sm" className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <div className="text-base font-medium">Enable code mode</div>
           <div className="text-sm text-muted-foreground mt-0.5">
@@ -1468,10 +1472,10 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
           onCheckedChange={handleToggle}
           disabled={saving}
         />
-      </div>
+      </Card>
 
       {enabled && (
-        <div className="rounded-md border px-3 py-3 space-y-2">
+        <Card size="sm" className="space-y-2">
           <div className="text-base font-medium">Approvals</div>
           <div className="text-sm text-muted-foreground">
             How the coding agent checks in before changing files or running commands. You always see
@@ -1496,11 +1500,11 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
             {approvalPolicy === 'auto-approve-reads' && 'Reading and searching run automatically; you still approve writes, edits, and commands.'}
             {approvalPolicy === 'yolo' && 'The agent runs everything — writes, edits, and commands — without asking. Use only in folders you trust.'}
           </div>
-        </div>
+        </Card>
       )}
 
       {enabled && (
-        <div className="rounded-md border px-3 py-3 space-y-2">
+        <Card size="sm" className="space-y-2">
           <div className="text-base font-medium">Default repo</div>
           <div className="text-sm text-muted-foreground">
             Where coding work lands when you don&apos;t name a folder — say &quot;fix the login bug&quot; anywhere
@@ -1539,17 +1543,17 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
               Several repos are registered — pick one, or unnamed coding requests will ask.
             </div>
           )}
-        </div>
+        </Card>
       )}
 
       {enabled && status && !anyReady && (
-        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 flex items-start gap-2 text-sm">
+        <Card tone="warning" size="sm" className="flex items-start gap-2 text-sm">
           <AlertTriangle className="size-4 text-warning shrink-0 mt-0.5" />
           <div className="text-foreground">
             Neither Claude Code nor Codex is ready. Click Enable above to download an engine, sign in with a
             subscription account, then click Re-check.
           </div>
-        </div>
+        </Card>
       )}
     </div>
   )
@@ -1660,7 +1664,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
       <div className="space-y-2">
         {NOTIFICATION_CATEGORIES.map((cat) => (
-          <div key={cat.key} className="rounded-md border px-3 py-3 flex items-start gap-3">
+          <Card key={cat.key} size="sm" className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <div className="text-base font-medium">{cat.label}</div>
               <div className="text-sm text-muted-foreground mt-0.5">{cat.description}</div>
@@ -1670,7 +1674,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
               onCheckedChange={(next) => handleToggle(cat.key, next)}
               disabled={saving}
             />
-          </div>
+          </Card>
         ))}
       </div>
     </div>
@@ -1850,7 +1854,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </div>
 
       <div className="space-y-2">
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
+        <Card size="sm" className="flex items-center gap-4">
           <div className="flex-1 min-w-0">
             <div className="text-base font-medium">Model-call limit</div>
             <div className="text-sm text-muted-foreground mt-0.5">
@@ -1867,9 +1871,9 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
               void saveLimits(next, chatLimit)
             }}
           />
-        </div>
+        </Card>
 
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
+        <Card size="sm" className="flex items-center gap-4">
           <div className="flex-1 min-w-0">
             <div className="text-base font-medium">Chat model-call limit</div>
             <div className="text-sm text-muted-foreground mt-0.5">
@@ -1905,11 +1909,11 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
               }}
             />
           </div>
-        </div>
+        </Card>
       </div>
 
       <div className="space-y-2">
-        <div className="rounded-md border px-3 py-3 flex items-center gap-4">
+        <Card size="sm" className="flex items-center gap-4">
           <div className="flex-1 min-w-0">
             <div className="text-base font-medium">Auto-delete old chats &amp; task history</div>
             <div className="text-sm text-muted-foreground mt-0.5">
@@ -1926,10 +1930,10 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
             }}
             aria-label="Auto-delete old chats and task history"
           />
-        </div>
+        </Card>
 
         {retentionEnabled && (
-          <div className="rounded-md border px-3 py-3 flex items-center gap-4">
+          <Card size="sm" className="flex items-center gap-4">
             <div className="flex-1 min-w-0">
               <div className="text-base font-medium">Delete chats after</div>
               <div className="text-sm text-muted-foreground mt-0.5">
@@ -1954,7 +1958,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
                 <SelectItem value="never">Never</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </Card>
         )}
       </div>
     </div>
