@@ -4,9 +4,9 @@ import { routes, type Invocation, type Member, type Message } from '@rowboat/spa
 import { MemoryBlobStore } from '../src/blobs.js';
 import { PLATFORMS } from '../src/connectors/platforms.js';
 import { replicasPlatform } from '../src/connectors/replicas/index.js';
-import { startHarbor, type RunningHarbor } from '../src/server.js';
+import type { RunningHarbor } from '../src/server.js';
 import { claudeTurn, codexTurn, FakeReplicas } from './fake-replicas.js';
-import { agentClient, freshStore, restClient } from './helpers.js';
+import { agentClient, freshStore, restClient, startHarborAgain } from './helpers.js';
 
 // The Replicas connector (spec §8 Connectors, 2026-09-30), end to end: a real
 // Harbor running the connector against a stand-in Replicas built from its
@@ -34,7 +34,7 @@ class Org {
   constructor(private readonly store: Awaited<ReturnType<typeof freshStore>>) {}
 
   async start(): Promise<this> {
-    this.harbor = await startHarbor({
+    this.harbor = await startHarborAgain({
       store: this.store.store,
       orgName: 'Rowboat Labs',
       // A second space: a one-space org is a group chat, where DMs are off (2026-10-07).
@@ -59,6 +59,13 @@ class Org {
     const created = await this.as('dev-ramnique').post('/v1/agents', { displayName: name, kind, connection: 'replicas', credential: 'rpl_good' });
     expect(created.status).toBe(200);
     await this.as('dev-ramnique').post(`/v1/spaces/${this.spaceId}/members`, { memberIds: [created.body.agent.id], actingMode: 'direct' });
+    // The owner's half of setup, which Harbor leaves to them on Replicas (spec §8 Setup is the app's):
+    // a key of the agent's and the Rowboat MCP server, in the environments it works in. Without it
+    // the agent has no way to speak and its turns fail (core/agent-tools.ts, 2026-12-08).
+    const key = await this.as('dev-ramnique').post(`/v1/agents/${created.body.agent.id}/keys`);
+    for (const environment of fake.environments.filter((e) => !e.is_global)) {
+      fake.mcps.set(environment.id, [...(fake.mcps.get(environment.id) ?? []), { url: this.harbor.url, key: key.body.key.secret }]);
+    }
     return created.body.agent;
   }
   async post(body: string, extra: Record<string, unknown> = {}, token = 'dev-harsh', spaceId = this.spaceId) {

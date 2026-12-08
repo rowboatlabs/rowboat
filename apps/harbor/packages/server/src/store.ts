@@ -727,6 +727,12 @@ export interface Store {
   revokeAgentKey(id: string, at: string): Promise<void>;
   /** Record use, at most once per `since` window, so authentication rarely writes. */
   touchAgentKey(id: string, at: string, since: string): Promise<void>;
+  /** Stamp the first time a key reached the tools endpoint (2026-12-08); a second call changes nothing. Clears the agent's notice. */
+  markAgentKeyReachedTools(id: string, at: string): Promise<void>;
+  /** Whether a key of the agent's that still works has reached the tools endpoint. */
+  agentReachedTools(agentId: string): Promise<boolean>;
+  /** Note that the agent's owner was told it has no tools; true only the first time, until a key reaches them. */
+  noteAgentToolsMissing(agentId: string, at: string): Promise<boolean>;
 
   // --- connectors Harbor runs (spec §8 Connectors, 2026-09-30) ---
   /** Agent members whose connection is one of these. */

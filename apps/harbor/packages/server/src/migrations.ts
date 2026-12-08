@@ -1966,6 +1966,29 @@ export const MIGRATIONS: Migration[] = [
     id: '077-message-browser-login',
     statements: [`alter table messages add column if not exists browser_login jsonb`],
   },
+  {
+    // Whether an agent's own key has reached the tools endpoint (spec §8
+    // Connectors, 2026-12-08, "harness matrix" in rowboat). Since 2026-12-03 an
+    // agent speaks only through post_message, so one whose key never reached
+    // /mcp cannot reply: `tools_at` is the first time a key did. A key from
+    // before this is taken at its last use on any face, since the endpoint was
+    // not told apart until now and a key in use is far likelier wired than not:
+    // no working agent starts out counted as unwired.
+    // `agent_tools_notices` is the "once" in telling the owner: a row from the
+    // telling until one of the agent's keys reaches the tools.
+    id: '078-agent-tools-reach',
+    statements: [
+      `alter table agent_keys add column if not exists tools_at text`,
+      `update agent_keys set tools_at = last_used_at where tools_at is null and last_used_at is not null`,
+      `create table if not exists agent_tools_notices (
+        org_id text not null,
+        agent_id text not null,
+        told_at text not null,
+        primary key (org_id, agent_id),
+        foreign key (org_id, agent_id) references members(org_id, id)
+      )`,
+    ],
+  },
 ];
 
 /**

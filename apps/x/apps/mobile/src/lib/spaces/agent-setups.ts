@@ -192,8 +192,8 @@ function replicasSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
       label: 'Replicas',
       steps: [
         {
-          title: 'Give it the Spaces tools (optional)',
-          note: 'In Replicas, open the environment this agent will use (not Global), then MCPs → Add server. Give each Rowboat agent its own environment: the server acts as this agent.',
+          title: 'Give it the Spaces tools (required)',
+          note: 'The agent replies only through these tools: without this step it stays silent and its turns fail. In Replicas, open the environment this agent will use (not Global), then MCPs → Add server. Give each Rowboat agent its own environment: the server acts as this agent.',
           values: [
             { label: 'URL', text: `${orgUrl}/mcp` },
             { label: 'Header: Authorization', text: `Bearer ${agentKey}`, secret: true },
@@ -230,8 +230,8 @@ function conductorSetup(): SetupRoute[] {
       label: 'Conductor',
       steps: [
         {
-          title: 'Give it the Spaces tools (recommended)',
-          note: 'Commit this as .mcp.json at the root of each repository it works in (or merge it into the one there). It holds no secret: Rowboat fills both variables in every workspace it starts.',
+          title: 'Give it the Spaces tools (required)',
+          note: 'The agent replies only through these tools: without this step it stays silent and its turns fail. Commit this as .mcp.json at the root of each repository it works in (or merge it into the one there). It holds no secret: Rowboat fills both variables in every workspace it starts.',
           code: { caption: '.mcp.json', text: CONDUCTOR_MCP_JSON },
         },
         {
@@ -266,8 +266,8 @@ function agent37Setup({ orgUrl, agentKey, kind, instance }: SetupContext): Setup
         label: 'Terminal',
         steps: [
           {
-            title: 'Give it the Spaces tools (recommended)',
-            note: `${terminal} This adds our MCP server, acting as this agent.`,
+            title: 'Give it the Spaces tools (required)',
+            note: `The agent replies only through these tools: without this step it stays silent and its turns fail. ${terminal} This adds our MCP server, acting as this agent.`,
             code: { caption: 'Terminal', secret: true, text: `openclaw mcp add rowboat --url '${orgUrl}/mcp' --transport streamable-http --header 'Authorization: Bearer ${agentKey}'` },
             ...values,
           },
@@ -290,8 +290,8 @@ function agent37Setup({ orgUrl, agentKey, kind, instance }: SetupContext): Setup
       label: 'Terminal',
       steps: [
         {
-          title: 'Give it the Spaces tools (recommended)',
-          note: `${terminal} This adds our MCP server, acting as this agent, and lets it download files attached earlier in a thread.`,
+          title: 'Give it the Spaces tools (required)',
+          note: `The agent replies only through these tools: without this step it stays silent and its turns fail. ${terminal} This adds our MCP server, acting as this agent, and lets it download files attached earlier in a thread.`,
           code: {
             caption: 'Terminal',
             secret: true,

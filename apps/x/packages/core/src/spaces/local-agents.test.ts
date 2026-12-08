@@ -51,6 +51,17 @@ vi.mock('../di/lazy-resolve.js', () => ({
       runPrompt: async (args: RunPromptArgs) => {
         if (typeof args.prompt === 'function') args = { ...args, prompt: await args.prompt('s1') };
         h.prompts.push(args);
+        // An engine loads the MCP servers it is handed as its session starts. Harbor fails the turn of an
+        // agent whose key never reached the tools and that said nothing (Harbor spec §8 Connectors,
+        // 2026-12-08), so the stand-in does the same, with what the app handed it and nothing else.
+        for (const server of args.mcpServers ?? []) {
+          if (!('url' in server)) continue;
+          await fetch(server.url, {
+            method: 'POST',
+            headers: { ...Object.fromEntries(server.headers.map((header) => [header.name, header.value])), 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stand-in engine', version: '0' } } }),
+          });
+        }
         return h.turn(args);
       },
     };

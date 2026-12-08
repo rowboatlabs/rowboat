@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AgentEvent } from '../src/connectors/replicas/api.js';
+import { loadTools } from './helpers.js';
 
 // A stand-in for Replicas's API, built from its OpenAPI shapes
 // (https://docs.replicas.dev/openapi.json): environments, create and send,
@@ -82,6 +83,13 @@ export class FakeReplicas {
     { id: 'env-global', name: 'Global', is_global: true },
     { id: 'env-web', name: 'web-app' },
   ];
+  /**
+   * The Rowboat MCP servers in an environment's MCP settings, by environment
+   * id (2026-12-08): what its owner adds there, one per Rowboat agent that
+   * works in it, since Harbor adds nothing. A workspace loads its
+   * environment's servers when it is made.
+   */
+  readonly mcps = new Map<string, Array<{ url: string; key: string }>>();
   /** What the next turn does (a Claude answer by default). */
   nextTurn: Turn | undefined;
   /** Status to refuse every call with (401, 402, 429…), or undefined. */
@@ -164,6 +172,7 @@ export class FakeReplicas {
         streams: new Set(),
       };
       this.workspaces.set(id, workspace);
+      for (const server of this.mcps.get(workspace.environmentId) ?? []) await loadTools(server.url, server.key);
       this.accept(workspace, String(body!.message));
       return json(201, { replica: { id, name: workspace.name, status: 'preparing', source: 'api', created_at: new Date().toISOString() } });
     }

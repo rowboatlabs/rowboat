@@ -1,6 +1,7 @@
 import { isManagedHermesPlugin } from '@rowboat/spaces-protocol';
 import { Graph, type GraphOptions, type SetSpaceGraphInput } from './core/graph.js';
 import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './core/space-agent.js';
+import { AgentTools } from './core/agent-tools.js';
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
 import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
@@ -130,6 +131,7 @@ export class HarborService {
   private readonly graph: Graph;
   private readonly connections: Connections;
   private readonly spaceAgents: SpaceAgents;
+  private readonly agentTools: AgentTools;
 
   constructor(
     store: Store,
@@ -162,6 +164,7 @@ export class HarborService {
     this.graph = new Graph(this.k);
     this.connections = new Connections(this.k, this.spaces, this.feed, this.invocations);
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed);
+    this.agentTools = new AgentTools(this.k, this.invocations, this.spaces, this.feed);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -318,7 +321,13 @@ export class HarborService {
         update = { ...update, error: await this.hosting.explainFailure(member.id, update.error) };
       }
     }
+    // A turn that ends without a word from an agent that never reached the tools did not end well (2026-12-08).
+    if (ctx.agent && update.state === 'done') return this.agentTools.finish(ctx, invocationId);
     return this.invocations.update(ctx, invocationId, update);
+  }
+  /** A request on the tools endpoint carried this agent key (mcp.ts, 2026-12-08). */
+  agentKeyReachedTools(keyId: string): Promise<void> {
+    return this.agentTools.reachedBy(keyId);
   }
   declareCapabilities(ctx: ActorCtx, capabilities: ConnectorCapabilities): Promise<ConnectorCapabilities> {
     return this.invocations.declareCapabilities(ctx, capabilities);

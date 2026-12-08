@@ -243,3 +243,24 @@ describe('Ro off by default (056)', () => {
     } finally { await db.close(); }
   });
 });
+
+describe('an agent’s reach to the tools (078)', () => {
+  it('takes a key in use before it as having reached them, and one never used as not', async () => {
+    const db = await pgliteDb();
+    try {
+      await migrate(db, { upTo: '077-message-browser-login' });
+      await db.query(`insert into members (org_id, id, display_name, role, kind, agent_kind, agent_connection) values
+        ('o1', 'wired', 'Wired', 'member', 'agent', 'hermes', 'plugin'),
+        ('o1', 'mute', 'Mute', 'member', 'agent', 'hermes', 'agent37')`);
+      await db.query(`insert into agent_keys (org_id, id, agent_id, hash, created_by, created_at, last_used_at) values
+        ('o1', 'k1', 'wired', 'h1', 'a', '2026-12-01T00:00:00Z', '2026-12-07T09:00:00Z'),
+        ('o1', 'k2', 'mute', 'h2', 'a', '2026-12-01T00:00:00Z', null)`);
+      await migrate(db);
+      // Before 078 the endpoint was not told apart, so a key's use on any face stands in for it:
+      // no agent that worked the day before starts out failing its turns.
+      const store = new PgStore(db, 'o1');
+      expect(await store.agentReachedTools('wired')).toBe(true);
+      expect(await store.agentReachedTools('mute')).toBe(false);
+    } finally { await db.close(); }
+  });
+});
