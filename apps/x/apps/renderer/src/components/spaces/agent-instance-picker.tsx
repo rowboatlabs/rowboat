@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Checkbox, Input } from '@/components/kit/input'
 import { instanceLabel, kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
@@ -120,7 +121,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                 </div>
             )}
             {newChoice && (
-                <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border p-2.5">
+                <Card size="sm" className="mt-1 flex flex-col gap-2">
                     <div role="radiogroup" aria-label="New instance runs" className="flex gap-1.5">
                         {NEW_KINDS.map((k) => (
                             <Button
@@ -158,7 +159,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                     <span className="text-xs text-muted-foreground">
                         Billed to your Agent37 wallet: compute from {FROM_PER_MONTH} a month (disk only while asleep), plus model spend up to the budget. Creating it can take a few minutes.
                     </span>
-                </div>
+                </Card>
             )}
             {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
         </div>

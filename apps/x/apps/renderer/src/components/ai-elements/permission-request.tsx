@@ -2,6 +2,7 @@
 
 import { Button, IconButton, RowButton, TextButton } from "@/components/kit/button";
 import { ButtonGroup } from "@/components/kit/button-group";
+import { Card } from "@/components/kit/card";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -160,9 +161,11 @@ export const PermissionRequest = ({
   }
 
   return (
-    <div
+    <Card
+      tone="warning"
+      size="sm"
       className={cn(
-        "not-prose my-1 w-full rounded-lg border border-l-2 border-l-warning/70 px-3 py-2 text-sm",
+        "not-prose my-1 w-full text-sm",
         className
       )}
       {...props}
@@ -226,6 +229,6 @@ export const PermissionRequest = ({
         </div>
       </div>
       {expanded && <div className="mt-2 border-t pt-2">{details}</div>}
-    </div>
+    </Card>
   );
 };

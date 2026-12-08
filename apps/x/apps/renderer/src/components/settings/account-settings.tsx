@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { Loader2, User, CreditCard, LogOut, ExternalLink } from "lucide-react"
 import { Button } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -201,7 +202,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
             Loading plan details...
           </div>
         ) : billing ? (
-          <div className="rounded-lg border p-4 space-y-3">
+          <Card className="space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-base font-medium capitalize">
@@ -233,7 +234,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
                 helper="Daily usage resets at 00:00 UTC"
               />
             </div>
-          </div>
+          </Card>
         ) : (
           <p className="text-sm text-muted-foreground">Unable to load plan details</p>
         )}

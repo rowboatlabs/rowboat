@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, Eye, EyeOff, KeyRound, Loader2, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { toast } from '@/lib/toast'
@@ -94,15 +95,16 @@ export function DraftSecretChips({ secrets, readers, names, onRemove }: {
     if (secrets.length === 0) return null
     return <>
         {secrets.map((s) => (
-            <span key={s.name} data-draft-secret={s.name}
-                className="inline-flex max-w-56 items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-sm text-foreground/90">
-                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono">{s.name}</span>
-                <IconButton type="button" onClick={() => onRemove(s)} label={`Remove ${s.name}`} size="xs"
-                    className="shrink-0">
-                    <XIcon />
-                </IconButton>
-            </span>
+            <Card asChild key={s.name} size="none" className="inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm text-foreground/90">
+                <span data-draft-secret={s.name}>
+                    <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono">{s.name}</span>
+                    <IconButton type="button" onClick={() => onRemove(s)} label={`Remove ${s.name}`} size="xs"
+                        className="shrink-0">
+                        <XIcon />
+                    </IconButton>
+                </span>
+            </Card>
         ))}
         <span data-draft-secret-readers className={readers.length === 0 ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
             {readers.length === 0 ? 'Mention who should read it' : `Readable by ${readersLabel(readers, names)}`}
@@ -154,26 +156,28 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
         toast(`${name} copied`, 'success')
     }
     return (
-        <span className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2 py-1 text-sm">
-            <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-            <span className="font-mono">{name}</span>
-            {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
-            {reveal && (value === null ? (
-                <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
-                    className="inline-flex items-center gap-1">
-                    {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
-                    <span>Reveal</span>
-                </TextButton>
-            ) : (
-                <>
-                    <IconButton type="button" onClick={() => void copy()} label={`Copy ${name}`} size="xs">
-                        <Copy />
-                    </IconButton>
-                    <IconButton type="button" onClick={() => setValue(null)} label={`Hide ${name}`} size="xs">
-                        <EyeOff />
-                    </IconButton>
-                </>
-            ))}
-        </span>
+        <Card asChild variant="soft" size="none" className="inline-flex w-fit max-w-full items-center gap-1.5 px-2 py-1 text-sm">
+            <span>
+                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                <span className="font-mono">{name}</span>
+                {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
+                {reveal && (value === null ? (
+                    <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
+                        className="inline-flex items-center gap-1">
+                        {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
+                        <span>Reveal</span>
+                    </TextButton>
+                ) : (
+                    <>
+                        <IconButton type="button" onClick={() => void copy()} label={`Copy ${name}`} size="xs">
+                            <Copy />
+                        </IconButton>
+                        <IconButton type="button" onClick={() => setValue(null)} label={`Hide ${name}`} size="xs">
+                            <EyeOff />
+                        </IconButton>
+                    </>
+                ))}
+            </span>
+        </Card>
     )
 }

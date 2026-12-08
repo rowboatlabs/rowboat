@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import type { BackgroundTask, BackgroundTaskSummary, Triggers } from '@x/shared/dist/background-task.js'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Switch } from '@/components/kit/switch'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -454,8 +455,10 @@ function NewTaskDialog({
             className="fixed inset-0 z-50 flex items-center justify-center bg-scrim"
             onClick={onClose}
         >
-            <div
-                className="w-full max-w-xl rounded-md border bg-background p-5 shadow-xl"
+            <Card
+                variant="floating"
+                size="lg"
+                className="w-full max-w-xl"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="mb-4 flex items-center justify-between">
@@ -528,13 +531,13 @@ function NewTaskDialog({
                             <div>
                                 <label className="mb-1 block text-sm text-muted-foreground">Repository</label>
                                 {projectName ? (
-                                    <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
+                                    <Card variant="soft" size="none" className="flex items-center justify-between px-3 py-2">
                                         <span className="flex items-center gap-2 text-sm">
                                             <FolderOpen className="size-4 text-muted-foreground" />
                                             <span className="font-medium">{projectName}</span>
                                         </span>
                                         <Button type="button" variant="ghost" size="xs" onClick={pickRepo} disabled={addingProject}>Change</Button>
-                                    </div>
+                                    </Card>
                                 ) : (
                                     <Button variant="outline" size="sm" onClick={pickRepo} disabled={addingProject}>
                                         {addingProject ? <Loader2 className="mr-1 size-3 animate-spin" /> : <FolderOpen className="mr-1 size-3" />}
@@ -599,6 +602,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             size="sm"
                             className="resize-y"
                         />
+                        {/* Exception (kit/badge): the ⌘↵ keycap, not a badge. */}
                         <p className="mt-2 text-xs text-muted-foreground">
                             Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
                         </p>
@@ -676,7 +680,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                         </div>
                     </>
                 )}
-            </div>
+            </Card>
         </div>
     )
 }
@@ -984,7 +988,7 @@ function SetupTab({
                         </div>
                         <div className="mt-4">
                             {confirmingDelete ? (
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-base">
+                                <Card tone="danger" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-base">
                                     <span className="text-destructive">Delete this task and all its runs?</span>
                                     <div className="flex gap-2">
                                         <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
@@ -994,7 +998,7 @@ function SetupTab({
                                             {saving ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} Delete
                                         </Button>
                                     </div>
-                                </div>
+                                </Card>
                             ) : (
                                 <Button
                                     type="button"
@@ -1196,12 +1200,12 @@ function RunTranscriptView({
                 {/* Summary header — error or summary, mirrors live-note LastRunTab. */}
                 <div>
                     {summary?.error && (
-                        <div className="mb-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2">
+                        <Card tone="danger" size="sm" className="mb-3 flex items-start gap-2">
                             <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
                             <code className="break-all font-mono text-xs leading-relaxed text-destructive">
                                 {summary.error}
                             </code>
-                        </div>
+                        </Card>
                     )}
                     {summary?.summary && (
                         <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
@@ -1226,9 +1230,9 @@ function RunTranscriptView({
                         </div>
                     )}
                     {error && !loading && (
-                        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        <Card tone="danger" size="sm" className="text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
-                        </div>
+                        </Card>
                     )}
                     {transcript && !loading && items.length === 0 && (
                         <p className="text-sm italic text-muted-foreground">No messages or tool calls recorded.</p>

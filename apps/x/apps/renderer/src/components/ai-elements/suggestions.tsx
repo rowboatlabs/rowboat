@@ -14,31 +14,31 @@ const defaultSuggestions: Suggestion[] = [
     id: 'email-draft',
     label: 'Draft an email',
     prompt: "Let's draft an email response to [name]",
-    icon: <Mail className="h-4 w-4" />,
+    icon: <Mail className="size-4" />,
   },
   {
     id: 'meeting-prep',
     label: 'Prep for a meeting',
     prompt: 'Help me prep for my next meeting with [name]',
-    icon: <Calendar className="h-4 w-4" />,
+    icon: <Calendar className="size-4" />,
   },
   {
     id: 'doc-collab',
     label: 'Work on a document',
     prompt: "Let's work on [document name]",
-    icon: <FileText className="h-4 w-4" />,
+    icon: <FileText className="size-4" />,
   },
   {
     id: 'organize-files',
     label: 'Organize files',
     prompt: 'Help me organize [folder or files]',
-    icon: <FolderOpen className="h-4 w-4" />,
+    icon: <FolderOpen className="size-4" />,
   },
   {
     id: 'create-presentation',
     label: 'Create a presentation',
     prompt: 'Create a pdf presentation on [topic]',
-    icon: <Presentation className="h-4 w-4" />,
+    icon: <Presentation className="size-4" />,
   },
 ]
 

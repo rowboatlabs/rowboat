@@ -6,6 +6,8 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { Switch } from '@/components/kit/switch'
 import { Textarea } from '@/components/kit/textarea'
 import { Input } from '@/components/kit/input'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import {
   Play, Square, Loader2, Sparkles,
@@ -285,9 +287,9 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           </IconButton>
         </div>
         {error && (
-          <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
             {error}
-          </div>
+          </Card>
         )}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <RadioIcon className="size-8 text-muted-foreground/40" />
@@ -312,14 +314,10 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
         <span className="truncate text-base font-semibold">{noteTitle}</span>
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium ${
-          paused
-            ? 'bg-muted text-muted-foreground'
-            : 'bg-success/10 text-success'
-        }`}>
+        <Badge variant={paused ? 'neutral' : 'success'} pill>
           <span className={`size-1.5 rounded-full ${paused ? 'bg-muted-foreground/60' : 'bg-success'} ${isRunning ? 'animate-pulse' : ''}`} aria-hidden />
           {paused ? 'Paused' : 'Live note'}
-        </span>
+        </Badge>
         <span className="ml-auto" />
         <Switch
           checked={!paused}
@@ -337,9 +335,9 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
       </div>
 
       {error && (
-        <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
           {error}
-        </div>
+        </Card>
       )}
 
       {loading && (
@@ -614,7 +612,7 @@ function DetailsTab({
             </div>
             <div className="mt-4">
               {confirmingDelete ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-base">
+                <Card tone="danger" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-base">
                   <span className="text-destructive">Convert to static note?</span>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={saving}>
@@ -625,7 +623,7 @@ function DetailsTab({
                       Convert
                     </Button>
                   </div>
-                </div>
+                </Card>
               ) : (
                 <Button
                   type="button"
@@ -691,12 +689,12 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </div>
         )}
         {isError && (
-          <div className="mb-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2">
+          <Card tone="danger" size="sm" className="mb-3 flex items-start gap-2">
             <AlertCircle className="size-3.5 shrink-0 mt-0.5 text-destructive" />
             <code className="break-all font-mono text-xs leading-relaxed text-destructive">
               {live.lastRunError}
             </code>
-          </div>
+          </Card>
         )}
         {live.lastRunSummary && (
           <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
@@ -722,9 +720,9 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </div>
         )}
         {fetchError && !loadingRun && (
-          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <Card tone="danger" size="sm" className="text-sm text-destructive">
             Couldn't load transcript: {fetchError}
-          </div>
+          </Card>
         )}
         {transcript && !loadingRun && items.length === 0 && (
           <p className="text-sm italic text-muted-foreground">No messages or tool calls recorded.</p>

@@ -8,6 +8,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { CHART_SERIES } from '@/lib/chart-series'
+import { Card } from '@/components/kit/card'
 
 
 const TOOLTIP_STYLE = {
@@ -62,18 +63,18 @@ export function ChartRenderer({ source }: ChartRendererProps) {
   // showing the streaming placeholder forever.
   if (invalid || (config && (!config.data || config.data.length === 0))) {
     return (
-      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-sm text-muted-foreground">
+      <Card variant="soft" size="none" className="my-2 flex h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
         <BarChart3 className="size-3.5" />
         {invalid ? 'Chart config invalid — ask me to redraw it' : 'Chart has no data'}
-      </div>
+      </Card>
     )
   }
   if (!config) {
     return (
-      <div className="my-2 flex h-24 items-center justify-center gap-2 rounded-md border border-border bg-muted/30 text-sm text-muted-foreground">
+      <Card variant="soft" size="none" className="my-2 flex h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
         <BarChart3 className="size-3.5" />
         Preparing chart…
-      </div>
+      </Card>
     )
   }
 
@@ -86,7 +87,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
   }
 
   return (
-    <div className="my-2 rounded-md border border-border bg-card p-3">
+    <Card size="sm" className="my-2">
       {config.title && (
         <div className="mb-2 text-base font-medium text-foreground">{config.title}</div>
       )}
@@ -137,6 +138,7 @@ export function ChartRenderer({ source }: ChartRendererProps) {
               cx="50%"
               cy="50%"
               outerRadius={90}
+              // The gaps between slices are the card's own fill, bg-background since the frame became the kit's Card (2026-12-08).
               stroke="var(--card)"
               strokeWidth={2}
             >
@@ -147,6 +149,6 @@ export function ChartRenderer({ source }: ChartRendererProps) {
           </PieChart>
         )}
       </ResponsiveContainer>
-    </div>
+    </Card>
   )
 }

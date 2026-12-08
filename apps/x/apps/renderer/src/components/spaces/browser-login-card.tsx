@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refusalText } from '@/lib/spaces-connections'
 
@@ -60,7 +61,7 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
     }
 
     return (
-        <div className="max-w-xl rounded-lg border border-border p-3" aria-label={`Sign in to ${card.site}`}>
+        <Card size="sm" className="max-w-xl" aria-label={`Sign in to ${card.site}`}>
             <div className="flex items-start gap-2">
                 <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
@@ -81,6 +82,6 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
                 </Button>
             </div>
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
-        </div>
+        </Card>
     )
 }

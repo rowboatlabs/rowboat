@@ -10,6 +10,7 @@ import { Eye, FileDown, FilePlus2, FileText, Loader2, MessageSquare, X } from 'l
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
@@ -279,7 +280,7 @@ function SpaceImageActions({ src }: { src: string }) {
             ) : (
                 <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
             )}
-            {error && <p role="alert" className="absolute right-0 top-full mt-2 w-72 rounded-md bg-background p-3 text-sm text-destructive shadow-lg">{error}</p>}
+            {error && <Card asChild variant="floating" size="sm" className="absolute right-0 top-full mt-2 w-72 text-sm text-destructive"><p role="alert">{error}</p></Card>}
             {writable && saveOpen && <SaveToSpaceDialog src={src} onClose={() => setSaveOpen(false)} />}
         </>
     )

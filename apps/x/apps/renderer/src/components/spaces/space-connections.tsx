@@ -6,7 +6,9 @@ import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/kit/alert-dialog'
+import { Badge } from '@/components/kit/badge'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Checkbox, Input, NativeSelect, Radio } from '@/components/kit/input'
 import { Switch } from '@/components/kit/switch'
@@ -19,7 +21,6 @@ import {
 } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -140,12 +141,12 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
 
             {!listed && !loadError && <p role="status" className="py-10 text-center text-base text-muted-foreground">Loading connections…</p>}
             {loadError && (
-                <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
+                <Card role="alert" size="sm" className="mt-6 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 text-base"><p className="font-medium">Could not load connections</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
                     <Button variant="outline" size="sm" onClick={() => void reload()}>Try again</Button>
-                </div>
+                </Card>
             )}
-            {listed && !listed.available && <p role="status" className="mt-6 rounded-lg border border-border px-4 py-3 text-base text-muted-foreground">This server connects no apps to spaces.</p>}
+            {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
             {listed?.available && listed.connections.length === 0 && <p className="py-10 text-center text-base text-muted-foreground">No apps are connected to this space.</p>}
 
             {listed && listed.connections.length > 0 && (
@@ -268,10 +269,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                 <div className="min-w-0 flex-1 basis-56">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-base font-medium">{connection.name}</span>
-                        <span className={cn(
-                            'shrink-0 rounded-xs px-1.5 py-0.5 text-xs font-medium leading-none',
-                            connection.status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground',
-                        )}>{connectionStatusLabel(connection)}</span>
+                        <Badge variant={connection.status === 'failed' ? 'danger' : 'neutral'} size="md">{connectionStatusLabel(connection)}</Badge>
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
                     {does && <p className="mt-1 text-sm text-muted-foreground">{does}</p>}
@@ -308,10 +306,10 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                 </div>
             )}
             {connection.status === 'failed' && (
-                <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 px-3 py-2 text-base">
+                <Card role="alert" tone="danger" size="sm" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-base">
                     <span className="min-w-0">{connection.problem ?? `${app} needs to be authorised again.`}</span>
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Reconnect</Button>
-                </div>
+                </Card>
             )}
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
@@ -476,119 +474,121 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
     }
 
     return (
-        <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5 rounded-lg border border-border p-4">
-            <div>
-                <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
-                <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                <p className="mt-1 text-sm text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
-                {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">A connection needs a name</p>}
-            </div>
-
-            {filterAvailable && !eventless && (
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-                    <div className="max-w-xl">
-                        <h3 id={`${id}-filter`} className="text-base font-medium">Only post what matters to this space</h3>
-                        <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
-                    </div>
-                    <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
+        <Card asChild>
+            <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5">
+                <div>
+                    <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
+                    <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
+                    <p className="mt-1 text-sm text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
+                    {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">A connection needs a name</p>}
                 </div>
-            )}
 
-            <div className="border-t border-border pt-5">
-                <h3 id={`${id}-agents`} className="text-base font-medium">Agents in this space</h3>
-                <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
-                    Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
-                </p>
-                <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
-                    {AGENT_ACCESS_OPTIONS.map((option) => {
-                        const optionId = `${id}-agents-${option}`
-                        return (
-                            <div key={option} className="flex items-start gap-2">
-                                {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
-                                <Radio id={optionId} name={`${id}-agents`} className="mt-0.5" checked={access === option}
-                                    disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
-                                <div className="min-w-0 max-w-xl">
-                                    <label htmlFor={optionId} className="text-base font-medium">{agentAccessLabel(option)}</label>
-                                    <p id={`${optionId}-about`} className="text-sm text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-                {access === 'write' && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
+                {filterAvailable && !eventless && (
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                         <div className="max-w-xl">
-                            <h4 id={`${id}-ask`} className="text-base font-medium">Ask before each change</h4>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {connection.askBeforeChanges
-                                    ? 'Each change waits on a card until someone here allows it.'
-                                    : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
-                            </p>
+                            <h3 id={`${id}-filter`} className="text-base font-medium">Only post what matters to this space</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
                         </div>
-                        <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
+                        <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
                     </div>
                 )}
-                {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
-                {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
-            </div>
 
-            {eventless ? (
-                <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
-            ) : (
-            <div className="border-t border-border pt-5">
-                <h3 className="text-base font-medium">What it posts</h3>
-                {!active && <p className="mt-1 text-sm text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
-                {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading what {app} can post…</p>}
-                {active && typesError && <p role="alert" className="mt-2 text-sm text-destructive">{typesError}</p>}
-                {active && types && types.length === 0 && <p className="mt-2 text-sm text-muted-foreground">{app} has no events a space can receive.</p>}
-                {active && types && types.length > 0 && (
-                    <ul className="mt-3 space-y-4">
-                        {types.map((type) => {
-                            const mine = drafts.filter((d) => d.slug === type.slug)
-                            const checkId = `${id}-${type.slug}`
+                <div className="border-t border-border pt-5">
+                    <h3 id={`${id}-agents`} className="text-base font-medium">Agents in this space</h3>
+                    <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
+                        Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
+                    </p>
+                    <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
+                        {AGENT_ACCESS_OPTIONS.map((option) => {
+                            const optionId = `${id}-agents-${option}`
                             return (
-                                <li key={type.slug}>
-                                    <div className="flex items-start gap-2">
-                                        <Checkbox id={checkId} className="mt-0.5" checked={mine.length > 0} disabled={saving}
-                                            aria-describedby={type.description ? `${checkId}-about` : undefined} onChange={(e) => toggle(type, e.target.checked)} />
-                                        <div className="min-w-0">
-                                            <label htmlFor={checkId} className="text-base font-medium">{type.name}</label>
-                                            {type.description && <p id={`${checkId}-about`} className="text-sm text-muted-foreground">{type.description}</p>}
-                                            {/* A polled event is not pushed by the app, so it arrives late (connection.ts `delivery`). */}
-                                            {type.delivery === 'poll' && <p className="text-sm text-muted-foreground">{app} is checked for these on a timer, so they arrive with a delay.</p>}
-                                        </div>
+                                <div key={option} className="flex items-start gap-2">
+                                    {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
+                                    <Radio id={optionId} name={`${id}-agents`} className="mt-0.5" checked={access === option}
+                                        disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
+                                    <div className="min-w-0 max-w-xl">
+                                        <label htmlFor={optionId} className="text-base font-medium">{agentAccessLabel(option)}</label>
+                                        <p id={`${optionId}-about`} className="text-sm text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
                                     </div>
-                                    {/* The same event for two teams is two triggers (Harbor tells them apart by config), so one made elsewhere shows as a second form here. */}
-                                    {mine.map((draft) => (
-                                        <ConfigForm
-                                            key={draft.id}
-                                            id={`${checkId}-${draft.id}`}
-                                            legend={`${type.name} settings`}
-                                            fields={fieldsOf.get(type.slug) ?? []}
-                                            values={draft.values}
-                                            problems={attempted ? problemsOf(draft) : {}}
-                                            disabled={saving}
-                                            onChange={(key, value) => setValue(draft.id, key, value)}
-                                        />
-                                    ))}
-                                </li>
+                                </div>
                             )
                         })}
-                    </ul>
-                )}
-                {withdrawn.length > 0 && (
-                    <p className="mt-3 text-sm text-muted-foreground">{app} no longer offers {withdrawn.map((t) => t.name).join(', ')}. Saving removes {withdrawn.length === 1 ? 'it' : 'them'}.</p>
-                )}
-                {tooMany && <p role="alert" className="mt-3 text-sm text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
-            </div>
-            )}
+                    </div>
+                    {access === 'write' && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
+                            <div className="max-w-xl">
+                                <h4 id={`${id}-ask`} className="text-base font-medium">Ask before each change</h4>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {connection.askBeforeChanges
+                                        ? 'Each change waits on a card until someone here allows it.'
+                                        : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
+                                </p>
+                            </div>
+                            <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
+                        </div>
+                    )}
+                    {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
+                    {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
+                </div>
 
-            {error && <p role="alert" className="text-base text-destructive">{error}</p>}
-            <div className="flex gap-2">
-                <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? 'Saving…' : 'Save'}</Button>
-                <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
-            </div>
-        </form>
+                {eventless ? (
+                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
+                ) : (
+                <div className="border-t border-border pt-5">
+                    <h3 className="text-base font-medium">What it posts</h3>
+                    {!active && <p className="mt-1 text-sm text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
+                    {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading what {app} can post…</p>}
+                    {active && typesError && <p role="alert" className="mt-2 text-sm text-destructive">{typesError}</p>}
+                    {active && types && types.length === 0 && <p className="mt-2 text-sm text-muted-foreground">{app} has no events a space can receive.</p>}
+                    {active && types && types.length > 0 && (
+                        <ul className="mt-3 space-y-4">
+                            {types.map((type) => {
+                                const mine = drafts.filter((d) => d.slug === type.slug)
+                                const checkId = `${id}-${type.slug}`
+                                return (
+                                    <li key={type.slug}>
+                                        <div className="flex items-start gap-2">
+                                            <Checkbox id={checkId} className="mt-0.5" checked={mine.length > 0} disabled={saving}
+                                                aria-describedby={type.description ? `${checkId}-about` : undefined} onChange={(e) => toggle(type, e.target.checked)} />
+                                            <div className="min-w-0">
+                                                <label htmlFor={checkId} className="text-base font-medium">{type.name}</label>
+                                                {type.description && <p id={`${checkId}-about`} className="text-sm text-muted-foreground">{type.description}</p>}
+                                                {/* A polled event is not pushed by the app, so it arrives late (connection.ts `delivery`). */}
+                                                {type.delivery === 'poll' && <p className="text-sm text-muted-foreground">{app} is checked for these on a timer, so they arrive with a delay.</p>}
+                                            </div>
+                                        </div>
+                                        {/* The same event for two teams is two triggers (Harbor tells them apart by config), so one made elsewhere shows as a second form here. */}
+                                        {mine.map((draft) => (
+                                            <ConfigForm
+                                                key={draft.id}
+                                                id={`${checkId}-${draft.id}`}
+                                                legend={`${type.name} settings`}
+                                                fields={fieldsOf.get(type.slug) ?? []}
+                                                values={draft.values}
+                                                problems={attempted ? problemsOf(draft) : {}}
+                                                disabled={saving}
+                                                onChange={(key, value) => setValue(draft.id, key, value)}
+                                            />
+                                        ))}
+                                    </li>
+                                )
+                            })}
+                        </ul>
+                    )}
+                    {withdrawn.length > 0 && (
+                        <p className="mt-3 text-sm text-muted-foreground">{app} no longer offers {withdrawn.map((t) => t.name).join(', ')}. Saving removes {withdrawn.length === 1 ? 'it' : 'them'}.</p>
+                    )}
+                    {tooMany && <p role="alert" className="mt-3 text-sm text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
+                </div>
+                )}
+
+                {error && <p role="alert" className="text-base text-destructive">{error}</p>}
+                <div className="flex gap-2">
+                    <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? 'Saving…' : 'Save'}</Button>
+                    <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
+                </div>
+            </form>
+        </Card>
     )
 }
 

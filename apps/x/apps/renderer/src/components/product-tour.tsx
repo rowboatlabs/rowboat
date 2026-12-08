@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { Button, IconButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { TalkingHead, type MascotHat } from '@/components/talking-head'
 import { AgentsFleet, MascotVignette, type TourVignetteKind } from '@/components/tour-vignettes'
 import { TourSounds } from '@/lib/tour-sounds'
@@ -689,10 +690,11 @@ export function ProductTour({
           <TalkingHead ttsState={ttsState} getLevel={getLevel} size={MASCOT_SIZE} hat={step.hat} rowing={rowing} />
         </div>
         {arrived && (
-          <div
+          <Card
             key={step.id}
+            variant="floating"
             className={cn(
-              'pointer-events-auto absolute top-0 z-10 rounded-2xl border-none bg-popover p-4 text-popover-foreground shadow-lg',
+              'pointer-events-auto absolute top-0 z-10',
               bubbleSide === 'right' ? 'left-full ml-3' : 'right-full mr-3'
             )}
             style={{
@@ -729,7 +731,7 @@ export function ProductTour({
                 </Button>
               </div>
             </div>
-          </div>
+          </Card>
         )}
       </div>
 

@@ -2,6 +2,7 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2, MoreHorizontal } from 'lucide-react'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
@@ -360,7 +361,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
-                <div className="rounded-md border px-3 py-2.5 text-base">
+                <Card size="sm" className="text-base">
                     <div>
                         You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
@@ -368,12 +369,12 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                         <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
                     )}
                     {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
-                </div>
+                </Card>
             ) : resolving ? (
-                <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4" aria-busy="true" aria-label="Checking the invite">
+                <Card variant="soft" className="flex items-center gap-3.5" aria-busy="true" aria-label="Checking the invite">
                     <Skeleton className="size-11 shrink-0 rounded-lg" />
                     <div className="flex min-w-0 flex-1 flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-56" /></div>
-                </div>
+                </Card>
             ) : null}
             {!editing && (
                 <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>

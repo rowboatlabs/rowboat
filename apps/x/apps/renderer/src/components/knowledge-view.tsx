@@ -359,6 +359,7 @@ function SectionHeader({ label, aside }: { label: string; aside?: string }) {
 
 function EmptyState({ text }: { text: string }) {
   return (
+    // Exception (kit/card): an empty slot, dashed where the folders and notes would be; it groups nothing.
     <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
       {text}
     </div>

@@ -219,6 +219,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
                     )}
                 </div>
             </div>
+            {/* Exception (kit/card): the terminal's frame, where xterm mounts and fits itself; not a card. */}
             <div
                 ref={containerRef}
                 role="application"

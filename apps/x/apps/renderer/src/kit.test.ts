@@ -160,6 +160,61 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // One badge, one count, one card (2026-12-08, "standardised components" in
+    // rowboat): a label, a number or a framed group takes its look from the
+    // kit's Badge, Count or Card, and an icon is sized with size-*. One built
+    // by hand that has to stay says why in an "Exception" comment above it.
+    it('draws badges, counts and cards from the kit, and sizes icons with size-*', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|min-h-|size-|min-w-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black|background))/
+        const CARD_LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none))/
+        const PADDING = /^p[xytrbl]?-/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, '')
+        const classes = (attrs: string) => {
+            const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs)?.[1] ?? ''
+            return [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].flatMap((l) => l[2]!.split(/\s+/)).filter(Boolean).map(utility)
+        }
+        const has = (list: string[], re: RegExp) => list.some((c) => re.test(c))
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                const icons = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]lucide-react['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<([a-z][\w]*|[A-Z][\w]*)\b/g)) {
+                    const tag = m[1]!
+                    const line = at(m.index!)
+                    const list = classes(tagAttrs(text, m.index!))
+                    if (icons.has(tag)) {
+                        const hw = list.map((c) => /^h-([\d.]+)$/.exec(c)?.[1]).find((n) => n && list.includes(`w-${n}`))
+                        if (hw) out.push(`${file}:${line}  ${tag} sized h-${hw} w-${hw} (use size-${hw})`)
+                        continue
+                    }
+                    if ((tag === 'Badge' || tag === 'Count' || tag === 'Card') && fromKit.has(tag)) {
+                        const attrs = tagAttrs(text, m.index!)
+                        const padFree = tag === 'Card' && /\bsize=["{']*none\b/.test(attrs)
+                        for (const c of list) {
+                            if (tag === 'Card' ? (CARD_LOOK.test(c) || (!padFree && PADDING.test(c))) : LOOK.test(c)) out.push(`${file}:${line}  ${tag} restyled through className: ${c} (choose a variant, size or tone)`)
+                        }
+                        continue
+                    }
+                    if (!/^[a-z]/.test(tag) || excused(line)) continue
+                    const badge = has(list, /^rounded-(?:full|2xs|xs|sm|md)$/) && has(list, /^text-(?:2xs|xs)$/) && has(list, /^(?:bg-|border$)/) && has(list, /^(?:p[xy]?-|size-|min-w-)/)
+                    const card = has(list, /^rounded-(?:md|lg|xl|2xl)$/) && ((list.includes('border') && !list.includes('border-0') && !list.includes('border-none') && has(list, /^p[xy]?-[\d.]+$/)) || (has(list, /^shadow-(?:md|lg|xl|2xl)$/) && has(list, /^bg-(?:popover|background|raised|card)/)))
+                    if (badge) out.push(`${file}:${line}  a badge built by hand (use Badge or Count from @/components/kit/badge)`)
+                    else if (card) out.push(`${file}:${line}  a card built by hand (use Card from @/components/kit/card)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()

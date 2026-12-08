@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Hash } from 'lucide-react'
 import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directory'
+import { Badge } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -20,7 +21,7 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
         : <ul className="divide-y divide-border">{rows.map(({ space, joined }) => <li key={space.id} className="flex items-center gap-1">
             <RowButton type="button" aria-label={`${space.name} ${joined ? 'Joined' : 'Preview'}`} className="flex flex-1 items-center gap-3 p-3" onClick={() => onOpenSpace(orgId, space.id)}>
                 <Hash className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{space.name}</span>
-                {space.isDefault && <span className="rounded-sm border border-border px-1.5 py-px text-xs text-muted-foreground" title="Everyone who joins the server joins this space">Default</span>}
+                {space.isDefault && <Badge variant="outline" size="md" title="Everyone who joins the server joins this space">Default</Badge>}
                 <span className="text-sm text-muted-foreground">{joined ? 'Joined' : 'Preview'}</span>
             </RowButton>
         </li>)}</ul>}

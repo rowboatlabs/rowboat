@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Lightbulb, Loader2 } from 'lucide-react'
 import { SuggestedTopicBlockSchema, type SuggestedTopicBlock } from '@x/shared/dist/blocks.js'
+import { Badge } from '@/components/kit/badge'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 const SUGGESTED_TOPICS_PATH = 'suggested-topics.md'
 const LEGACY_SUGGESTED_TOPICS_PATHS = [
@@ -54,19 +56,6 @@ function serializeTopics(topics: SuggestedTopicBlock[]): string {
   return ['# Suggested Topics', ...blocks].join('\n\n') + '\n'
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  Meetings: 'bg-secondary text-foreground',
-  Projects: 'bg-secondary text-foreground',
-  People: 'bg-secondary text-foreground',
-  Organizations: 'bg-secondary text-foreground',
-  Topics: 'bg-secondary text-foreground',
-}
-
-function getCategoryColor(category?: string): string {
-  if (!category) return 'bg-muted text-muted-foreground'
-  return CATEGORY_COLORS[category] ?? 'bg-muted text-muted-foreground'
-}
-
 interface TopicCardProps {
   topic: SuggestedTopicBlock
   onTrack: () => void
@@ -75,17 +64,15 @@ interface TopicCardProps {
 
 function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
   return (
-    <div className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-all">
+    <Card size="lg" className="group flex flex-col gap-3 transition-all">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-semibold leading-snug text-foreground">
           {topic.title}
         </h3>
         {topic.category && (
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium ${getCategoryColor(topic.category)}`}
-          >
+          <Badge pill>
             {topic.category}
-          </span>
+          </Badge>
         )}
       </div>
       <p className="text-sm leading-relaxed text-muted-foreground">
@@ -111,7 +98,7 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
           </>
         )}
       </Button>
-    </div>
+    </Card>
   )
 }
 

@@ -4,6 +4,7 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 
 import { Keys } from '@/components/keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { SHORTCUTS, type ShortcutKeys } from '@/lib/shortcuts'
 import { readLastSpace, resolveSpacesLocation } from '@/lib/spaces-navigation'
@@ -507,14 +508,9 @@ function SyncActivityLog({ onErrors }: { onErrors: (errors: Map<string, string>)
                 {formatEventTime(event.ts)}
               </span>
               <span className="shrink-0">
-                <span className={cn(
-                  "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
-                  event.level === 'error' ? "bg-destructive/15 text-destructive" :
-                  event.level === 'warn' ? "bg-warning/15 text-warning" :
-                  "bg-muted text-muted-foreground"
-                )}>
+                <Badge variant={event.level === 'error' ? 'danger' : event.level === 'warn' ? 'warning' : 'neutral'}>
                   {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
-                </span>
+                </Badge>
               </span>
               <div className="min-w-0 flex-1">
                 <p className="leading-4 text-foreground/80">{event.message}</p>
@@ -1579,6 +1575,7 @@ export function DockSidebar({
                 })()}
               </div>
             </div>
+            {/* Exception (kit/badge): the switcher's key hint, a sentence on frosted glass, not a label. */}
             <div className="rounded-full bg-background/60 px-3 py-1 text-xs text-foreground/45 backdrop-blur-md">
               hold ⌥ or ⌃, tap Tab or ` to cycle · release to switch · Esc to cancel
             </div>

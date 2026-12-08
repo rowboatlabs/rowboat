@@ -3,6 +3,7 @@ import { FileText, PenTool } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { spaces as spacesLib } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { filterAttachable } from '@/lib/spaces-documents'
 import { cn } from '@/lib/utils'
@@ -34,7 +35,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                     The linked file opens beside this discussion whenever it is opened.
                 </p>
                 <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search files…" />
-                <div className="max-h-64 overflow-y-auto rounded-md border border-border p-1">
+                <Card size="none" className="max-h-64 overflow-y-auto p-1">
                     {shown.map((e) => {
                         const linked = e.id === current
                         return (
@@ -59,7 +60,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                             {entries.some((e) => e.state !== 'deleted') ? 'No file matches.' : 'This space has no files yet.'}
                         </div>
                     )}
-                </div>
+                </Card>
                 <div className="flex justify-end">
                     <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
                 </div>

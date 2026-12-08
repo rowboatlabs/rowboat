@@ -14,6 +14,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -1342,7 +1343,7 @@ export function TrashDialog({ org, space, onClose }: {
                     {entries === null && <div className="py-2 text-sm text-muted-foreground">Loading…</div>}
                     {entries?.length === 0 && <div className="py-2 text-sm text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
                     {entries?.map((e) => (
-                        <div key={e.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm">
+                        <Card key={e.id} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
                             {e.blob && isImageMime(e.blob.mime)
                                 ? <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
                                 : <FileText className="size-3.5 shrink-0 text-muted-foreground" />}
@@ -1360,7 +1361,7 @@ export function TrashDialog({ org, space, onClose }: {
                                 {restoring === e.id ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
                                 Restore
                             </Button>
-                        </div>
+                        </Card>
                     ))}
                 </div>
             </DialogContent>
@@ -1465,7 +1466,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     )}
                     <div className="max-h-56 space-y-1 overflow-y-auto">
                         {rows.map((row, i) => (
-                            <div key={i} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm">
+                            <Card key={i} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
                                 {row.status === 'uploading' ? (
                                     <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
                                 ) : row.status === 'done' ? (
@@ -1480,7 +1481,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                                     {row.error && <span role="alert" className="block break-words text-destructive">{row.error}</span>}
                                 </span>
                                 <span className="shrink-0 text-muted-foreground">{formatBytes(row.file.size)}</span>
-                            </div>
+                            </Card>
                         ))}
                     </div>
                     {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}

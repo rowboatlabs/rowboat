@@ -7,7 +7,9 @@ import {
   LoaderIcon,
   XCircleIcon,
 } from "lucide-react";
+import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
+import { Card } from "@/components/kit/card";
 
 interface ComposioConnectCardProps {
   toolkitSlug: string;
@@ -73,7 +75,7 @@ export function ComposioConnectCard({
   const displayName = toolkitDisplayName || toolkitSlug;
 
   return (
-    <div className="not-prose mb-4 flex items-center gap-3 rounded-lg border px-3 py-2.5">
+    <Card size="sm" className="not-prose mb-4 flex items-center gap-3">
       {/* Toolkit initial */}
       <div className="size-7 rounded-xs bg-muted flex items-center justify-center flex-shrink-0">
         <span className="text-sm font-bold text-muted-foreground">
@@ -86,9 +88,9 @@ export function ComposioConnectCard({
         <div className="flex items-center gap-1.5">
           <span className="text-base font-medium truncate">{displayName}</span>
           {connectionState === "connected" && (
-            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-2xs font-medium leading-none text-success">
+            <Badge variant="success" pill>
               Connected
-            </span>
+            </Badge>
           )}
         </div>
         {connectionState === "error" && errorMessage && (
@@ -122,6 +124,6 @@ export function ComposioConnectCard({
           Connect
         </Button>
       )}
-    </div>
+    </Card>
   );
 }

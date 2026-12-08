@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { ScreenHeader } from '@/components/spaces/agent-tabs'
@@ -136,7 +137,9 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                 <ScreenHeader title="Description and personality" />
                 {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
                 {agent.instructions ? (
-                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
+                    <Card asChild variant="soft" size="sm">
+                        <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
+                    </Card>
                 ) : (
                     <p className="text-sm text-muted-foreground">No personality set.</p>
                 )}

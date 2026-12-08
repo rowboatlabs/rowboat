@@ -11,6 +11,7 @@ import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Button, RowButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
@@ -45,9 +46,9 @@ function useAgent(id: string): spaces.Member | undefined {
 
 export function AgentBadge({ agentKind, agentConnection, className }: { agentKind?: string; agentConnection?: string; className?: string }) {
     return (
-        <span className={cn('shrink-0 self-center truncate rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
+        <Badge className={cn('self-center truncate', className)}>
             {agentLabel(agentKind, agentConnection)}
-        </span>
+        </Badge>
     )
 }
 
@@ -58,9 +59,9 @@ export function AgentBadge({ agentKind, agentConnection, className }: { agentKin
  */
 export function ConnectionBadge({ className }: { className?: string }) {
     return (
-        <span className={cn('shrink-0 self-center truncate rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium leading-none text-muted-foreground', className)}>
+        <Badge className={cn('self-center truncate', className)}>
             Connection
-        </span>
+        </Badge>
     )
 }
 
@@ -156,6 +157,7 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
                 size === 'sm' ? 'size-1.5' : 'size-2',
                 round ? '-top-0.5' : '-bottom-0.5',
             )} />}
+            {/* Exception (kit/badge): the avatar's corner mark for paused notifications, sized to the avatar like its presence dot. */}
             {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded-xs bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
         </span>
     )
@@ -220,7 +222,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             {id === selfId && <span className="shrink-0 text-sm text-muted-foreground">(you)</span>}
                             {member && <MemberKindBadge member={member} />}
                             {member?.role === 'admin' && (
-                                <span className="shrink-0 rounded-xs bg-muted px-1 py-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">admin</span>
+                                <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
                         </div>
                         <MemberStatus member={member} full />
@@ -324,6 +326,7 @@ export function AvatarStack({ members, max = 5 }: { members: spaces.Member[]; ma
                 <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} className="ring-2 ring-background" />
             ))}
             {members.length > max && (
+                /* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */
                 <span className="inline-flex size-7 items-center justify-center rounded-sm bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
                     +{members.length - max}
                 </span>

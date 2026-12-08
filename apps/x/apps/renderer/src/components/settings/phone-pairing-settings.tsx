@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
 import { Copy, Loader2 } from "lucide-react"
 import { Button, IconButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { Switch } from "@/components/kit/switch"
 import { toast } from "@/components/kit/toast"
 
@@ -87,7 +88,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+      <Card size="sm" className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="text-base font-medium">Allow connections from your network</div>
           <div className="text-sm text-muted-foreground mt-0.5">
@@ -97,7 +98,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
           </div>
         </div>
         <Switch checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />
-      </div>
+      </Card>
 
       {info.lanEnabled ? (
         <div className="space-y-3">
@@ -109,6 +110,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
             </p>
           </div>
           {/* The quiet zone stays light in either appearance so a phone can read the code (2026-12-07, consistent-ui theme). */}
+          {/* Exception (kit/card): the QR code's frame, an image frame that must stay light. */}
           <div className="inline-block rounded-lg border bg-content-paper p-3">
             <QRCodeSVG value={qrPayload} size={192} />
           </div>

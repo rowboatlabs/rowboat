@@ -7402,12 +7402,12 @@ function App() {
                   <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
                     {isSaving ? (
                       <>
-                        <LoaderIcon className="h-3 w-3 animate-spin" />
+                        <LoaderIcon className="size-3 animate-spin" />
                         <span>Saving...</span>
                       </>
                     ) : lastSaved ? (
                       <>
-                        <CheckIcon className="h-3 w-3 text-success" />
+                        <CheckIcon className="size-3 text-success" />
                         <span>Saved</span>
                       </>
                     ) : null}

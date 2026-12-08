@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { NativeSelect } from '@/components/kit/input'
 
 // Publish dialog (spec §14): device-flow sign-in → confirmation → step
@@ -111,15 +112,15 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
+      <Card variant="floating" size="lg" className="w-full max-w-md">
         <div className="mb-3 flex items-center gap-2 text-lg font-semibold">
           <Github className="size-5" /> Publish {appName}
         </div>
 
-        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-base text-destructive">
+        {error && <Card tone="danger" size="sm" className="mb-3 text-base text-destructive">
           {error}
           {error.includes('name_taken') && <div className="mt-1 text-sm">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
-        </div>}
+        </Card>}
 
         {phase === 'auth' && (
           <div className="space-y-3 text-base">
@@ -133,7 +134,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
         {phase === 'device' && (
           <div className="space-y-3 text-center text-base">
             <p className="text-muted-foreground">Enter this code on the GitHub page that just opened:</p>
-            <div className="select-all rounded-lg border border-border bg-muted/40 py-3 font-mono text-3xl font-bold tracking-widest">{userCode}</div>
+            <Card variant="soft" size="none" className="select-all py-3 font-mono text-3xl font-bold tracking-widest">{userCode}</Card>
             <p className="flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for authorization…</p>
           </div>
         )}
@@ -212,7 +213,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
             {phase === 'done' ? 'Done' : 'Close'}
           </Button>
         </div>
-      </div>
+      </Card>
     </div>
   )
 }

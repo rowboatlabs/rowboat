@@ -1,6 +1,7 @@
 "use client";
 
 import { IconButton } from "@/components/kit/button";
+import { Card } from "@/components/kit/card";
 import {
   Command,
   CommandEmpty,
@@ -472,9 +473,11 @@ export function PromptInputAttachment({
   return (
     <PromptInputHoverCard>
       <HoverCardTrigger asChild>
-        <div
+        <Card
+          size="none"
+          interactive
           className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-base transition-all hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+            "group relative flex h-8 select-none items-center gap-1.5 px-1.5 font-medium text-base hover:text-accent-foreground",
             className
           )}
           key={data.id}
@@ -510,7 +513,7 @@ export function PromptInputAttachment({
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
-        </div>
+        </Card>
       </HoverCardTrigger>
       <PromptInputHoverCardContent className="w-auto p-2">
         <div className="w-auto space-y-3">

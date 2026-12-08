@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core'
 import { Bot, FileText, Hash, Megaphone } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
@@ -279,14 +280,16 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
     }, [index])
 
     return createPortal(
-        <div
+        <Card
+            variant="floating"
+            size="none"
             ref={menuRef}
             data-slot="mention-menu"
             // left/top/visibility are owned by place() above. React never
             // rewrites them: this object is value-identical on every render,
             // so the style diff is empty and the imperative values stand.
             style={{ position: 'fixed', visibility: 'hidden' }}
-            className="z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg"
+            className="z-50 max-h-80 w-72 overflow-y-auto p-1.5"
         >
             {candidates.map((c, i) => (
                 <RowButton
@@ -315,7 +318,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                 </RowButton>
             ))}
             <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
-        </div>,
+        </Card>,
         document.body,
     )
 }

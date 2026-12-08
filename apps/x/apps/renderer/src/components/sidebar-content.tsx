@@ -75,6 +75,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
+import { Badge } from "@/components/kit/badge"
 import { Button, IconButton, Pressable } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
@@ -394,7 +395,7 @@ function SyncStatusBar() {
           <div className="max-h-80 overflow-y-auto p-2">
             {logLoading ? (
               <div className="flex items-center justify-center py-4">
-                <LoaderIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+                <LoaderIcon className="size-4 animate-spin text-muted-foreground" />
               </div>
             ) : logEvents.length === 0 ? (
               <div className="py-4 text-center text-sm text-muted-foreground">
@@ -411,14 +412,9 @@ function SyncStatusBar() {
                       {formatEventTime(event.ts)}
                     </span>
                     <span className="shrink-0">
-                      <span className={cn(
-                        "inline-block rounded-xs px-1 py-0.5 text-2xs font-medium leading-none",
-                        event.level === 'error' ? "bg-destructive/15 text-destructive" :
-                        event.level === 'warn' ? "bg-warning/15 text-warning" :
-                        "bg-muted text-muted-foreground"
-                      )}>
+                      <Badge variant={event.level === 'error' ? "danger" : event.level === 'warn' ? "warning" : "neutral"}>
                         {SERVICE_LABELS[event.service]?.split(" ").slice(-1)[0] || event.service}
-                      </span>
+                      </Badge>
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="leading-4 text-foreground/80">{event.message}</p>

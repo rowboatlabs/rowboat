@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
 import { RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 export type GraphNode = {
   id: string
@@ -514,8 +515,10 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
       ) : null}
 
       {legendItems.length > 0 ? (
-        <div
-          className="absolute right-3 top-3 z-20 rounded-md border-none bg-raised px-3 py-2 text-sm text-foreground shadow-md"
+        <Card
+          variant="floating"
+          size="sm"
+          className="absolute right-3 top-3 z-20 text-sm text-foreground"
           onPointerDown={(event) => event.stopPropagation()}
         >
           <div className="mb-2 text-sm text-muted-foreground">
@@ -542,7 +545,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
               )
             })}
           </div>
-        </div>
+        </Card>
       ) : null}
 
       <svg

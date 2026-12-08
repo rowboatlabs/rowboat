@@ -11,6 +11,7 @@ import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
@@ -1133,7 +1134,7 @@ export function ThreadPane({
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
                         </span>
                     )}
-                    {kindLabel && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{kindLabel}</span>}
+                    {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
                     {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
@@ -1197,7 +1198,7 @@ export function ThreadPane({
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
                 )}
-                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
+                {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>

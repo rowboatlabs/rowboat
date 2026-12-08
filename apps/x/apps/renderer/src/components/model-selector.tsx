@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Brain, Check, ChevronDown } from 'lucide-react'
 
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import {
@@ -462,7 +463,7 @@ export function ModelSelector({
   const renderEffortFooter = () => effortControl && lockedModel && (
     <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
       <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Brain className="h-3 w-3 shrink-0" />
+        <Brain className="size-3 shrink-0" />
         Reasoning
       </span>
       <div className="flex items-center gap-0.5">
@@ -556,10 +557,12 @@ export function ModelSelector({
     // any other row, mirroring hermes' per-model default pre-selection.
     const subEffort = selectedKey === sub.key ? shownEffort : ''
     return createPortal(
-      <div
+      <Card
         ref={subPanelRef}
+        variant="floating"
+        size="none"
         style={{ position: 'fixed', top: sub.top, left: sub.left, width: SUB_PANEL_WIDTH, pointerEvents: 'auto' }}
-        className="z-50 rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-lg"
+        className="z-50 p-2"
         onMouseEnter={() => {
           graceRef.current = null
           cancelSubClose()
@@ -582,7 +585,7 @@ export function ModelSelector({
             )}
           </RowButton>
         ))}
-      </div>,
+      </Card>,
       document.body,
     )
   }
@@ -618,7 +621,7 @@ export function ModelSelector({
           <Button variant="ghost" size="sm" pill className="min-w-0">
             <span className="min-w-0 truncate text-foreground/80">{getModelDisplayName(lockedModel.model)}</span>
             {renderEffortBadge()}
-            <ChevronDown className="h-3 w-3 shrink-0" />
+            <ChevronDown className="size-3 shrink-0" />
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 p-0 overflow-hidden">
@@ -692,7 +695,7 @@ export function ModelSelector({
                     : getModelDisplayName(value?.model || defaultModel?.model || 'Model')}
                 </span>
                 {renderEffortBadge()}
-                <ChevronDown className="h-3 w-3 shrink-0" />
+                <ChevronDown className="size-3 shrink-0" />
               </Button>
             )}
           </PopoverTrigger>

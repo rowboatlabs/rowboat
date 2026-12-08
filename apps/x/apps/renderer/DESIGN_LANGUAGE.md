@@ -340,6 +340,31 @@ picker aside, or an `Exception (kit/field): …`) and on a restyle through `clas
 - **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
 - **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")
 
+### Badges, counts, cards
+
+From `@/components/kit/badge` and `@/components/kit/card` (2026-12-08, "standardised
+components" in rowboat). `className` carries layout only; `src/kit.test.ts` fails on one
+built by hand (unless an `Exception (kit/badge|card): …` says why) and on a restyle.
+
+- **Badge**: a short label. `neutral` (muted fill) by default, `outline` for a quiet
+  status, `info` / `success` / `warning` / `danger` tinted by meaning, `solid` for the one
+  that must be seen, `overlay` (scrim, white ink) on a picture or a video, and `live`
+  (voice) and `alert` (danger), solid, for a signal that must stay loud even over a
+  picture: sharing your screen, muted, on now. `sm` 16px with
+  10px text sits in a line of 13px text; `md` 20px / 11px; `lg` 22px / 13px is a status
+  chip of its own. `pill` rounds it fully; a status dot or an icon may lead.
+- **Count**: a number in a pill, `solid` / `muted` / `alert`, 16 or 20px, `99+` past its max.
+- **Card**: `outline` (the `card` surface and a hairline: paper in the light theme, a step
+  up from the page in the dark, so it never sinks inside a dialog) is the everyday card, `soft` (`fill-soft`) a
+  quieter group or a preview, `floating` a panel over the page (`popover`, `shadow-lg`,
+  `rounded-2xl`, no border), `toolbar` a row of actions that shows on hover (`raised`,
+  `shadow-md`, `rounded-lg`: the hover toolbar below). `sm` / `md` pad 12 / 16 and are `rounded-lg` (cards in a
+  list); `lg` pads 20 and is `rounded-xl` (a settings group); `none` leaves the padding to
+  its rows. `tone` (`info` / `success` / `warning` / `danger`) tints a callout's border and
+  fill. `interactive` gives a card that opens something its hover; `lifted` (`shadow-sm`)
+  marks one you can drag.
+- **Icons** are sized with `size-*`, never `h-* w-*`.
+
 ### Chat
 
 - **User message**: bubble per §3, no timestamp inline. Day dividers centered, Small/tertiary ("Thu, Jun 25 at 2:38 PM").

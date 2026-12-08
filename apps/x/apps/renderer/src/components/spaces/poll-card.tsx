@@ -3,6 +3,7 @@ import { Check, Circle, CircleCheck, Square, SquareCheck } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { myPollVotes, pollClosed, pollDeadlineLabel, pollVoterCount } from '@/lib/spaces-poll'
@@ -75,7 +76,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
     }
 
     return (
-        <div className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card variant="soft" size="sm" className="mt-1 w-full max-w-md">
             <div className="text-base font-semibold leading-snug">{poll.question}</div>
             {!showResults && (
                 <div className="mt-0.5 text-sm text-muted-foreground">
@@ -92,6 +93,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                     if (showResults) {
                         const voters = poll.votes.find((g) => g.answerId === answer.id)?.memberIds ?? []
                         const row = (
+                            // Exception (kit/card): an answer's result bar (its fill is the tally), in the same frame as the answer button it replaces.
                             <div
                                 className={cn(
                                     'relative overflow-hidden rounded-md border bg-background/60 px-3 py-2',
@@ -120,6 +122,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                                             {voters.slice(0, VOTER_AVATAR_CAP).map((id) => (
                                                 <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                             ))}
+                                            {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
                                             {voters.length > VOTER_AVATAR_CAP && (
                                                 <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-popover">
                                                     +{voters.length - VOTER_AVATAR_CAP}
@@ -195,6 +198,6 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                     </Button>
                 )}
             </div>
-        </div>
+        </Card>
     )
 }

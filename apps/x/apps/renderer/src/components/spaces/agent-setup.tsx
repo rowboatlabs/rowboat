@@ -6,6 +6,7 @@ import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, TextButton } from '@/components/kit/button'
+import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
@@ -91,6 +92,7 @@ function CodeBlock({ text, caption, label, secret }: { text: string; caption: st
 /** One value to paste (a key, an address), with Copy beside it and what it is before it. */
 export function CopyField({ value }: { value: SetupValue }) {
     return (
+        // Exception (kit/card): a one-line code block, CodeBlock's sibling, not a card.
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/50 py-1 pr-1 pl-3">
             {value.label && <span className="shrink-0 font-mono text-xs text-muted-foreground">{value.label}</span>}
             <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{value.secret ? shortened(value.text) : value.text}</code>
@@ -102,7 +104,7 @@ export function CopyField({ value }: { value: SetupValue }) {
 function Step({ n, title, note, children }: { n: number; title: string; note?: string; children?: ReactNode }) {
     return (
         <li className="flex min-w-0 gap-3">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">{n}</span>
+            <Count variant="muted" size="md" value={n} />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 pb-1">
                 {/* The same heading and note sizes as every agent-page section (ScreenHeader, 2026-11-13). */}
                 <div className="text-base font-semibold text-foreground">{title}</div>

@@ -136,7 +136,7 @@ export function VersionHistoryPanel({
                 >
                   <div className="flex items-center gap-1.5">
                     {!isLatest && (
-                      <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
+                      <Clock className="size-3 text-muted-foreground shrink-0" />
                     )}
                     <span className="text-base text-foreground">
                       {date} &middot; {time}

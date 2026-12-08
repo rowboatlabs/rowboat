@@ -6,6 +6,7 @@ import { Sparkles } from 'lucide-react'
 import { parse as parseYaml } from 'yaml'
 import { PromptBlockSchema } from '@x/shared/dist/prompt-block.js'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 
 function truncate(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, ' ').trim()
@@ -49,26 +50,27 @@ function PromptBlockView({ node, extension }: {
   if (!prompt) {
     return (
       <NodeViewWrapper data-type="prompt-block">
-        <div className="my-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-base text-destructive">
+        <Card tone="danger" size="sm" className="my-2 text-base text-destructive">
           Invalid prompt block — expected YAML with <code>label</code> and <code>instruction</code>.
-        </div>
+        </Card>
       </NodeViewWrapper>
     )
   }
 
   return (
     <NodeViewWrapper data-type="prompt-block">
-      <div
+      <Card interactive
         role="button"
         tabIndex={0}
         onClick={handleRun}
         onKeyDown={handleKey}
         onMouseDown={(e) => e.stopPropagation()}
         title={prompt.instruction}
-        className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 pr-4 text-left transition-colors hover:bg-accent/50 cursor-pointer w-full my-2"
+        size="sm"
+        className="flex items-center gap-3 text-left cursor-pointer w-full my-2"
       >
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <Sparkles className="h-5 w-5 text-muted-foreground" />
+          <Sparkles className="size-5 text-muted-foreground" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="truncate text-base font-medium">{prompt.label}</div>
@@ -77,7 +79,7 @@ function PromptBlockView({ node, extension }: {
         <Button variant="outline" size="sm" className="pointer-events-none">
           Run
         </Button>
-      </div>
+      </Card>
     </NodeViewWrapper>
   )
 }

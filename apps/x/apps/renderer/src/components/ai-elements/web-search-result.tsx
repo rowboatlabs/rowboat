@@ -181,6 +181,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
               />
             ))}
             {overflow > 0 && (
+              /* Exception (kit/badge): a favicon pile's overflow, drawn as one of its favicons. */
               <span className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground">
                 +{overflow}
               </span>

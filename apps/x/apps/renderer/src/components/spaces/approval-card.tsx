@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
 import { useApprovalDecision } from '@/hooks/use-approval-decision'
@@ -80,7 +81,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
     const choiceButtons = <div className="mt-3 flex flex-wrap items-center gap-2">{choices}</div>
 
     return (
-        <div className="mt-0.5 max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-base">
+        <Card variant="soft" size="sm" className="mt-0.5 max-w-xl text-base">
             <div className="flex items-center gap-2 font-medium text-foreground">
                 <ShieldAlert className="size-4 shrink-0 text-warning" />
                 <span className="min-w-0 flex-1">{shown.title}</span>
@@ -89,6 +90,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
             {shown.detail.trim() && (shown.action ? (
                 <p className="mt-2 text-sm leading-snug text-foreground">{shown.detail}</p>
             ) : (
+                // Exception (kit/card): the exact action as a code block (a command, a diff).
                 <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-background px-2.5 py-2 font-mono text-sm leading-relaxed text-foreground">
                     {shown.detail}
                 </pre>
@@ -145,7 +147,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                     {shown.state === 'allowed' && agentAction && <ActionOutcome approval={shown} action={agentAction} memberNames={memberNames} />}
                 </>
             )}
-        </div>
+        </Card>
     )
 }
 
@@ -200,7 +202,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
     const more = entries.length - ARGUMENTS_SHOWN
     const cut = entries.slice(0, ARGUMENTS_SHOWN).some(([, text]) => text.length > VALUE_SHOWN)
     return (
-        <div className="mt-2 rounded-md border border-border/60 bg-background px-2.5 py-2">
+        <Card size="sm" className="mt-2">
             <dl aria-label="What it will run with" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-sm leading-relaxed">
                 {(all ? entries : entries.slice(0, ARGUMENTS_SHOWN)).map(([key, text]) => (
                     <Fragment key={key}>
@@ -214,7 +216,7 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
                 </TextButton>
             )}
-        </div>
+        </Card>
     )
 }
 

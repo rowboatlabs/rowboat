@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Briefcase, ExternalLink, Loader2, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
@@ -225,10 +226,12 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                         </div>
 
                         {refused && (
-                            <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                                <span className="min-w-0 [overflow-wrap:anywhere]">{refused}</span>
-                                <IconButton type="button" label="Dismiss" size="xs" className="shrink-0" onClick={() => setRefused(null)}><X className="size-3.5" /></IconButton>
-                            </p>
+                            <Card asChild tone="danger" size="sm">
+                                <p role="alert" className="mt-3 flex items-start justify-between gap-3 text-sm text-destructive">
+                                    <span className="min-w-0 [overflow-wrap:anywhere]">{refused}</span>
+                                    <IconButton type="button" label="Dismiss" size="xs" className="shrink-0" onClick={() => setRefused(null)}><X className="size-3.5" /></IconButton>
+                                </p>
+                            </Card>
                         )}
 
                         <TaskHolds task={task} refs={refs} className="mt-3 rounded-md bg-muted/60 px-3 py-2 text-sm" />
@@ -340,7 +343,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                         {children.map((child) => (
                                             <li key={taskRefKey(child)} className="flex min-h-8 items-center gap-2 text-sm">
                                                 <TextButton type="button" variant="inherit" className="min-w-0 truncate font-medium" onClick={() => onOpenTask(child)}>{child.title ?? 'A task you can’t see'}</TextButton>
-                                                {child.status && <TaskStatusPill status={child.status} className="ml-auto h-5 text-xs" />}
+                                                {child.status && <TaskStatusPill status={child.status} size="md" className="ml-auto" />}
                                             </li>
                                         ))}
                                     </ul>

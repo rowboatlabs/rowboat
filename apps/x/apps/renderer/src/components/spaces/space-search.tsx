@@ -16,6 +16,8 @@ import { highlight } from './highlight'
 import { useMemberNames } from './member-text'
 import { SearchField } from '@/components/kit/search-field'
 import { RowButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 
 // The space's search bar (header, top right). ⌘⇧K focuses it while a space is
 // open — registered on window in the CAPTURE phase so it wins over App.tsx's
@@ -347,7 +349,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
                         <span className="truncate text-sm font-medium">{mark(t.topic.title)}</span>
-                        {t.topic.archived && <span className="shrink-0 rounded-xs bg-muted px-1 text-2xs text-muted-foreground">archived</span>}
+                        {t.topic.archived && <Badge>archived</Badge>}
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
                     </span>
                 </span>
@@ -437,12 +439,15 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 placeholder="Search messages, discussions, files"
                 spellCheck={false}
                 title={`Search this space (${chord('K', { shift: true })})`}
-                trailing={!focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
+                trailing={
+                    // Exception (kit/badge): a keycap for the search shortcut.
+                    !focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>
+                }
             />
             {open && (sections.length > 0 || status) && (
                 // Spaces redesign (2026-10-21): the box sits at the header's right edge now,
                 // so results open leftward from it at a fixed width.
-                <div className="absolute right-0 top-full z-30 mt-1 flex max-h-[min(32rem,70vh)] w-[min(32rem,85vw)] flex-col rounded-lg border border-border bg-popover shadow-md animate-in fade-in-0 slide-in-from-top-1 duration-150">
+                <Card variant="floating" size="none" className="absolute right-0 top-full z-30 mt-1 flex max-h-[min(32rem,70vh)] w-[min(32rem,85vw)] flex-col overflow-hidden animate-in fade-in-0 slide-in-from-top-1 duration-150">
                     <div className="min-h-0 flex-1 overflow-y-auto p-1">
                         {sections.map((s) => {
                             const from = at
@@ -478,7 +483,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     <div className="border-t border-border px-3 py-1 text-xs text-muted-foreground/80">
                         {hasResults ? '↑↓ to move · ↵ to open · esc to clear' : '↑↓ to move · ↵ or tab to pick · from: in: has: mentions: narrow a search'}
                     </div>
-                </div>
+                </Card>
             )}
         </div>
     )

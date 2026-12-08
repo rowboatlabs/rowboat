@@ -4,6 +4,7 @@ import { Forward, Hash, Loader2, MessagesSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Textarea } from '@/components/kit/textarea'
 import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
@@ -113,7 +114,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                     <Forward className="size-4" /> Forward message
                 </DialogTitle>
                 <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search topics and spaces…" />
-                <div className="max-h-56 overflow-y-auto rounded-md border border-border p-1">
+                <Card size="none" className="max-h-56 overflow-y-auto p-1">
                     {shown.map((d) => {
                         const active = picked?.threadRootId === d.threadRootId && picked?.orgId === d.orgId && picked?.spaceId === d.spaceId
                         return (
@@ -138,7 +139,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                         )
                     })}
                     {shown.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">No destination matches.</div>}
-                </div>
+                </Card>
                 <Textarea
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}

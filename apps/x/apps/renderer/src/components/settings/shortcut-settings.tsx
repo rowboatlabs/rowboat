@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/kit/dialog"
 import { Button, TextButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { cn } from "@/lib/utils"
 import { useQuickAskShortcut } from "@/hooks/use-quick-ask-shortcut"
 import {
@@ -51,6 +52,7 @@ function Keycap({
   size?: "md" | "lg"
 }) {
   return (
+    // Exception (kit/card): a keycap in the shortcut recorder, not a card.
     <kbd
       className={cn(
         "inline-flex items-center justify-center rounded-md font-medium",
@@ -228,7 +230,7 @@ export function ShortcutSettings() {
         <p className="text-sm text-muted-foreground mb-4">
           Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.
         </p>
-        <div className="rounded-lg border border-border p-4">
+        <Card>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-base font-medium">Keyboard shortcut</div>
@@ -262,7 +264,7 @@ export function ShortcutSettings() {
           </div>
           {!current.registered && (
             <div className="mt-3 flex items-center gap-2 text-sm text-warning">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <AlertTriangle className="size-3.5 shrink-0" />
               <span>
                 Not active — another app is using {formatShortcut(current.accelerator, isMac)}.
                 Pick a different shortcut, or free it up in the other app and{" "}
@@ -277,7 +279,7 @@ export function ShortcutSettings() {
               </span>
             </div>
           )}
-        </div>
+        </Card>
       </div>
 
       <Dialog open={open} onOpenChange={(next) => { if (!next) closeModal() }}>

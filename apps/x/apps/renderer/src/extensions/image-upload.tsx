@@ -10,6 +10,7 @@ function ImageUploadPlaceholder({ node }: { node: { attrs: { progress?: number }
 
   return (
     <NodeViewWrapper className="image-upload-placeholder">
+      {/* Exception (kit/card): the dashed slot an uploading image takes, a placeholder the image replaces (editor.css .image-upload-placeholder). */}
       <div className="flex flex-col items-center justify-center gap-2 p-8 border-2 border-dashed border-border rounded-lg bg-muted/30">
         {progress < 100 ? (
           <>

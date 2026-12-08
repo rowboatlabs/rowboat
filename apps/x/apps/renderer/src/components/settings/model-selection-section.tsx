@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { Badge } from "@/components/kit/badge"
 import { TextButton } from "@/components/kit/button"
 import { toast } from "@/components/kit/toast"
 import { ModelSelector, providerDisplayNames, type ModelRef, type ModelSelection } from "@/components/model-selector"
@@ -149,9 +150,9 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
           <h4 className="text-base font-semibold flex items-center gap-2">
             Assistant model
             {assistantUnavailable && (
-              <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-2xs font-medium leading-none text-destructive">
+              <Badge variant="danger" pill>
                 Unavailable
-              </span>
+              </Badge>
             )}
           </h4>
           <p className="text-sm text-muted-foreground mt-0.5">

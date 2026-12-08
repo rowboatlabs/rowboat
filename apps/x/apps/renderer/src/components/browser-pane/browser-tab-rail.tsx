@@ -4,6 +4,7 @@ import { Copy, Globe, Loader2, PanelLeftClose, Plus, X } from 'lucide-react'
 import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
 import { cn } from '@/lib/utils'
+import { Count } from '@/components/kit/badge'
 import { IconButton, RowButton } from '@/components/kit/button'
 import { toast } from '@/lib/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
@@ -119,9 +120,7 @@ export function BrowserTabRail({
           ))}
           <div className="w-px flex-1 bg-border/70" />
           {tabs.length > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-2xs font-semibold text-background tabular-nums">
-              {tabs.length}
-            </span>
+            <Count value={tabs.length} max={999} />
           )}
         </RowButton>
       ) : (

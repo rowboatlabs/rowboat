@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react"
 import { Check, ChevronRight, Copy, Gift, UserPlus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/kit/badge"
 import { Button, IconButton, RowButton } from "@/components/kit/button"
 import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "@/components/kit/popover"
 import { useSidebar } from "@/components/kit/sidebar"
@@ -162,14 +163,9 @@ export function SidebarCreditRewards({
                   >
                     {activity.title}
                   </span>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
-                      activity.claimed ? "text-muted-foreground" : "bg-muted text-foreground",
-                    )}
-                  >
+                  <Badge variant={activity.claimed ? "outline" : "neutral"} size="md" pill className="tabular-nums">
                     {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
-                  </span>
+                  </Badge>
                 </RowButton>
               )
             })}
@@ -195,16 +191,11 @@ export function SidebarCreditRewards({
                     {referral.claimsUsed} of {referral.maxClaims} joined
                   </span>
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-1.5 py-px text-xs font-medium tabular-nums",
-                    inviteSlotsLeft === 0 ? "text-muted-foreground" : "bg-muted text-foreground",
-                  )}
-                >
+                <Badge variant={inviteSlotsLeft === 0 ? "outline" : "neutral"} size="md" pill className="tabular-nums">
                   {inviteSlotsLeft === 0
                     ? "Earned"
                     : `+${formatCreditsAsDollars(referral.referrerCredits)} each`}
-                </span>
+                </Badge>
               </div>
               {inviteSlotsLeft > 0 && (
                 <div className="mx-2 mb-1 flex items-center gap-2">

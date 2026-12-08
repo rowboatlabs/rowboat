@@ -65,7 +65,7 @@ export function SearchMenu({
           pill
           className={cn('shrink-0', !(searchAvailable && searchEnabled && showLabel) && 'w-7')}
         >
-          <Globe className="h-4 w-4 shrink-0" />
+          <Globe className="size-4 shrink-0" />
           {searchAvailable && searchEnabled && showLabel && (
             <span className="ml-1.5 whitespace-nowrap text-sm font-medium">Search</span>
           )}

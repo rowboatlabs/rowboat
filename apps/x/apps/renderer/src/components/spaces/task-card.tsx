@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
@@ -23,12 +25,15 @@ import { cn } from '@/lib/utils'
 type Task = spaces.Task
 
 /** Where a task stands, as a dot and a word. */
-export function TaskStatusPill({ status, className }: { status: spaces.TaskStatus; className?: string }) {
+/** A task's status as a chip; `md` in a dense row, and `plain` (the dot and the word, no frame) inside a picker. */
+export function TaskStatusPill({ status, size = 'lg', plain = false, className }: { status: spaces.TaskStatus; size?: 'md' | 'lg'; plain?: boolean; className?: string }) {
+    const dot = <span aria-hidden="true" className="space-task-dot" data-status={status} />
+    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{dot}{TASK_STATUS_LABEL[status]}</span>
     return (
-        <span data-task-status={status} className={cn('inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-sm font-medium text-foreground/90', className)}>
-            <span aria-hidden="true" className="space-task-dot" data-status={status} />
+        <Badge variant="outline" size={size} pill data-task-status={status} className={className}>
+            {dot}
             {TASK_STATUS_LABEL[status]}
-        </span>
+        </Badge>
     )
 }
 
@@ -142,25 +147,27 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, drag }: {
 }) {
     const over = !spaces.taskIsLive(task.status)
     return (
-        <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
-            className={cn('space-task-tile relative flex flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm shadow-xs transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
-            {/* Exception (kit/button): the title stretched over the whole tile (after:inset-0); the tile draws hover and focus. */}
-            <Pressable type="button" onClick={onOpen}
-                className={cn('space-task-open text-left text-sm font-medium leading-snug outline-none focus-visible:ring-0 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
-                {task.title}
-            </Pressable>
-            <TaskHolds task={task} refs={refs} />
-            {task.status === 'cancelled' && <span className="text-sm text-muted-foreground">Cancelled</span>}
-            <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="flex min-w-0 items-center gap-2">
-                    <TaskAssignee memberId={task.assignee} className="text-sm" />
-                    {onTake && !task.assignee && (
-                        <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
-                    )}
-                </span>
-                <TaskFigures task={task} />
-            </div>
-        </article>
+        <Card asChild size="sm" lifted>
+            <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
+                className={cn('space-task-tile relative flex flex-col gap-2 text-sm transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
+                {/* Exception (kit/button): the title stretched over the whole tile (after:inset-0); the tile draws hover and focus. */}
+                <Pressable type="button" onClick={onOpen}
+                    className={cn('space-task-open text-left text-sm font-medium leading-snug outline-none focus-visible:ring-0 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                    {task.title}
+                </Pressable>
+                <TaskHolds task={task} refs={refs} />
+                {task.status === 'cancelled' && <span className="text-sm text-muted-foreground">Cancelled</span>}
+                <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                        <TaskAssignee memberId={task.assignee} className="text-sm" />
+                        {onTake && !task.assignee && (
+                            <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+                        )}
+                    </span>
+                    <TaskFigures task={task} />
+                </div>
+            </article>
+        </Card>
     )
 }
 
@@ -275,7 +282,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
     const over = !spaces.taskIsLive(task.status)
     const open = nav?.onOpenTask
     return (
-        <div data-task-card={task.id} className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card variant="soft" size="sm" data-task-card={task.id} className="mt-1 w-full max-w-md">
             <div className="flex items-start justify-between gap-3">
                 <div className={cn('min-w-0 text-base font-semibold leading-snug [overflow-wrap:anywhere]', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>{task.title}</div>
                 <TaskStatusPill status={task.status} />
@@ -301,6 +308,6 @@ export function TaskCard({ task: posted }: { task: Task }) {
                     <ListTodo aria-hidden="true" className="size-3.5" />Open task
                 </TextButton>
             )}
-        </div>
+        </Card>
     )
 }

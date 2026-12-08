@@ -192,7 +192,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
           that uses it. Grant what you use — nothing here is required except for its feature.
         </p>
         <Button variant="ghost" size="sm" className="shrink-0" onClick={refresh}>
-          <RefreshCw className="h-3 w-3" />
+          <RefreshCw className="size-3" />
           Refresh
         </Button>
       </div>
@@ -232,7 +232,7 @@ export function PermissionsSettings({ dialogOpen }: { dialogOpen: boolean }) {
                         variant="ghost"
                         onClick={() => openPane(row.settingsSection)}
                       >
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="size-3" />
                         System Settings
                       </Button>
                     </div>

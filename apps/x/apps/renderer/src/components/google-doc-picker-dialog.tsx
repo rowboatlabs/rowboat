@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/kit/dialog'
 import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { toast } from '@/lib/toast'
 
 type GoogleDocPickerDialogProps = {
@@ -125,9 +126,9 @@ export function GoogleDocPickerDialog({
                 API key or setup needed.
               </p>
               {error && (
-                <div className="w-full max-w-sm rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-base text-destructive">
+                <Card tone="danger" size="sm" className="w-full max-w-sm text-base text-destructive">
                   {error}
-                </div>
+                </Card>
               )}
               <Button onClick={() => void handleChoose()} disabled={opening}>
                 {opening ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}

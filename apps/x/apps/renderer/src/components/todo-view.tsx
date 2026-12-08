@@ -4,6 +4,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Checkbox, Input, Radio } from '@/components/kit/input'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 
@@ -104,7 +106,7 @@ function IconTip({ label, children }: { label: string; children: React.ReactNode
 
 function MentionPopup({ onPick }: { onPick: () => void }) {
   return (
-    <div className="absolute bottom-full left-3 z-10 mb-1.5 rounded-lg bg-raised shadow-md">
+    <Card variant="floating" size="none" className="absolute bottom-full left-3 z-10 mb-1.5 p-1">
       <RowButton
         onMouseDown={(e) => { e.preventDefault(); onPick() }}
         className="flex items-center gap-2 px-3 py-1.5 text-base"
@@ -113,7 +115,7 @@ function MentionPopup({ onPick }: { onPick: () => void }) {
         <span className="font-medium">@rowboat</span>
         <span className="text-sm text-muted-foreground">hand this off — Tab</span>
       </RowButton>
-    </div>
+    </Card>
   )
 }
 
@@ -296,6 +298,7 @@ function SubComposer({ onSubmit, onCancel, onHandoff }: {
     }
   }, [text, onHandoff])
   return (
+    // Exception (kit/card): the add-a-step field's own dashed frame around a bare input.
     <div className="relative mt-1 flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <ListPlus className="size-3.5 shrink-0 text-muted-foreground" />
@@ -330,6 +333,7 @@ function CommentComposer({ onSend, onCancel }: {
   const [message, setMessage] = useState('')
   const mention = useMention(message, setMessage)
   return (
+    // Exception (kit/card): a comment composer's frame around a bare input.
     <div className="relative mt-1.5 flex items-center gap-2 rounded-lg border border-transparent bg-muted px-2.5 py-1.5 focus-within:border-border">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <MessageCircle className="size-3.5 shrink-0 text-muted-foreground" />
@@ -593,7 +597,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           >
             <TextWithMentions text={item.text} onOpenLink={(l) => openLink(l, onOpenNote)} />
             {item.proposed && (
-              <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 align-middle text-2xs font-medium text-muted-foreground">via rowboat</span>
+              <Badge pill className="ml-2 align-middle">via rowboat</Badge>
             )}
             {item.children.length > 0 && (
               <span
@@ -694,7 +698,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           grammar: zero resting clutter, one surface to learn. Kept inside
           the row's own band so it never reads as the previous row's
           controls. Opacity (not display) so Tab can reach the buttons. */}
-      <div className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 rounded-md border-none bg-raised p-0.5 opacity-0 shadow-md transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
+      <Card variant="toolbar" size="none" className="pointer-events-none absolute right-1 top-1 z-10 flex items-center gap-0.5 p-0.5 opacity-0 transition-opacity duration-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/todo:pointer-events-auto group-hover/todo:opacity-100">
         {!showConversation && (
           <IconTip label="Reply — tell @rowboat something about this">
             <IconButton
@@ -737,7 +741,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
             <X />
           </IconButton>
         </IconTip>
-      </div>
+      </Card>
     </div>
   )
 }
@@ -765,6 +769,7 @@ function Composer({ onSubmit }: { onSubmit: (text: string, kind: 'task' | 'chat'
   return (
     <div className="relative">
       {mention.show && <MentionPopup onPick={mention.complete} />}
+      {/* Exception (kit/card): the ask bar's composer frame around a bare input and its button. */}
       <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
         <Input
           variant="bare"
@@ -840,6 +845,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
         className="min-w-0 flex-1 text-base"
       />
       {!text && (
+        // Exception (kit/badge): a keycap for the N shortcut.
         <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
           N
         </kbd>
@@ -1458,7 +1464,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                     <ChevronDown />
                   </IconButton>
                   {plannerMenuOpen && (
-                    <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-2xl border-none bg-popover p-3 shadow-lg">
+                    <Card variant="floating" size="sm" className="absolute right-0 top-full z-20 mt-1 w-64">
                       <div className="text-base font-medium">Suggest automatically</div>
                       {/* Off is the default — the schedule spends tokens only
                           after an explicit opt-in. ✦ Suggest always works. */}
@@ -1489,7 +1495,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                       <div className="mt-2.5 text-xs text-muted-foreground">
                         Off by default. The ✦ Suggest button always works; suggestions wait for your accept either way.
                       </div>
-                    </div>
+                    </Card>
                   )}
                 </div>
               )}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import type { InstanceChoice } from '@/components/spaces/agent-instance-picker'
 import { AgentLogo } from '@/components/spaces/agent-setup'
 import { kindInfo } from '@/lib/agent-kinds'
@@ -103,7 +104,7 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
                 </div>
             )}
             {picked && !picked.kind && (
-                <div className="mt-1 flex flex-col gap-1.5 rounded-lg border border-border p-2.5">
+                <Card size="sm" className="mt-1 flex flex-col gap-1.5">
                     <span className="text-xs text-muted-foreground">Maritime doesn’t say what this agent runs. Which is it?</span>
                     <div role="radiogroup" aria-label="Runs" className="flex gap-1.5">
                         {KINDS.map((k) => (
@@ -120,7 +121,7 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
                             </Button>
                         ))}
                     </div>
-                </div>
+                </Card>
             )}
             {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
         </div>

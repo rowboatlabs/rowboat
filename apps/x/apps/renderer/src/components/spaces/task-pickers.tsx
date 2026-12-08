@@ -161,7 +161,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                                     <RowButton key={t.id} type="button" role="option" aria-selected={on} onClick={() => toggle(t)} selected={on}
                                         className="flex items-center gap-2 px-2 py-1.5 text-base">
                                         <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                                        <TaskStatusPill status={t.status} className="h-5 border-0 bg-transparent px-0 text-xs text-muted-foreground" />
+                                        <TaskStatusPill status={t.status} plain />
                                         {on && <Check className="size-3.5 shrink-0" />}
                                     </RowButton>
                                 )
