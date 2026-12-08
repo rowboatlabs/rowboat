@@ -161,13 +161,13 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                                 <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                                     Post the proposal in
                                     <Select value={spaceId} onValueChange={setSpaceId}>
-                                        <SelectTrigger aria-label="Post the proposal in" className="h-9 w-full text-base font-normal text-foreground"><SelectValue placeholder="Pick a space" /></SelectTrigger>
+                                        <SelectTrigger aria-label="Post the proposal in" size="lg" className="w-full"><SelectValue placeholder="Pick a space" /></SelectTrigger>
                                         <SelectContent>{shareable.map((space) => <SelectItem key={space.id} value={space.id}>#{space.name}</SelectItem>)}</SelectContent>
                                     </Select>
                                 </label>
                                 <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                                     A note for whoever applies it
-                                    <Textarea aria-label="A note for whoever applies it" value={note} maxLength={2000} rows={2} placeholder="Why this change" className="text-base font-normal text-foreground" onChange={(event) => setNote(event.target.value)} />
+                                    <Textarea aria-label="A note for whoever applies it" value={note} maxLength={2000} rows={2} placeholder="Why this change" onChange={(event) => setNote(event.target.value)} />
                                 </label>
                             </div>
                         </section>

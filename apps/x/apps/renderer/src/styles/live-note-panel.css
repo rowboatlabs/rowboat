@@ -235,13 +235,6 @@
   margin-top: 10px;
 }
 
-.track-modal-textarea {
-  font-family: var(--font-code);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  min-height: 200px;
-}
-
 .track-modal-raw-actions {
   display: flex;
   justify-content: flex-end;

@@ -4,6 +4,8 @@ import { Check, Loader2, Plus, X as XIcon } from 'lucide-react'
 import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { HuddleTitleBar, KindPill } from '@/components/spaces/huddle-parts'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { thingsToDo } from '@/lib/huddle-words'
@@ -96,21 +98,25 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                                 {d.approved && <Check strokeWidth={3.2} />}
                             </IconButton>
                             <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 transition-opacity', !d.approved && 'opacity-50')}>
-                                <textarea
+                                <Textarea
+                                    variant="inline"
+                                    size="xs"
                                     value={d.title}
                                     rows={1}
                                     onChange={(e) => update(d.key, { title: e.target.value.replace(/\n/g, ' ') })}
                                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
                                     aria-label={`Task ${i + 1} title`}
-                                    className={cn('field-sizing-content w-full resize-none rounded-sm bg-transparent font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40', wide ? 'text-lg leading-6' : 'text-base leading-[21px]')}
+                                    className={cn('field-sizing-content -mx-1.5 w-[calc(100%+0.75rem)] resize-none font-medium', wide ? 'text-lg leading-6' : 'text-base leading-[21px]')}
                                 />
-                                <textarea
+                                <Textarea
+                                    variant="inline"
+                                    size="xs"
                                     value={d.detail}
                                     rows={1}
                                     onChange={(e) => update(d.key, { detail: e.target.value })}
                                     aria-label={`Task ${i + 1} detail`}
                                     placeholder="Add a note"
-                                    className={cn('field-sizing-content w-full resize-none rounded-sm bg-transparent text-muted-foreground outline-none', !d.detail && 'hidden group-focus-within:block', 'placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/40', wide ? 'text-base leading-5' : 'text-sm leading-[18px]')}
+                                    className={cn('field-sizing-content -mx-1.5 w-[calc(100%+0.75rem)] resize-none text-muted-foreground', !d.detail && 'hidden group-focus-within:block', wide ? 'text-base leading-5' : 'text-sm leading-[18px]')}
                                 />
                                 {(d.quote || d.suggested) && (
                                     <p className={cn('text-muted-foreground', wide ? 'text-base leading-5' : 'text-sm leading-[18px]')}>
@@ -135,13 +141,14 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                 </AnimatePresence>
                 <label className={cn('flex cursor-text items-center text-muted-foreground', wide ? 'h-[60px] gap-[19px] pl-[3px]' : 'h-[52px] gap-4 pl-[3px]')}>
                     <Plus className="size-4 shrink-0" strokeWidth={2.2} />
-                    <input
+                    <Input
+                        variant="bare"
                         value={newTask}
                         onChange={(e) => setNewTask(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addTask() } }}
                         placeholder="Add a task"
                         aria-label="Add a task"
-                        className={cn('min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground', wide ? 'text-lg' : 'text-base')}
+                        className={cn('min-w-0 flex-1', wide ? 'text-lg' : 'text-base')}
                     />
                 </label>
             </div>

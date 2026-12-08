@@ -1707,7 +1707,9 @@ function ChatsFlyout({
             {renamingChatId === chat.id ? (
               <div className="flex h-9 items-center gap-2.5 rounded-lg px-2.5">
                 <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
-                <input
+                <Input
+                  variant="inline"
+                  size="xs"
                   autoFocus
                   value={renameDraft}
                   onChange={(e) => setRenameDraft(e.target.value)}
@@ -1722,7 +1724,7 @@ function ChatsFlyout({
                     }
                   }}
                   onBlur={() => commitRename(chat.id)}
-                  className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 text-base outline-none focus:ring-1 focus:ring-ring"
+                  className="min-w-0 flex-1 text-base"
                 />
               </div>
             ) : (
@@ -2040,9 +2042,10 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
           return (
             <div key={space.id} className="flex items-center gap-1 py-0.5 pl-5 pr-2">
               <Input
+                variant="inline"
+                size="sm"
                 autoFocus
                 value={renameValue}
-                className="h-7 text-sm"
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void renameSpace(space.id)
@@ -2154,7 +2157,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             autoFocus
             value={newName}
             placeholder="Space name"
-            className="h-7 text-sm"
+            size="sm"
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void createSpace()

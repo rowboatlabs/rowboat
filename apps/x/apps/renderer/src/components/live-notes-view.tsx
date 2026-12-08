@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Radio, Loader2, Square, AlertCircle } from 'lucide-react'
+import { RadioIcon, Loader2, Square, AlertCircle } from 'lucide-react'
 
 import { Button, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
@@ -195,7 +195,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
       <div className="shrink-0 border-b border-border px-6 py-5">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <Radio className="size-5 text-primary" />
+            <RadioIcon className="size-5 text-primary" />
             <h2 className="text-lg font-semibold text-foreground">Live notes</h2>
           </div>
           <Button type="button" size="sm" onClick={onAddNewLiveNote}>
@@ -214,14 +214,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
         ) : error ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div className="rounded-full bg-muted p-3">
-              <Radio className="size-6 text-muted-foreground" />
+              <RadioIcon className="size-6 text-muted-foreground" />
             </div>
             <p className="text-base text-muted-foreground">{error}</p>
           </div>
         ) : notes.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div className="rounded-full bg-muted p-3">
-              <Radio className="size-6 text-muted-foreground" />
+              <RadioIcon className="size-6 text-muted-foreground" />
             </div>
             <p className="text-base text-muted-foreground">
               No live notes yet.

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, RowButton } from '@/components/kit/button'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input } from '@/components/kit/input'
 import { instanceLabel, kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
 
@@ -147,11 +147,12 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                             }}
                             aria-label="Monthly model budget"
                             inputMode="decimal"
-                            className="h-7 w-20 text-sm"
+                            size="sm"
+                            className="w-20"
                         />
                     </label>
                     <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={newChoice.autoSleep} onChange={(e) => setNew({ autoSleep: e.target.checked })} aria-label="Sleep when idle" />
+                        <Checkbox checked={newChoice.autoSleep} onChange={(e) => setNew({ autoSleep: e.target.checked })} aria-label="Sleep when idle" />
                         Sleep when idle (a mention wakes it, which can take a minute or two)
                     </label>
                     <span className="text-xs text-muted-foreground">

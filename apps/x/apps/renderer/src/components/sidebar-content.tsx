@@ -76,6 +76,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
 import { Button, IconButton, Pressable } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 import { cn } from "@/lib/utils"
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
@@ -1108,7 +1109,9 @@ export function SidebarContentPanel({
                     {renamingChatId === chat.id ? (
                       <div className="flex h-8 items-center gap-2.5 rounded-lg bg-sidebar-accent pl-2.5 pr-1">
                         <span className="size-4 shrink-0" aria-hidden="true" />
-                        <input
+                        <Input
+                          variant="inline"
+                          size="xs"
                           autoFocus
                           aria-label="Chat name"
                           value={renameDraft}
@@ -1123,7 +1126,7 @@ export function SidebarContentPanel({
                             }
                           }}
                           onBlur={() => commitChatRename(chat.id)}
-                          className="h-6 min-w-0 flex-1 rounded-md bg-background px-1.5 text-base text-sidebar-foreground outline-none ring-1 ring-sidebar-ring/60"
+                          className="min-w-0 flex-1 text-base"
                         />
                       </div>
                     ) : (

@@ -1015,9 +1015,10 @@ function RecipientField({
             </IconButton>
           </span>
         ))}
-        <input
+        <Input
           ref={inputRef}
-          className="h-6 min-w-[80px] flex-1 border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+          variant="bare"
+          className="min-w-[80px] flex-1 text-base"
           value={draft}
           onChange={(event) => {
             const next = event.target.value
@@ -1812,7 +1813,7 @@ const ComposeBox = memo(function ComposeBox({
       {showBcc && <RecipientField label="Bcc" value={bccList} onChange={setBccList} focusSignal={bccFocusSignal} />}
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Input
-          className="h-8"
+          size="md"
           value={aiPrompt}
           onChange={(event) => setAiPrompt(event.target.value)}
           placeholder={hasGenerated
@@ -1864,8 +1865,9 @@ const ComposeBox = memo(function ComposeBox({
       {(isModal || mode === 'forward') && (
         <div className="flex min-h-8 items-center gap-2 border-b border-border px-3 text-base">
           <span className="text-muted-foreground">Subject</span>
-          <input
-            className="min-w-0 flex-1 border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+          <Input
+            variant="bare"
+            className="min-w-0 flex-1 text-base"
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
           />
@@ -1912,7 +1914,8 @@ const ComposeBox = memo(function ComposeBox({
         >
           <Input
             ref={linkInputRef}
-            className="h-7 flex-1 text-sm"
+            size="sm"
+            className="flex-1"
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
             placeholder="https://example.com"
@@ -2523,7 +2526,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
             '- Payment failure alerts are important; other billing emails are receipts.\n' +
             '- Create a label "Customers" for emails from paying customers.'
           }
-          className="min-h-[220px] font-sans text-base leading-relaxed"
+          className="min-h-[220px]"
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

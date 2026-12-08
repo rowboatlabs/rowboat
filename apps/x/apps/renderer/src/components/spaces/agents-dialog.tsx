@@ -7,7 +7,7 @@ import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
+import { Input, NativeSelect } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { AgentPage } from '@/components/spaces/agent-page'
 import { InstancePicker, type InstanceChoice } from '@/components/spaces/agent-instance-picker'
@@ -798,7 +798,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             onChange={(e) => setAnthropicKey(e.target.value)}
                                             placeholder="sk-ant-…"
                                             aria-label="Anthropic API key"
-                                            className="h-9 text-base"
+                                            size="lg"
                                             autoComplete="off"
                                             autoFocus
                                         />
@@ -814,11 +814,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     >
                                         <div className="flex gap-1.5">
                                             {keyProviders.length > 1 && (
-                                                <select aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="h-9 rounded-md border border-border bg-background px-2 text-sm">
+                                                <NativeSelect size="lg" aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="shrink-0">
                                                     {keyProviders.map((p) => (
                                                         <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                                                     ))}
-                                                </select>
+                                                </NativeSelect>
                                             )}
                                             <Input
                                                 type="password"
@@ -826,7 +826,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                 onChange={(e) => setLlmKey(e.target.value)}
                                                 placeholder={LLM_PROVIDER_INFO[keyProvider].keyPlaceholder}
                                                 aria-label="API key"
-                                                className="h-9 min-w-0 flex-1 text-base"
+                                                size="lg"
+                                                className="min-w-0 flex-1"
                                                 autoComplete="off"
                                                 autoFocus
                                             />
@@ -872,7 +873,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label="Agent name"
-                                    className="h-9 text-base"
+                                    size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
@@ -997,7 +998,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label={addingBot ? 'Bot name' : 'Agent name'}
-                                    className="h-9 text-base"
+                                    size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
@@ -1020,7 +1021,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder={setup.credential.placeholder}
                                         aria-label={setup.credential.label}
-                                        className="h-9 text-base"
+                                        size="lg"
                                         autoComplete="off"
                                     />
                                     <span className="text-xs text-muted-foreground">{setup.credential.note}</span>
@@ -1094,7 +1095,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label="Agent name"
-                                    className="h-9 text-base"
+                                    size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
@@ -1115,7 +1116,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder="sk-ant-…"
                                         aria-label="Anthropic API key"
-                                        className="h-9 text-base"
+                                        size="lg"
                                         autoComplete="off"
                                     />
                                     <span className="text-xs text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
@@ -1142,7 +1143,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             }}
                                             placeholder={'GH_TOKEN=ghp_…\nONE_PER_LINE=value'}
                                             aria-label="Environment variables"
-                                            className="min-h-20 font-mono text-sm"
+                                            size="sm"
+                                            className="min-h-20 font-mono"
                                             spellCheck={false}
                                         />
                                         <span className="text-xs text-muted-foreground">

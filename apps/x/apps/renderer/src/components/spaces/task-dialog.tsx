@@ -84,10 +84,10 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     <DialogDescription className="sr-only">{`Open a task in ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-                    <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" className="h-10 text-base font-medium" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
+                    <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" size="lg" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
 
                     <Field label="Description" htmlFor="new-task-description">
-                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder="What does done look like?" className="text-base" onChange={(e) => setDescription(e.target.value)} />
+                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder="What does done look like?" onChange={(e) => setDescription(e.target.value)} />
                     </Field>
 
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -100,7 +100,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     </div>
 
                     <Field label="Due" htmlFor="new-task-due">
-                        <Input id="new-task-due" type="date" value={due} className="h-8 w-auto self-start text-base" onChange={(e) => setDue(e.target.value)} />
+                        <Input id="new-task-due" type="date" value={due} size="md" className="w-auto self-start" onChange={(e) => setDue(e.target.value)} />
                     </Field>
 
                     <Field label="Part of">

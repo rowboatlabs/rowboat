@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { ChevronRight, X, Plus } from 'lucide-react'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 
 interface FrontmatterPropertiesProps {
   raw: string | null
@@ -126,8 +127,10 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
                     })}
                   />
                 ) : (
-                  <input
-                    className="frontmatter-input"
+                  <Input
+                    variant="inline"
+                    size="xs"
+                    className={editable ? undefined : 'cursor-default'}
                     value={field.value}
                     readOnly={!editable}
                     onChange={(e) => updateLocalValue(index, e.target.value)}
@@ -158,9 +161,11 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
           {editable && (
             editingNewKey ? (
               <div className="frontmatter-row frontmatter-new-row">
-                <input
+                <Input
                   ref={newKeyRef}
-                  className="frontmatter-input frontmatter-new-key-input"
+                  variant="inline"
+                  size="xs"
+                  className="w-[110px] shrink-0"
                   placeholder="Property name"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -233,8 +238,9 @@ function ArrayField({
         </span>
       ))}
       {editable && (
-        <input
-          className="frontmatter-chip-input"
+        <Input
+          variant="bare"
+          className="w-[60px] text-sm"
           placeholder="Add..."
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ',') {

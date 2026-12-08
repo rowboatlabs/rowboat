@@ -5,6 +5,7 @@ import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { SpacesPage } from '@/components/spaces/page-shell'
 import { FileTree } from '@/components/spaces/files-tab'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -146,11 +147,12 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                 {naming === 'board'
                                     ? <PenTool className="size-4 shrink-0 text-muted-foreground" />
                                     : <ListTodo className="size-4 shrink-0 text-muted-foreground" />}
-                                <input
+                                <Input
                                     autoFocus
                                     key={naming}
                                     placeholder={naming === 'board' ? 'Board name…' : 'Todo list name…'}
-                                    className="h-9 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-border"
+                                    size="lg"
+                                    className="min-w-0 flex-1"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') createNamed(e.currentTarget.value)
                                         else if (e.key === 'Escape') setNaming(null)

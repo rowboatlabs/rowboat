@@ -317,8 +317,25 @@ visibility), and `src/kit.test.ts` fails on a raw `<button>` or a restyle throug
 
 ### Inputs
 
-- **Search field**: the kit's `SearchField`: `muted`, a hairline on hover, paper while you type, a leading magnifier; with `onClear`, an × while there is a query, and Escape clears before it blurs.
-- **Text field**: `muted`, radius 10, h32, px10, placeholder `muted-foreground`. No border at rest; focus = accent ring.
+Every place you type or pick is a kit field, from `@/components/kit/input`,
+`…/textarea` and `…/select` (2026-12-08, "standardised components" in rowboat). A field
+takes its look from its `variant` and `size`; `className` carries layout only, and
+`src/kit.test.ts` fails on a native `<input>`, `<textarea>` or `<select>` (a hidden file
+picker aside, or an `Exception (kit/field): …`) and on a restyle through `className`.
+
+- **The look**: recessed at rest (`muted`, no border), a hairline (`input`) on hover, and
+  paper with a `ring` border while you type; `destructive` border when `aria-invalid`.
+  Input, Textarea, NativeSelect, the Select trigger and the search field all wear it.
+- **Sizes** match the buttons: `xs` 24 / `sm` 28 / `md` 32 (default) / `lg` 36, at 13 /
+  13 / 15 / 15px. A field and a button of a size sit flush.
+- **Variants**: `default`; `inline` for a name or title edited in place (it reads as the
+  text until hovered or focused, and keeps the text's size); `bare` inside a frame that
+  draws the field (the chips of a To line, a composer).
+- **Checkbox, Radio, Slider**: the platform's own controls, 16px, in the `primary` accent,
+  with the focus ring. The theme sets `color-scheme`, so they (and select menus and
+  scrollbars) draw dark in the dark theme.
+- **Search field**: the kit's `SearchField`, the field's look with a leading magnifier;
+  with `onClear`, an × while there is a query, and Escape clears before it blurs.
 - **Toggle**: 40×24 track. Off: `input`. On: `link`. Knob white 20px, 180ms.
 - **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
 - **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")

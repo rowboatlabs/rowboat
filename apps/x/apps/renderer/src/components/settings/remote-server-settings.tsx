@@ -119,13 +119,15 @@ export function RemoteServerSettings({ dialogOpen }: { dialogOpen: boolean }) {
           placeholder="http://100.x.y.z:3220"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="font-mono text-sm"
+          size="md"
+          className="font-mono"
         />
         <Input
           placeholder="Access code"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          className="font-mono text-sm"
+          size="md"
+          className="font-mono"
         />
       </div>
       <Button size="sm" disabled={busy || !url.trim() || !token.trim()} onClick={handleConnect}>

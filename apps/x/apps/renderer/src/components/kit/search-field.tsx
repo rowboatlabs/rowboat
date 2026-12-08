@@ -35,8 +35,8 @@ export function SearchField({ value, size = 'md', onClear, trailing, className, 
     return (
         <label
             className={cn(
-                'flex w-full min-w-0 items-center rounded-md border border-transparent bg-muted text-muted-foreground transition-colors',
-                'hover:border-input focus-within:border-foreground/25 focus-within:bg-background',
+                'flex w-full min-w-0 items-center rounded-md border border-transparent bg-field text-muted-foreground transition-colors',
+                'hover:border-input focus-within:border-ring focus-within:bg-background',
                 size === 'sm' ? 'h-7 gap-1.5 px-2 text-sm' : 'h-8 gap-2 px-2.5 text-base',
                 className,
             )}

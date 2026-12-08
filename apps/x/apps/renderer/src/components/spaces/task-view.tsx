@@ -181,16 +181,16 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                 <div className={cn('min-h-0 overflow-y-auto @[940px]:max-h-none @[940px]:flex-1', task.threadRoot ? 'max-h-[55%] shrink-0 @[940px]:shrink' : 'flex-1')}>
                     <div className="mx-auto w-full max-w-3xl px-6 py-5">
                         {writable ? (
-                            <input aria-label="Title" value={title ?? task.title} maxLength={200}
+                            <Input variant="inline" size="lg" aria-label="Title" value={title ?? task.title} maxLength={200}
                                 onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(null); e.currentTarget.blur() } }}
-                                className={cn('-mx-1.5 w-[calc(100%+0.75rem)] rounded-md bg-transparent px-1.5 py-0.5 text-2xl font-semibold leading-tight tracking-tight outline-none hover:bg-accent/50 focus:bg-accent/50', task.status === 'cancelled' && 'line-through', !live && 'text-muted-foreground')} />
+                                className={cn('-mx-3 w-[calc(100%+1.5rem)] text-2xl font-semibold leading-tight tracking-tight', task.status === 'cancelled' && 'line-through', !live && 'text-muted-foreground')} />
                         ) : <h2 className={cn('text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', !live && 'text-muted-foreground')}>{task.title}</h2>}
 
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                             {writable ? (
                                 <Select value={task.status} onValueChange={(status) => moves.moveTo(task, status as spaces.TaskStatus)}>
-                                    <SelectTrigger aria-label="Status" className="h-8 w-auto gap-2 text-sm font-medium">
+                                    <SelectTrigger aria-label="Status" size="md" className="w-auto">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -262,7 +262,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             <Field label="Due">
                                 {writable
                                     ? <span className="flex items-center gap-1">
-                                        <Input type="date" aria-label="Due" value={task.due ?? ''} className="h-8 w-auto text-sm" onChange={(e) => void write({ due: e.target.value || null })} />
+                                        <Input type="date" aria-label="Due" value={task.due ?? ''} size="md" className="w-auto" onChange={(e) => void write({ due: e.target.value || null })} />
                                         {task.due && <IconButton size="lg" label="Clear the due date" onClick={() => void write({ due: null })}><X className="size-3.5" /></IconButton>}
                                     </span>
                                     : <span className="inline-block pt-1.5 text-sm">{task.due ? day(`${task.due}T12:00:00`) : 'No due date'}</span>}
@@ -285,7 +285,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             ? <Button variant="ghost" size="xs" onClick={() => setDescribing(task.description ?? '')}><Pencil className="size-3" />Edit</Button> : undefined}>
                             {describing !== null ? (
                                 <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void saveDescription() }}>
-                                    <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" className="text-base" onChange={(e) => setDescribing(e.target.value)} />
+                                    <Textarea autoFocus aria-label="Description" value={describing} rows={5} maxLength={10000} placeholder="What does done look like?" onChange={(e) => setDescribing(e.target.value)} />
                                     <div className="flex gap-2">
                                         <Button type="submit" size="sm" disabled={saving}>Save</Button>
                                         <Button type="button" variant="ghost" size="sm" onClick={() => setDescribing(null)}>Cancel</Button>
@@ -323,8 +323,8 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                             )}
                             {output && (
                                 <form className="mt-1.5 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void addOutput() }}>
-                                    <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" className="h-8 w-44 text-sm" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
-                                    <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" className="h-8 min-w-48 flex-1 text-sm" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
+                                    <Input autoFocus aria-label="Output title" value={output.title} maxLength={200} placeholder="Title" size="md" className="w-44" onChange={(e) => setOutput({ ...output, title: e.target.value })} />
+                                    <Input aria-label="Output link" type="url" value={output.url} maxLength={2000} placeholder="https://…" size="md" className="min-w-48 flex-1" onChange={(e) => setOutput({ ...output, url: e.target.value })} />
                                     <Button type="submit" size="sm" disabled={!output.url.trim() || saving}>Add</Button>
                                     <Button type="button" variant="ghost" size="sm" onClick={() => setOutput(null)}>Cancel</Button>
                                 </form>

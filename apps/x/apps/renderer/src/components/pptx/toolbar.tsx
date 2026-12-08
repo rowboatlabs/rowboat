@@ -302,8 +302,8 @@ interface ColorSwatchProps {
   onChange: (hex: string) => void
 }
 
-/** The toolbar's colour control: a glyph over a colour bar, backed by an
- * `<input type="color">` filling the whole hit area. */
+/** The toolbar's colour control: a glyph over a colour bar, backed by a
+ * native colour input filling the whole hit area. */
 function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchProps) {
   return (
     <Tooltip>
@@ -318,6 +318,7 @@ function ColorSwatch({ label, glyph, value, disabled, onChange }: ColorSwatchPro
             className="absolute bottom-1 h-1 w-4 rounded-sm ring-1 ring-input"
             style={{ backgroundColor: value }}
           />
+          {/* Exception (kit/field): a colour well, invisible over the glyph and colour bar that draw it. */}
           <input
             type="color"
             aria-label={label}

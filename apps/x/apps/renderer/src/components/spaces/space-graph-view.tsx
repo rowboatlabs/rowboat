@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Checkbox, Slider } from '@/components/kit/input'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
@@ -114,19 +115,19 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
         <aside aria-label="Graph options" className="w-56 shrink-0 space-y-5 overflow-y-auto border-r border-border p-4">
             <fieldset><legend className="mb-2 text-sm font-medium text-muted-foreground">Show</legend>
                 {ENTITY_TYPES.map((type) => <label key={type} className="flex cursor-pointer items-center gap-2 py-0.5">
-                    <input type="checkbox" className="size-3.5 accent-primary" checked={settings.types.has(type)} onChange={() => set({ types: toggle(settings.types, type) })} />
+                    <Checkbox checked={settings.types.has(type)} onChange={() => set({ types: toggle(settings.types, type) })} />
                     <Dot type={type} />{TYPE_LABEL[type]}</label>)}
-                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.threadsAsNodes} onChange={(e) => set({ threadsAsNodes: e.target.checked })} />Draw threads as nodes</label>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.threadsAsNodes} onChange={(e) => set({ threadsAsNodes: e.target.checked })} />Draw threads as nodes</label>
             </fieldset>
             <div><label htmlFor="graph-half-life" className="text-sm font-medium text-muted-foreground">Half-life: {settings.halfLifeDays === Infinity ? 'nothing fades' : `${settings.halfLifeDays} days`}</label>
-                <input id="graph-half-life" type="range" className="mt-1 w-full accent-primary" min={0} max={GRAPH_HALF_LIVES.length - 1} step={1} value={Math.max(0, GRAPH_HALF_LIVES.indexOf(settings.halfLifeDays))}
+                <Slider id="graph-half-life" className="mt-1" min={0} max={GRAPH_HALF_LIVES.length - 1} step={1} value={Math.max(0, GRAPH_HALF_LIVES.indexOf(settings.halfLifeDays))}
                     onChange={(e) => set({ halfLifeDays: GRAPH_HALF_LIVES[Number(e.target.value)] ?? 60 })} />
                 <p className="mt-1 text-sm text-muted-foreground">How fast old activity stops counting.</p></div>
             <div><label htmlFor="graph-keep" className="text-sm font-medium text-muted-foreground">Keep the strongest {settings.keep}% of edges</label>
-                <input id="graph-keep" type="range" className="mt-1 w-full accent-primary" min={5} max={100} step={5} value={settings.keep} onChange={(e) => set({ keep: Number(e.target.value) })} />
+                <Slider id="graph-keep" className="mt-1" min={5} max={100} step={5} value={settings.keep} onChange={(e) => set({ keep: Number(e.target.value) })} />
                 <p className="mt-1 text-sm text-muted-foreground">Pruning only hides. Nothing is deleted.</p>
-                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.importance} onChange={(e) => set({ importance: e.target.checked })} />Important threads count more</label>
-                <label className="flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.floor} onChange={(e) => set({ floor: e.target.checked })} />Never prune decision threads</label>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.importance} onChange={(e) => set({ importance: e.target.checked })} />Important threads count more</label>
+                <label className="flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.floor} onChange={(e) => set({ floor: e.target.checked })} />Never prune decision threads</label>
             </div>
             <fieldset><legend className="mb-2 text-sm font-medium text-muted-foreground">Threads in the graph</legend>
                 <div className="flex flex-wrap gap-1">{GRAPH_KINDS.map((kind) => <Button key={kind} type="button" aria-pressed={settings.kinds.has(kind)} onClick={() => set({ kinds: toggle(settings.kinds, kind) })}

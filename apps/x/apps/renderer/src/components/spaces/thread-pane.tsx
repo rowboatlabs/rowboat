@@ -12,6 +12,7 @@ import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -1113,7 +1114,9 @@ export function ThreadPane({
                 )}
                 <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
-                        <input
+                        <Input
+                            variant="inline"
+                            size="sm"
                             autoFocus
                             value={editingTitle}
                             onChange={(e) => setEditingTitle(e.target.value)}
@@ -1123,7 +1126,7 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-72 min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-base text-foreground outline-none"
+                            className="w-72 min-w-0 text-base"
                         />
                     ) : (
                         <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>

@@ -20,6 +20,7 @@ import { formatFeedTime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 
 // Huddles phase 3 (2026-11-24, docs/huddles.md): the message that handed a
 // huddle's tasks to the agent, as what came of it. Since 2026-12-01 it stands
@@ -265,14 +266,15 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
             <span className="grid size-[22px] shrink-0 place-items-center text-muted-foreground" aria-hidden="true">
                 {posting ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" strokeWidth={2.2} />}
             </span>
-            <input
+            <Input
+                variant="bare"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={posting}
                 maxLength={200}
                 placeholder="Add a task"
                 aria-label={`Add a task for ${agent.name}`}
-                className="min-w-0 flex-1 bg-transparent py-2 text-base leading-5 outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 self-stretch text-base"
             />
             {title.trim() && (
                 <>

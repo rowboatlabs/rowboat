@@ -33,7 +33,7 @@ import {
   CloudDownloadIcon,
   LoaderIcon,
   UploadCloudIcon,
-  Radio,
+  RadioIcon,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -489,7 +489,7 @@ export function EditorToolbar({
           className={liveState.variant === 'running' ? 'ml-auto animate-pulse' : 'ml-auto'}
         >
           {/* A failed run shows on the icon; the button keeps the toolbar's look (2026-12-08, kit buttons). */}
-          <Radio className={liveState.variant === 'error' ? 'text-warning' : undefined} />
+          <RadioIcon className={liveState.variant === 'error' ? 'text-warning' : undefined} />
           <span className="truncate max-w-[160px]">{liveState.label}</span>
         </Button>
       )}

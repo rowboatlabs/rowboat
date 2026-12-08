@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/kit/dialog"
 import { Button } from "@/components/kit/button"
+import { Checkbox } from "@/components/kit/input"
 import { providerDisplayNames, type ModelSelection } from "@/components/model-selector"
 import { TASK_SLOTS } from "@/components/settings/task-slots"
 
@@ -159,10 +160,8 @@ export function ModelRecommendationUpdateModal({
           {taskRows.length > 0 && (
             <div className="space-y-2">
               <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label="Background tasks"
-                  className="size-4 shrink-0 cursor-pointer accent-link"
                   checked={tasksChecked === taskRows.length}
                   ref={(el) => {
                     if (el) el.indeterminate = tasksChecked > 0 && tasksChecked < taskRows.length
@@ -240,11 +239,10 @@ function RowLine({
 }) {
   return (
     <label htmlFor={id} className="flex items-start gap-2.5 cursor-pointer">
-      <input
+      <Checkbox
         id={id}
-        type="checkbox"
         aria-label={label}
-        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-link"
+        className="mt-[3px]"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}

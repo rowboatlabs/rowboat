@@ -5,6 +5,7 @@ import { Loader2, Calendar } from "lucide-react"
 import { FirefliesIcon, GoogleIcon, OutlookIcon, SlackIcon } from "@/components/onboarding/provider-icons"
 import { Button, TextButton } from "@/components/kit/button"
 import { Switch } from "@/components/kit/switch"
+import { Checkbox } from "@/components/kit/input"
 import { Textarea } from "@/components/kit/textarea"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
@@ -351,7 +352,8 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                           value={c.slackCurlValue}
                           onChange={(event) => c.setSlackCurlValue(event.target.value)}
                           placeholder="curl 'https://your-team.slack.com/api/...' -H 'Cookie: d=xoxd-...' ..."
-                          className="min-h-20 text-xs font-mono"
+                          size="sm"
+                          className="min-h-20 font-mono"
                           disabled={c.slackCurlSubmitting}
                         />
                         <Button
@@ -370,8 +372,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                   <>
                     {c.slackAvailableWorkspaces.map(workspace => (
                       <label key={workspace.url} className="flex items-center gap-2 text-base cursor-pointer">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={c.slackSelectedUrls.has(workspace.url)}
                           onChange={(event) => {
                             c.setSlackSelectedUrls(prev => {
@@ -381,7 +382,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                               return next
                             })
                           }}
-                          className="rounded-xs border-border"
                         />
                         <span className="truncate">{workspace.name}</span>
                       </label>
@@ -430,7 +430,8 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                   value={c.slackKnowledgeChannels}
                   onChange={(event) => c.setSlackKnowledgeChannels(event.target.value)}
                   placeholder={c.slackWorkspaces.length > 1 ? "https://team.slack.com #engineering" : "#engineering"}
-                  className="min-h-20 text-sm"
+                  size="sm"
+                  className="min-h-20"
                   disabled={!c.slackKnowledgeEnabled || c.slackKnowledgeSaving}
                 />
                 <div className="flex items-center justify-between gap-2">

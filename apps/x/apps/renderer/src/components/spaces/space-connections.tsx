@@ -8,7 +8,7 @@ import {
 } from '@/components/kit/alert-dialog'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input, NativeSelect, Radio } from '@/components/kit/input'
 import { Switch } from '@/components/kit/switch'
 import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSpaceConnections, useSpaceConnections } from '@/hooks/use-space-connections'
@@ -505,7 +505,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                         return (
                             <div key={option} className="flex items-start gap-2">
                                 {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
-                                <input id={optionId} type="radio" name={`${id}-agents`} className="mt-0.5 size-4 accent-primary" checked={access === option}
+                                <Radio id={optionId} name={`${id}-agents`} className="mt-0.5" checked={access === option}
                                     disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
                                 <div className="min-w-0 max-w-xl">
                                     <label htmlFor={optionId} className="text-base font-medium">{agentAccessLabel(option)}</label>
@@ -549,7 +549,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                             return (
                                 <li key={type.slug}>
                                     <div className="flex items-start gap-2">
-                                        <input id={checkId} type="checkbox" className="mt-0.5 size-4 accent-primary" checked={mine.length > 0} disabled={saving}
+                                        <Checkbox id={checkId} className="mt-0.5" checked={mine.length > 0} disabled={saving}
                                             aria-describedby={type.description ? `${checkId}-about` : undefined} onChange={(e) => toggle(type, e.target.checked)} />
                                         <div className="min-w-0">
                                             <label htmlFor={checkId} className="text-base font-medium">{type.name}</label>
@@ -616,7 +616,7 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                     <div key={field.key} className="min-w-0">
                         {field.kind === 'boolean' ? (
                             <label htmlFor={inputId} className="flex items-center gap-2 text-sm font-medium">
-                                <input id={inputId} type="checkbox" className="size-4 accent-primary" checked={value === true} disabled={disabled} aria-describedby={described} onChange={(e) => onChange(field.key, e.target.checked)} />
+                                <Checkbox id={inputId} checked={value === true} disabled={disabled} aria-describedby={described} onChange={(e) => onChange(field.key, e.target.checked)} />
                                 {field.label}
                             </label>
                         ) : (
@@ -624,11 +624,11 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                                 {/* "required" is the input's own state for a screen reader; the words are for the eye. */}
                                 <label htmlFor={inputId} className="mb-1 block text-sm font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
                                 {field.kind === 'enum' ? (
-                                    <select id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
-                                        className="h-8 w-full rounded-lg border border-transparent bg-muted px-2 text-base disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
+                                    <NativeSelect id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
+                                        size="md" className="w-full" onChange={(e) => onChange(field.key, e.target.value)}>
                                         <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
                                         {(field.options ?? []).map((option, index) => <option key={index} value={String(index)}>{typeof option === 'string' ? option : JSON.stringify(option)}</option>)}
-                                    </select>
+                                    </NativeSelect>
                                 ) : (
                                     // A number is typed as text and checked here: a number input would hide what was typed wrong, and with it the reason Save is blocked.
                                     <Input id={inputId} value={text} inputMode={field.kind === 'number' ? 'decimal' : undefined} disabled={disabled} aria-required={field.required || undefined}

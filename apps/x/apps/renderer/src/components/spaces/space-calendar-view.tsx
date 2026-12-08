@@ -359,7 +359,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                         ) : writable && !shown.deletedAt ? (
                             // No thread yet: the first update starts it, with the event's card as its first message.
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
-                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" className="h-8 text-base" onChange={(e) => setUpdate(e.target.value)} />
+                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" size="md" onChange={(e) => setUpdate(e.target.value)} />
                                 <IconButton type="submit" variant="default" size="lg" className="shrink-0" label="Post" disabled={!update.trim() || posting}>
                                     {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                                 </IconButton>

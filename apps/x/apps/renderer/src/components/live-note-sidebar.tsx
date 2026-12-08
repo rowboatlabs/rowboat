@@ -9,7 +9,7 @@ import { Input } from '@/components/kit/input'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import {
   Play, Square, Loader2, Sparkles,
-  AlertCircle, Plus, X, Check, Pencil, Radio, Repeat, Clock, Zap,
+  AlertCircle, Plus, X, Check, Pencil, RadioIcon, Repeat, Clock, Zap,
   ChevronDown, ChevronRight,
 } from 'lucide-react'
 import { LiveNoteSchema, type LiveNote, type Triggers } from '@x/shared/dist/live-note.js'
@@ -273,7 +273,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
     return (
       <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
         <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
-          <Radio className="size-4 shrink-0 text-muted-foreground" />
+          <RadioIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-base font-semibold">{noteTitle}</span>
           <span className="ml-auto" />
           <IconButton
@@ -290,7 +290,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           </div>
         )}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-          <Radio className="size-8 text-muted-foreground/40" />
+          <RadioIcon className="size-8 text-muted-foreground/40" />
           <div className="text-base font-medium text-foreground">This note is passive</div>
           <div className="text-sm text-muted-foreground max-w-[260px]">
             Make it live to have an agent keep its body up to date — describe what you want it to track and how often.
@@ -308,7 +308,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
     <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
       {/* Header */}
       <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
-        <Radio
+        <RadioIcon
           className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
         <span className="truncate text-base font-semibold">{noteTitle}</span>
@@ -527,15 +527,16 @@ function ObjectiveTab({
 
   if (editing) {
     return (
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden px-4 py-4">
         <Textarea
           ref={textareaRef}
+          variant="bare"
           value={draft.objective}
           onChange={(e) => setDraft({ ...draft, objective: e.target.value })}
           onKeyDown={onKeyDown}
           spellCheck
           placeholder="Keep this note updated with…"
-          className="flex-1 resize-none rounded-none border-0 border-transparent bg-transparent px-4 py-4 font-mono text-sm leading-relaxed shadow-none focus-visible:ring-0"
+          className="flex-1 resize-none font-mono text-sm leading-relaxed"
         />
       </div>
     )
@@ -780,7 +781,8 @@ function TriggersEditor({
                 value={triggers.cronExpr ?? ''}
                 onChange={(e) => updateTriggers({ cronExpr: e.target.value })}
                 placeholder="0 * * * *"
-                className="h-7 max-w-[160px] font-mono text-sm"
+                size="sm"
+                className="max-w-[160px] font-mono"
               />
               <IconButton
                 type="button"
@@ -824,7 +826,9 @@ function TriggersEditor({
                     updateTriggers({ windows: next })
                   }}
                   placeholder="09:00"
-                  className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
+                  aria-invalid={!HH_MM.test(w.startTime)}
+                  size="sm"
+                  className="w-20 font-mono"
                 />
                 <span className="text-sm text-muted-foreground">–</span>
                 <Input
@@ -835,7 +839,9 @@ function TriggersEditor({
                     updateTriggers({ windows: next })
                   }}
                   placeholder="12:00"
-                  className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
+                  aria-invalid={!HH_MM.test(w.endTime)}
+                  size="sm"
+                  className="w-20 font-mono"
                 />
                 <IconButton
                   type="button"
@@ -888,7 +894,7 @@ function TriggersEditor({
                 rows={5}
                 autoFocus
                 placeholder="Emails or calendar events about…"
-                className="text-sm"
+                size="sm"
               />
               <div className="flex items-center gap-2">
                 <Button

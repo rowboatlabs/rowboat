@@ -74,7 +74,8 @@ export function InviteCodeClaim() {
             if (e.key === "Enter") submit()
           }}
           placeholder="ABC-DEF-GHJ"
-          className="h-8 font-mono text-base uppercase"
+          size="md"
+          className="font-mono uppercase"
           maxLength={16}
         />
         <Button size="sm" onClick={submit} disabled={!code.trim() || submitting}>

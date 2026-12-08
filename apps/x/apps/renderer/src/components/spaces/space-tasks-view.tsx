@@ -152,7 +152,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
                 <div className="min-w-0 flex-1" />
                 <Select value={assignee} onValueChange={(value) => setAssignee(value)}>
-                    <SelectTrigger aria-label="Assignee" className="h-8 w-auto min-w-36 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Assignee" size="md" className="w-auto min-w-36"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Everyone</SelectItem>
                         {selfMemberId && <SelectItem value={selfMemberId}>Assigned to me</SelectItem>}

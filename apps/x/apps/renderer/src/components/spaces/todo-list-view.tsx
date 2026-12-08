@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Checkbox, Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -373,11 +375,13 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
         >
             <div className={cn('group/section flex items-center gap-2', board ? 'px-1.5 pb-1.5' : 'border-b border-border pb-1.5 mb-1')}>
                 {renaming ? (
-                    <input
+                    <Input
+                        variant="inline"
+                        size="sm"
                         autoFocus
                         defaultValue={section.title}
                         aria-label="Section name"
-                        className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-base font-semibold outline-none"
+                        className="min-w-0 flex-1 text-base font-semibold"
                         onKeyDown={commitKeys}
                         onBlur={(e) => (e.currentTarget.dataset.cancel ? setRenaming(false) : commitRename(e.currentTarget.value))}
                     />
@@ -450,11 +454,12 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 {items.length === 0 && !adding && <p className={cn('px-2 py-1.5 text-sm text-muted-foreground', board && 'rounded-md border border-dashed border-border py-4 text-center')}>No items yet</p>}
             </div>
             {writable && (adding ? (
-                <input
+                <Input
                     autoFocus
                     placeholder="New item… (Enter to add, Esc to stop)"
                     aria-label="New item"
-                    className="mt-1 h-8 rounded-md border border-border bg-background px-2 text-base outline-none"
+                    size="md"
+                    className="mt-1"
                     onKeyDown={(e) => {
                         if (e.key === 'Enter' && e.currentTarget.value.trim()) {
                             onApply(addItem(ref, e.currentTarget.value))
@@ -510,13 +515,12 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
         if (value.trim() !== details) onApply((ref) => updateItem(ref, { details: value }))
     }
     const toggle = (
-        <input
-            type="checkbox"
+        <Checkbox
             checked={item.done}
             disabled={!writable}
             aria-label={item.done ? `Mark "${item.text}" not done` : `Mark "${item.text}" done`}
             onChange={(e) => onApply((ref) => updateItem(ref, { done: e.target.checked }))}
-            className="mt-1 size-4 shrink-0 cursor-pointer accent-primary"
+            className="mt-1"
         />
     )
     const assign = (
@@ -633,11 +637,13 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                 {toggle}
                 <div className="ml-1 min-w-0 flex-1">
                     {editing ? (
-                        <input
+                        <Input
+                            variant="inline"
+                            size="sm"
                             autoFocus
                             defaultValue={item.text}
                             aria-label="Item text"
-                            className="h-7 w-full rounded-md border border-border bg-background px-2 text-base outline-none"
+                            className="text-base"
                             onKeyDown={commitKeys}
                             onBlur={(e) => (e.currentTarget.dataset.cancel ? setEditing(false) : commit(e.currentTarget.value))}
                         />
@@ -674,13 +680,14 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
 /** Markdown details: blur or ⌘/Ctrl+Enter saves, Escape cancels. */
 function DetailsEditor({ details, onCommit, onCancel }: { details: string; onCommit: (value: string) => void; onCancel: () => void }) {
     return (
-        <textarea
+        <Textarea
+            variant="inline"
             autoFocus
             defaultValue={details}
             rows={Math.min(12, Math.max(3, details.split('\n').length + 1))}
             placeholder="Details, in markdown… (⌘/Ctrl+Enter to save, Esc to cancel)"
             aria-label="Item details"
-            className="mt-1 block w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-base outline-none"
+            className="mt-1 resize-y"
             onKeyDown={(e) => {
                 if (e.key === 'Escape') e.currentTarget.dataset.cancel = '1'
                 if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) e.currentTarget.blur()
@@ -724,21 +731,22 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
             >
                 <DialogHeader className="gap-1.5 pr-6">
                     <div className="flex items-start gap-3">
-                        <input
-                            type="checkbox"
+                        <Checkbox
                             checked={item.done}
                             disabled={!writable}
                             aria-label={item.done ? `Mark "${item.text}" not done` : `Mark "${item.text}" done`}
                             onChange={(e) => onApply((ref) => updateItem(ref, { done: e.target.checked }))}
-                            className="mt-1.5 size-4 shrink-0 cursor-pointer accent-primary"
+                            className="mt-1.5"
                         />
                         <DialogTitle className={cn('min-w-0 flex-1 text-xl leading-7', !writable && 'break-words')}>
                             {writable ? (
-                                <input
+                                <Input
                                     key={item.text}
+                                    variant="inline"
+                                    size="lg"
                                     defaultValue={item.text}
                                     aria-label="Item text"
-                                    className="w-full rounded-md border border-transparent bg-transparent px-1.5 -mx-1.5 outline-none hover:border-border focus:border-border"
+                                    className="-mx-3 text-xl"
                                     onKeyDown={commitKeys}
                                     onBlur={(e) => {
                                         if (e.currentTarget.dataset.cancel) {
@@ -910,11 +918,11 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
         if (value.trim()) onAdd(value)
     }
     return (
-        <input
+        <Input
             autoFocus
             placeholder="Section name…"
             aria-label="Section name"
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-base outline-none"
+            size="lg"
             onKeyDown={commitKeys}
             onBlur={(e) => (e.currentTarget.dataset.cancel ? setAdding(false) : commit(e.currentTarget.value))}
         />

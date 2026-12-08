@@ -202,7 +202,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     <DialogDescription className="sr-only">{editing ? 'Change this calendar event.' : `Add an event to the calendar of ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (canSave) void run('save', () => onSave(draft)) }}>
-                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" className="h-10 text-base font-medium" onChange={(e) => set({ title: e.target.value })} />
+                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" size="lg" onChange={(e) => set({ title: e.target.value })} />
 
                     <div className="flex flex-col gap-2">
                         {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
@@ -210,8 +210,8 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             that begins at a time, and an end is added only when the length is real. */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
                             <span className="pr-1 text-base text-muted-foreground">Starts</span>
-                            <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => setStartDate(e.target.value)} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ startTime: e.target.value })} />}
+                            <Input type="date" aria-label="Start date" value={draft.startDate} size="md" className="w-auto" onChange={(e) => setStartDate(e.target.value)} />
+                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} size="md" className="w-auto" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
                                 <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={addEnd}>
                                     <Plus />Add end time
@@ -219,8 +219,8 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             )}
                             {showEnd && <>
                                 <span className="pr-1 text-base text-muted-foreground">Ends</span>
-                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => set({ endDate: e.target.value })} />
-                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ endTime: e.target.value })} />}
+                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
                                     <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
@@ -233,7 +233,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                                 <Switch checked={draft.allDay} onCheckedChange={(allDay) => set({ allDay })} />All day
                             </label>
                             <Select value={draft.repeat} onValueChange={(repeat) => set({ repeat: repeat as RepeatChoice })}>
-                                <SelectTrigger aria-label="Repeat" className="h-8 w-auto min-w-44 text-base"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label="Repeat" size="md" className="w-auto min-w-44"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {repeatLabels(draft.startDate).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                                 </SelectContent>
@@ -241,7 +241,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             {draft.repeat !== 'none' && (
                                 <label className="flex items-center gap-2 text-base text-muted-foreground">
                                     until
-                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} className="h-8 w-auto text-base text-foreground" onChange={(e) => set({ until: e.target.value })} />
+                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ until: e.target.value })} />
                                 </label>
                             )}
                         </div>
@@ -253,7 +253,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                     </Field>
 
                     <Field label="Description" htmlFor="calendar-event-description">
-                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" className="text-base" onChange={(e) => set({ description: e.target.value })} />
+                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" onChange={(e) => set({ description: e.target.value })} />
                     </Field>
 
                     {(error ?? (!times.ok && draft.title.trim() ? times.problem : null)) && (

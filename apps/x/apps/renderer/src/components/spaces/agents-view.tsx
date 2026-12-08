@@ -283,6 +283,8 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
             <div className="mt-5 min-w-0">
                 {renaming ? (
                     <Input
+                        variant="inline"
+                        size="sm"
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
                         onBlur={() => void saveRename()}
@@ -293,7 +295,7 @@ function AgentCard({ orgId, agent, owner, spaceNames, isAdmin, onOpenSettings }:
                         aria-label="Agent name"
                         maxLength={128}
                         autoFocus
-                        className="relative z-10 -mx-2 h-7 px-2 text-base font-medium"
+                        className="relative z-10 -mx-2 text-base font-medium"
                     />
                 ) : (
                     <div className="truncate text-base font-medium" title={shownName}>{shownName}</div>

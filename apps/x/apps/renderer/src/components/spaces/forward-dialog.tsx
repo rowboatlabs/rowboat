@@ -144,7 +144,6 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="Add a note (optional)"
                     rows={2}
-                    className="text-base"
                 />
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
