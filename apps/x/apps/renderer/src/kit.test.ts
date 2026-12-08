@@ -25,7 +25,7 @@ function tagAttrs(text: string, start: number): string {
             const close = text[i + 1] === '/' ? text.indexOf('\n', i) : text.indexOf('*/', i + 2) + 1
             if (close <= 0) break
             i = close
-        } else if (c === '"' || c === "'" || c === '`') {
+        } else if ((c === '"' || c === "'" || c === '`') && opensString(text, i)) {
             const close = text.indexOf(c, i + 1)
             if (close < 0) break
             i = close
@@ -34,6 +34,43 @@ function tagAttrs(text: string, start: number): string {
         else if (c === '>' && depth === 0 && text[i - 1] !== '=') return text.slice(start, i)
     }
     return text.slice(start)
+}
+
+// A quote opens a string unless it follows a letter or a digit: that is an
+// apostrophe in JSX text ("don't"), which would otherwise throw the brace count.
+function opensString(text: string, i: number): boolean {
+    return !/[A-Za-z0-9]/.test(text[i - 1] ?? '')
+}
+
+// A tag's own className, not one inside a JSX prop (the icon in an `action={<Button>…}`):
+// the first className= at brace depth 0, with its quotes or braces.
+function ownClassName(attrs: string): string {
+    let depth = 0
+    for (let i = 0; i < attrs.length; i++) {
+        const c = attrs[i]
+        if ((c === '"' || c === "'" || c === '`') && opensString(attrs, i)) {
+            const close = attrs.indexOf(c, i + 1)
+            if (close < 0) break
+            i = close
+        } else if (c === '{') depth++
+        else if (c === '}') depth--
+        else if (depth === 0 && attrs.startsWith('className=', i) && /\s/.test(attrs[i - 1] ?? '')) {
+            const start = i + 'className='.length
+            if (attrs[start] === '"') return attrs.slice(start, attrs.indexOf('"', start + 1) + 1)
+            let d = 0
+            for (let j = start; j < attrs.length; j++) {
+                const ch = attrs[j]
+                if ((ch === '"' || ch === "'" || ch === '`') && d > 0 && opensString(attrs, j)) {
+                    const close = attrs.indexOf(ch, j + 1)
+                    if (close < 0) return ''
+                    j = close
+                } else if (ch === '{') d++
+                else if (ch === '}' && --d === 0) return attrs.slice(start, j + 1)
+            }
+            return ''
+        }
+    }
+    return ''
 }
 
 function sources(dir: string): string[] {
@@ -100,7 +137,7 @@ describe('the kit', () => {
                         if (!lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) out.push(`${file}:${line}  a Pressable without an "Exception: why" comment just above it`)
                         continue
                     }
-                    const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs!)?.[1] ?? ''
+                    const cls = ownClassName(attrs!)
                     const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
                     for (const c of literals.split(/\s+/).filter(Boolean)) {
                         const u = utility(c)
@@ -146,7 +183,7 @@ describe('the kit', () => {
                     const attrs = tagAttrs(text, m.index!)
                     const line = at(m.index!)
                     const textFree = /\bvariant=["{']*(?:inline|bare)\b/.test(attrs!)
-                    const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs!)?.[1] ?? ''
+                    const cls = ownClassName(attrs!)
                     const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
                     for (const c of literals.split(/\s+/).filter(Boolean)) {
                         const u = utility(c)
@@ -170,7 +207,7 @@ describe('the kit', () => {
         const PADDING = /^p[xytrbl]?-/
         const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, '')
         const classes = (attrs: string) => {
-            const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs)?.[1] ?? ''
+            const cls = ownClassName(attrs)
             return [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].flatMap((l) => l[2]!.split(/\s+/)).filter(Boolean).map(utility)
         }
         const has = (list: string[], re: RegExp) => list.some((c) => re.test(c))
@@ -209,6 +246,53 @@ describe('the kit', () => {
                     const card = has(list, /^rounded-(?:md|lg|xl|2xl)$/) && ((list.includes('border') && !list.includes('border-0') && !list.includes('border-none') && has(list, /^p[xy]?-[\d.]+$/)) || (has(list, /^shadow-(?:md|lg|xl|2xl)$/) && has(list, /^bg-(?:popover|background|raised|card)/)))
                     if (badge) out.push(`${file}:${line}  a badge built by hand (use Badge or Count from @/components/kit/badge)`)
                     else if (card) out.push(`${file}:${line}  a card built by hand (use Card from @/components/kit/card)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // How a page is put together (2026-12-08, "standardised components" in
+    // rowboat): a heading is the kit's PageHeader or SectionTitle, work in
+    // progress the kit's Spinner, and a button's hint its tooltip, never the
+    // browser's title. A heading that is the content (a huddle's title, a
+    // document's own headings) says why in an "Exception" comment above it.
+    it('builds pages from the kit: headings, spinners and hints', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|h-|size-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent)|tracking-|leading-)/
+        const SPINNER_LOOK = /^(?:size-|h-|w-|animate-)/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, '')
+        const classes = (attrs: string) => {
+            const cls = ownClassName(attrs)
+            return [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].flatMap((l) => l[2]!.split(/\s+/)).filter(Boolean).map(utility)
+        }
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                const icons = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]lucide-react['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<(h[123]|[A-Z]\w*)\b/g)) {
+                    const tag = m[1]!
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/^h[123]$/.test(tag)) {
+                        if (!excused(line)) out.push(`${file}:${line}  a <${tag}> written by hand (use PageHeader or SectionTitle from @/components/kit/page)`)
+                    } else if (icons.has(tag) && /^Loader/.test(tag) && classes(attrs).includes('animate-spin')) {
+                        out.push(`${file}:${line}  a spinning ${tag} (use Spinner from @/components/kit/page)`)
+                    } else if (fromKit.has(tag) && /^(?:Button|IconButton|TextButton)$/.test(tag) && /(?:^|\s)title=/.test(attrs)) {
+                        out.push(`${file}:${line}  ${tag} with a native title (use its tooltip prop)`)
+                    } else if (fromKit.has(tag) && /^(?:PageHeader|SectionTitle|EmptyState|Spinner)$/.test(tag)) {
+                        for (const c of classes(attrs)) {
+                            if (tag === 'Spinner' ? SPINNER_LOOK.test(c) : LOOK.test(c)) out.push(`${file}:${line}  ${tag} restyled through className: ${c} (choose a size or variant)`)
+                        }
+                    }
                 }
                 return out
             })

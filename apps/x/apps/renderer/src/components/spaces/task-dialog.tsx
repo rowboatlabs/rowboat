@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -8,6 +8,7 @@ import { Textarea } from '@/components/kit/textarea'
 import { nameIn } from '@/components/spaces/task-actions'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import type { TaskDraft } from '@/lib/spaces-tasks'
+import { Spinner } from '@/components/kit/page'
 
 // Opening a task (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): what is wanted, what done looks like, who it is for, who checks
@@ -117,7 +118,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button type="submit" size="sm" disabled={!canCreate}>
-                            {busy && <Loader2 className="size-3.5 animate-spin" />}Create
+                            {busy && <Spinner size="sm" />}Create
                         </Button>
                     </DialogFooter>
                 </form>

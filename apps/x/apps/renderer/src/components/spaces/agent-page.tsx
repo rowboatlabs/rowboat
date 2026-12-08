@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, Loader2, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
+import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -19,6 +19,7 @@ import { SuperAgentSection } from '@/components/spaces/agent-super'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
 // of tabs down the left, one per job. Overview has its keys and the defaults
@@ -165,7 +166,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             action={
                                 mine && !isLocal && (
                                     <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />} New key
+                                        {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
                                     </Button>
                                 )
                             }
@@ -215,7 +216,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             mine &&
                             !secret && (
                                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />} New key
+                                    {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
                                 </Button>
                             )
                         }
@@ -285,7 +286,7 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
     }
     return (
         <div className="flex flex-col gap-0.5">
-            <h3 className="text-base font-semibold text-foreground">Who can use it</h3>
+            <SectionTitle as="h3" size="sm">Who can use it</SectionTitle>
             <p className="text-sm leading-snug text-muted-foreground">
                 {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
             </p>
@@ -363,7 +364,7 @@ function HostingOverview({ orgId, agent, hosting, canManage, state, onChanged }:
                 {hosting.status === 'ready' && canManage && <MachineBlock orgId={orgId} agentId={agent.id} state={state} />}
                 {hosting.status === 'ready' && canManage && hosting.billed && <SizeBlock orgId={orgId} agentId={agent.id} />}
                 <p role="status" className={`text-xs ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
-                    {moving && <Loader2 className="mr-1 inline size-3 animate-spin align-[-2px]" />}
+                    {moving && <Spinner size="xs" className="mr-1 inline align-[-2px]" />}
                     {hostingLine(hosting)}
                 </p>
             </div>
@@ -456,7 +457,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                 <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" size="md" className="min-w-0 flex-1 basis-48 font-mono" autoComplete="off" autoFocus />
                 <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" size="md" className="w-52 font-mono" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
-                    {busy && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy && <Spinner size="sm" />}
                     Use this key
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setApiKey(''))}>
@@ -728,7 +729,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
                         ))}
                     </NativeSelect>
                     <Button size="sm" disabled={!spaceId || busy} onClick={() => void set()}>
-                        {busy && <Loader2 className="size-3 animate-spin" />}
+                        {busy && <Spinner size="xs" />}
                         {hook ? 'New address' : 'Get address'}
                     </Button>
                     {hook && <ConfirmButton label="Turn alerts off" confirmLabel="Confirm turn off" busy={clearing} onConfirm={() => void clear()} />}
@@ -797,7 +798,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         autoFocus
                     />
                     <Button type="submit" size="sm" disabled={!secret.trim() || saving}>
-                        {saving && <Loader2 className="size-3 animate-spin" />}
+                        {saving && <Spinner size="xs" />}
                         Save
                     </Button>
                     <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(false), setSecret(''), setError(null))}>

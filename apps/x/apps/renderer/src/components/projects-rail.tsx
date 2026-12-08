@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, ChevronRight, CornerDownRight, File, FilePlus, Folder, FolderOpen, FolderPlus, Loader2, MoreHorizontal, Plus, Presentation, Upload } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, ChevronRight, CornerDownRight, File, FilePlus, Folder, FolderOpen, FolderPlus, MoreHorizontal, Plus, Presentation, Upload } from 'lucide-react'
 import { FileListContextMenu } from './file-list-context-menu'
 import { SecondaryRail } from './secondary-rail'
 import { SecondaryRailToggle } from './secondary-rail-toggle'
@@ -13,6 +13,7 @@ import { useProjects, type Project } from '@/hooks/use-projects'
 import { useSessionTitle } from '@/lib/session-title'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 type TreeNode = { path: string; name: string; kind: 'file' | 'dir'; children?: TreeNode[] }
 type Actions = {
@@ -28,7 +29,7 @@ function ChatRow({ chat, selected, onOpen, working }: { working: boolean; chat: 
     const title = useSessionTitle(chat.id)
     return <RowButton onClick={onOpen} title={title ?? chat.title ?? 'New chat'} aria-current={selected ? 'page' : undefined} selected={selected}
         className={cn('flex h-8 items-center gap-2 pl-7 pr-2 text-sm', selected ? 'text-foreground' : 'text-muted-foreground')}>
-        {working ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-label="Working" /> : <CornerDownRight className="size-3.5 shrink-0" />}
+        {working ? <Spinner size="sm" label="Working" /> : <CornerDownRight className="size-3.5 shrink-0" />}
         <span className="truncate">{title ?? chat.title ?? 'New chat'}</span>
     </RowButton>
 }
@@ -154,7 +155,7 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
                                 type="button"
                                 size="sm"
                                 label={expanded.size > 0 ? 'Collapse all project chats' : 'Expand all project chats'}
-                                title={expanded.size > 0 ? 'Collapse all project chats' : 'Expand all project chats'}
+                                tooltip={expanded.size > 0 ? 'Collapse all project chats' : 'Expand all project chats'}
                                 onClick={() => {
                                     if (expanded.size > 0) setCollapsedProjects(new Set(projects.map(item => item.id)))
                                     else { setCollapsedProjects(new Set()); if (projectsCollapsed) toggleProjects() }
@@ -166,14 +167,14 @@ export function ProjectsRail({ tree, selectedPath, selectedFile, selectedChat, p
                         {!projectsCollapsed && <FileListContextMenu onOpenChange={onMenuOpenChange} actions={[
                             { label: 'New project', onSelect: () => { setDialogError(''); setDialog({ kind: 'project', name: '' }) } },
                         ]}><div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-                            {!ready && <Loader2 className="m-3 size-4 animate-spin" />}
+                            {!ready && <Spinner size="md" className="m-3" />}
                             {error && <TextButton variant="destructive" className="m-2 text-sm" onClick={() => void refresh()}>{error} · Retry</TextButton>}
                             {ready && !error && projects.length === 0 && <p className="p-2 text-sm text-muted-foreground">Create a project to organize chats and local files.</p>}
                             {projects.map((item) => <div key={item.id}>
                                 <div className={cn('group/file flex h-8 items-center rounded-xs', project?.id === item.id ? 'bg-accent/60' : 'hover:bg-accent/50')}>
                                     <IconButton label={`${expanded.has(item.id) ? 'Collapse' : 'Expand'} ${item.name}`} aria-expanded={expanded.has(item.id)} size="xs" onClick={() => setCollapsedProjects((prev) => { const next = new Set(prev); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next })}><ChevronRight className={cn('size-3', expanded.has(item.id) && 'rotate-90')} /></IconButton>
                                     <RowButton title={item.name} onClick={() => onSelect(item)} className="flex h-full min-w-0 flex-1 items-center gap-2 text-sm"><Folder className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{item.name}</span></RowButton>
-                                    <IconButton label={`New chat in ${item.name}`} title="New chat" size="sm" onClick={() => void run(() => onNewChat(item))}><Plus /></IconButton>
+                                    <IconButton label={`New chat in ${item.name}`} tooltip="New chat" size="sm" onClick={() => void run(() => onNewChat(item))}><Plus /></IconButton>
                                     {fileMenu({ ...item, kind: 'dir' })}
                                 </div>
                                 {expanded.has(item.id) && <div>{item.chats.map((chat) => <ChatRow key={chat.id} working={processingRunIds.has(chat.id)} chat={chat} selected={selectedChat === chat.id && project?.id === item.id} onOpen={() => onOpenChat(item, chat.id)} />)}{item.chats.length === 0 && <RowButton className="h-8 pl-7 text-sm text-muted-foreground" onClick={() => void run(() => onNewChat(item))}>Start a chat with Rowboat</RowButton>}</div>}

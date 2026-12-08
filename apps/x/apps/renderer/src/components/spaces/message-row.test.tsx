@@ -20,6 +20,7 @@ vi.mock('@/components/spaces/emoji-picker', () => ({
 }))
 
 import { MessageRow } from './message-row'
+import { byHint } from '@/test/hint'
 
 afterEach(cleanup)
 
@@ -49,7 +50,7 @@ describe('conversation message interactions', () => {
         expect(row).toHaveAttribute('tabindex', '0')
         row.focus()
         expect(row).toHaveFocus()
-        expect(screen.getAllByTitle('Add reaction').length).toBeGreaterThan(0)
+        expect(screen.getAllByRole('button', { name: 'Add reaction' }).length).toBeGreaterThan(0)
     })
 
     it('shows a long message\'s summary first, then the full body under it on Show more (2026-10-25)', () => {
@@ -81,7 +82,7 @@ describe('conversation message interactions', () => {
         const reply = { ...message, id: 'reply-1', threadRoot: 'root-1' } as spaces.Message
         const { container } = render(<MessageRow message={reply} memberNames={memberNames} continuation inline timeAside onReplyInThread={vi.fn()} />)
         // Inline there is no thread: the action reads Reply, never Open thread.
-        expect(screen.getByTitle('Reply')).toBeInTheDocument()
+        expect(byHint('Reply')).toBeInTheDocument()
         expect(container.querySelector('.spaces-message-time')).toHaveTextContent(/\d/)
     })
 
@@ -115,7 +116,7 @@ describe('conversation message interactions', () => {
 
     it('keeps unconfirmed messages free of server actions', () => {
         const { container } = render(<MessageRow message={{ ...message, pending: true }} memberNames={memberNames} continuation={false} onReact={vi.fn()} onReplyInThread={vi.fn()} />)
-        expect(screen.queryByTitle('Add reaction')).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Add reaction' })).not.toBeInTheDocument()
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
     })
 })

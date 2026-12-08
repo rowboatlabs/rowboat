@@ -104,7 +104,7 @@ function TaskRow({ n, task, onEdit, onRemove }: { n: number; task: HuddleLiveTas
                 round
                 onClick={onRemove}
                 label={`Remove task ${n}`}
-                title="Remove"
+                tooltip="Remove"
                 className="-mr-1.5"
             >
                 <XIcon className="size-3.5" />

@@ -5,31 +5,7 @@ import { ProfileSettings } from './spaces/profile-settings'
 import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import {
-  AppWindow,
-  Bot,
-  FileText,
-  Folder,
-  AlertTriangle,
-  LayoutGrid,
-  ListTodo,
-  Mic,
-  PanelLeftClose,
-  Pencil,
-  Pin,
-  Trash2,
-  Plug,
-  LoaderIcon,
-  Mail,
-  MoreHorizontal,
-  Search,
-  Settings,
-  SquarePen,
-  Square,
-  Video,
-  CircleAlert,
-  X,
-} from "lucide-react"
+import { AppWindow, Bot, FileText, Folder, AlertTriangle, LayoutGrid, ListTodo, Mic, PanelLeftClose, Pencil, Pin, Trash2, Plug, Mail, MoreHorizontal, Search, Settings, SquarePen, Square, Video, CircleAlert, X } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -98,6 +74,7 @@ import { getBillingPlanData } from "@x/shared/dist/billing.js"
 import { ServiceEvent } from "@x/shared/src/service-events.js"
 import z from "zod"
 import "@/styles/sidebar.css"
+import { Spinner } from '@/components/kit/page'
 
 interface TreeNode {
   path: string
@@ -369,7 +346,7 @@ function SyncStatusBar() {
                 round
               >
                 {isSyncing ? (
-                  <LoaderIcon className="animate-spin" />
+                  <Spinner />
                 ) : hasServiceErrors ? (
                   <AlertTriangle className="text-destructive" />
                 ) : (
@@ -395,7 +372,7 @@ function SyncStatusBar() {
           <div className="max-h-80 overflow-y-auto p-2">
             {logLoading ? (
               <div className="flex items-center justify-center py-4">
-                <LoaderIcon className="size-4 animate-spin text-muted-foreground" />
+                <Spinner size="md" className="text-muted-foreground" />
               </div>
             ) : logEvents.length === 0 ? (
               <div className="py-4 text-center text-sm text-muted-foreground">
@@ -971,7 +948,7 @@ export function SidebarContentPanel({
                         onClick={(e) => { e.stopPropagation(); onToggleMeetingRecording?.() }}
                         onMouseDown={(e) => e.stopPropagation()}
                       >
-                        {meetingIsBusy ? <LoaderIcon className="animate-spin" /> : <Square className="size-3! fill-current text-destructive" />}
+                        {meetingIsBusy ? <Spinner /> : <Square className="size-3! fill-current text-destructive" />}
                       </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={8}>

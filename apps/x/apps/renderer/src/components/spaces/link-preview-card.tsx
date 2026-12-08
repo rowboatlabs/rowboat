@@ -90,7 +90,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                             type="button"
                             variant="stream"
                             onClick={open}
-                            title={preview.url}
+                            tooltip={preview.url}
                             className="max-w-full"
                         >
                             {preview.title}
@@ -119,7 +119,7 @@ function LinkPreviewCard({ url, onHide }: { url: string; onHide?: () => void }) 
                     round
                     onClick={onHide}
                     label="Remove preview"
-                    title="Remove preview"
+                    tooltip="Remove preview"
                     className="absolute right-1.5 top-1.5 hidden group-hover/unfurl:flex"
                 >
                     <X />

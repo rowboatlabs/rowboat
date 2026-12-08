@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
-import { ArrowUpRight, Check, Loader2, MoreHorizontal, Plus } from 'lucide-react'
+import { ArrowUpRight, Check, MoreHorizontal, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
 import '@/styles/huddle.css'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
@@ -21,6 +21,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // Huddles phase 3 (2026-11-24, docs/huddles.md): the message that handed a
 // huddle's tasks to the agent, as what came of it. Since 2026-12-01 it stands
@@ -139,7 +140,7 @@ function Heading({ progress, name, tasks }: { progress: HuddleProgress; name: st
     return (
         <div className="min-w-0 flex-1" role="status">
             <p className="text-sm leading-[18px] text-muted-foreground">{small}</p>
-            <h3 className="mt-px line-clamp-2 break-words text-xl font-semibold leading-[23px] tracking-[-0.02em]">{title}</h3>
+            <SectionTitle as="h3" className="mt-px line-clamp-2 break-words">{title}</SectionTitle>
             {sub && <p className="mt-0.5 line-clamp-2 break-words text-sm leading-[18px] text-muted-foreground">{sub}</p>}
         </div>
     )
@@ -177,12 +178,12 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
                 <div className="mt-3 flex gap-2">
                     {allow && (
                         <Button size="lg" pill disabled={busy !== null} onClick={() => void decide(allow)} className="flex-1">
-                            {busy === allow && <Loader2 className="size-3.5 animate-spin" />}{allow === 'allow_once' ? 'Allow once' : 'Allow'}
+                            {busy === allow && <Spinner size="sm" />}{allow === 'allow_once' ? 'Allow once' : 'Allow'}
                         </Button>
                     )}
                     {shown.choices.includes('deny') && (
                         <Button variant="secondary" size="lg" pill disabled={busy !== null} onClick={() => void decide('deny')} className="flex-1">
-                            {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}Deny
+                            {busy === 'deny' && <Spinner size="sm" />}Deny
                         </Button>
                     )}
                 </div>
@@ -193,7 +194,7 @@ function Act({ orgId, message, progress, agent, tasks }: { orgId: string; messag
         return (
             <div className="mt-4 flex">
                 <Button variant="secondary" size="lg" pill disabled={posting} onClick={() => void carryOn()}>
-                    {posting && <Loader2 className="size-3.5 animate-spin" />}{progress.kind === 'failed' ? 'Try again' : 'Carry on'}
+                    {posting && <Spinner size="sm" />}{progress.kind === 'failed' ? 'Try again' : 'Carry on'}
                 </Button>
             </div>
         )
@@ -264,7 +265,7 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
     return (
         <form className="mb-1 flex min-h-11 items-center gap-3" onSubmit={(e) => { e.preventDefault(); void add() }}>
             <span className="grid size-[22px] shrink-0 place-items-center text-muted-foreground" aria-hidden="true">
-                {posting ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" strokeWidth={2.2} />}
+                {posting ? <Spinner size="md" /> : <Plus className="size-4" strokeWidth={2.2} />}
             </span>
             <Input
                 variant="bare"
@@ -278,7 +279,7 @@ function AddTask({ orgId, message, agent, next }: { orgId: string; message: spac
             />
             {title.trim() && (
                 <>
-                    <Button variant="secondary" size="sm" pill onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} title={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`}>
+                    <Button variant="secondary" size="sm" pill onClick={() => setKind(kind === 'pr' ? 'issue' : 'pr')} aria-label={`Kind: ${kind === 'pr' ? 'PR' : 'Issue'}`} tooltip={`Switch to ${kind === 'pr' ? 'an issue' : 'a PR'}`}>
                         {kind === 'pr' ? 'PR' : 'Issue'}
                     </Button>
                     <Button type="submit" variant="ghost" size="sm" disabled={posting}>Add</Button>

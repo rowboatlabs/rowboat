@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react"
-import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Loader2, RefreshCw } from "lucide-react"
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, RefreshCw } from "lucide-react"
 import type { ipc as ipcShared } from "@x/shared"
 import { Button } from "@/components/kit/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/kit/dialog"
 import { Card } from "@/components/kit/card"
+import { Spinner } from '@/components/kit/page'
 
 type UpdaterStatus = ipcShared.IPCChannels["updater:status"]["req"]
 type Versions = ipcShared.IPCChannels["app:getVersions"]["res"]
@@ -34,7 +35,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
   if (!status) {
     return (
       <Card size="sm" className="flex min-h-14 items-center gap-3">
-        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        <Spinner size="md" className="shrink-0 text-muted-foreground" />
         <p className="text-base text-muted-foreground">Reading update status…</p>
       </Card>
     )
@@ -43,7 +44,7 @@ function AboutUpdate({ status }: { status: UpdaterStatus | null }) {
   if (status.state === "checking" || status.state === "downloading") {
     return (
       <Card size="sm" className="flex min-h-14 items-center gap-3">
-        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+        <Spinner size="md" className="shrink-0 text-muted-foreground" />
         <div>
           <p className="text-base font-medium">
             {status.state === "checking" ? "Checking for updates" : "Downloading update"}

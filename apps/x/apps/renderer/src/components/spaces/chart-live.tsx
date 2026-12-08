@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode, type Ref } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -16,6 +16,7 @@ import {
 } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
 // in place; a tree of positions with named teams the same day). The draft's
@@ -209,7 +210,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                                 await send(confirming.draft, confirming.ops)
                                 setBusy(false)
                                 setConfirming(null)
-                            }}>{busy && <Loader2 className="size-3.5 animate-spin" />}{words.action}</Button>
+                            }}>{busy && <Spinner size="sm" />}{words.action}</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>

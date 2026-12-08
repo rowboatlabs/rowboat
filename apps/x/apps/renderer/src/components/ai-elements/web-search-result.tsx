@@ -5,14 +5,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/kit/collapsible";
-import {
-  ChevronDownIcon,
-  GlobeIcon,
-  LoaderIcon,
-} from "lucide-react";
+import { ChevronDownIcon, GlobeIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { Spinner } from '@/components/kit/page'
 
 interface WebSearchResultProps {
   query: string;
@@ -206,7 +203,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
           {status === "error" ? (
             <span className="size-1.5 rounded-full bg-destructive" />
           ) : phase === "searching" ? (
-            <LoaderIcon className="size-3 animate-spin text-muted-foreground" />
+            <Spinner size="xs" className="text-muted-foreground" />
           ) : (
             <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
           )}
@@ -279,7 +276,7 @@ export function WebSearchResult({ query, results, status, title = "Searched the 
           {/* Status — only while the search is still running. */}
           {isRunning && (
             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <LoaderIcon className="size-3 animate-spin" />
+              <Spinner size="xs" />
               <span>Searching...</span>
             </div>
           )}

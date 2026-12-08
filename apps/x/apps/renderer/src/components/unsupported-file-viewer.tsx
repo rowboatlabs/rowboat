@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, FileIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, FileIcon, FileTextIcon } from 'lucide-react'
 import { Button, TextButton } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 const TEXT_FALLBACK_MAX_BYTES = 1 * 1024 * 1024 // 1 MB
 
@@ -78,7 +79,7 @@ export function UnsupportedFileViewer({ path }: UnsupportedFileViewerProps) {
   if (state.kind === 'loading') {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
+        <Spinner size="xl" />
       </div>
     )
   }

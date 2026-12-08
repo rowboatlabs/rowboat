@@ -1,17 +1,12 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  CloudDownloadIcon,
-  ExternalLinkIcon,
-  FileTextIcon,
-  Loader2Icon,
-  UploadCloudIcon,
-} from 'lucide-react'
+import { CloudDownloadIcon, ExternalLinkIcon, FileTextIcon, UploadCloudIcon } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
+import { Spinner } from '@/components/kit/page'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
 // loads in its own chunk the first time a Word document is viewed.
@@ -292,7 +287,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               size="sm"
               onClick={() => { void handleSyncDown() }}
               disabled={Boolean(syncing)}
-              title="Pull latest from Google Docs"
+              tooltip="Pull latest from Google Docs"
             >
               <CloudDownloadIcon /> Sync down
             </Button>
@@ -302,7 +297,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               size="sm"
               onClick={() => { void handleSyncUp() }}
               disabled={Boolean(syncing)}
-              title="Push your changes to Google Docs"
+              tooltip="Push your changes to Google Docs"
             >
               <UploadCloudIcon /> Sync up
             </Button>
@@ -311,7 +306,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               label="Open in Google Docs"
               size="sm"
               onClick={() => { window.open(link.url, '_blank') }}
-              title="Open in Google Docs"
+              tooltip="Open in Google Docs"
             >
               <ExternalLinkIcon />
             </IconButton>
@@ -321,14 +316,14 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
 
       {loadState === 'loading' || !buffer ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
+          <Spinner size="xl" />
           <p className="text-base">Loading document…</p>
         </div>
       ) : (
         <Suspense
           fallback={
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Loader2Icon className="size-6 animate-spin" />
+              <Spinner size="xl" />
               <p className="text-base">Loading editor…</p>
             </div>
           }

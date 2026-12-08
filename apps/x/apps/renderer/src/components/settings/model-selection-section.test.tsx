@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { __resetModelsForTests } from '@/hooks/use-models'
 import { ModelSelectionSection } from './model-selection-section'
+import { byHint } from '@/test/hint'
 
 // Radix popper content needs these in jsdom (opening the Image model picker).
 class ResizeObserverStub {
@@ -67,7 +68,7 @@ function serve(opts: {
 }
 
 async function openImagePicker(): Promise<void> {
-  fireEvent.click(screen.getByTitle('Image model'))
+  fireEvent.click(byHint('Image model'))
   await waitFor(() => expect(document.querySelector('[cmdk-root]')).not.toBeNull())
 }
 
@@ -86,7 +87,7 @@ describe('ModelSelectionSection', () => {
     render(<ModelSelectionSection dialogOpen />)
 
     // Assistant trigger shows the actual model — no "Auto" anywhere.
-    await waitFor(() => expect(screen.getByTitle('Assistant model')).toHaveTextContent('google/gemini-3.5-flash'))
+    await waitFor(() => expect(byHint('Assistant model')).toHaveTextContent('google/gemini-3.5-flash'))
     // The old sentinel labels are gone for good.
     expect(screen.queryByText(/Auto \(/)).toBeNull()
     expect(screen.queryByText('Rowboat default')).toBeNull()
@@ -120,7 +121,7 @@ describe('ModelSelectionSection', () => {
     serve({ assistant: { provider: 'rowboat', model: 'google/gemini-3.5-flash' } })
     render(<ModelSelectionSection dialogOpen />)
 
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
     expect(screen.getByText('Image generation is unavailable until a model is chosen.')).toBeInTheDocument()
     expect(updateCalls).toEqual([])
   })
@@ -128,7 +129,7 @@ describe('ModelSelectionSection', () => {
   it('picking an image model from the image catalog persists the ref', async () => {
     serve({ assistant: { provider: 'rowboat', model: 'google/gemini-3.5-flash' } })
     render(<ModelSelectionSection dialogOpen />)
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
 
     await openImagePicker()
     // The image catalog, not the chat catalog, feeds this picker.
@@ -136,7 +137,7 @@ describe('ModelSelectionSection', () => {
     await waitFor(() => expect(updateCalls).toEqual([
       { imageModel: { provider: 'rowboat', model: 'google/gemini-2.5-flash-image' } },
     ]))
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('google/gemini-2.5-flash-image'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('google/gemini-2.5-flash-image'))
     expect(screen.getByText('Currently uses Rowboat · google/gemini-2.5-flash-image')).toBeInTheDocument()
   })
 
@@ -147,10 +148,10 @@ describe('ModelSelectionSection', () => {
     })
     render(<ModelSelectionSection dialogOpen />)
 
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('google/gemini-2.5-flash-image'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('google/gemini-2.5-flash-image'))
     fireEvent.click(screen.getByText('Clear'))
     await waitFor(() => expect(updateCalls).toEqual([{ imageModel: null }]))
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
     expect(screen.queryByText('Clear')).toBeNull()
   })
 
@@ -162,7 +163,7 @@ describe('ModelSelectionSection', () => {
       }],
     })
     render(<ModelSelectionSection dialogOpen />)
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
 
     await openImagePicker()
     fireEvent.click(await screen.findByText('gemini-3-pro-image'))
@@ -174,7 +175,7 @@ describe('ModelSelectionSection', () => {
   it('never takes a typed model id — an unmatched search just says so', async () => {
     serve({ assistant: { provider: 'rowboat', model: 'google/gemini-3.5-flash' } })
     render(<ModelSelectionSection dialogOpen />)
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
 
     await openImagePicker()
     fireEvent.change(screen.getByPlaceholderText('Search models and providers…'), { target: { value: 'made-up-image-model' } })
@@ -189,7 +190,7 @@ describe('ModelSelectionSection', () => {
       imageProviders: [{ id: 'ollama', flavor: 'ollama', status: 'error', error: 'fetch failed', models: [] }],
     })
     render(<ModelSelectionSection dialogOpen />)
-    await waitFor(() => expect(screen.getByTitle('Image model')).toHaveTextContent('None'))
+    await waitFor(() => expect(byHint('Image model')).toHaveTextContent('None'))
 
     await openImagePicker()
     await screen.findByText('fetch failed')

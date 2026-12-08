@@ -5,6 +5,7 @@ import { AppFrame } from '@/components/apps/app-frame'
 import { Pressable, TextButton } from '@/components/kit/button'
 import { CatalogTab } from '@/components/apps/catalog'
 import { Segmented } from '@/components/kit/segmented'
+import { PageHeader } from '@/components/kit/page'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { getPinnedApps, onPinnedAppsChanged, pinApp, unpinApp } from '@/lib/pinned-apps'
 import {
@@ -27,7 +28,7 @@ const CARD_CSS = `
   --ma-border:var(--border); --ma-border-hover:var(--input);
   --ma-shadow:0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
   --ma-title:var(--foreground); --ma-desc:var(--ink-secondary);
-  --ma-h1:var(--foreground); --ma-sub:var(--muted-foreground); --ma-lastrun:var(--muted-foreground);
+  --ma-sub:var(--muted-foreground); --ma-lastrun:var(--muted-foreground);
   --ma-off-bg:var(--selected); --ma-off-fg:var(--muted-foreground);
   --ma-new-border:var(--input); --ma-new-title:var(--ink-secondary); --ma-new-hint:var(--muted-foreground);
   --ma-pat-opacity:0.10; --ma-glow-opacity:0.16; --ma-glow-hover-opacity:0.24;
@@ -43,8 +44,6 @@ const CARD_CSS = `
   --ma-badge-mix:15%; --ma-pill-mix:13%; --ma-tint:20%; --ma-tint-hover:26%;
 }
 .ma-inner { max-width:1120px; margin:0 auto; padding:34px 30px 48px; }
-.ma-h1 { font-size: var(--text-3xl); font-weight:650; letter-spacing:-0.02em; color:var(--ma-h1); margin:0 0 4px; }
-.ma-sub { font-size:clamp(13px,1.5cqw,14px); color:var(--ma-sub); margin:0 0 clamp(14px,2cqw,20px); }
 .ma-hint { font-size: var(--text-sm); color:var(--ma-sub); margin:-6px 0 clamp(12px,1.8cqw,16px); }
 .ma-welcome {
   border:1px solid var(--ma-border); border-radius:var(--radius-xl); padding:12px 16px;
@@ -231,8 +230,7 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
     <div className="ma-page">
       <style>{CARD_CSS}</style>
       <div className="ma-inner">
-        <h1 className="ma-h1">Apps</h1>
-        <p className="ma-sub">Apps that live inside Rowboat, powered by your agents and integrations.</p>
+        <PageHeader className="mb-5" title="Apps" description="Apps that live inside Rowboat, powered by your agents and integrations." />
 
         <Segmented
           className="mb-4"

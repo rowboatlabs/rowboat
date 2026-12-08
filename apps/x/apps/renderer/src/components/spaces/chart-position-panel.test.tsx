@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
@@ -14,6 +14,14 @@ import { ChartPositionPanel, positionTasks } from './chart-position-panel'
 import { resetTaskStore } from '@/lib/spaces-tasks'
 import { chartOf, memberMap, position, sampleChart, team } from '@/lib/spaces-chart-fixtures.test-util'
 import { task } from './task-fixtures.test-util'
+
+// A button's hint is the kit's tooltip (2026-12-08): it shows on focus, as it does on hover.
+// Radix places it with a ResizeObserver, which jsdom does not have.
+async function hintOf(button: HTMLElement) {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+    act(() => button.focus())
+    return (await screen.findAllByRole('tooltip'))[0]!.textContent
+}
 
 // A position's panel (2026-12-01): the job, who holds it, who that reports
 // to, its manual, and the work that follows it.
@@ -75,7 +83,7 @@ describe('a position’s panel', () => {
         expect(screen.queryByText('Reports', { selector: 'dt' })).toBeNull()
     })
 
-    it('says the holder runs the channel when they are its DRI, and names a channel the team shares (2026-12-02)', () => {
+    it('says the holder runs the channel when they are its DRI, and names a channel the team shares (2026-12-02)', async () => {
         const { unmount } = mount('p-fe-1')
         expect(field('Holder').querySelector('[data-position-dri]')).toHaveTextContent('DRI')
         unmount()
@@ -86,16 +94,16 @@ describe('a position’s panel', () => {
         const chart = sampleChart()
         const shared = chartOf(chart.positions, [...chart.teams, team('web', 'p-pa', { spaceId: 's-frontend', spaceName: 'frontend' })], chart.defaultSpace)
         mount('p-pa', shared)
-        expect(screen.getByRole('button', { name: /web in #frontend/ })).toHaveAttribute('title', 'Open #frontend')
+        expect(await hintOf(screen.getByRole('button', { name: /web in #frontend/ }))).toBe('Open #frontend')
     })
 
-    it('reports to its manager, to no one at the top, and to a position the reader cannot see; one in no team is in the default channel', () => {
+    it('reports to its manager, to no one at the top, and to a position the reader cannot see; one in no team is in the default channel', async () => {
         const { unmount } = mount('p-fe-lead')
         expect(field('Reports to')).toHaveTextContent('Product Manager · you · product')
         unmount()
         const top = mount('p-ops')
         expect(field('Reports to')).toHaveTextContent('No one: it is at the top of the chart')
-        expect(screen.getByRole('button', { name: '#general' })).toHaveAttribute('title', 'Open #general')
+        expect(await hintOf(screen.getByRole('button', { name: '#general' }))).toBe('Open #general')
         top.unmount()
         mount('f-lead', chartOf([position('f-lead', undefined, { title: 'Finance Lead', holder: 'priya', reportsToHidden: true })], []))
         expect(field('Reports to')).toHaveTextContent('a position you can’t see')

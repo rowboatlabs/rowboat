@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RadioIcon, Loader2, Square, AlertCircle } from 'lucide-react'
+import { RadioIcon, Square, AlertCircle } from 'lucide-react'
 
 import { Button, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
@@ -8,6 +8,7 @@ import { toast } from '@/lib/toast'
 import { formatRelativeTime } from '@/lib/relative-time'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
+import { EmptyState, PageHeader, Spinner } from '@/components/kit/page'
 
 type LiveNoteRow = {
   path: string
@@ -193,39 +194,24 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="shrink-0 border-b border-border px-6 py-5">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <RadioIcon className="size-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">Live notes</h2>
-          </div>
-          <Button type="button" size="sm" onClick={onAddNewLiveNote}>
-            New live note
-          </Button>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Notes whose body is kept current by an agent. Toggle a note inactive to pause its agent.
-        </p>
+        <PageHeader
+          title="Live notes"
+          description="Notes whose body is kept current by an agent. Toggle a note inactive to pause its agent."
+          actions={
+            <Button type="button" size="sm" onClick={onAddNewLiveNote}>
+              New live note
+            </Button>
+          }
+        />
       </div>
       <div className="flex-1 overflow-auto p-6">
         {loading ? (
           <div className="flex h-full items-center justify-center">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            <Spinner size="lg" className="text-muted-foreground" />
           </div>
-        ) : error ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-            <div className="rounded-full bg-muted p-3">
-              <RadioIcon className="size-6 text-muted-foreground" />
-            </div>
-            <p className="text-base text-muted-foreground">{error}</p>
-          </div>
-        ) : notes.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-            <div className="rounded-full bg-muted p-3">
-              <RadioIcon className="size-6 text-muted-foreground" />
-            </div>
-            <p className="text-base text-muted-foreground">
-              No live notes yet.
-            </p>
+        ) : error || notes.length === 0 ? (
+          <div className="flex h-full items-center justify-center">
+            <EmptyState align="center" icon={<RadioIcon />} title={error || 'No live notes yet'} />
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
@@ -274,7 +260,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                               variant="inherit"
                               onClick={() => onOpenNote(note.path)}
                               className="truncate"
-                              title={note.path}
+                              tooltip={note.path}
                             >
                               {wikiLabel(note.path)}
                             </TextButton>
@@ -304,7 +290,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                         {isRunning ? (
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                              <Loader2 className="size-3 animate-spin" />
+                              <Spinner size="xs" />
                               Updating…
                             </span>
                             <Button
@@ -313,14 +299,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                               onClick={() => handleStop(note)}
                               disabled={isStopping}
                             >
-                              {isStopping ? <Loader2 className="size-3 animate-spin" /> : <Square className="size-3" />}
+                              {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
                               Stop
                             </Button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-3">
                             {isUpdating ? (
-                              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                              <Spinner size="md" className="text-muted-foreground" />
                             ) : (
                               <span className="size-4 shrink-0" aria-hidden="true" />
                             )}

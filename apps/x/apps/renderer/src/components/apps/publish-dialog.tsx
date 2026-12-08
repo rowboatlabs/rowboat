@@ -3,6 +3,7 @@ import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { NativeSelect } from '@/components/kit/input'
+import { Spinner } from '@/components/kit/page'
 
 // Publish dialog (spec §14): device-flow sign-in → confirmation → step
 // progress (§11.2 step names) → success links / typed error (name_taken gets
@@ -135,7 +136,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
           <div className="space-y-3 text-center text-base">
             <p className="text-muted-foreground">Enter this code on the GitHub page that just opened:</p>
             <Card variant="soft" size="none" className="select-all py-3 font-mono text-3xl font-bold tracking-widest">{userCode}</Card>
-            <p className="flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for authorization…</p>
+            <p className="flex items-center justify-center gap-2 text-muted-foreground"><Spinner size="md" /> Waiting for authorization…</p>
           </div>
         )}
 
@@ -167,7 +168,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
           <div className="space-y-3 text-base">
             {phase === 'publishing' && (
               <p className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Publishing update…
+                <Spinner size="md" /> Publishing update…
               </p>
             )}
             {phase === 'done' && result && (
@@ -191,7 +192,7 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
                     ? <CheckCircle2 className="size-4 text-success" />
                     : phase === 'error'
                       ? <XCircle className="size-4 text-muted-foreground/40" />
-                      : <Loader2 className={`size-4 ${active ? 'text-muted-foreground/40' : 'animate-spin text-muted-foreground'}`} />}
+                      : active ? <Loader2 className="size-4 text-muted-foreground/40" /> : <Spinner size="md" className="text-muted-foreground" />}
                   <span className={doneStep ? '' : 'text-muted-foreground'}>{label}</span>
                 </div>
               )

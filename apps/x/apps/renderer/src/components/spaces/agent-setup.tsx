@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink, Hash, Loader2, Plug, Plus } from 'lucide-react'
+import { Check, Copy, ExternalLink, Hash, Plug, Plus } from 'lucide-react'
 import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
@@ -8,6 +8,7 @@ import { Segmented } from '@/components/kit/segmented'
 import { Button, TextButton } from '@/components/kit/button'
 import { Count } from '@/components/kit/badge'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -174,7 +175,7 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
                                 disabled={!known || adding !== null}
                                 onClick={() => void add(space.id, space.name)}
                             >
-                                {adding === space.id ? <Loader2 className="size-3 animate-spin" /> : <Plus />} Add
+                                {adding === space.id ? <Spinner size="xs" /> : <Plus />} Add
                             </Button>
                         )}
                     </li>
@@ -236,7 +237,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     if (!homeReady) {
         return (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" /> Preparing the {kind.label} setup…
+                <Spinner size="sm" /> Preparing the {kind.label} setup…
             </div>
         )
     }

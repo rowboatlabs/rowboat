@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
-import { CheckCircle2, Loader2 } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
 import { toast } from "@/components/kit/toast"
 import { Button, TextButton } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
 import { TYPESAFE_CONFIG_EVENT, setTagSuggestionsEnabled, useTagSuggestionsEnabled } from "@/lib/spaces-auto-route"
+import { Spinner } from '@/components/kit/page'
 
 // Jev (TypeSafe) under Settings > Models > Decision Models (2026-09-23; it
 // began under Connections on 2026-09-22): the bring-your-own-key card behind
@@ -117,7 +118,7 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
             className="flex-1"
           />
           <Button onClick={() => void save()} disabled={!input.trim() || saving} size="sm">
-            {saving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            {saving ? <Spinner size="md" /> : "Save"}
           </Button>
           {configured && (
             <Button variant="outline" size="sm" onClick={() => { setEditing(false); setInput("") }}>

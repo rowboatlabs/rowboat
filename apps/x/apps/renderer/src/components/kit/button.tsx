@@ -1,7 +1,8 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
 import { cn } from '@/lib/utils'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 
 // The app's buttons (2026-12-08, "standardised components" in rowboat): one
 // family, so a button of a kind looks and behaves the same wherever it is.
@@ -12,7 +13,7 @@ import { cn } from '@/lib/utils'
 // submits a form only when it says type="submit".
 //
 //   Button      a text action, with an optional icon
-//   IconButton  an icon alone, always with a label (its accessible name and tooltip)
+//   IconButton  an icon alone, always with a label (its accessible name); a hint goes in `tooltip`
 //   TextButton  inline text that acts, like a link
 //   RowButton   a clickable row or card: the hover, selected and focus states,
 //               the row's own layout left to it
@@ -23,6 +24,19 @@ import { cn } from '@/lib/utils'
 // shadcn's half-strength halo was under 3:1 against the page in both themes
 // (1.9 light, 2.4 dark); this is 4.1 and 5.5, and as clear as the outline
 // Spaces drew before.
+// A button's hint is the kit's tooltip, never the browser's title (2026-12-08, "standardised
+// components" in rowboat): one look and one delay for every hint in the app. A hint in
+// words is also the button's aria-description, so a screen reader hears it without hovering.
+function withTooltip(node: ReactElement, tooltip: ReactNode | undefined) {
+    if (!tooltip) return node
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{node}</TooltipTrigger>
+            <TooltipContent>{tooltip}</TooltipContent>
+        </Tooltip>
+    )
+}
+
 const focus = 'outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 const buttonVariants = cva(
@@ -53,17 +67,19 @@ const buttonVariants = cva(
     },
 )
 
-type ButtonProps = ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }
+type ButtonProps = ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean; /** A hint on hover, in the kit's tooltip. */ tooltip?: ReactNode }
 
-export function Button({ className, variant, size, pill, asChild = false, type, ...props }: ButtonProps) {
+export function Button({ className, variant, size, pill, asChild = false, type, tooltip, ...props }: ButtonProps) {
     const Comp = asChild ? Slot.Root : 'button'
-    return (
+    return withTooltip(
         <Comp
             data-slot="button"
             {...(asChild ? {} : { type: type ?? 'button' })}
+            aria-description={typeof tooltip === 'string' ? tooltip : undefined}
             className={cn(buttonVariants({ variant, size, pill }), className)}
             {...props}
-        />
+        />,
+        tooltip,
     )
 }
 
@@ -94,22 +110,25 @@ const iconButtonVariants = cva(
 )
 
 type IconButtonProps = Omit<ComponentProps<'button'>, 'aria-label'> & VariantProps<typeof iconButtonVariants> & {
-    /** What it does, in words: its accessible name. A native tooltip only when `title` is given (many sit in a Tooltip already). */
+    /** What it does, in words: its accessible name. */
     label: string
+    /** A hint on hover, in the kit's tooltip (many sit in a Tooltip already). */
+    tooltip?: ReactNode
     asChild?: boolean
 }
 
-export function IconButton({ label, className, variant, size, round, asChild = false, type, title, ...props }: IconButtonProps) {
+export function IconButton({ label, className, variant, size, round, asChild = false, type, tooltip, ...props }: IconButtonProps) {
     const Comp = asChild ? Slot.Root : 'button'
-    return (
+    return withTooltip(
         <Comp
             data-slot="icon-button"
             {...(asChild ? {} : { type: type ?? 'button' })}
             aria-label={label}
-            title={title}
+            aria-description={typeof tooltip === 'string' && tooltip !== label ? tooltip : undefined}
             className={cn(iconButtonVariants({ variant, size, round }), className)}
             {...props}
-        />
+        />,
+        tooltip,
     )
 }
 
@@ -129,8 +148,8 @@ const textButtonVariants = cva(
     },
 )
 
-export function TextButton({ className, variant, type, ...props }: ComponentProps<'button'> & VariantProps<typeof textButtonVariants>) {
-    return <button data-slot="text-button" type={type ?? 'button'} className={cn(textButtonVariants({ variant }), className)} {...props} />
+export function TextButton({ className, variant, type, tooltip, ...props }: ComponentProps<'button'> & VariantProps<typeof textButtonVariants> & { tooltip?: ReactNode }) {
+    return withTooltip(<button data-slot="text-button" type={type ?? 'button'} aria-description={typeof tooltip === 'string' ? tooltip : undefined} className={cn(textButtonVariants({ variant }), className)} {...props} />, tooltip)
 }
 
 /** A clickable row or card. Its layout (flex, gap, padding) is the caller's; its states are the kit's. */

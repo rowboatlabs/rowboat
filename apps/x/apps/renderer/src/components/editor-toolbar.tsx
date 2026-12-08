@@ -7,34 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/kit/popover'
-import {
-  BoldIcon,
-  ItalicIcon,
-  StrikethroughIcon,
-  CodeIcon,
-  Heading1Icon,
-  Heading2Icon,
-  Heading3Icon,
-  ListIcon,
-  ListOrderedIcon,
-  ListTodoIcon,
-  QuoteIcon,
-  MinusIcon,
-  LinkIcon,
-  CodeSquareIcon,
-  ExternalLinkIcon,
-  Trash2Icon,
-  ImageIcon,
-  DownloadIcon,
-  ChevronDownIcon,
-  FileTextIcon,
-  FileIcon,
-  FileTypeIcon,
-  CloudDownloadIcon,
-  LoaderIcon,
-  UploadCloudIcon,
-  RadioIcon,
-} from 'lucide-react'
+import { BoldIcon, ItalicIcon, StrikethroughIcon, CodeIcon, Heading1Icon, Heading2Icon, Heading3Icon, ListIcon, ListOrderedIcon, ListTodoIcon, QuoteIcon, MinusIcon, LinkIcon, CodeSquareIcon, ExternalLinkIcon, Trash2Icon, ImageIcon, DownloadIcon, ChevronDownIcon, FileTextIcon, FileIcon, FileTypeIcon, CloudDownloadIcon, UploadCloudIcon, RadioIcon } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,6 +18,7 @@ import {
 } from '@/components/kit/dropdown-menu'
 import { GoogleDocsIcon, GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
+import { Spinner } from '@/components/kit/page'
 
 interface EditorToolbarProps {
   editor: Editor | null
@@ -157,7 +131,7 @@ export function EditorToolbar({
         data-active={editor.isActive('bold') || undefined}
         aria-pressed={editor.isActive('bold')}
         label="Bold (Ctrl+B)"
-        title="Bold (Ctrl+B)"
+        tooltip="Bold (Ctrl+B)"
       >
         <BoldIcon />
       </IconButton>
@@ -168,7 +142,7 @@ export function EditorToolbar({
         data-active={editor.isActive('italic') || undefined}
         aria-pressed={editor.isActive('italic')}
         label="Italic (Ctrl+I)"
-        title="Italic (Ctrl+I)"
+        tooltip="Italic (Ctrl+I)"
       >
         <ItalicIcon />
       </IconButton>
@@ -179,7 +153,7 @@ export function EditorToolbar({
         data-active={editor.isActive('strike') || undefined}
         aria-pressed={editor.isActive('strike')}
         label="Strikethrough"
-        title="Strikethrough"
+        tooltip="Strikethrough"
       >
         <StrikethroughIcon />
       </IconButton>
@@ -190,7 +164,7 @@ export function EditorToolbar({
         data-active={editor.isActive('code') || undefined}
         aria-pressed={editor.isActive('code')}
         label="Inline Code"
-        title="Inline Code"
+        tooltip="Inline Code"
       >
         <CodeIcon />
       </IconButton>
@@ -205,7 +179,7 @@ export function EditorToolbar({
         data-active={editor.isActive('heading', { level: 1 }) || undefined}
         aria-pressed={editor.isActive('heading', { level: 1 })}
         label="Heading 1"
-        title="Heading 1"
+        tooltip="Heading 1"
       >
         <Heading1Icon />
       </IconButton>
@@ -216,7 +190,7 @@ export function EditorToolbar({
         data-active={editor.isActive('heading', { level: 2 }) || undefined}
         aria-pressed={editor.isActive('heading', { level: 2 })}
         label="Heading 2"
-        title="Heading 2"
+        tooltip="Heading 2"
       >
         <Heading2Icon />
       </IconButton>
@@ -227,7 +201,7 @@ export function EditorToolbar({
         data-active={editor.isActive('heading', { level: 3 }) || undefined}
         aria-pressed={editor.isActive('heading', { level: 3 })}
         label="Heading 3"
-        title="Heading 3"
+        tooltip="Heading 3"
       >
         <Heading3Icon />
       </IconButton>
@@ -242,7 +216,7 @@ export function EditorToolbar({
         data-active={editor.isActive('bulletList') || undefined}
         aria-pressed={editor.isActive('bulletList')}
         label="Bullet List"
-        title="Bullet List"
+        tooltip="Bullet List"
       >
         <ListIcon />
       </IconButton>
@@ -253,7 +227,7 @@ export function EditorToolbar({
         data-active={editor.isActive('orderedList') || undefined}
         aria-pressed={editor.isActive('orderedList')}
         label="Ordered List"
-        title="Ordered List"
+        tooltip="Ordered List"
       >
         <ListOrderedIcon />
       </IconButton>
@@ -264,7 +238,7 @@ export function EditorToolbar({
         data-active={editor.isActive('taskList') || undefined}
         aria-pressed={editor.isActive('taskList')}
         label="Task List"
-        title="Task List"
+        tooltip="Task List"
       >
         <ListTodoIcon />
       </IconButton>
@@ -279,7 +253,7 @@ export function EditorToolbar({
         data-active={editor.isActive('blockquote') || undefined}
         aria-pressed={editor.isActive('blockquote')}
         label="Blockquote"
-        title="Blockquote"
+        tooltip="Blockquote"
       >
         <QuoteIcon />
       </IconButton>
@@ -290,7 +264,7 @@ export function EditorToolbar({
         data-active={editor.isActive('codeBlock') || undefined}
         aria-pressed={editor.isActive('codeBlock')}
         label="Code Block"
-        title="Code Block"
+        tooltip="Code Block"
       >
         <CodeSquareIcon />
       </IconButton>
@@ -299,7 +273,7 @@ export function EditorToolbar({
         size="lg"
         onClick={() => editor.chain().focus().setHorizontalRule().run()}
         label="Horizontal Rule"
-        title="Horizontal Rule"
+        tooltip="Horizontal Rule"
       >
         <MinusIcon />
       </IconButton>
@@ -321,7 +295,7 @@ export function EditorToolbar({
             data-active={isLinkActive || undefined}
             aria-pressed={isLinkActive}
             label="Link"
-            title="Link"
+            tooltip="Link"
           >
             <LinkIcon />
           </IconButton>
@@ -359,7 +333,7 @@ export function EditorToolbar({
                       window.open(linkUrl, '_blank')
                     }}
                     label="Open link"
-                    title="Open link"
+                    tooltip="Open link"
                   >
                     <ExternalLinkIcon />
                   </IconButton>
@@ -368,7 +342,7 @@ export function EditorToolbar({
                     variant="outline"
                     onClick={removeLink}
                     label="Remove link"
-                    title="Remove link"
+                    tooltip="Remove link"
                   >
                     <Trash2Icon />
                   </IconButton>
@@ -394,7 +368,7 @@ export function EditorToolbar({
             size="lg"
             onClick={() => fileInputRef.current?.click()}
             label="Insert Image"
-            title="Insert Image"
+            tooltip="Insert Image"
           >
             <ImageIcon />
           </IconButton>
@@ -411,7 +385,7 @@ export function EditorToolbar({
                 variant="ghost"
                 size="lg"
                 label="Export"
-                title="Export"
+                tooltip="Export"
               >
                 <DownloadIcon />
               </IconButton>
@@ -442,11 +416,11 @@ export function EditorToolbar({
               <Button
                 variant="ghost"
                 size="sm"
-                title={`Google Doc: ${googleDoc.title}`}
+                tooltip={`Google Doc: ${googleDoc.title}`}
                 disabled={Boolean(googleDoc.isSyncing)}
               >
                 {googleDoc.isSyncing ? (
-                  <LoaderIcon className="size-4 animate-spin" />
+                  <Spinner size="md" />
                 ) : (
                   <GoogleDocsIcon className="size-4" />
                 )}
@@ -485,7 +459,7 @@ export function EditorToolbar({
           variant="ghost"
           size="sm"
           onClick={onOpenLiveNote}
-          title={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
+          tooltip={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
           className={liveState.variant === 'running' ? 'ml-auto animate-pulse' : 'ml-auto'}
         >
           {/* A failed run shows on the icon; the button keeps the toolbar's look (2026-12-08, kit buttons). */}

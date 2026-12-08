@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Briefcase, ExternalLink, Loader2, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
+import { ArrowLeft, Briefcase, ExternalLink, MoreHorizontal, Pencil, Plus, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Textarea } from '@/components/kit/textarea'
 import { Composer } from '@/components/spaces/composer'
@@ -38,7 +39,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
     return (
         <section aria-label={title} className="mt-6">
             <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+                <SectionTitle as="h3" size="label">{title}</SectionTitle>
                 {action}
             </div>
             {children}
@@ -111,7 +112,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
     if (!task) {
         return (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-base text-muted-foreground">
-                {missing ? <p role="alert">{missing === 'no such task' ? 'This task is not here, or you cannot read it.' : missing}</p> : <Loader2 aria-label="Loading" className="size-4 animate-spin" />}
+                {missing ? <p role="alert">{missing === 'no such task' ? 'This task is not here, or you cannot read it.' : missing}</p> : <Spinner size="md" label="Loading" />}
                 <Button variant="outline" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />All tasks</Button>
             </div>
         )
@@ -172,7 +173,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
             <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-border px-4">
                 <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
                 <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
-                {saving && <Loader2 aria-label="Saving" className="size-3.5 animate-spin text-muted-foreground" />}
+                {saving && <Spinner size="sm" label="Saving" className="text-muted-foreground" />}
             </div>
 
             {/* The task beside its thread from 940px of pane (2026-12-01, the UI pass; it was 1100px): a 1280px window leaves the pane
@@ -186,7 +187,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                 onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(null); e.currentTarget.blur() } }}
                                 className={cn('-mx-3 w-[calc(100%+1.5rem)] text-2xl font-semibold leading-tight tracking-tight', task.status === 'cancelled' && 'line-through', !live && 'text-muted-foreground')} />
-                        ) : <h2 className={cn('text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]', !live && 'text-muted-foreground')}>{task.title}</h2>}
+                        ) : <SectionTitle size="lg" tone={live ? 'default' : 'muted'} className="[overflow-wrap:anywhere]">{task.title}</SectionTitle>}
 
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                             {writable ? (
@@ -360,10 +361,10 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                 <section aria-label="Task thread" className={cn('flex min-h-0 flex-col border-t border-border @[940px]:w-[400px] @[940px]:flex-none @[940px]:border-l @[940px]:border-t-0 @[1200px]:w-[440px]', task.threadRoot ? 'flex-1' : 'shrink-0 @[940px]:justify-end')}>
                     {task.threadRoot ? renderThread(task.threadRoot, task.id) : writable ? (
                         <div>
-                            <p className="px-5 pt-3 text-sm text-muted-foreground">No thread yet. The first message about this task starts it, with the task’s card.</p>
+                            <EmptyState align="center" title="No thread yet">The first message about this task starts it, with the task’s card.</EmptyState>
                             <Composer placeholder="Write about this task…" busy={false} onSend={postFirst} draftKey={`task:${orgId}/${space.id}/${task.id}`} />
                         </div>
-                    ) : <p className="px-5 py-3 text-sm text-muted-foreground">No thread yet.</p>}
+                    ) : <EmptyState align="center" title="No thread yet." />}
                 </section>
             </div>
 

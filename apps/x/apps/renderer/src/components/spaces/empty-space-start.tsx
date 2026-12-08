@@ -1,6 +1,7 @@
 import { FilePlus2, Sparkles, UserPlus } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { PageHeader } from '@/components/kit/page'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import type { spaces } from '@x/shared'
 
@@ -33,8 +34,7 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
         <section aria-label="Get this space going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
             <div className="flex flex-col gap-2">
                 <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-3xl font-bold text-muted-foreground">#</span>
-                <h2 className="mt-1 text-3xl font-bold tracking-tight">Welcome to #{space.name}</h2>
-                <p className="text-base leading-relaxed text-muted-foreground">It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for.</p>
+                <PageHeader className="mt-1" title={`Welcome to #${space.name}`} description="It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for." />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
                 {card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',

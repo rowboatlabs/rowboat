@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, Loader2, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode } from "lucide-react"
+import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCircle2, Plus, Minus, X, Wrench, ChevronRight, Link2, Tags, Mail, BookOpen, User, Plug, HelpCircle, MessageCircle, Terminal, AlertTriangle, RefreshCw, PanelRight, Bell, Smartphone, Keyboard, QrCode } from "lucide-react"
 
 import {
   Dialog,
@@ -46,6 +46,7 @@ import { ShortcutSettings } from "@/components/settings/shortcut-settings"
 import { ProvidersSection } from "@/components/settings/providers-section"
 import { useModels } from "@/hooks/use-models"
 import { SearchField } from '@/components/kit/search-field'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 export type ConfigTab = "account" | "connections" | "mobile" | "phone" | "models" | "mcp" | "security" | "code-mode" | "appearance" | "shortcuts" | "notifications" | "permissions" | "note-tagging" | "advanced" | "help"
 
@@ -224,7 +225,7 @@ function UpdateSettings() {
     case 'downloading':
       body = (
         <Button size="sm" variant="outline" disabled>
-          <Loader2 className="size-3.5 animate-spin" />
+          <Spinner size="sm" />
           {status.state === 'checking' ? 'Checking for updates…' : 'Downloading update…'}
         </Button>
       )
@@ -752,7 +753,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                   disabled={!apiKeyInput.trim() || apiKeySaving}
                   size="sm"
                 >
-                  {apiKeySaving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+                  {apiKeySaving ? <Spinner size="md" /> : "Save"}
                 </Button>
                 {apiKeyConfigured && (
                   <Button
@@ -784,7 +785,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
 
           {toolkitsLoading ? (
             <div className="flex items-center justify-center py-8 text-muted-foreground text-base">
-              <Loader2 className="size-4 animate-spin mr-2" />
+              <Spinner size="md" className="mr-2" />
               Loading toolkits...
             </div>
           ) : (
@@ -843,7 +844,7 @@ function ToolsLibrarySettings({ dialogOpen, rowboatConnected }: { dialogOpen: bo
                           className="shrink-0"
                         >
                           {isConnecting ? (
-                            <><Loader2 className="size-3 animate-spin mr-1" />Connecting...</>
+                            <><Spinner size="xs" className="mr-1" />Connecting...</>
                           ) : (
                             <><Link2 className="size-3 mr-1" />Connect</>
                           )}
@@ -1142,7 +1143,7 @@ function NoteTaggingSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (loading) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
+        <Spinner size="md" className="mr-2" />
         Loading...
       </div>
     )
@@ -1286,7 +1287,7 @@ function AgentStatusRow({
       </div>
       {provisioning ? (
         <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground shrink-0 tabular-nums">
-          <Loader2 className="size-3 animate-spin" />
+          <Spinner size="xs" />
           {prov?.pct != null ? `${prov.pct}%` : null}
         </span>
       ) : !installed ? (
@@ -1402,7 +1403,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (loading) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
+        <Spinner size="md" className="mr-2" />
         Loading...
       </div>
     )
@@ -1438,7 +1439,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
             disabled={statusLoading}
             className="-mr-1.5"
           >
-            {statusLoading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {statusLoading ? <Spinner /> : <RefreshCw />}
             Re-check
           </Button>
         </div>
@@ -1649,7 +1650,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (!categories) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
+        <Spinner size="md" className="mr-2" />
         Loading...
       </div>
     )
@@ -1840,7 +1841,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
   if (!loaded) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground text-base">
-        <Loader2 className="size-4 animate-spin mr-2" />
+        <Spinner size="md" className="mr-2" />
         Loading...
       </div>
     )
@@ -1887,7 +1888,7 @@ function AdvancedSettings({ dialogOpen }: { dialogOpen: boolean }) {
                 type="button"
                 size="xs"
                 label="Use the global limit"
-                title="Use the global limit"
+                tooltip="Use the global limit"
                 onClick={() => {
                   setChatLimit("")
                   void saveLimits(globalLimit, "")
@@ -2086,7 +2087,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           {/* Sidebar */}
           <div className="w-48 border-r bg-muted/30 p-2 flex flex-col">
             <div className="px-2 pt-3.5 pb-3 mb-2">
-              <h2 className="font-semibold text-lg tracking-tight">Settings</h2>
+              <SectionTitle>Settings</SectionTitle>
             </div>
             <nav className="flex flex-col">
               {NAV_SECTIONS.map((section) => {
@@ -2123,7 +2124,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {/* Header */}
             <div className="px-6 pb-4 pt-5">
-              <h3 className="text-xl font-semibold tracking-tight">{activeTabConfig.label}</h3>
+              <SectionTitle as="h3">{activeTabConfig.label}</SectionTitle>
               <p className="text-base text-muted-foreground mt-1">
                 {activeTab === "models"
                   ? "Choose the models Rowboat uses for chat and background work."

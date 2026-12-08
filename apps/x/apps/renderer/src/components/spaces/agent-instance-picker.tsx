@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import { Button, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Checkbox, Input } from '@/components/kit/input'
 import { instanceLabel, kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 // Which Agent37 instance a new agent is (Harbor spec §8 Connectors, Agent37,
 // 2026-10-05). An instance keeps its own memory and files, so a Rowboat agent
@@ -81,7 +82,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
             {instances === null ? (
                 <div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" onClick={() => void find()} disabled={!key || loading}>
-                        {loading && <Loader2 className="size-3.5 animate-spin" />}
+                        {loading && <Spinner size="sm" />}
                         Find instances
                     </Button>
                     {!key && <span className="text-xs text-muted-foreground">Paste the key first.</span>}

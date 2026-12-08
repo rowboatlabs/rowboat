@@ -9,15 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
-import {
-  CopyIcon,
-  ExternalLinkIcon,
-  Loader2Icon,
-  PlusIcon,
-  PresentationIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-} from 'lucide-react'
+import { CopyIcon, ExternalLinkIcon, PlusIcon, PresentationIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
@@ -102,6 +94,7 @@ import {
   typefacesInShapes,
   type TextOverlayHandle,
 } from '@/components/pptx/text-dom'
+import { Spinner } from '@/components/kit/page'
 
 interface PptxEditorProps {
   path: string
@@ -1478,7 +1471,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
   if (loadState === 'loading' || !deck) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
+        <Spinner size="xl" />
         <p className="text-base">Opening presentation…</p>
       </div>
     )
@@ -1623,7 +1616,7 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
               <IconButton
                 type="button"
                 label="Add slide"
-                title="Add slide"
+                tooltip="Add slide"
                 onClick={() => void addSlide()}
                 size="xs"
               >
@@ -1828,7 +1821,7 @@ function SlideCard({
           <IconButton
             type="button"
             label={`Duplicate slide ${index + 1}`}
-            title="Duplicate slide (⌘D)"
+            tooltip="Duplicate slide (⌘D)"
             onClick={(e) => {
               e.stopPropagation()
               onDuplicate()
@@ -1841,7 +1834,7 @@ function SlideCard({
           <IconButton
             type="button"
             label={`Delete slide ${index + 1}`}
-            title="Delete slide (⌘⌫)"
+            tooltip="Delete slide (⌘⌫)"
             onClick={(e) => {
               e.stopPropagation()
               onDelete()

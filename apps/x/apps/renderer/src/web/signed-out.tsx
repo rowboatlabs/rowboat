@@ -49,6 +49,7 @@ export function SignedOut() {
         <main className="flex h-svh flex-1 items-center justify-center p-8">
             <div className="w-full max-w-xs text-center">
                 <img src="/logo-only.png" alt="" className="mx-auto size-10 rounded-lg" />
+                {/* Exception (kit/page): the sign-in page's centred hero title under the logo, not a page header. */}
                 <h1 className="mt-5 text-2xl font-semibold tracking-tight">Sign in to Rowboat</h1>
                 <div className="mt-6 flex flex-col gap-2">
                     {PROVIDERS.map((p) => (

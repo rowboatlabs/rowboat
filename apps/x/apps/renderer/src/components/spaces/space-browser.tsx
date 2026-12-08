@@ -4,6 +4,8 @@ import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directo
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
 import { SearchField } from '@/components/kit/search-field'
+import { EmptyState } from '@/components/kit/page'
+import { SpacesPage } from '@/components/spaces/page-shell'
 
 
 export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; memberId?: string; onOpenSpace: (orgId: string, spaceId: string) => void; active: boolean }) {
@@ -11,13 +13,12 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
     const [query, setQuery] = useState('')
     const rows = directory.entries.filter(e => e.space.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
         .sort((a, b) => a.space.name.localeCompare(b.space.name) || a.space.id.localeCompare(b.space.id))
-    return <section className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6" aria-label="Browse spaces">
-        <div><h1 className="text-2xl font-semibold">Browse spaces</h1><p className="mt-1 text-base text-muted-foreground">Explore open spaces in your team. Join when you’re ready to participate.</p></div>
-        <SearchField placeholder="Search spaces" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} />
+    return <SpacesPage label="Browse spaces" title="Browse spaces" subtitle="Explore open spaces in your team. Join when you’re ready to participate."
+        toolbar={<SearchField placeholder="Search spaces" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} />}>
         {directory.error ? <div role="alert">{directory.error} <Button variant="outline" onClick={() => void loadSpaceDirectory(orgId)}>Retry</Button></div>
         : !directory.supported ? <p>This server needs an update to support open spaces.</p>
         : !directory.loaded ? <p role="status">Loading spaces…</p>
-        : rows.length === 0 ? <p className="text-base text-muted-foreground">{query ? 'No spaces match your search.' : 'No open spaces yet.'}</p>
+        : rows.length === 0 ? <EmptyState title={query ? 'No spaces match your search' : 'No open spaces yet'} />
         : <ul className="divide-y divide-border">{rows.map(({ space, joined }) => <li key={space.id} className="flex items-center gap-1">
             <RowButton type="button" aria-label={`${space.name} ${joined ? 'Joined' : 'Preview'}`} className="flex flex-1 items-center gap-3 p-3" onClick={() => onOpenSpace(orgId, space.id)}>
                 <Hash className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{space.name}</span>
@@ -25,5 +26,5 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
                 <span className="text-sm text-muted-foreground">{joined ? 'Joined' : 'Preview'}</span>
             </RowButton>
         </li>)}</ul>}
-    </section>
+    </SpacesPage>
 }

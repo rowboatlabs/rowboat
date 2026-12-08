@@ -1,6 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useMemo, useState } from 'react'
-import { Forward, Hash, Loader2, MessagesSquare } from 'lucide-react'
+import { Forward, Hash, MessagesSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, RowButton } from '@/components/kit/button'
@@ -11,6 +11,7 @@ import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { SearchField } from '@/components/kit/search-field'
+import { Spinner } from '@/components/kit/page'
 
 // Forward (Discord) / share a message: pick a destination — a topic
 // in this space, or another space's stream — add an optional note, send. The
@@ -149,7 +150,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={!picked || sending} onClick={() => void send()}>
-                        {sending ? <Loader2 className="size-3.5 animate-spin" /> : 'Forward'}
+                        {sending ? <Spinner size="sm" /> : 'Forward'}
                     </Button>
                 </div>
             </DialogContent>

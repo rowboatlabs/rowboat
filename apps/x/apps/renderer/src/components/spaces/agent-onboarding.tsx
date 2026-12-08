@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, Loader2 } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/kit/badge'
 import { RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { Spinner } from '@/components/kit/page'
 
 // The simple way to add an agent (2026-12-05, Arjun: "the user doesn't need to
 // know about Hermes"). Create a new agent asks what it is for and what it runs
@@ -147,7 +148,7 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
                     <div className="h-full w-1/3 animate-pulse rounded-full bg-foreground/70" />
                 </div>
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" />
+                    <Spinner size="xs" />
                     {state === 'adding-key' ? 'Adding your key…' : 'Setting up its machine…'}
                 </p>
                 {pendingKey && state === 'setting-up' && <p className="text-xs text-muted-foreground">Keep this open: your key is added as soon as the machine is up.</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -11,6 +11,7 @@ import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-d
 import * as analytics from '@/lib/analytics'
 import { driChoices } from '@/lib/spaces-chart'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
 // same form). A space is regular or autonomous (Arjun, 2026-12-02:
@@ -131,7 +132,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     </fieldset>
                     {directory.error && <p role="alert" className="text-base text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
                     {directory.loaded && !directory.supported && <p className="text-base text-muted-foreground">Update this server to create open spaces.</p>}
-                    <Button type="submit" disabled={!ready}>{submitting ? <><Loader2 className="size-3.5 animate-spin" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
+                    <Button type="submit" disabled={!ready}>{submitting ? <><Spinner size="sm" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
                 </form>
             </DialogContent>
         </Dialog>

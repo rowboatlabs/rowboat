@@ -12,10 +12,11 @@ import {
 } from "@/components/kit/tooltip";
 import { cn } from "@/lib/utils";
 import type { ToolUIPart } from "ai";
-import { ChevronDownIcon, LoaderIcon, ShieldCheckIcon } from "lucide-react";
+import { ChevronDownIcon, ShieldCheckIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, isValidElement, useEffect, useRef, useState } from "react";
 import type { ToolCall, ToolGroup as ToolGroupType, ToolRowSummary } from "@/lib/chat-conversation";
 import { getToolActionsSummary, getToolErrorText, getToolRowSummary, toToolState } from "@/lib/chat-conversation";
+import { Spinner } from '@/components/kit/page'
 
 const formatToolValue = (value: unknown) => {
   if (typeof value === "string") return value;
@@ -71,7 +72,7 @@ const ToolLeadGlyph = ({ state }: { state: ToolUIPart["state"] }) => (
     ) : state === "output-available" ? (
       <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
     ) : (
-      <LoaderIcon className="size-3 animate-spin text-muted-foreground" />
+      <Spinner size="xs" className="text-muted-foreground" />
     )}
   </span>
 );
@@ -291,7 +292,7 @@ export const ToolGroupComponent = ({ group, isToolOpen, onToolOpenChange, getAut
             className={cn("size-3 shrink-0 text-muted-foreground/50 transition-transform", open && "rotate-180")}
           />
         ) : (
-          <LoaderIcon className="size-3 shrink-0 animate-spin text-muted-foreground" />
+          <Spinner size="xs" className="shrink-0 text-muted-foreground" />
         )}
         <span className={cn("shrink-0 font-medium", isCompleted ? "text-muted-foreground" : "text-foreground")}>
           {summaryText}

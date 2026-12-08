@@ -88,7 +88,7 @@ export function DiffViewer({
           variant="ghost"
           size="sm"
           onClick={() => setCollapseUnchanged((c) => !c)}
-          title={collapseUnchanged ? 'Show the whole file' : 'Collapse unchanged regions'}
+          tooltip={collapseUnchanged ? 'Show the whole file' : 'Collapse unchanged regions'}
         >
           {collapseUnchanged ? <UnfoldVertical /> : <FoldVertical />}
           {collapseUnchanged ? 'Expand all' : 'Collapse'}
@@ -96,11 +96,11 @@ export function DiffViewer({
         <IconButton
           label={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
           onClick={() => setMode((m) => (m === 'split' ? 'unified' : 'split'))}
-          title={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
+          tooltip={mode === 'split' ? 'Switch to unified view' : 'Switch to side-by-side view'}
         >
           {mode === 'split' ? <Rows2 className="size-3.5" /> : <Columns2 className="size-3.5" />}
         </IconButton>
-        <IconButton label="Close diff" onClick={onClose} title="Close diff">
+        <IconButton label="Close diff" onClick={onClose} tooltip="Close diff">
           <X className="size-3.5" />
         </IconButton>
       </div>

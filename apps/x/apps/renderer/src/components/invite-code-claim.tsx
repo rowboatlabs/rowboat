@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle2, Loader2, Ticket } from "lucide-react"
+import { CheckCircle2, Ticket } from "lucide-react"
 import { Input } from "@/components/kit/input"
 import { Button } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
 import { useCreditsState } from "@/hooks/use-credits-state"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
+import { Spinner } from '@/components/kit/page'
 
 /**
  * "Have an invite code?" entry: redeem another user's referral code — both
@@ -80,7 +81,7 @@ export function InviteCodeClaim() {
           maxLength={16}
         />
         <Button size="sm" onClick={submit} disabled={!code.trim() || submitting}>
-          {submitting ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
+          {submitting ? <Spinner size="md" /> : "Apply"}
         </Button>
       </div>
       <p className="mt-1.5 text-sm text-muted-foreground">

@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import { Button } from '@/components/kit/button'
 import { Textarea } from '@/components/kit/textarea'
+import { Spinner } from '@/components/kit/page'
 
 interface RowboatMentionPopoverProps {
   open: boolean
@@ -104,7 +105,7 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
             disabled={!text.trim() || loading}
             onClick={() => void handleSubmit()}
           >
-            {loading ? <Loader2 className="size-3 animate-spin" /> : 'Add'}
+            {loading ? <Spinner size="xs" /> : 'Add'}
           </Button>
         </div>
       </div>

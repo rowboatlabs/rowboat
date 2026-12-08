@@ -461,7 +461,7 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
             className="space-chart-team-label flex min-w-0 items-center gap-1" title={[team.purpose, counts].filter(Boolean).join('\n')}>
             <Mark aria-label={team.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team.visibility === 'private' ? undefined : true} className="ml-1 size-3 shrink-0 text-muted-foreground" />
             {opens ? (
-                <TextButton type="button" variant="inherit" title={`Open #${team.spaceName}`} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-sm font-semibold leading-5">
+                <TextButton type="button" variant="inherit" tooltip={`Open #${team.spaceName}`} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-sm font-semibold leading-5">
                     {team.name}
                 </TextButton>
             ) : <span className="min-w-0 truncate text-sm font-semibold leading-5">{team.name}</span>}

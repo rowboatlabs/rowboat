@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ActivityRow } from '@/components/spaces/activity-row'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { TextButton } from '@/components/kit/button'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 const LIMIT = 45
 
@@ -65,8 +65,8 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
             <p>{error}</p>
             <TextButton type="button" variant="stream" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
         </div>}
-        {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading activity…</p>}
-        {page?.items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No activity yet.</p>}
+        {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Spinner size="xs" /> Loading activity…</p>}
+        {page?.items.length === 0 && <EmptyState title="No activity yet" />}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
                 <ActivityRow compact item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />

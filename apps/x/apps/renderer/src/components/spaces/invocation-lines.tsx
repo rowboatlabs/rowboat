@@ -84,12 +84,12 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
             <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
             <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {invocation.link && (
-                    <IconButton type="button" size="sm" title="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
+                    <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
                         <ExternalLink />
                     </IconButton>
                 )}
                 {stop && (
-                    <IconButton type="button" variant="destructive-ghost" size="sm" title={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
+                    <IconButton type="button" variant="destructive-ghost" size="sm" tooltip={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
                         <Square className="size-3 fill-current" />
                     </IconButton>
                 )}

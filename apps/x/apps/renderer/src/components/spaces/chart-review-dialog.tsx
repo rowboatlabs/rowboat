@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Loader2, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -10,6 +10,7 @@ import { useSpaceRosters } from '@/hooks/use-space-members'
 import { applyChart } from '@/lib/spaces-chart'
 import { changedIn, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The last look before a draft is sent (2026-12-01, "pods, org charts and
 // tasks"): what the batch will do, in plain words, worked out from the chart
@@ -130,7 +131,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     {problems.length > 0 && (
                         <Card asChild tone="danger" size="sm">
                             <section aria-label="Problems" className="mb-4">
-                                <h3 className="flex items-center gap-1.5 text-sm font-semibold"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</h3>
+                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</SectionTitle>
                                 <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm">
                                     {problems.map((problem, at) => (
                                         <li key={at}>
@@ -138,7 +139,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                                             {/* A channel that is open is one click away: joining it is the fix. */}
                                             {problem.join && (
                                                 <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
-                                                    {joining === problem.join.spaceId && <Loader2 className="size-3 animate-spin" />}Join #{problem.join.name}
+                                                    {joining === problem.join.spaceId && <Spinner size="xs" />}Join #{problem.join.name}
                                                 </Button>
                                             )}
                                         </li>
@@ -151,7 +152,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     {sections.length === 0 && <p className="text-base text-muted-foreground">This draft changes nothing yet.</p>}
                     {sections.map((section) => (
                         <section key={section.title} aria-label={section.title} className="mb-4 last:mb-0">
-                            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{section.title}</h3>
+                            <SectionTitle as="h3" size="label">{section.title}</SectionTitle>
                             <ul className="mt-1.5 flex flex-col gap-1 text-sm leading-snug">{section.lines.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
                         </section>
                     ))}
@@ -159,7 +160,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     {!canApply && (
                         <Card asChild variant="soft" size="sm">
                             <section aria-label="Propose" className="mt-5">
-                                <h3 className="text-sm font-semibold">You can propose this, not apply it</h3>
+                                <SectionTitle as="h3" size="sm">You can propose this, not apply it</SectionTitle>
                                 <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">{blockers.map((why) => <li key={why}>{why}</li>)}</ul>
                                 <div className="mt-3 flex flex-col gap-2.5">
                                     <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
@@ -184,8 +185,8 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Back to the draft</Button>
                         {canApply
-                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Apply</Button>
-                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Propose</Button>}
+                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Spinner size="sm" />}Apply</Button>
+                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Spinner size="sm" />}Propose</Button>}
                     </DialogFooter>
                 </div>
             </DialogContent>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, Lightbulb, Loader2 } from 'lucide-react'
+import { ArrowRight, Lightbulb } from 'lucide-react'
 import { SuggestedTopicBlockSchema, type SuggestedTopicBlock } from '@x/shared/dist/blocks.js'
 import { Badge } from '@/components/kit/badge'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 const SUGGESTED_TOPICS_PATH = 'suggested-topics.md'
 const LEGACY_SUGGESTED_TOPICS_PATHS = [
@@ -66,9 +67,9 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
   return (
     <Card size="lg" className="group flex flex-col gap-3 transition-all">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold leading-snug text-foreground">
+        <SectionTitle as="h3" size="sm">
           {topic.title}
-        </h3>
+        </SectionTitle>
         {topic.category && (
           <Badge pill>
             {topic.category}
@@ -88,7 +89,7 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
       >
         {isRemoving ? (
           <>
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner size="sm" />
             Tracking…
           </>
         ) : (
@@ -152,7 +153,7 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
           setTopics(parseTopics(result.data))
         }
       } catch {
-        if (!cancelled) setError('No suggested topics yet. Check back once your knowledge graph has more data.')
+        // No file yet means no topics yet: the empty state below says so, in its title and hint (2026-12-08, kit EmptyState).
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -190,20 +191,17 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        <Spinner size="lg" className="text-muted-foreground" />
       </div>
     )
   }
 
   if (error || topics.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-        <div className="rounded-full bg-muted p-3">
-          <Lightbulb className="size-6 text-muted-foreground" />
-        </div>
-        <p className="text-base text-muted-foreground">
-          {error ?? 'No suggested topics yet. Check back once your knowledge graph has more data.'}
-        </p>
+      <div className="flex h-full items-center justify-center">
+        <EmptyState align="center" icon={<Lightbulb />} title={error || 'No suggested topics yet'}>
+          {!error && 'Check back once your knowledge graph has more data.'}
+        </EmptyState>
       </div>
     )
   }
@@ -211,13 +209,10 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="shrink-0 border-b border-border px-6 py-5">
-        <div className="flex items-center gap-2">
-          <Lightbulb className="size-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Suggested Topics</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Suggested notes surfaced from your knowledge graph. Track one to start a tracking note.
-        </p>
+        <PageHeader
+          title="Suggested Topics"
+          description="Suggested notes surfaced from your knowledge graph. Track one to start a tracking note."
+        />
       </div>
       <div className="flex-1 overflow-y-auto p-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

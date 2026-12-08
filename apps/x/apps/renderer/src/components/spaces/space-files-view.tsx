@@ -87,7 +87,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     </DropdownMenu>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button size="sm" aria-label="Add to files" title="New file, folder, board, todo list, or upload">
+                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board, todo list, or upload">
                                 <Plus className="size-4" /> New
                             </Button>
                         </DropdownMenuTrigger>

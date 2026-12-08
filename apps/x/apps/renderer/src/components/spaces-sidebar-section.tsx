@@ -233,7 +233,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         ⋯ on hover opens the same menu so it can be found. */}
                     {!space.archived && <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <IconButton size="sm" label={`Options for ${space.name}`} title="Space options" className="spaces-row-more mr-1">
+                            <IconButton size="sm" label={`Options for ${space.name}`} tooltip="Space options" className="spaces-row-more mr-1">
                                 <MoreHorizontal />
                             </IconButton>
                         </DropdownMenuTrigger>
@@ -282,7 +282,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const sectionHead = (label: string, action?: { label: string; text: string; onClick: () => void; always?: boolean }) => (
         <div className="flex items-center gap-0.5">
             <span className="flex h-6.5 min-w-0 flex-1 items-center pl-1.5 pr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
-            {action && <TextButton variant="muted" onClick={action.onClick} aria-label={action.label} title={action.label} data-always={action.always || undefined}
+            {action && <TextButton variant="muted" onClick={action.onClick} aria-label={action.label} tooltip={action.label} data-always={action.always || undefined}
                 className="spaces-sec-add mr-1.5 shrink-0 text-xs">
                 {action.text}
             </TextButton>}

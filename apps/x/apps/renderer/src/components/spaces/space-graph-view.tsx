@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -11,6 +11,7 @@ import {
     type DrawnGraph, type DrawnLink, type DrawnNode, type GraphModel, type GraphNodeType, type GraphSettings, type ModelEdge,
 } from '@/lib/space-graph-model'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The space graph (2026-11-12, harbor spec §8 Space graph): what a space's
 // threads are about, as a picture to look through. Squares are threads,
@@ -98,13 +99,13 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
     const goBack = () => setTrail((t) => { const previous = t.at(-1); if (previous) focus(previous, true); return t.slice(0, -1) })
 
     if (error && !graph) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Could not load the graph">{error}</SpacesEmpty></div>
-    if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
+    if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>
     if (graph.status === 'unavailable') return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div>
     if (graph.status === 'off') return <div className="space-graph flex flex-1 items-start p-5">
         <div><SpacesEmpty icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</SpacesEmpty>
             {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
     </div>
-    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Loader2 className="animate-spin" />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
+    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
 
     const set = (patch: Partial<GraphSettings>) => setSettings((s) => ({ ...s, ...patch }))
     const toggle = <T,>(current: ReadonlySet<T>, value: T): Set<T> => { const next = new Set(current); if (!next.delete(value)) next.add(value); return next }
@@ -368,7 +369,7 @@ function describeEdge(edge: ModelEdge): string {
 }
 
 function Heading({ children }: { children: ReactNode }) {
-    return <h3 className="mb-1 mt-5 text-sm font-medium text-muted-foreground">{children}</h3>
+    return <SectionTitle as="h3" size="label" className="mb-1 mt-5">{children}</SectionTitle>
 }
 
 function Row({ type, label, meta, detail, dim, onClick }: { type: GraphNodeType; label: string; meta?: ReactNode; detail?: ReactNode; dim?: boolean; onClick: () => void }) {
@@ -405,7 +406,7 @@ function Closest({ model, id, threads, onFocus }: { model: GraphModel; id: strin
 function Overview({ model, settings, onFocus }: { model: GraphModel; settings: GraphSettings; onFocus: (id: string) => void }) {
     const totals = useMemo(() => [...model.byNode.entries()].map(([id, edges]) => ({ id, type: model.typeOf(id), weight: edges.reduce((sum, e) => sum + e.weight, 0) })).sort((a, b) => b.weight - a.weight), [model])
     return <>
-        <h2 className="text-lg font-medium">What this space is about</h2>
+        <SectionTitle>What this space is about</SectionTitle>
         <p className="mt-1 text-base text-muted-foreground">Squares are threads; circles are what they touch. Click anything to focus on it, and hover a node or a line to see what it is.</p>
         {([['topic', 10], ['agent', 6], ['person', 6], ['reference', 6], ['thread', 10]] as const).map(([type, count]) => {
             const list = totals.filter((t) => t.type === type).slice(0, count)
@@ -424,7 +425,7 @@ function EntityPanel({ model, id, sort, setSort, onFocus }: { model: GraphModel;
     for (const e of edges) parts.set(e.edge.relation, (parts.get(e.edge.relation) ?? 0) + 1)
     return <>
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Dot type={type} />{TYPE_ONE[type]}{entity?.category ? ` · ${CATEGORY[entity.category] ?? entity.category}` : ''}</p>
-        <h2 className="mt-1 break-words text-lg font-medium">{entity?.label ?? id}</h2>
+        <SectionTitle className="mt-1 break-words">{entity?.label ?? id}</SectionTitle>
         {entity && entity.aliases.length > 0 && <p className="text-base text-muted-foreground">Also “{entity.aliases.join('”, “')}”</p>}
         {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="text-base text-link hover:underline">Open on GitHub</a>}
         {edges.length === 0
@@ -433,7 +434,7 @@ function EntityPanel({ model, id, sort, setSort, onFocus }: { model: GraphModel;
         {(type === 'person' || type === 'agent') && parts.size > 0 && <><Heading>Part played, as Jev judged it</Heading>
             <p className="flex flex-wrap gap-1">{[...parts.entries()].sort((a, b) => b[1] - a[1]).map(([relation, count]) => <span key={relation} className="rounded-full bg-muted px-2 py-0.5 text-sm">{relation === 'participant' ? 'took part' : relation} {count}</span>)}</p></>}
         <Closest model={model} id={id} threads={false} onFocus={onFocus} />
-        {edges.length > 0 && <><div className="mb-1 mt-5 flex items-center gap-2"><h3 className="text-sm font-medium text-muted-foreground">Threads</h3>
+        {edges.length > 0 && <><div className="mb-1 mt-5 flex items-center gap-2"><SectionTitle as="h3" size="label">Threads</SectionTitle>
             {(['weight', 'newest'] as const).map((s) => <Button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} variant="ghost" size="xs" pill>{s === 'weight' ? 'By weight' : 'Newest'}</Button>)}</div>
             {edges.slice(0, 80).map((e) => <EdgeRow key={e.threadId} model={model} edge={e} show="thread" onFocus={onFocus} />)}
             {edges.length > 80 && <p className="mt-1 text-sm text-muted-foreground">And {edges.length - 80} more.</p>}</>}
@@ -455,7 +456,7 @@ function ThreadPanel({ model, id, members, onFocus, onOpenThread }: { model: Gra
     const nameOf = (memberId: string) => members.find((m) => m.id === memberId)?.displayName ?? 'A former member'
     return <>
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Dot type="thread" />Thread · {dateOf(thread.startedAt)} · {thread.messageCount} {thread.messageCount === 1 ? 'message' : 'messages'}</p>
-        <h2 className="mt-1 break-words text-lg font-medium">{thread.title}</h2>
+        <SectionTitle className="mt-1 break-words">{thread.title}</SectionTitle>
         <Button variant="outline" size="sm" className="mt-2" onClick={() => onOpenThread(thread.rootMessageId)}>Open thread</Button>
         {[['Opened by', thread.opening], ['Latest from', thread.latest]].map(([label, quote]) => quote && typeof quote !== 'string' && <blockquote key={label as string} className="mt-3 break-words border-l-2 border-border pl-3 text-base text-muted-foreground">
             <span className="font-medium text-foreground">{label as string} {nameOf(quote.memberId)}: </span>{quote.text}</blockquote>)}

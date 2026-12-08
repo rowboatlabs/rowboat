@@ -173,9 +173,9 @@ pt; a size relative to its parent (`0.85em`) is free.
 | `text-xs` | Small print: timestamps, section labels, metadata, helper lines under a field |
 | `text-sm` | App chrome: rows, menus, buttons, lists. The most common step |
 | `text-base` | The main text: messages, chat, inputs, dialogs |
-| `text-lg` | Long-form reading: a note, a document |
+| `text-lg` | Long-form reading: a note, a document; a section's title (`SectionTitle`) |
 | `text-xl`, `text-2xl` | Dialog and section titles |
-| `text-3xl` | Page titles |
+| `text-3xl` | Page titles (`PageHeader`) |
 | `text-4xl` and up | Big numbers, a huddle's title, a call's avatar |
 
 `2xs` is ours, below Tailwind's smallest. Small print stays a step below the rows it
@@ -301,7 +301,7 @@ visibility), and `src/kit.test.ts` fails on a raw `<button>` or a restyle throug
 | Component | For | Variants · sizes |
 |---|---|---|
 | `Button` | A text action, with an optional icon | `default` (black, the primary action), `secondary` (filled grey), `outline` (bordered), `ghost` (quiet, `ink-secondary`), `destructive` (red fill), `destructive-ghost` (red text, red wash on hover), `overlay` (floats over content that scrolls under it: "Jump to latest"). `xs` 24 / `sm` 28 / `default` 32 / `lg` 36 at 13 / 13 / 15 / 15px; `xl` 48 at 17px for the one action a screen is for (onboarding's sign-in, starting a huddle). `pill` for chips and filters |
-| `IconButton` | An icon alone | A required `label` (its accessible name). `ghost` (default), `outline`, `secondary`, `default`, `destructive`, `destructive-ghost` (muted, red on hover: a delete ×), `overlay` (on an image or canvas). `xs` 20 / `sm` 24 / `md` 28 / `lg` 32 / `xl` 36 (the composer's send, a floating circle, a call's controls); `round`. A native tooltip only when given a `title` |
+| `IconButton` | An icon alone | A required `label` (its accessible name). `ghost` (default), `outline`, `secondary`, `default`, `destructive`, `destructive-ghost` (muted, red on hover: a delete ×), `overlay` (on an image or canvas). `xs` 20 / `sm` 24 / `md` 28 / `lg` 32 / `xl` 36 (the composer's send, a floating circle, a call's controls); `round`. A hint in its `tooltip` (the kit's Tooltip), never a native `title` |
 | `TextButton` | Inline text that acts, like a link | `link`, `stream` (Spaces' link ink), `muted`, `destructive`, `inherit`. No height or padding; it may set its own text size and weight |
 | `RowButton` | A clickable row, list item, picker option or card | `selected`. It owns hover, selected, focus and the radius; the row keeps its own layout, text size and ink |
 | `Pressable` | A bespoke surface whose look is its content: a call control, a colour swatch, a calendar cell, a file card | Only the focus ring. Each one says why with an `Exception (kit/button): …` comment just above it |
@@ -364,6 +364,27 @@ built by hand (unless an `Exception (kit/badge|card): …` says why) and on a re
   fill. `interactive` gives a card that opens something its hover; `lifted` (`shadow-sm`)
   marks one you can drag.
 - **Icons** are sized with `size-*`, never `h-* w-*`.
+
+### Pages: headers, titles, empty states, spinners, hints
+
+From `@/components/kit/page` (2026-12-08, "standardised components" in rowboat). Every
+page starts the same way and says "nothing here" and "working" the same way.
+`src/kit.test.ts` fails on a raw `<h1>`/`<h2>`/`<h3>` (unless an `Exception (kit/page): …`
+says why: a huddle's hero title, a heading that is a document's own content), on a
+spinning `Loader` icon, and on a native `title` on a kit button.
+
+- **PageHeader**: the page's title at `text-3xl` semibold, its count beside it, one line
+  on what the page is (`ink-secondary`), and its buttons at the right. `SpacesPage` is the
+  whole page around it: the header, a filter row, the body in one column.
+- **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
+  semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
+- **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
+  to do, an optional button; `start` in a page's column, `center` in a pane. A "No one
+  matches" line inside a picker is not an empty state.
+- **Spinner**: `Loader2` turning, sized `xs` 12 to `2xl` 32; inside a button it takes the
+  button's icon size.
+- **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
+  `title`, so every hint looks and waits the same.
 
 ### Chat
 

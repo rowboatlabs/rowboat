@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileText, Loader2, RefreshCw } from 'lucide-react'
+import { FileText, RefreshCw } from 'lucide-react'
 
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 type GoogleDocPickerDialogProps = {
   open: boolean
@@ -101,7 +102,7 @@ export function GoogleDocPickerDialog({
             </div>
           ) : signedIn === null ? (
             <div className="flex min-h-[280px] flex-1 items-center justify-center text-base text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" />
+              <Spinner size="md" className="mr-2" />
               Checking your Rowboat sign-in…
             </div>
           ) : !signedIn ? (
@@ -131,7 +132,7 @@ export function GoogleDocPickerDialog({
                 </Card>
               )}
               <Button onClick={() => void handleChoose()} disabled={opening}>
-                {opening ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+                {opening ? <Spinner size="md" /> : <FileText className="size-4" />}
                 Choose from Google Drive
               </Button>
             </div>

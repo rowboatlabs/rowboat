@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Copy, Globe, Loader2, PanelLeftClose, Plus, X } from 'lucide-react'
+import { Copy, Globe, PanelLeftClose, Plus, X } from 'lucide-react'
 
 import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
 import { cn } from '@/lib/utils'
 import { Count } from '@/components/kit/badge'
 import { IconButton, RowButton } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 import { toast } from '@/lib/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
@@ -41,7 +42,7 @@ export const getBrowserTabTitle = (tab: BrowserTabState) => {
 function TabFavicon({ tab, className }: { tab: BrowserTabState; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (tab.loading) {
-    return <Loader2 className={cn('size-4 shrink-0 animate-spin text-muted-foreground', className)} />
+    return <Spinner size="md" className={cn('text-muted-foreground', className)} />
   }
   const src = tab.favicon
   if (src && src !== failedSrc) {
@@ -132,7 +133,7 @@ export function BrowserTabRail({
               type="button"
               size="sm"
               onClick={onNewTab}
-              title="New tab"
+              tooltip="New tab"
               label="New browser tab"
             >
               <Plus />
@@ -141,7 +142,7 @@ export function BrowserTabRail({
               type="button"
               size="sm"
               onClick={onTogglePin}
-              title="Collapse — reopen from the edge strip"
+              tooltip="Collapse — reopen from the edge strip"
               label="Collapse — reopen from the edge strip"
             >
               <PanelLeftClose />

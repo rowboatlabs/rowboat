@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Loader2, User, CreditCard, LogOut, ExternalLink } from "lucide-react"
+import { User, CreditCard, LogOut, ExternalLink } from "lucide-react"
 import { Button } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
 import {
@@ -21,6 +21,7 @@ import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { CreditRewards } from "@/components/settings/credit-rewards"
 import { toast } from "@/components/kit/toast"
 import { getBillingPlanData, type BillingUsageBucket } from "@x/shared/dist/billing.js"
+import { Spinner } from '@/components/kit/page'
 
 interface AccountSettingsProps {
   dialogOpen: boolean
@@ -143,7 +144,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
   if (connectionLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        <Spinner size="lg" className="text-muted-foreground" />
       </div>
     )
   }
@@ -163,7 +164,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           </p>
         </div>
         <Button onClick={handleConnect} disabled={connecting}>
-          {connecting ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+          {connecting ? <Spinner size="md" className="mr-2" /> : null}
           Log in to Rowboat
         </Button>
       </div>
@@ -198,7 +199,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
 
         {billingLoading ? (
           <div className="flex items-center gap-2 text-base text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" />
+            <Spinner size="xs" />
             Loading plan details...
           </div>
         ) : billing ? (
@@ -301,7 +302,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
                 disabled={disconnecting}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                {disconnecting ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                {disconnecting ? <Spinner size="md" className="mr-2" /> : null}
                 Log Out
               </AlertDialogAction>
             </AlertDialogFooter>

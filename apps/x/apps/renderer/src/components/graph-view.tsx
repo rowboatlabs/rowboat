@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
 import { RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { EmptyState } from '@/components/kit/page'
 
 export type GraphNode = {
   id: string
@@ -509,8 +510,8 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
       ) : null}
 
       {!error && nodes.length === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-base text-muted-foreground">
-          No notes found.
+        <div className="absolute inset-0 flex items-center justify-center">
+          <EmptyState align="center" title="No notes found" />
         </div>
       ) : null}
 

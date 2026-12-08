@@ -4,6 +4,7 @@ import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
@@ -180,7 +181,7 @@ export function HuddleStage(props: HuddleStageProps) {
                         exit={{ opacity: 0, x: 32 }}
                         transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
                     >
-                        <h2 className="shrink-0 pb-3.5 pt-5 text-2xl font-semibold tracking-[-0.02em]">Tasks</h2>
+                        <SectionTitle className="mb-3.5 mt-5 shrink-0">Tasks</SectionTitle>
                         {list}
                     </motion.section>
                 )}
@@ -245,7 +246,7 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
                         >
                             <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-[var(--huddle-pill)] border-t-[var(--huddle-accent)] motion-reduce:animate-none" aria-hidden="true" />
                             {thread ? (
-                                <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} title={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
+                                <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} tooltip={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
                             ) : (
                                 <span className="min-w-0 truncate" title={`Asked ${agentName}: ${c.question}`}>{doing}</span>
                             )}
@@ -413,10 +414,10 @@ function Answer({ question, answer, onOpenThread }: { question: string; answer?:
         <motion.div data-testid="huddle-answer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground">
             <div className="flex max-w-full items-center gap-2">
                 <Icon className="size-3.5 shrink-0" />
-                <TextButton type="button" variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} title={question} className="min-w-0 truncate">
+                <TextButton type="button" variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} tooltip={question} className="min-w-0 truncate">
                     {failed ? 'Couldn’t check' : 'Checked'}: {question}
                 </TextButton>
-                {thread && <Button type="button" variant="ghost" size="xs" onClick={() => onOpenThread(thread)} title="Opens in the main window; the call goes on" className="shrink-0">Open thread</Button>}
+                {thread && <Button type="button" variant="ghost" size="xs" onClick={() => onOpenThread(thread)} tooltip="Opens in the main window; the call goes on" className="shrink-0">Open thread</Button>}
             </div>
             {open && answer && <p className="whitespace-pre-line break-words pl-[22px] text-left leading-relaxed">{answer.text}</p>}
         </motion.div>

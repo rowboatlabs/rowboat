@@ -1,6 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { isDeparted, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { SearchField } from '@/components/kit/search-field'
+import { Spinner } from '@/components/kit/page'
 
 // "Add people" (2026-09-29): any member adds existing org members, people or
 // agents, to a space they are in. The candidates are the org roster (the
@@ -118,7 +119,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                 </div>
                 <DialogFooter className="border-t border-border px-3 py-2">
                     <Button size="sm" disabled={picked.size === 0 || adding} onClick={() => void add()}>
-                        {adding && <Loader2 className="size-3.5 animate-spin" />}
+                        {adding && <Spinner size="sm" />}
                         {picked.size > 1 ? `Add ${picked.size}` : 'Add'}
                     </Button>
                 </DialogFooter>

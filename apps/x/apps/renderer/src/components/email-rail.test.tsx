@@ -99,7 +99,7 @@ describe('EmailRail', () => {
 
   it('docked: the header button reports the collapse', () => {
     const { onTogglePin } = renderRail()
-    fireEvent.click(screen.getByTitle('Close sidebar'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }))
     expect(onTogglePin).toHaveBeenCalled()
   })
 })

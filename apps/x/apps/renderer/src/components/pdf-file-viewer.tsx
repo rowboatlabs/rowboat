@@ -1,7 +1,8 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useState } from 'react'
-import { ExternalLinkIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, FileTextIcon } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 interface PdfFileViewerProps {
   path: string
@@ -51,7 +52,7 @@ function PdfPreview({ path }: PdfFileViewerProps) {
       />
       {state === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
+          <Spinner size="xl" />
           <p className="text-base">Loading PDF…</p>
         </div>
       )}

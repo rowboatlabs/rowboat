@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Headphones, Loader2, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -17,6 +17,7 @@ import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { Spinner } from '@/components/kit/page'
 
 /**
  * Your threads across the server (2026-11-05, "coding session: threads" in
@@ -136,7 +137,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                     isDirect={(id) => directIds.has(id)}
                     onChange={(ids) => setSavedSpaces(ids.length ? ids.join(',') : null)} />
             </>}>
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
             <ThreadList items={items} nameOf={nameOf} writable pendingKey={pending}
                 actions={{
                     onOpen: (item) => onOpenThread(item.spaceId, item.rootMessageId),

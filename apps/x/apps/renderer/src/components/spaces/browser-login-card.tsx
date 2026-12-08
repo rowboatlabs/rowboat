@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Globe, Loader2 } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refusalText } from '@/lib/spaces-connections'
+import { Spinner } from '@/components/kit/page'
 
 // The space's browser asking someone to sign in (2026-12-07, Arjun: "can the
 // agent not give me the link to the browser tab when it needs me to sign
@@ -73,11 +74,11 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={busy !== null || !orgId} onClick={() => void open()}>
-                    {busy === 'open' && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy === 'open' && <Spinner size="sm" />}
                     Open browser
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy !== null || !orgId || told} onClick={() => void done()}>
-                    {busy === 'done' && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy === 'done' && <Spinner size="sm" />}
                     {told ? `Told ${agent}` : 'I’ve signed in'}
                 </Button>
             </div>

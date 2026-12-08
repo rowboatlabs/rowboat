@@ -181,7 +181,7 @@ export function VideoCallView({
               onClick={onInterrupt}
               className="absolute bottom-3 right-3"
               aria-label="Stop the assistant"
-              title={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
+              tooltip={status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
               <Square className="size-3 fill-current" />
               Stop

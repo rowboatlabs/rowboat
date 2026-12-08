@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -9,6 +9,7 @@ import { ScreenHeader } from '@/components/spaces/agent-tabs'
 import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // An agent's description and personality (Harbor spec §4 Agent members,
 // 2026-10-29). Both optional, both set by its owner, both readable by every
@@ -87,7 +88,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                             }}
                         />
                         <Button type="button" size="sm" variant="outline" disabled={disabled || writing || !brief.trim()} onClick={() => void write()}>
-                            {writing ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                            {writing ? <Spinner size="sm" /> : <Sparkles className="size-3.5" />}
                             {instructions.trim() ? 'Rewrite' : 'Write'}
                         </Button>
                     </div>
@@ -183,7 +184,7 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                     </Button>
                 )}
                 <Button size="sm" aria-label="Save description and personality" disabled={busy || !dirty} onClick={() => void save()}>
-                    {busy && <Loader2 className="size-3.5 animate-spin" />} Save
+                    {busy && <Spinner size="sm" />} Save
                 </Button>
             </div>
         </section>

@@ -7,7 +7,7 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -65,6 +65,7 @@ import { openResponseChat } from '@/lib/spaces-response-chat'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
+import { Spinner } from '@/components/kit/page'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -1134,7 +1135,7 @@ export function ThreadPane({
                     thread it is as a pill. */}
                 {showBack && (
                     <>
-                        <Button type="button" variant="ghost" size="sm" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
+                        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
                             className="min-w-0 max-w-[12rem] shrink-0">
                             {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
                             <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
@@ -1177,7 +1178,7 @@ export function ThreadPane({
                             size="xs"
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
-                            title={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
+                            tooltip={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
                             className="max-w-[12rem] shrink-0"
                         >
                             <FileText className="size-3 shrink-0" />
@@ -1190,7 +1191,7 @@ export function ThreadPane({
                     // Persistent, unlike the working chip: the conversation the
                     // agent had about this thread stays one click away after
                     // the run ends.
-                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} title="Open the agent chat for this thread">
+                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} tooltip="Open the agent chat for this thread">
                         <Bot className="size-3.5" /> Chat
                     </Button>
                 )}
@@ -1201,7 +1202,7 @@ export function ThreadPane({
                             size="xs"
                             disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
                             aria-pressed={followState !== 'unfollowed'}
-                            title={followState === 'unfollowed'
+                            tooltip={followState === 'unfollowed'
                                 ? 'Follow: show this thread in your messages and sidebar again'
                                 : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
                         >
@@ -1213,7 +1214,7 @@ export function ThreadPane({
                             size="sm"
                             disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
                             aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
-                            title={following
+                            tooltip={following
                                 ? 'Notifications on: every reply here notifies you. Click to turn off'
                                 : 'Notify me of every reply here'}
                         >
@@ -1223,7 +1224,7 @@ export function ThreadPane({
                 )}
                 {session && !root?.archived && (
                     <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
-                        title="End this session — it leaves your Sessions until a new reply reopens it">
+                        tooltip="End this session — it leaves your Sessions until a new reply reopens it">
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
                 )}
@@ -1298,7 +1299,7 @@ export function ThreadPane({
                         className="shrink-0"
                         onClick={onToggleExpanded}
                         label={expanded ? 'Show alongside Messages' : 'Expand thread'}
-                        title={expanded ? 'Show alongside Messages' : 'Expand thread'}
+                        tooltip={expanded ? 'Show alongside Messages' : 'Expand thread'}
                     >
                         {expanded ? <Minimize2 /> : <Maximize2 />}
                     </IconButton>
@@ -1309,7 +1310,7 @@ export function ThreadPane({
                     </IconButton>
                 )}
                 {onCloseColumn && (
-                    <IconButton onClick={onCloseColumn} title="Close the chat — the file takes the width" label="Close chat">
+                    <IconButton onClick={onCloseColumn} tooltip="Close the chat — the file takes the width" label="Close chat">
                         <X />
                     </IconButton>
                 )}
@@ -1436,7 +1437,7 @@ export function ThreadPane({
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
-                            {loadingOlder ? <Loader2 className="size-3 animate-spin" /> : null} show earlier replies
+                            {loadingOlder ? <Spinner size="xs" /> : null} show earlier replies
                         </Button>
                     )}
                 </div>
@@ -1451,7 +1452,7 @@ export function ThreadPane({
                             size="xs"
                             pill
                             onClick={() => void openTopicSession()}
-                            title="Open the agent session to review the request"
+                            tooltip="Open the agent session to review the request"
                         >
                             <ShieldAlert className="text-warning" />
                             Your Rowboat needs permission — {permissionWait[0]}
@@ -1468,19 +1469,19 @@ export function ThreadPane({
                             const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <Button variant="outline" size="xs" pill title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
-                                        <Loader2 className="size-3 animate-spin" />{label}
+                                    <Button variant="outline" size="xs" pill tooltip="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                        <Spinner size="xs" />{label}
                                         <span className="font-medium text-[var(--stream-link)]">Open chat</span>
                                     </Button>
                                     <Button
                                         variant="destructive-ghost"
                                         size="xs"
                                         pill
-                                        title="Stop your Rowboat"
+                                        tooltip="Stop your Rowboat"
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
                                     >
-                                        {stopping ? <Loader2 className="size-2.5 animate-spin" /> : <Square className="size-2.5 fill-current" />} Stop
+                                        {stopping ? <Spinner size="xs" /> : <Square className="size-2.5 fill-current" />} Stop
                                     </Button>
                                 </span>
                             ) : (

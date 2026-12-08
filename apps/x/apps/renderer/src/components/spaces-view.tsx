@@ -13,7 +13,7 @@ import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Loader2, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
@@ -72,6 +72,7 @@ import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -295,7 +296,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             {/* A failed refresh keeps the last listing and says so here; the store retries on its own (2026-11-19). */}
             {selectedOrg.reconnecting && (
                 <div role="status" title={selectedOrg.reconnecting} className="flex shrink-0 items-center justify-center gap-2 border-b bg-muted/60 px-4 py-1.5 text-sm text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" /> Reconnecting…
+                    <Spinner size="xs" /> Reconnecting…
                 </div>
             )}
             {selectedSpace ? (
@@ -354,14 +355,14 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     <FolderOpen className="size-5 text-muted-foreground" />
                 </div>
                 {/* No server record at all: signed out, or the server never answered. */}
-                <h2 className="text-base font-semibold">Spaces</h2>
+                <SectionTitle size="sm">Spaces</SectionTitle>
                 <p className="mt-1 text-base text-muted-foreground">
                     Where you and your agents work with other people: direct messages, and spaces for whatever you are working on.
                 </p>
                 <div className="mt-4 flex flex-col items-center gap-2">
                     {account && !account.hasSession ? (
                         <Button size="sm" onClick={() => void signInRowboat()} disabled={signingIn}>
-                            {signingIn ? <Loader2 className="size-4 mr-1 animate-spin" /> : null} Sign in with Rowboat
+                            {signingIn ? <Spinner size="md" className="mr-1" /> : null} Sign in with Rowboat
                         </Button>
                     ) : (
                         <Button size="sm" onClick={() => void refreshSpacesOrgs()}>Retry</Button>
@@ -1133,6 +1134,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 {isDirect
                                     ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
                                     : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
+                                {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
                                 <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
                             </span>
                             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
@@ -1222,7 +1224,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             variant="ghost"
                             size="sm"
                             aria-label={`Members — ${members.length}${here.length > 0 ? `, ${here.length} online` : ''}`}
-                            title={here.length > 0 ? `${members.length} members · ${here.length} online` : `${members.length} members`}
+                            tooltip={here.length > 0 ? `${members.length} members · ${here.length} online` : `${members.length} members`}
                         >
                             <span className="spaces-facepile flex" aria-hidden="true">
                                 {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
@@ -1272,7 +1274,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         variant="ghost"
                         onClick={reopenDoc}
-                        title={`Reopen ${lastDocEntry.path} beside the conversation`}
+                        tooltip={`Reopen ${lastDocEntry.path} beside the conversation`}
                         className="max-w-[14rem]"
                     >
                         <FileText className="size-3.5 shrink-0" />
@@ -1289,7 +1291,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         size="sm"
                         aria-label="Huddle"
                         data-header-huddle
-                        title="Huddle with one of your agents"
+                        tooltip="Huddle with one of your agents"
                         onClick={() => void openHuddle()}
                     >
                         <Headphones />
@@ -1301,7 +1303,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         size="lg"
                         label="Huddle"
                         data-header-huddle
-                        title="Huddle with one of your agents"
+                        tooltip="Huddle with one of your agents"
                         onClick={() => void openHuddle()}
                     >
                         <Headphones />
@@ -1312,7 +1314,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     size="lg"
                     label="Whiteboard"
                     aria-pressed={isWhiteboard}
-                    title={isWhiteboard ? `Close the board ${chord('4')}` : `Whiteboard — draw together, live ${chord('4')}`}
+                    tooltip={isWhiteboard ? `Close the board ${chord('4')}` : `Whiteboard — draw together, live ${chord('4')}`}
                     onClick={toggleWhiteboard}
                 >
                     <PenTool />
@@ -1322,7 +1324,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             <div ref={paneRef} className="flex-1 min-h-0 flex">
                 <div className="flex min-w-0 min-h-0 flex-1 flex-col">
                     {/* The calendar (2026-11-28): its grid library loads when the tab first opens. */}
-                    {selection.kind === 'calendar' && <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>}>
+                    {selection.kind === 'calendar' && <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>}>
                         <SpaceCalendarView orgId={org.id} space={space} spaceLabel={isDirect ? spaceTitle : `#${spaceTitle}`} members={members} selfMemberId={org.memberId} writable={writable}
                             {...(selection.entryId ? { entryId: selection.entryId } : {})}
                             onShown={() => select({ kind: 'calendar' })}
@@ -1485,7 +1487,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             <Suspense
                                 fallback={
                                     <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                                        <Loader2 className="size-3.5 animate-spin" /> Opening board…
+                                        <Spinner size="sm" /> Opening board…
                                     </div>
                                 }
                             >
@@ -1590,7 +1592,7 @@ function CopyLine({ text, title, className }: { text: string; title: string; cla
         <TextButton
             type="button"
             variant="muted"
-            title={title}
+            tooltip={title}
             onClick={() => void copy()}
             className="group/copy flex max-w-full items-center gap-1"
         >

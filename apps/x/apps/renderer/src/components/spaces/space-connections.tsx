@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
 import {
@@ -23,6 +23,7 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -133,7 +134,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
         <section className="py-7" aria-labelledby="space-connections-heading">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
-                    <h2 id="space-connections-heading" className="text-lg font-medium">Connections</h2>
+                    <SectionTitle id="space-connections-heading">Connections</SectionTitle>
                     <p className="mt-1 text-base text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
                 </div>
                 {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
@@ -147,7 +148,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 </Card>
             )}
             {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
-            {listed?.available && listed.connections.length === 0 && <p className="py-10 text-center text-base text-muted-foreground">No apps are connected to this space.</p>}
+            {listed?.available && listed.connections.length === 0 && <EmptyState align="center" title="No apps are connected to this space." />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -299,7 +300,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
 
             {connection.status === 'pending' && (
                 <div role="status" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2 text-base">
-                    <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                    <Spinner size="sm" className="text-muted-foreground" />
                     <span>Waiting for you to authorise {app}…</span>
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Open the authorisation page again</Button>
                     {link && <a href={link} target="_blank" rel="noreferrer" className="text-sm text-link hover:underline">The page did not open? Use this link.</a>}
@@ -486,7 +487,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 {filterAvailable && !eventless && (
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                         <div className="max-w-xl">
-                            <h3 id={`${id}-filter`} className="text-base font-medium">Only post what matters to this space</h3>
+                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>Only post what matters to this space</SectionTitle>
                             <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
                         </div>
                         <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
@@ -494,7 +495,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 )}
 
                 <div className="border-t border-border pt-5">
-                    <h3 id={`${id}-agents`} className="text-base font-medium">Agents in this space</h3>
+                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>Agents in this space</SectionTitle>
                     <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
                         Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
                     </p>
@@ -517,7 +518,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                     {access === 'write' && (
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
                             <div className="max-w-xl">
-                                <h4 id={`${id}-ask`} className="text-base font-medium">Ask before each change</h4>
+                                <SectionTitle as="h4" size="sm" id={`${id}-ask`}>Ask before each change</SectionTitle>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {connection.askBeforeChanges
                                         ? 'Each change waits on a card until someone here allows it.'
@@ -535,7 +536,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                     <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
                 ) : (
                 <div className="border-t border-border pt-5">
-                    <h3 className="text-base font-medium">What it posts</h3>
+                    <SectionTitle as="h3" size="sm">What it posts</SectionTitle>
                     {!active && <p className="mt-1 text-sm text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
                     {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading what {app} can post…</p>}
                     {active && typesError && <p role="alert" className="mt-2 text-sm text-destructive">{typesError}</p>}

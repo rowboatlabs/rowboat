@@ -1,15 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CheckCircleIcon,
-  Link2Icon,
-  LoaderIcon,
-  XCircleIcon,
-} from "lucide-react";
+import { CheckCircleIcon, Link2Icon, XCircleIcon } from "lucide-react";
 import { Badge } from "@/components/kit/badge";
 import { Button } from "@/components/kit/button";
 import { Card } from "@/components/kit/card";
+import { Spinner } from '@/components/kit/page'
 
 interface ComposioConnectCardProps {
   toolkitSlug: string;
@@ -106,7 +102,7 @@ export function ComposioConnectCard({
         <CheckCircleIcon className="size-4 text-success flex-shrink-0" />
       ) : connectionState === "connecting" ? (
         <Button size="sm" disabled className="flex-shrink-0">
-          <LoaderIcon className="size-3 animate-spin mr-1" />
+          <Spinner size="xs" className="mr-1" />
           Connecting...
         </Button>
       ) : connectionState === "error" ? (
@@ -117,7 +113,7 @@ export function ComposioConnectCard({
           </Button>
         </div>
       ) : isToolRunning ? (
-        <LoaderIcon className="size-3.5 animate-spin text-muted-foreground flex-shrink-0" />
+        <Spinner size="sm" className="text-muted-foreground flex-shrink-0" />
       ) : (
         <Button size="sm" onClick={handleConnect} className="flex-shrink-0">
           <Link2Icon className="size-3 mr-1" />

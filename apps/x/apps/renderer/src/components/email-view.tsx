@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, LoaderIcon, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { SearchField } from '@/components/kit/search-field'
+import { Spinner } from '@/components/kit/page'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -670,7 +671,7 @@ function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThr
             size="sm"
             className="max-w-80"
             onClick={() => void openAttachment(att)}
-            title={`Open ${att.filename}`}
+            tooltip={`Open ${att.filename}`}
           >
             <Paperclip size={13} />
             <span className="gmail-attachment-name">{att.filename}</span>
@@ -720,7 +721,7 @@ function ComposeToolbarButton({
       }}
       label={label}
       aria-pressed={isActive}
-      title={label}
+      tooltip={label}
     >
       {children}
     </IconButton>
@@ -740,7 +741,7 @@ function ComposeToolbar({ editor, onOpenLink }: { editor: Editor; onOpenLink: ()
         onClick={() => editor.chain().focus().undo().run()}
         disabled={!editor.can().undo()}
         label="Undo"
-        title="Undo"
+        tooltip="Undo"
       >
         <Undo2 className="size-3.5" />
       </IconButton>
@@ -750,7 +751,7 @@ function ComposeToolbar({ editor, onOpenLink }: { editor: Editor; onOpenLink: ()
         onClick={() => editor.chain().focus().redo().run()}
         disabled={!editor.can().redo()}
         label="Redo"
-        title="Redo"
+        tooltip="Redo"
       >
         <Redo2 className="size-3.5" />
       </IconButton>
@@ -811,7 +812,7 @@ function ComposeToolbar({ editor, onOpenLink }: { editor: Editor; onOpenLink: ()
         onClick={onOpenLink}
         label="Link"
         aria-pressed={editor.isActive('link')}
-        title="Link"
+        tooltip="Link"
       >
         <LinkIcon className="size-3.5" />
       </IconButton>
@@ -1839,9 +1840,9 @@ const ComposeBox = memo(function ComposeBox({
           size="sm"
           onClick={() => { void runAiBar() }}
           disabled={generating}
-          title={hasGenerated ? 'Apply this edit to the draft' : 'Write a draft with AI'}
+          tooltip={hasGenerated ? 'Apply this edit to the draft' : 'Write a draft with AI'}
         >
-          {generating ? <LoaderIcon className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+          {generating ? <Spinner size="md" /> : <Sparkles className="size-4" />}
           {generating
             ? (hasGenerated ? 'Editing…' : 'Writing…')
             : (hasGenerated ? 'Edit' : 'Write')}
@@ -1949,9 +1950,9 @@ const ComposeBox = memo(function ComposeBox({
             size="sm"
             onClick={() => { void sendInGmail() }}
             disabled={sending}
-            title={isNew ? 'Send this email' : 'Send this reply'}
+            tooltip={isNew ? 'Send this email' : 'Send this reply'}
           >
-            {sending ? <LoaderIcon className="size-4 animate-spin" /> : <Send className="size-4" />}
+            {sending ? <Spinner size="md" /> : <Send className="size-4" />}
             {sending ? 'Sending…' : 'Send'}
           </Button>
           <Button
@@ -1960,7 +1961,7 @@ const ComposeBox = memo(function ComposeBox({
             size="sm"
             onClick={() => fileInputRef.current?.click()}
             disabled={sending}
-            title="Attach files"
+            tooltip="Attach files"
           >
             <Paperclip className="size-4" />
             Attach
@@ -1971,7 +1972,7 @@ const ComposeBox = memo(function ComposeBox({
               variant="outline"
               size="sm"
               onClick={refineWithCopilot}
-              title="Refine this draft with Copilot"
+              tooltip="Refine this draft with Copilot"
             >
               <Sparkles className="size-4" />
               Refine
@@ -2203,7 +2204,7 @@ function ThreadDetail({
                 variant="outline"
                 size="xs"
                 pill
-                title="Correct the category — the classifier learns from this"
+                tooltip="Correct the category — the classifier learns from this"
               >
                 {thread.category ? labelNameFor(labels, thread.category) : 'Categorize'}
               </Button>
@@ -2241,7 +2242,7 @@ function ThreadDetail({
                 variant="outline"
                 size="xs"
                 pill
-                title={[person.role, person.organization].filter(Boolean).join(' · ') || 'Open note'}
+                tooltip={[person.role, person.organization].filter(Boolean).join(' · ') || 'Open note'}
                 onClick={() => onOpenNote(person.path)}
               >
                 <BookUser size={13} />
@@ -2420,7 +2421,7 @@ const ThreadRow = memo(function ThreadRow({
           <div className="gmail-row-actions" onMouseDown={stop} onClick={stop}>
             {section && (
               <IconButton
-                title={section === 'important' ? 'Not important — teach the classifier' : 'Important — teach the classifier'}
+                tooltip={section === 'important' ? 'Not important — teach the classifier' : 'Important — teach the classifier'}
                 label={section === 'important' ? 'Mark as not important' : 'Mark as important'}
                 onClick={(e) => { stop(e); void onSetImportance(thread.threadId, section === 'important' ? 'other' : 'important') }}
               >
@@ -2428,14 +2429,14 @@ const ThreadRow = memo(function ThreadRow({
               </IconButton>
             )}
             <IconButton
-              title={isUnread ? 'Mark as read' : 'Mark as unread'}
+              tooltip={isUnread ? 'Mark as read' : 'Mark as unread'}
               label={isUnread ? 'Mark as read' : 'Mark as unread'}
               onClick={(e) => { stop(e); void onMarkRead(thread.threadId, isUnread) }}
             >
               {isUnread ? <CheckCheck size={15} /> : <Mail size={15} />}
             </IconButton>
             <IconButton
-              title="Archive"
+              tooltip="Archive"
               label="Archive"
               onClick={(e) => { stop(e); void onArchive(thread.threadId) }}
             >
@@ -2443,7 +2444,7 @@ const ThreadRow = memo(function ThreadRow({
             </IconButton>
             <IconButton
               variant="destructive-ghost"
-              title="Delete"
+              tooltip="Delete"
               label="Delete"
               onClick={(e) => { stop(e); void onTrash(thread.threadId) }}
             >
@@ -3737,7 +3738,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
           <div className="gmail-row-actions" onMouseDown={stop} onClick={stop}>
             <IconButton
               variant="destructive-ghost"
-              title="Delete draft"
+              tooltip="Delete draft"
               label="Delete draft"
               onClick={(e) => { stop(e); void deleteDraftAction(thread) }}
             >
@@ -3780,7 +3781,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               size="lg"
               onClick={() => setInstructionsOpen(true)}
               label="Email agent instructions"
-              title="Email agent instructions"
+              tooltip="Email agent instructions"
             >
               <SlidersHorizontal size={18} />
             </IconButton>
@@ -3789,7 +3790,7 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               onClick={() => { if (view === 'drafts') void loadDrafts(); else void refresh() }}
               label="Refresh"
             >
-              {(view === 'drafts' ? draftsLoading : refreshing) ? <LoaderIcon size={18} className="animate-spin" /> : <RefreshCw size={18} />}
+              {(view === 'drafts' ? draftsLoading : refreshing) ? <Spinner /> : <RefreshCw size={18} />}
             </IconButton>
             <IconButton size="lg" onClick={() => setComposeOpen(true)} label="Compose new email">
               <SquarePen size={18} />
@@ -4008,7 +4009,7 @@ function SectionSentinel({
 
   return (
     <div ref={sentinelRef} className="gmail-section-sentinel" aria-hidden>
-      {loading ? <LoaderIcon size={14} className="animate-spin" /> : null}
+      {loading ? <Spinner size="sm" /> : null}
     </div>
   )
 }

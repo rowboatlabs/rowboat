@@ -30,7 +30,7 @@ function ControlButton({
   return (
     <IconButton
       label={label}
-      title={label}
+      tooltip={label}
       round
       disabled={disabled}
       // Keep focus on the overlay so the arrow keys keep working.
