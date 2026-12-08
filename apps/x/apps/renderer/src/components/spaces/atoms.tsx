@@ -331,35 +331,6 @@ export function AvatarStack({ members, max = 5 }: { members: spaces.Member[]; ma
     )
 }
 
-export function Segmented<T extends string>({ value, options, onChange, size = 'md' }: {
-    value: T
-    options: Array<{ value: T; label: string }>
-    onChange: (value: T) => void
-    size?: 'sm' | 'md'
-}) {
-    return (
-        <div className={cn('inline-flex items-center rounded-lg bg-muted p-0.5', size === 'sm' ? 'text-sm' : 'text-sm')}>
-            {options.map((opt) => (
-                <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onChange(opt.value)}
-                    className={cn(
-                        'rounded-md font-medium transition-colors',
-                        size === 'sm' ? 'px-2 py-0.5' : 'px-3 py-1',
-                        value === opt.value
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground',
-                    )}
-                >
-                    {opt.label}
-                </button>
-            ))}
-        </div>
-    )
-}
-
-
 /**
  * A single-line label that truncates, with a quick tooltip carrying the full
  * text — but only when the text is actually clipped, so rows that fit stay

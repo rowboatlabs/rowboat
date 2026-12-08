@@ -7,7 +7,8 @@ import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
-import { FilterTabs, SpacesEmpty } from '@/components/spaces/page-shell'
+import { SpacesEmpty } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
@@ -128,7 +129,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                             </div>
                             {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                                    <Segmented label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">

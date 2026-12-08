@@ -126,7 +126,7 @@ describe('AgentsView', () => {
     it('Mine shows only your agents', async () => {
         show()
         await screen.findByText('Scout')
-        fireEvent.click(screen.getByRole('radio', { name: 'Mine' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Mine' }))
         expect(screen.queryByText('Scout')).toBeNull()
         expect(screen.getByText('Herald')).toBeInTheDocument()
     })

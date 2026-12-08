@@ -8,6 +8,7 @@ import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { Segmented } from '@/components/kit/segmented'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -205,20 +206,8 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
         <div className={cn('flex flex-1 flex-col', view === 'board' && 'min-h-0')}>
             <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
                 <div className="flex-1" />
-                <div role="radiogroup" aria-label="View" className="inline-flex rounded-md border border-border p-0.5 text-sm">
-                    {([['document', Rows3, 'Document'], ['board', Columns3, 'Board']] as const).map(([value, Icon, label]) => (
-                        <button
-                            key={value}
-                            type="button"
-                            role="radio"
-                            aria-checked={view === value}
-                            onClick={() => setView(value)}
-                            className={cn('inline-flex items-center gap-1 rounded-xs px-2 py-1', view === value ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
-                        >
-                            <Icon className="size-3.5" /> {label}
-                        </button>
-                    ))}
-                </div>
+                <Segmented label="View" value={view} onChange={setView}
+                    options={[{ value: 'document', label: 'Document', icon: Rows3 }, { value: 'board', label: 'Board', icon: Columns3 }]} />
             </div>
             {view === 'board' ? (
                 <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-5 py-4">

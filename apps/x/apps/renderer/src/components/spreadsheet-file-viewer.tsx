@@ -14,6 +14,7 @@ import {
   SearchIcon,
   XIcon,
 } from 'lucide-react'
+import { SearchField } from '@/components/kit/search-field'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -428,60 +429,60 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         </span>
         <div className="flex-1" />
         {findOpen ? (
-          <div className="flex animate-in items-center gap-1 rounded-md border border-transparent bg-muted px-1.5 py-0.5 focus-within:border-border fade-in slide-in-from-right-2 duration-200">
-            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              ref={findInputRef}
-              autoFocus
-              value={findQuery}
-              onChange={(e) => setFindQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  gotoFindIndex(e.shiftKey ? findIndex - 1 : findIndex + 1)
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setFindOpen(false)
-                  setFindResult(null)
-                }
-              }}
-              placeholder="Find in sheet…"
-              className="w-36 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-            />
-            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
-              {findResult && findQuery.trim()
-                ? findResult.matches.length === 0
-                  ? '0'
-                  : `${findIndex + 1}/${findResult.matches.length}${findResult.total > findResult.matches.length ? '+' : ''}`
-                : ''}
-            </span>
-            <button
-              type="button"
-              disabled={!findResult || findResult.matches.length === 0}
-              onClick={() => gotoFindIndex(findIndex - 1)}
-              className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
-            >
-              <ChevronUpIcon className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={!findResult || findResult.matches.length === 0}
-              onClick={() => gotoFindIndex(findIndex + 1)}
-              className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
-            >
-              <ChevronDownIcon className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+          <SearchField
+            size="sm"
+            className="w-64 animate-in fade-in slide-in-from-right-2 duration-200"
+            ref={findInputRef}
+            autoFocus
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                gotoFindIndex(e.shiftKey ? findIndex - 1 : findIndex + 1)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
                 setFindOpen(false)
                 setFindResult(null)
-              }}
-              className="rounded-xs p-0.5 transition-colors hover:bg-accent"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
+              }
+            }}
+            placeholder="Find in sheet…"
+            trailing={<>
+              <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
+                {findResult && findQuery.trim()
+                  ? findResult.matches.length === 0
+                    ? '0'
+                    : `${findIndex + 1}/${findResult.matches.length}${findResult.total > findResult.matches.length ? '+' : ''}`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                disabled={!findResult || findResult.matches.length === 0}
+                onClick={() => gotoFindIndex(findIndex - 1)}
+                className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
+              >
+                <ChevronUpIcon className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!findResult || findResult.matches.length === 0}
+                onClick={() => gotoFindIndex(findIndex + 1)}
+                className="rounded-xs p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
+              >
+                <ChevronDownIcon className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFindOpen(false)
+                  setFindResult(null)
+                }}
+                className="rounded-xs p-0.5 transition-colors hover:bg-accent"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </>}
+          />
         ) : (
           <button
             type="button"

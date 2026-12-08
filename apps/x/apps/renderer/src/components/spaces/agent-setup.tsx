@@ -4,6 +4,7 @@ import { refreshMembers } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import type { AgentSetup, Logo, SetupStep, SetupValue } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
+import { Segmented } from '@/components/kit/segmented'
 import { cn } from '@/lib/utils'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
@@ -240,23 +241,8 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {routes.length > 1 && (
-                <div role="radiogroup" aria-label="How to set it up" className="flex gap-1 self-start rounded-lg bg-muted p-0.5">
-                    {routes.map((r) => (
-                        <button
-                            key={r.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={r.id === route.id}
-                            onClick={() => setRouteId(r.id)}
-                            className={cn(
-                                'rounded-md px-2.5 py-1 text-sm',
-                                r.id === route.id ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                            )}
-                        >
-                            {r.label}
-                        </button>
-                    ))}
-                </div>
+                <Segmented className="self-start" label="How to set it up" value={route.id} onChange={setRouteId}
+                    options={routes.map((r) => ({ value: r.id, label: r.label }))} />
             )}
             <ol className="flex min-w-0 flex-col gap-4">
                 {route.steps.map((step, i) => (

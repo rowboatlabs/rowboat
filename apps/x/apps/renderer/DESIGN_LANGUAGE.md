@@ -279,8 +279,13 @@ libraries anywhere else, and on a kit export nothing uses.
   parts in use; when the app needs a variant or a behaviour, the kit component grows it,
   not the call site.
 - **One piece, one component.** Where the app has built the same thing by hand in several
-  places (a search field, a segmented control), the kit gets one, and the copies move
-  onto it.
+  places, the kit gets one, and the copies move onto it. So far (2026-12-08):
+  `SearchField` (`kit/search-field`), every search box in the app, `sm` in toolbars,
+  pickers and headers and `md` on pages and in dialogs; and `Segmented`
+  (`kit/segmented`), every one-of-a-few choice: page filters, view switches, the title
+  bar's Spaces | Local. The test fails on a search box or a segmented track built by
+  hand. A search inside a command menu (the model and branch pickers) is the menu's own
+  input, not a SearchField.
 - **Tests mock the kit**, not the module underneath it, except a library mocked for what
   it does (sonner's toast).
 
@@ -297,9 +302,10 @@ libraries anywhere else, and on a kit export nothing uses.
 
 ### Inputs
 
-- **Search / text field**: `muted`, radius 10, h32, px10, 14px text, placeholder `muted-foreground`, leading 16px icon. No border at rest; focus = accent ring.
+- **Search field**: the kit's `SearchField`: `muted`, a hairline on hover, paper while you type, a leading magnifier; with `onClear`, an × while there is a query, and Escape clears before it blurs.
+- **Text field**: `muted`, radius 10, h32, px10, placeholder `muted-foreground`. No border at rest; focus = accent ring.
 - **Toggle**: 40×24 track. Off: `input`. On: `link`. Knob white 20px, 180ms.
-- **Segmented (text)**: options as 28px-high chips radius 7; selected gets `selected` + `foreground` 500; unselected `muted-foreground` 400. ("Bottom | Right")
+- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
 - **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")
 
 ### Chat

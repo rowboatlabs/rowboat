@@ -14,7 +14,8 @@ import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/kit/button'
-import { FilterTabs, SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { isHuddleSession } from '@/lib/huddle-session'
 
@@ -189,9 +190,9 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     return <SpacesPage scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
         subtitle="Every conversation in this space. Named threads have a title so the team can find them again."
         toolbar={<>
-            <FilterTabs label="Show threads" value={filter} onChange={setFilter}
+            <Segmented label="Show threads" value={filter} onChange={setFilter}
                 options={[{ value: 'all', label: 'All' }, { value: 'named', label: 'Named' }, { value: 'sessions', label: 'Sessions' }, { value: 'huddles', label: 'Huddles' }, { value: 'mine', label: 'By me' }]} />
-            <FilterTabs label="Show" value={archiveFilter} onChange={setArchiveFilter}
+            <Segmented label="Show" value={archiveFilter} onChange={setArchiveFilter}
                 options={[{ value: 'active', label: 'Active' }, { value: 'unfollowed', label: 'Unfollowed', count: unfollowedCount }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
             <ParticipantFilter chosen={participants} options={participantOptions} nameOf={nameOf} onChange={setParticipants} />
         </>}>

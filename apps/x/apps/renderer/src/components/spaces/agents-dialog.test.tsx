@@ -381,7 +381,7 @@ describe('AgentsDialog', () => {
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }))
         // First: the three settings only the person has, then a fixed message; Hermes does the rest.
         expect(await screen.findByText('Save the Rowboat settings')).toBeInTheDocument()
-        expect(screen.getByRole('radio', { name: 'Ask Hermes' })).toHaveAttribute('aria-checked', 'true')
+        expect(screen.getByRole('button', { name: 'Ask Hermes' })).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'Copy the commands' }))
         expect(vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0].split('\n')).toEqual([
             "hermes config set ROWBOAT_URL 'https://rowboat.example'",
@@ -395,7 +395,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByText('Restart it')).toBeInTheDocument()
         expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
         // By hand, from a terminal.
-        fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Terminal' }))
         expect(screen.getByText('Save the settings')).toBeInTheDocument()
         expect(screen.getByText('Install the Rowboat plugin and skill')).toBeInTheDocument()
         expect(screen.getByText('Restart Hermes')).toBeInTheDocument()
@@ -421,7 +421,7 @@ describe('AgentsDialog', () => {
             "hermes config set display.platforms.rowboat.busy_ack_detail 'false'",
         ])
         // Hosted Hermes: the same values, as the dashboard's fields.
-        fireEvent.click(screen.getByRole('radio', { name: 'Dashboard' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }))
         expect(screen.getByText('Fill in the Rowboat channel')).toBeInTheDocument()
         expect(screen.getByText('ROWBOAT_OWNER_COMMANDS')).toBeInTheDocument()
         expect(screen.getByText('Add the Spaces tools')).toBeInTheDocument()

@@ -3,6 +3,7 @@ import { PanelLeft, PanelLeftClose, Plus, RefreshCw } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { AppFrame } from '@/components/apps/app-frame'
 import { CatalogTab } from '@/components/apps/catalog'
+import { Segmented } from '@/components/kit/segmented'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { getPinnedApps, onPinnedAppsChanged, pinApp, unpinApp } from '@/lib/pinned-apps'
 import {
@@ -51,9 +52,6 @@ const CARD_CSS = `
 }
 .ma-welcome button { color:var(--ma-title); font-weight:600; text-decoration:underline; text-underline-offset:3px; background:none; border:none; padding:0; font-size:inherit; cursor:pointer; }
 .ma-owner { font-size: var(--text-sm); color:var(--ma-sub); margin:-4px 0 8px; }
-.ma-tabs { display:flex; gap:6px; margin-bottom:clamp(14px,2cqw,22px); }
-.ma-tab { border:1px solid var(--ma-border); background:transparent; color:var(--ma-sub); border-radius:999px; padding:5px 14px; font-size: var(--text-sm); font-weight:600; cursor:pointer; }
-.ma-tab.on { color:var(--ma-title); border-color:var(--ma-border-hover); background:var(--selected); }
 .ma-banner { border:1px solid color-mix(in srgb, var(--destructive) 40%, transparent); background:color-mix(in srgb, var(--destructive) 10%, transparent); color:var(--ma-title); border-radius:var(--radius-xl); padding:10px 14px; font-size: var(--text-sm); margin-bottom:16px; }
 .ma-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%,248px),1fr)); gap:clamp(14px,2cqw,24px); }
 .ma-card {
@@ -236,10 +234,13 @@ export function AppsView({ initialAppFolder, initialVersion, onNewApp }: {
         <h1 className="ma-h1">Apps</h1>
         <p className="ma-sub">Apps that live inside Rowboat, powered by your agents and integrations.</p>
 
-        <div className="ma-tabs">
-          <button type="button" className={`ma-tab${activeTab === 'mine' ? ' on' : ''}`} onClick={() => setTab('mine')}>My apps</button>
-          <button type="button" className={`ma-tab${activeTab === 'catalog' ? ' on' : ''}`} onClick={() => setTab('catalog')}>Catalog</button>
-        </div>
+        <Segmented
+          className="mb-4"
+          label="Apps"
+          value={activeTab}
+          onChange={setTab}
+          options={[{ value: 'mine', label: 'My apps' }, { value: 'catalog', label: 'Catalog' }]}
+        />
 
         {serverError && (
           <div className="ma-banner">

@@ -4,7 +4,6 @@ import { Check, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { refreshMembers, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -12,6 +11,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { isDeparted, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { SearchField } from '@/components/kit/search-field'
 
 // "Add people" (2026-09-29): any member adds existing org members, people or
 // agents, to a space they are in. The candidates are the org roster (the
@@ -79,12 +79,12 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                     <DialogDescription className="text-sm">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
-                    <Input
+                    <SearchField
                         autoFocus
                         value={query}
                         placeholder="Search by name"
-                        className="h-8 text-base"
                         onChange={(e) => setQuery(e.target.value)}
+                        onClear={() => setQuery('')}
                     />
                 </div>
                 <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">

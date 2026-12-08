@@ -12,7 +12,8 @@ import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
-import { MemberAvatar, Segmented } from '@/components/spaces/atoms'
+import { MemberAvatar } from '@/components/spaces/atoms'
+import { Segmented } from '@/components/kit/segmented'
 import { CalendarEventDialog, DeleteEventButton } from '@/components/spaces/calendar-event-dialog'
 import { EventSummary } from '@/components/spaces/calendar-card'
 import { useMemberNames } from '@/components/spaces/member-text'
@@ -309,7 +310,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
                 {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
                 <div className="min-w-0 flex-1" />
-                <Segmented value={view} options={VIEWS} onChange={chooseView} />
+                <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
                 {writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
             </div>
 

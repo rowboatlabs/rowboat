@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Hash } from 'lucide-react'
 import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directory'
-import { Input } from '@/components/kit/input'
 import { Button } from '@/components/kit/button'
+import { SearchField } from '@/components/kit/search-field'
 
 
 export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; memberId?: string; onOpenSpace: (orgId: string, spaceId: string) => void; active: boolean }) {
@@ -12,7 +12,7 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
         .sort((a, b) => a.space.name.localeCompare(b.space.name) || a.space.id.localeCompare(b.space.id))
     return <section className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6" aria-label="Browse spaces">
         <div><h1 className="text-2xl font-semibold">Browse spaces</h1><p className="mt-1 text-base text-muted-foreground">Explore open spaces in your team. Join when you’re ready to participate.</p></div>
-        <Input aria-label="Search spaces" placeholder="Search spaces" value={query} onChange={e => setQuery(e.target.value)} />
+        <SearchField placeholder="Search spaces" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} />
         {directory.error ? <div role="alert">{directory.error} <Button variant="outline" onClick={() => void loadSpaceDirectory(orgId)}>Retry</Button></div>
         : !directory.supported ? <p>This server needs an update to support open spaces.</p>
         : !directory.loaded ? <p role="status">Loading spaces…</p>

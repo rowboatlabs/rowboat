@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/kit/select'
-import { Segmented } from '@/components/spaces/atoms'
+import { Segmented } from '@/components/kit/segmented'
 import { nameIn, useTaskMoves } from '@/components/spaces/task-actions'
 import { TaskDoneEntry, TaskRow, TaskTile, finishedDay, useTakeTask } from '@/components/spaces/task-card'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
@@ -177,7 +177,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
-                <Segmented value={layout} options={LAYOUTS} onChange={chooseLayout} />
+                <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
                 {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
             </div>
 

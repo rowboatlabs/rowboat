@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bot, Hash, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Input } from '@/components/kit/input'
+import { Segmented } from '@/components/kit/segmented'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
@@ -150,35 +151,6 @@ function Group({ title, count, children }: { title: string; count: number; child
             </h2>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
-    )
-}
-
-function Segmented<T extends string>({ label, value, onChange, options }: {
-    label: string
-    value: T
-    onChange: (value: T) => void
-    options: ReadonlyArray<{ value: T; label: string }>
-}) {
-    return (
-        <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
-            {options.map((o) => (
-                <button
-                    key={o.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === o.value}
-                    onClick={() => onChange(o.value)}
-                    className={cn(
-                        'rounded-md px-3 py-1 text-sm transition-colors',
-                        value === o.value
-                            ? 'bg-chip font-medium text-foreground shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground',
-                    )}
-                >
-                    {o.label}
-                </button>
-            ))}
-        </div>
     )
 }
 

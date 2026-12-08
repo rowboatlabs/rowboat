@@ -40,36 +40,6 @@ export function SpacesPage({ label, title, count, subtitle, actions, toolbar, cl
     )
 }
 
-/** The Agents page's pill filter, shared so every Spaces page filters the same way. */
-export function FilterTabs<T extends string>({ label, value, options, onChange }: {
-    label: string
-    value: T
-    options: ReadonlyArray<{ value: T; label: string; count?: number }>
-    onChange: (value: T) => void
-}) {
-    return (
-        <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
-            {options.map((o) => (
-                <button
-                    key={o.value}
-                    type="button"
-                    aria-pressed={value === o.value}
-                    onClick={() => onChange(o.value)}
-                    className={cn(
-                        'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm transition-[color,background-color,box-shadow] duration-150',
-                        value === o.value
-                            ? 'bg-chip font-medium text-foreground shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground',
-                    )}
-                >
-                    {o.label}
-                    {o.count !== undefined && o.count > 0 && <span className="tabular-nums text-muted-foreground">{o.count}</span>}
-                </button>
-            ))}
-        </div>
-    )
-}
-
 /** A quiet empty state, left-aligned with the page: an icon in a soft tile, one line of what to do. */
 export function SpacesEmpty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
     return (

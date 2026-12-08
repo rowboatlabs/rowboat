@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { MessagesSquare, Search } from 'lucide-react'
+import { MessagesSquare } from 'lucide-react'
 import type { autoRoute } from '@x/shared'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { formatFeedTime } from '@/lib/spaces-presentation'
+import { SearchField } from '@/components/kit/search-field'
 
 // "Pick a thread" on a held stream verdict (2026-09-23): the same candidates
 // Auto sees, newest activity first, for the person to choose from when Jev
@@ -39,10 +39,7 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
                     <MessagesSquare className="size-4" />
                     Reply in a thread
                 </DialogTitle>
-                <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a message or thread" className="pl-8" autoFocus />
-                </div>
+                <SearchField value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Find a message or thread" autoFocus />
                 <div className="-mx-2 max-h-80 overflow-y-auto">
                     {shown.length === 0 && <div className="px-3 py-6 text-center text-base text-muted-foreground">Nothing matches</div>}
                     {shown.map((r) => (
