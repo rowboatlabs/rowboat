@@ -40,7 +40,7 @@ describe('todo list files', () => {
         expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: 'Doing' })).toBeInTheDocument()
         expect(screen.getByText('Mobile files')).toBeInTheDocument()
-        expect(screen.getByRole('radio', { name: /Document/ })).toHaveAttribute('aria-checked', 'true')
+        expect(screen.getByRole('button', { name: /Document/ })).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('ticks an item by rewriting only its line', async () => {
@@ -137,7 +137,7 @@ describe('todo list files', () => {
         asset = { ...asset, content: original.replace('- [ ] Fix replicas\n', '- [ ] Fix replicas\n  Repro: open the **pane**.\n') }
         render(column())
         expect(await screen.findByRole('button', { name: 'Repro: open the pane.' })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('radio', { name: /Board/ }))
+        fireEvent.click(screen.getByRole('button', { name: /Board/ }))
         expect(screen.getAllByRole('img', { name: 'Has details' })).toHaveLength(1)
         fireEvent.click(screen.getByRole('button', { name: 'Fix replicas' }))
         await screen.findByRole('dialog')
@@ -168,8 +168,8 @@ describe('todo list files', () => {
 
     it('remembers the board view per reader, without touching the file', async () => {
         render(column())
-        fireEvent.click(await screen.findByRole('radio', { name: /Board/ }))
-        expect(screen.getByRole('radio', { name: /Board/ })).toHaveAttribute('aria-checked', 'true')
+        fireEvent.click(await screen.findByRole('button', { name: /Board/ }))
+        expect(screen.getByRole('button', { name: /Board/ })).toHaveAttribute('aria-pressed', 'true')
         expect(localStorage.getItem('spaces:todo-view:org/space/list')).toBe('board')
         expect(invoke).not.toHaveBeenCalledWith('spaces:proposeChange', expect.anything())
     })

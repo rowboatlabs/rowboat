@@ -1,7 +1,7 @@
 import { startTransition, useMemo, useState, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-data'
+import { SearchField } from '@/components/kit/search-field'
 
 // The full emoji picker — search + a frequently-used row over the curated
 // set. Replaces the fixed 12-emoji palette everywhere reactions are picked;
@@ -59,23 +59,22 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
         <Popover open={open} onOpenChange={setBoth}>
             <PopoverTrigger asChild>{children}</PopoverTrigger>
             <PopoverContent align="end" className="w-72 p-2">
-                <label className="mb-1.5 flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm text-muted-foreground focus-within:border-foreground/30">
-                    <Search className="size-3" />
-                    <input
-                        autoFocus
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search emoji"
-                        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault()
-                                const first = results?.[0]
-                                if (first) pick(first.e)
-                            }
-                        }}
-                    />
-                </label>
+                <SearchField
+                    size="sm"
+                    className="mb-1.5"
+                    autoFocus
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onClear={() => setQuery('')}
+                    placeholder="Search emoji"
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const first = results?.[0]
+                            if (first) pick(first.e)
+                        }
+                    }}
+                />
                 <div className="max-h-64 overflow-y-auto">
                     {results ? (
                         results.length > 0 ? (

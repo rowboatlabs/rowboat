@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronRight, Loader2, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
 import {
@@ -21,6 +21,7 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { ConnectionLogo } from './connection-logo'
+import { SearchField } from '@/components/kit/search-field'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -827,9 +828,8 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                 </DialogHeader>
                 {!picked ? (
                     <>
-                        <div className="relative px-5 pb-3">
-                            <Search aria-hidden className="pointer-events-none absolute left-8 top-2.5 size-4 text-muted-foreground" />
-                            <Input aria-label="Search apps" placeholder="Search apps…" className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+                        <div className="px-5 pb-3">
+                            <SearchField aria-label="Search apps" placeholder="Search apps…" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                         </div>
                         <div className="max-h-80 overflow-y-auto border-t border-border p-1.5">
                             {error && <p role="alert" className="px-3 py-6 text-center text-sm text-destructive">{error}</p>}

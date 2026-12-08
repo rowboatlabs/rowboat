@@ -12,6 +12,7 @@ import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/kit/search-field'
 
 // Creating and changing a calendar event (2026-11-28, harbor spec §7 The
 // space calendar): Google Calendar's quick form. A title, when, whether it
@@ -80,7 +81,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
                     <div className="p-2">
-                        <Input autoFocus value={query} placeholder="Search this space" aria-label="Search this space" className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
+                        <SearchField autoFocus value={query} placeholder="Search this space" onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                     </div>
                     <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this space" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                         {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}

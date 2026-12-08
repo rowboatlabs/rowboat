@@ -6,7 +6,8 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
-import { FilterTabs, SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { invokeSpace } from '@/lib/spaces-invoke'
@@ -126,8 +127,8 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         <SpacesPage label="Your threads" title="Threads" count={rows.length}
             subtitle="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
             toolbar={<>
-                <FilterTabs label="Show threads" value={kind} options={KINDS} onChange={setKind} />
-                <FilterTabs label="Show" value={state} onChange={setState}
+                <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
+                <Segmented label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
                 <ParticipantFilter chosen={people} options={participantOptions} nameOf={nameOf} onChange={(ids) => setSavedPeople(ids.length ? ids.join(',') : null)} />
                 <SpaceFilter chosen={chosenSpaces} options={spaceOptions} nameOf={(id) => spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown space'}

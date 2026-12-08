@@ -3,7 +3,8 @@ import { Bell, CheckCheck, Loader2, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
-import { FilterTabs, SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { dayKey, formatDayLabel } from '@/lib/spaces-conventions'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
@@ -177,7 +178,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                 </Button>
             </>}
             toolbar={<>
-                <FilterTabs label="Show" value={tab} options={TABS} onChange={setTab} />
+                <Segmented label="Show" value={tab} options={TABS} onChange={setTab} />
                 <label htmlFor={unreadId} className="ml-auto flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
                     Unread only
                     <Switch id={unreadId} checked={unreadOnly} onCheckedChange={setUnreadOnly} className="h-5 w-8 [&_[data-slot=switch-thumb]]:size-4" />

@@ -5,6 +5,7 @@ import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
 import { Button } from '@/components/kit/button'
+import { Segmented } from '@/components/kit/segmented'
 import { cn } from '@/lib/utils'
 import {
   ContextMenu,
@@ -131,48 +132,6 @@ function SpaceChip({ facet }: { facet: SpaceFacet }) {
       <span className="truncate text-foreground/80">{facet.label}</span>
       {facet.orgName && <span className="truncate text-muted-foreground/70">· {facet.orgName}</span>}
     </span>
-  )
-}
-
-/** The header's view picker — two lists, one shown at a time. */
-function HistoryTabs({
-  value,
-  mentionCount,
-  onChange,
-}: {
-  value: HistoryTab
-  mentionCount: number
-  onChange: (tab: HistoryTab) => void
-}) {
-  const tab = (id: HistoryTab, label: string, count?: number) => {
-    const selected = value === id
-    return (
-      <button
-        type="button"
-        role="tab"
-        aria-selected={selected}
-        onClick={() => onChange(id)}
-        className={cn(
-          'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors',
-          selected
-            ? 'bg-background text-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground',
-        )}
-      >
-        {label}
-        {count !== undefined && (
-          <span className={cn('rounded-full px-1.5 py-px text-xs tabular-nums', selected ? 'bg-muted text-muted-foreground' : 'bg-muted/60 text-muted-foreground')}>
-            {count}
-          </span>
-        )}
-      </button>
-    )
-  }
-  return (
-    <div role="tablist" aria-label="History view" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-      {tab('chats', 'Assistant chats')}
-      {tab('mentions', 'Space chats', mentionCount)}
-    </div>
   )
 }
 
@@ -334,7 +293,7 @@ export function ChatHistoryView({
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Chat history</h1>
           <div className="flex items-center gap-2">
-            {hasThreads && <HistoryTabs value={showMentions ? 'mentions' : 'chats'} mentionCount={threadRuns.length} onChange={changeTab} />}
+            {hasThreads && <Segmented label="History view" value={showMentions ? 'mentions' : 'chats'} onChange={changeTab} options={[{ value: 'chats', label: 'Assistant chats' }, { value: 'mentions', label: 'Space chats', count: threadRuns.length }]} />}
             {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
             {onOpenSearch && (
               <button

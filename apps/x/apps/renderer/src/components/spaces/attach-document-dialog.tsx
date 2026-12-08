@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { FileText, PenTool, Search } from 'lucide-react'
+import { FileText, PenTool } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { spaces as spacesLib } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { filterAttachable } from '@/lib/spaces-documents'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/kit/search-field'
 
 // The one-file link on a discussion (2026-09-11): pick a live space file and
 // the org points the topic row at it (manageTopic attach_document). The list
@@ -32,16 +33,7 @@ export function AttachDocumentDialog({ entries, current, onPick, onClose }: {
                 <p className="text-sm text-muted-foreground">
                     The linked file opens beside this discussion whenever it is opened.
                 </p>
-                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm text-muted-foreground focus-within:border-foreground/30">
-                    <Search className="size-3" />
-                    <input
-                        autoFocus
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search files…"
-                        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
-                    />
-                </label>
+                <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search files…" />
                 <div className="max-h-64 overflow-y-auto rounded-md border border-border p-1">
                     {shown.map((e) => {
                         const linked = e.id === current

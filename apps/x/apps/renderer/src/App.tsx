@@ -83,6 +83,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
 import { Button } from "@/components/kit/button"
+import { Segmented } from '@/components/kit/segmented'
 import { Toaster } from "@/components/kit/toast"
 import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
@@ -822,28 +823,16 @@ function TitlebarControls({
     machine. The mode is the open view, not state of its own, so a link, a
     notification or the ⌥Tab switcher into a space selects Spaces by itself. */
 function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMode) => void }) {
-  const tab = (value: AppMode, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      // The product tour's Spaces stop anchors here, where the sidebar row was.
-      data-tour-id={value === 'spaces' ? 'nav-spaces' : undefined}
-      aria-selected={mode === value}
-      onClick={() => { if (mode !== value) onSelect(value) }}
-      className={cn(
-        "h-6 rounded-sm px-3 text-sm font-medium transition-colors",
-        mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {label}
-    </button>
-  )
   return (
     <div data-app-mode-tabs className="fixed left-1/2 top-0 z-50 flex h-10 -translate-x-1/2 items-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-      <div role="tablist" aria-label="Spaces or local" className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
-        {tab('spaces', 'Spaces')}
-        {tab('local', 'Local')}
-      </div>
+      <Segmented
+        size="sm"
+        label="Spaces or local"
+        value={mode}
+        onChange={(value) => { if (value !== mode) onSelect(value) }}
+        // The product tour's Spaces stop anchors on the Spaces option, where the sidebar row was.
+        options={[{ value: 'spaces', label: 'Spaces', tourId: 'nav-spaces' }, { value: 'local', label: 'Local' }]}
+      />
     </div>
   )
 }

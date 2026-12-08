@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AtSign, ChevronDown, FileText, Hash, Image, Link as LinkIcon, MessageSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
+import { AtSign, ChevronDown, FileText, Hash, Image, Link as LinkIcon, MessageSquare, Paperclip, PenTool, User } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { useDebounce } from '@/hooks/use-debounce'
 import { STREAM_READ_KEY } from '@/hooks/use-space-chat'
@@ -14,6 +14,7 @@ import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { highlight } from './highlight'
 import { useMemberNames } from './member-text'
+import { SearchField } from '@/components/kit/search-field'
 
 // The space's search bar (header, top right). ⌘⇧K focuses it while a space is
 // open — registered on window in the CAPTURE phase so it wins over App.tsx's
@@ -424,29 +425,19 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
     let at = 0
     return (
         <div className={cn('relative', className)}>
-            <label
-                className={cn(
-                    // The theme's recessed fill (2026-12-07, "consistent-ui" in rowboat), the
-                    // same as the tab track beside it; a ring on hover, white while typing.
-                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted px-2.5 text-sm text-muted-foreground',
-                    'transition-colors hover:border-input focus-within:border-foreground/25 focus-within:bg-background',
-                )}
+            <SearchField
+                size="sm"
+                ref={inputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onKeyDown={onKeyDown}
+                placeholder="Search messages, discussions, files"
+                spellCheck={false}
                 title={`Search this space (${chord('K', { shift: true })})`}
-            >
-                <Search className="size-3.5 shrink-0" />
-                <input
-                    ref={inputRef}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    onKeyDown={onKeyDown}
-                    placeholder="Search messages, discussions, files"
-                    spellCheck={false}
-                    className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-                />
-                {!focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
-            </label>
+                trailing={!focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>}
+            />
             {open && (sections.length > 0 || status) && (
                 // Spaces redesign (2026-10-21): the box sits at the header's right edge now,
                 // so results open leftward from it at a fixed width.

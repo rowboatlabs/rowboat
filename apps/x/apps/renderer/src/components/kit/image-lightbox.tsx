@@ -18,7 +18,7 @@ function clampPan(value: number, extent: number, scale: number) {
  * click toggles fit ⇄ 2.5×, drag pans while zoomed. State lives here, so
  * closing the viewer (which unmounts it) resets the zoom.
  */
-export function ZoomableImage({ src, alt, className, onError }: {
+function ZoomableImage({ src, alt, className, onError }: {
   src: string
   alt: string
   className?: string

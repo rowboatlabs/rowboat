@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils'
 import { splitFrontmatter, extractAllFrontmatterValues } from '@/lib/frontmatter'
 import { useDebounce } from '@/hooks/use-debounce'
+import { SearchField } from '@/components/kit/search-field'
 
 interface TreeNode {
   path: string
@@ -592,19 +593,20 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
         {searchOpen && (
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <input
+            <SearchField
+              size="sm"
               ref={searchInputRef}
-              type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
               placeholder="Search notes..."
-              className="flex-1 min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              className="flex-1"
+              trailing={searchQuery && (
+                <span className="text-2xs text-muted-foreground shrink-0">
+                  {searchMatchPaths ? `${searchMatchPaths.size} matches` : '...'}
+                </span>
+              )}
             />
-            {searchQuery && (
-              <span className="text-2xs text-muted-foreground shrink-0">
-                {searchMatchPaths ? `${searchMatchPaths.size} matches` : '...'}
-              </span>
-            )}
             <button
               onClick={toggleSearch}
               className="text-muted-foreground hover:text-foreground shrink-0"

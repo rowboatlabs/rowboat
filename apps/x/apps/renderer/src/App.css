@@ -98,50 +98,10 @@
   margin-left: auto;
 }
 
-.gmail-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(520px, 100%);
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  background: var(--gm-bg-input);
-  color: var(--gm-text-muted);
-}
 
-.gmail-search input {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--gm-text);
-  font-size: var(--text-sm);
-  letter-spacing: 0.01em;
-}
 
-.gmail-search input::placeholder {
-  color: var(--gm-placeholder);
-}
 
-.gmail-search-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
 
-.gmail-search-clear:hover {
-  background: var(--gm-icon-hover-bg);
-  color: var(--gm-text);
-}
 
 .gmail-icon-button {
   display: inline-flex;

@@ -9,6 +9,7 @@ import { TaskStatusPill } from '@/components/spaces/task-card'
 import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { taskRefKey } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/kit/search-field'
 
 // The two things a task names (2026-12-01, "pods, org charts and tasks"): a
 // member of the space, as its assignee or its reviewer, and other tasks, as
@@ -151,7 +152,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-80 rounded-xl p-0">
                         <div className="p-2">
-                            <Input autoFocus value={query} placeholder="Search this space’s tasks" aria-label="Search this space’s tasks" className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
+                            <SearchField autoFocus value={query} placeholder="Search this space’s tasks" onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                         </div>
                         <div role="listbox" aria-multiselectable={multiple} aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                             {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">{tasks.length <= (exclude ? 1 : 0) ? 'No other tasks in this space yet.' : 'No task matches.'}</div>}

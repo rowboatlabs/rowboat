@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { Briefcase, LayoutTemplate, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
-import { Input } from '@/components/kit/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import type { ChartDrag } from '@/components/spaces/chart-canvas'
 import { canHoldPosition } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
+import { SearchField } from '@/components/kit/search-field'
 
 // What the chart is built from (2026-12-01, "pods, org charts and tasks"; on
 // the chart itself as well as in a draft since 2026-12-02): the Position
@@ -86,7 +86,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
                 </Popover>}
             </section>
 
-            <Input value={query} placeholder="Search people and agents" aria-label="Search people and agents" className="h-8 shrink-0 text-sm" onChange={(event) => setQuery(event.target.value)} />
+            <SearchField size="sm" value={query} placeholder="Search people and agents" className="shrink-0" onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
 
             <section aria-label="People">
                 <h2 className={heading}>People<span className="font-normal tabular-nums">{people.length}</span></h2>

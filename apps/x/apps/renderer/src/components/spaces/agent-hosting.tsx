@@ -8,6 +8,7 @@ import { fail, type HostingState } from '@/components/spaces/agent-hosting-state
 import { ConfirmButton, Empty, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/kit/search-field'
 
 // Managing a managed agent's VM from its page (2026-10-27, Harbor spec §8
 // Maritime, the management area). The owner has no login on the platform,
@@ -654,7 +655,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
             </div>
             <FormCard title="Add from the catalog" onSubmit={() => void search()}>
                 <div className="flex items-center gap-1.5">
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="h-8 min-w-0 flex-1 text-sm" />
+                    <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="flex-1" />
                     <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>Search</Button>
                 </div>
                 {found && (

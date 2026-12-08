@@ -1,6 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useMemo, useState } from 'react'
-import { Forward, Hash, Loader2, MessagesSquare, Search } from 'lucide-react'
+import { Forward, Hash, Loader2, MessagesSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/kit/button'
@@ -9,6 +9,7 @@ import { Textarea } from '@/components/kit/textarea'
 import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { SearchField } from '@/components/kit/search-field'
 
 // Forward (Discord) / share a message: pick a destination — a topic
 // in this space, or another space's stream — add an optional note, send. The
@@ -111,16 +112,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 <DialogTitle className="flex items-center gap-2">
                     <Forward className="size-4" /> Forward message
                 </DialogTitle>
-                <label className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm text-muted-foreground focus-within:border-foreground/30">
-                    <Search className="size-3" />
-                    <input
-                        autoFocus
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search topics and spaces…"
-                        className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
-                    />
-                </label>
+                <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search topics and spaces…" />
                 <div className="max-h-56 overflow-y-auto rounded-md border border-border p-1">
                     {shown.map((d) => {
                         const active = picked?.threadRootId === d.threadRootId && picked?.orgId === d.orgId && picked?.spaceId === d.spaceId

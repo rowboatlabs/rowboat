@@ -33,6 +33,26 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // One piece, one component (2026-12-08, "standardised components" in
+    // rowboat): a search box or a segmented control built by hand is how the
+    // app came to have nine of one and four styles of the other.
+    it('has the one search field and the one segmented control', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const line = (index: number) => text.slice(0, index).split('\n').length
+                const search = [...text.matchAll(/placeholder=\{?\s*['"`](?:Search|Find)/g)]
+                    .filter((m) => /^(?:input|Input)$/.test([...text.slice(0, m.index).matchAll(/<([A-Za-z][\w.]*)/g)].pop()?.[1] ?? ''))
+                    .map((m) => `${file}:${line(m.index!)}  a search field built by hand (use SearchField from @/components/kit/search-field)`)
+                const segmented = [...text.matchAll(/rounded-(?:md|lg) bg-muted p-0\.5/g)]
+                    .map((m) => `${file}:${line(m.index!)}  a segmented track built by hand (use Segmented from @/components/kit/segmented)`)
+                return [...search, ...segmented]
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()
@@ -45,10 +65,14 @@ describe('the kit', () => {
                 }
             }
         }
-        const unused = sources(join(SRC, 'components/kit')).filter((p) => p.endsWith('.ts')).flatMap((path) => {
+        const unused = sources(join(SRC, 'components/kit')).flatMap((path) => {
             const text = readFileSync(path, 'utf8')
-            const names = [...text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap((m) => m[1]!.split(','))
-                .map((n) => n.trim().split(/\s+as\s+/).pop()!.trim()).filter(Boolean)
+            const names = [
+                ...[...text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap((m) => m[1]!.split(','))
+                    .map((n) => n.trim().split(/\s+as\s+/).pop()!.trim()),
+                // A component the kit implements itself.
+                ...[...text.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1]!),
+            ].filter(Boolean)
             return names.filter((n) => !used.has(n)).map((n) => `${relative(SRC, path)}: ${n}`)
         })
         expect(unused, `Nothing imports these; drop them from the kit:\n${unused.join('\n')}`).toEqual([])

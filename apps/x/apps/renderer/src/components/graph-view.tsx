@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X } from 'lucide-react'
-import { Input } from '@/components/kit/input'
+import { X } from 'lucide-react'
+import { SearchField } from '@/components/kit/search-field'
 
 export type GraphNode = {
   id: string
@@ -686,31 +686,18 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
         className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <div className="relative flex items-center">
-          <Search className="absolute left-3 size-4 text-muted-foreground" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search nodes..."
-            className="w-64 border-none bg-raised pl-9 pr-20 shadow-md"
-          />
-          <div className="absolute right-3 flex items-center gap-2">
-            {searchMatchingNodes && (
-              <span className="text-sm text-muted-foreground">
-                {searchMatchingNodes.directMatches.size}
-              </span>
-            )}
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-        </div>
+        <SearchField
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+          placeholder="Search nodes..."
+          className="w-64 bg-raised shadow-md"
+          trailing={searchMatchingNodes && (
+            <span className="text-sm text-muted-foreground">
+              {searchMatchingNodes.directMatches.size}
+            </span>
+          )}
+        />
       </div>
     </div>
   )

@@ -23,6 +23,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/kit/context-menu'
 import { Input } from '@/components/kit/input'
+import { Segmented } from '@/components/kit/segmented'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
@@ -183,26 +184,16 @@ export function KnowledgeView({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-border bg-background">
-            <ViewModeButton
-              icon={Network}
-              label="Graph"
-              active={mode === 'graph'}
-              onClick={() => onModeChange('graph')}
-            />
-            <ViewModeButton
-              icon={Table2}
-              label="Base"
-              active={mode === 'basis'}
-              onClick={() => onModeChange('basis')}
-            />
-            <ViewModeButton
-              icon={FileText}
-              label="Files"
-              active={mode === 'files'}
-              onClick={() => onModeChange('files')}
-            />
-          </div>
+          <Segmented
+            label="View"
+            value={mode}
+            onChange={onModeChange}
+            options={[
+              { value: 'graph', label: 'Graph', icon: Network },
+              { value: 'basis', label: 'Base', icon: Table2 },
+              { value: 'files', label: 'Files', icon: FileText },
+            ]}
+          />
           <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
         </div>
       </div>
@@ -331,33 +322,6 @@ function QuickActions({
         />
       </div>
     </div>
-  )
-}
-
-function ViewModeButton({
-  icon: Icon,
-  label,
-  active,
-  onClick,
-}: {
-  icon: typeof SearchIcon
-  label: string
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center gap-1.5 px-3 py-1.5 text-base transition-colors',
-        active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-      )}
-    >
-      <Icon className="size-4" />
-      <span>{label}</span>
-    </button>
   )
 }
 
