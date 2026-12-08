@@ -292,6 +292,9 @@ describe('stream store — the inline view (2026-10-25)', () => {
             await act(async () => live({ type: 'message', message: reply(101, 'm3') }))
             expect(ids(hook.result.current.messages).at(-1)).toBe('r101')
             expect(hook.result.current.threadRoots.get('m3')?.body).toBe('Fix the login bug')
+            // Renaming a session whose root sits above the window lands there too (2026-12-08).
+            act(() => live({ type: 'thread_session', rootMessageId: 'm3', session: { title: 'Login bug' } }))
+            expect(hook.result.current.threadRoots.get('m3')?.session?.title).toBe('Login bug')
             // A root the window holds needs no fetch.
             await act(async () => live({ type: 'message', message: reply(102, 'm95') }))
             expect(invoke.mock.calls.filter(([c]) => c === 'spaces:getMessage')).toHaveLength(1)

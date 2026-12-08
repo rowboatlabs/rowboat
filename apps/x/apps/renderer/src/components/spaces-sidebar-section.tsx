@@ -556,7 +556,8 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     if (selected) shown.push(selected)
     return <div className="spaces-thread-tree">
         {shown.map((row) => {
-            const label = resolveMentions(row.topic ? row.topic.title : row.root ? threadLabelOf(row.root.body) : 'Thread', names, spaceNames)
+            // Topic, then session, then first line: the title bar's order (2026-12-08, "topic names in sidebar" in rowboat).
+            const label = resolveMentions(row.topic?.title ?? row.root?.session?.title ?? (row.root ? threadLabelOf(row.root.body) : 'Thread'), names, spaceNames)
             const badge = threadBadge(orgId, spaceId, row.rootMessageId, false)
             const on = row.rootMessageId === selectedThreadId
             return <RowButton key={row.rootMessageId} title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}
