@@ -274,9 +274,11 @@ export class Connections {
         triggers: [],
         filter: true,
         paused: false,
-        // Off until an admin says otherwise: connecting an app for its updates must not open its account to every agent in the space (2026-12-01).
-        agentAccess: 'off',
-        askBeforeChanges: true,
+        // Open to agents from the start (2026-12-08, Arjun: "the whole point is for agents to use the apps"; reverses 2026-12-01's off):
+        // reads run, and each change waits on a card. The space's browser changes without asking ("make the default be the full access"),
+        // since a browser task is many small changes. An admin can still narrow either.
+        agentAccess: 'write',
+        askBeforeChanges: app.slug !== BROWSER_APP,
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,

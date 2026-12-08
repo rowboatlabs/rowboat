@@ -108,7 +108,7 @@ describe('the space-connection channels', () => {
     expect(await table['spaces:listSpaceConnections']({ orgId, spaceId })).toEqual({ connections: [], available: true, filterAvailable: false });
 
     const created = await table['spaces:createSpaceConnection']({ orgId, spaceId, app: 'linear', name: 'Linear – Eng' });
-    expect(created.connection).toMatchObject({ name: 'Linear – Eng', status: 'pending', app: { slug: 'linear', name: 'Linear' }, createdBy: 'ramnique', filter: true, paused: false, agentAccess: 'off' });
+    expect(created.connection).toMatchObject({ name: 'Linear – Eng', status: 'pending', app: { slug: 'linear', name: 'Linear' }, createdBy: 'ramnique', filter: true, paused: false, agentAccess: 'write', askBeforeChanges: true });
     expect(created.authorizeUrl).toMatch(/^https:\/\/connect\.test\/link\/ca_/);
     const connectionId = created.connection.id;
     // Its member is in the space, an agent of the connection kind.
@@ -120,7 +120,7 @@ describe('the space-connection channels', () => {
     expect(early).toBeInstanceOf(SpacesRequestError);
     expect(early).toMatchObject({ code: 'invalid_request', message: expect.stringMatching(/not authorised yet/) });
 
-    // Nor may agents be let in before then (tools, 2026-12-01).
+    // Nor may what agents may do be changed before then (tools, 2026-12-01); a new connection starts open to them (2026-12-08).
     await expect(table['spaces:updateSpaceConnection']({ orgId, spaceId, connectionId, agentAccess: 'read' })).rejects.toMatchObject({ code: 'invalid_request' });
 
     // A fresh address, and the read that follows the person's authorising moves it to active.
@@ -139,6 +139,7 @@ describe('the space-connection channels', () => {
     expect(await table['spaces:listConnectionEvents']({ orgId, spaceId, connectionId, outcome: 'skipped', limit: 10 })).toEqual({ events: [] });
 
     // Tools (2026-12-01): while agents may not use it, its actions are nobody's to list; let in, they are listed, and a use is recorded for the admin.
+    expect((await table['spaces:updateSpaceConnection']({ orgId, spaceId, connectionId, agentAccess: 'off' })).connection).toMatchObject({ agentAccess: 'off' });
     await expect(table['spaces:listConnectionTools']({ orgId, spaceId, connectionId })).rejects.toMatchObject({ code: 'forbidden' });
     expect((await table['spaces:updateSpaceConnection']({ orgId, spaceId, connectionId, agentAccess: 'read' })).connection).toMatchObject({ agentAccess: 'read', name: 'Linear issues' });
     expect(await table['spaces:listConnectionTools']({ orgId, spaceId, connectionId, search: 'issues', limit: 5 })).toEqual({
