@@ -339,7 +339,7 @@ describe('connecting an app', () => {
     const created = await admin().post(base(), { app: 'linear', name: 'Linear – Eng', actingMode: 'direct' });
     expect(created.status).toBe(200);
     const { connection, authorizeUrl } = created.body as { connection: SpaceConnection; authorizeUrl: string };
-    expect(connection).toMatchObject({ spaceId, name: 'Linear – Eng', status: 'pending', triggers: [], filter: true, paused: false, agentAccess: 'off', createdBy: 'ramnique', posted: 0, skipped: 0, app: { slug: 'linear', name: 'Linear' } });
+    expect(connection).toMatchObject({ spaceId, name: 'Linear – Eng', status: 'pending', triggers: [], filter: true, paused: false, agentAccess: 'write', askBeforeChanges: true, createdBy: 'ramnique', posted: 0, skipped: 0, app: { slug: 'linear', name: 'Linear' } });
     expect(authorizeUrl).toMatch(/^https:\/\/connect\.test\/link\/ca_/);
     // Never on the wire: the app's account, who pays, the gateway key.
     expect(JSON.stringify(connection)).not.toMatch(/ca_\d|rbg_|11111111/);
@@ -660,8 +660,10 @@ describe('agents using a connection', () => {
     await admin().delete(`${base()}/${c.connection.id}`);
   });
 
-  it('is off until an admin turns it on, and only for a connection that is authorised', async () => {
-    expect(c.connection.agentAccess).toBe('off');
+  it('starts open to agents, with each change on a card; an admin may turn it off, and on again only for a connection that is authorised (2026-12-08)', async () => {
+    expect(c.connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: true });
+    expect((await setAccess('off', gagan())).body).toMatchObject({ code: 'forbidden' });
+    expect((await setAccess('off')).body.connection).toMatchObject({ agentAccess: 'off' });
     expect(await refusal({ search: 'issues' }, 'list_connection_tools')).toMatchObject({ code: 'forbidden', message: 'Linear – Tools only posts updates: an admin has not let agents use it' });
     expect(await refusal({ tool: 'LINEAR_LIST_ISSUES', arguments: {} })).toMatchObject({ code: 'forbidden' });
     expect((await setAccess('read', gagan())).body).toMatchObject({ code: 'forbidden' });
