@@ -49,7 +49,7 @@ import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
-import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, withArchived } from '@/lib/spaces-conventions'
+import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
@@ -624,7 +624,7 @@ export function ThreadPane({
 
     /** What @rowboat and sessions call this conversation. */
     const rootCard = useHuddleCard(root)
-    const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
+    const threadLabel = threadTitleOf(topic, root)
 
     // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
     // subscribe and bell): Follow is whether the thread is in your world at

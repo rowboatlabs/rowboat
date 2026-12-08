@@ -9,6 +9,7 @@ import {
     mergeMessages,
     stripThreadRef,
     threadLabelOf,
+    threadTitleOf,
     threadRefOf,
     threadRootOf,
     withThreadRef,
@@ -52,6 +53,10 @@ describe('thread identity', () => {
     })
     it('labels a plain thread by its root’s first line, markdown scaffolding stripped', () => {
         expect(threadLabelOf('# Ship it\ndetails')).toBe('Ship it')
+        // A thread's name: topic, then session, then first line (2026-12-08).
+        expect(threadTitleOf({ title: 'Goal' }, { body: 'first', session: { title: 'Sess' } })).toBe('Goal')
+        expect(threadTitleOf(null, { body: 'Session: the long ask', session: { title: 'sessions vs threads' } })).toBe('sessions vs threads')
+        expect(threadTitleOf(undefined, { body: 'first line\nmore' })).toBe('first line')
         expect(threadLabelOf('\n\n- first bullet\nmore')).toBe('first bullet')
         expect(threadLabelOf('![shot](https://x/b/abc)')).toBe('Thread')
         expect(threadLabelOf('   ')).toBe('Thread')

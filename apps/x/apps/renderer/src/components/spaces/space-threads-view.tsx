@@ -10,7 +10,7 @@ import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { prefetchThread, updateStreamMessage, type ChatMessage, type SpacePresence } from '@/hooks/use-space-chat'
 import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { Button, TextButton } from '@/components/kit/button'
@@ -181,7 +181,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     }
     const items: ThreadItem[] = rows.map(({ rootMessageId, topic, root, activityAt }) => ({
         spaceId, rootMessageId, root, topic, activityAt,
-        title: resolveMentions(topic?.title ?? root?.session?.title ?? threadLabelOf(root?.body ?? ''), memberNames, spaceNames),
+        title: resolveMentions(threadTitleOf(topic, root), memberNames, spaceNames),
         people: participantsOf(root, replyAuthors),
         badge: threadBadge(orgId, spaceId, rootMessageId, direct),
         direct,

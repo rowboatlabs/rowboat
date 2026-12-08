@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { autoRoute } from '@x/shared'
 import { getStreamState, getThreadSnapshot, type StreamState } from '@/hooks/use-space-chat'
 import { getSpaceFeed } from '@/hooks/use-spaces'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 
 // The stream composer's Auto toggle (2026-09-22): with it on, Jev (TypeSafe's
@@ -217,7 +217,8 @@ export function collectRouteCandidates(
         const author = memberNames.get(message.author.memberId)
         out.set(message.id, {
             rootMessageId: message.id,
-            title: topic ? resolveMentions(topic.title, memberNames, spaceNames) : null,
+            // A session is named too (2026-12-08): the picker shows its title, not its first line.
+            title: topic || message.session ? resolveMentions(threadTitleOf(topic, message), memberNames, spaceNames) : null,
             rootText: gist(message.body, memberNames, spaceNames),
             ...(author ? { rootAuthor: author } : {}),
             ...(message.author.actingMode === 'direct' ? { rootAuthorId: message.author.memberId } : {}),
@@ -240,6 +241,7 @@ export function routeThreadLabel(
     const topic = stream.topicsByRoot.get(rootMessageId) ?? getSpaceFeed(orgId, spaceId).topics.find((t) => t.rootMessageId === rootMessageId)
     if (topic) return resolveMentions(topic.title, memberNames, spaceNames)
     const root = stream.messages.find((m) => m.id === rootMessageId) ?? getThreadSnapshot(orgId, spaceId, rootMessageId)?.root
+    if (root?.session) return resolveMentions(root.session.title, memberNames, spaceNames)
     return root?.body ? threadLabelOf(resolveMentions(root.body, memberNames, spaceNames)) : 'the thread'
 }
 

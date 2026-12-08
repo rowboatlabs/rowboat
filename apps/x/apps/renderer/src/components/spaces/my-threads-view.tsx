@@ -13,7 +13,7 @@ import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type Thread
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
@@ -100,7 +100,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         rootMessageId: t.root.id,
         root: t.root,
         ...(t.topic ? { topic: t.topic } : {}),
-        title: resolveMentions(t.topic?.title ?? t.root.session?.title ?? threadLabelOf(t.root.body), memberNames, spaceNames),
+        title: resolveMentions(threadTitleOf(t.topic, t.root), memberNames, spaceNames),
         activityAt: t.lastActivityAt,
         people: participantsOf(t.root),
         badge: { unread: t.unreadReplies, forYou: t.unreadMentions },

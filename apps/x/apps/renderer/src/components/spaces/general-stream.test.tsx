@@ -366,7 +366,7 @@ describe('inline view (2026-10-25)', () => {
 
     it('puts each run of a conversation in a card headed with what it is, and shows no thread chips (2026-12-05)', async () => {
         const old = { ...msg(2), id: 'old', body: 'unused' } as spaces.Message
-        renderInline([root, msg(3), msg(4), reply(5, 'root'), reply(6, 'root'), reply(7, 'old-root')], { threadRoots: new Map([['old-root', { ...old, id: 'old-root', body: 'Release notes' }]]) })
+        renderInline([root, msg(3), msg(4), reply(5, 'root'), reply(6, 'root'), reply(7, 'old-root')], { threadRoots: new Map([['old-root', { ...old, id: 'old-root', body: 'Session: write the notes', session: { title: 'Release notes' } }]]) })
         await screen.findByText('body 7')
         const cards = [...document.querySelectorAll('.spaces-inline-card')].map((card) => ({
             header: card.querySelector('[data-card-header]')!.getAttribute('data-card-header'),
@@ -378,6 +378,7 @@ describe('inline view (2026-10-25)', () => {
             { header: 'Fix the login bug', general: false, ids: ['root'] },
             { header: space.name, general: true, ids: ['m3', 'm4'] },
             { header: 'Fix the login bug', general: false, ids: ['r5', 'r6'] },
+            // A session is headed by its title, not its first line (2026-12-08).
             { header: 'Release notes', general: false, ids: ['r7'] },
         ])
         const attr = (id: string, name: string) => document.querySelector(`[data-mid="${id}"]`)?.getAttribute(name)
