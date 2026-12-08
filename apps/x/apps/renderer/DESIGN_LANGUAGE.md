@@ -386,6 +386,22 @@ spinning `Loader` icon, and on a native `title` on a kit button.
 - **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
   `title`, so every hint looks and waits the same.
 
+### Overlays: dialogs, menus, pickers
+
+From the kit (2026-12-08, "standardised components" in rowboat), so the keyboard works the
+same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unless an
+`Exception: …` says why.
+
+- **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
+  while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
+  dialog with its title. Its × is the kit's `IconButton`.
+- **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
+  search field (people, tasks, a model): the arrow keys move, Enter picks, and a
+  multi-pick stays open.
+- Stay hand-built, each saying why: a menu that must not take focus from an editor (the
+  slide toolbar's), a combobox a field drives (the To line's suggestions, the composer's
+  `/` choices), and the app switcher, which the held keys drive.
+
 ### Chat
 
 - **User message**: bubble per §3, no timestamp inline. Day dividers centered, Small/tertiary ("Thu, Jun 25 at 2:38 PM").

@@ -42,7 +42,7 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
-import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, PageHeader, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -444,29 +444,17 @@ function NewTaskDialog({
         }
     }
 
-    if (!open) return null
-
+    // The kit's Dialog (2026-12-08): Escape, a click outside and its × close it, as Cancel does,
+    // except while the task is being made (Cancel is disabled then too).
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-scrim"
-            onClick={onClose}
-        >
-            <Card
-                variant="floating"
-                size="lg"
-                className="w-full max-w-xl"
-                onClick={e => e.stopPropagation()}
-            >
-                <div className="mb-4 flex items-center justify-between">
-                    <SectionTitle>New background task</SectionTitle>
-                    <IconButton
-                        type="button"
-                        onClick={onClose}
-                        label="Close"
-                    >
-                        <X />
-                    </IconButton>
-                </div>
+        <Dialog open={open} onOpenChange={(next) => { if (!next && !submitting) onClose() }}>
+            <DialogContent className="sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>New background task</DialogTitle>
+                    <DialogDescription className="sr-only">Describe a task for an agent to run on a schedule or on events.</DialogDescription>
+                </DialogHeader>
+                {/* One block, so the dialog's gap sits under the title only and the body keeps its own spacing. */}
+                <div className="min-w-0">
 
                 {(mode === 'describe' || mode === 'manual') && (
                     <RowButton
@@ -676,8 +664,9 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                         </div>
                     </>
                 )}
-            </Card>
-        </div>
+                </div>
+            </DialogContent>
+        </Dialog>
     )
 }
 

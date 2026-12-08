@@ -1019,6 +1019,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         </Card>
                     )}
                     {showChoices && (
+                        // Exception (kit/command): a combobox the composer drives with the arrow keys; the composer keeps focus.
                         <Card variant="floating" size="none" role="listbox" aria-label={`/${activeCommand!.name}`} className="absolute bottom-full left-0 right-0 z-20 mb-1.5 max-h-80 overflow-y-auto p-1.5">
                             {choices.map((c, i) => (
                                 <div key={c.key}>

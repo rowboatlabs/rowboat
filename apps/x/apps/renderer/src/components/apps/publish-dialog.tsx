@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { NativeSelect } from '@/components/kit/input'
 import { Spinner } from '@/components/kit/page'
 
@@ -111,14 +112,18 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
     published: 'Published',
   }
 
+  // The kit's Dialog (2026-12-08): Escape and a click outside close it, as Close does at any step.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <Card variant="floating" size="lg" className="w-full max-w-md">
-        <div className="mb-3 flex items-center gap-2 text-lg font-semibold">
-          <Github className="size-5" /> Publish {appName}
-        </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Github className="size-5" /> Publish {appName}
+          </DialogTitle>
+          <DialogDescription className="sr-only">Publish this app to GitHub and the app registry.</DialogDescription>
+        </DialogHeader>
 
-        {error && <Card tone="danger" size="sm" className="mb-3 text-base text-destructive">
+        {error && <Card tone="danger" size="sm" className="text-base text-destructive">
           {error}
           {error.includes('name_taken') && <div className="mt-1 text-sm">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
         </Card>}
@@ -209,12 +214,12 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
           </div>
         )}
 
-        <div className="mt-4 flex justify-end">
+        <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {phase === 'done' ? 'Done' : 'Close'}
           </Button>
-        </div>
-      </Card>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

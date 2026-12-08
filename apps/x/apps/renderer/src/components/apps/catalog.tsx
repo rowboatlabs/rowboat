@@ -5,6 +5,7 @@ import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { SearchField } from '@/components/kit/search-field'
 
@@ -36,13 +37,16 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
 }) {
   const caps = preview.capabilities ?? []
   const agents = preview.agents ?? []
+  // The kit's Dialog (2026-12-08): Escape and a click outside cancel, as Cancel does, except while installing.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <Card variant="floating" size="lg" className="w-full max-w-md">
-        <div className="mb-1 text-lg font-semibold">Install {preview.name} v{preview.version}?</div>
-        {preview.description && <p className="mb-3 text-base text-muted-foreground">{preview.description}</p>}
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Install {preview.name} v{preview.version}?</DialogTitle>
+          {preview.description ? <DialogDescription>{preview.description}</DialogDescription> : <DialogDescription className="sr-only">Review what the app can do before you install it.</DialogDescription>}
+        </DialogHeader>
 
-        <Card variant="soft" size="sm" className="mb-3 text-base">
+        <Card variant="soft" size="sm" className="text-base">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium">
             <ShieldAlert className="size-4 text-warning" /> This app will be able to:
           </div>
@@ -64,17 +68,17 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
         </Card>
 
         {preview.updateSource === 'none' && (
-          <p className="mb-3 text-sm text-warning">Installed from a direct URL — updates will be unavailable.</p>
+          <p className="text-sm text-warning">Installed from a direct URL — updates will be unavailable.</p>
         )}
 
-        <div className="flex justify-end gap-2">
+        <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
           <Button type="button" onClick={onConfirm} disabled={busy}>
             {busy ? 'Installing…' : 'Install'}
           </Button>
-        </div>
-      </Card>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -96,20 +100,23 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   // without a model patch, keeping whatever each agent has pinned.
   const [selected, setSelected] = useState<ModelChoice | null>(defaultModel ?? null)
 
+  // The kit's Dialog (2026-12-08): Escape and a click outside are "Not now", except while turning on.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <Card variant="floating" size="lg" className="w-full max-w-md">
-        <div className="mb-1 flex items-center gap-2 text-lg font-semibold">
-          <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
-        </div>
-        <p className="mb-3 text-base text-muted-foreground">
-          {appName} ships {names.length === 1 ? 'an agent' : 'agents'} that keep{names.length === 1 ? 's' : ''} its
-          data fresh on a schedule, using your connected accounts and AI models. {names.length === 1 ? 'It is' : 'They are'} currently off.
-        </p>
-        <ul className="mb-3 list-inside list-disc text-base text-muted-foreground">
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onSkip() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
+          </DialogTitle>
+          <DialogDescription>
+            {appName} ships {names.length === 1 ? 'an agent' : 'agents'} that keep{names.length === 1 ? 's' : ''} its
+            data fresh on a schedule, using your connected accounts and AI models. {names.length === 1 ? 'It is' : 'They are'} currently off.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="list-inside list-disc text-base text-muted-foreground">
           {names.map((n) => <li key={n}>{n}</li>)}
         </ul>
-        <label className="mb-3 flex items-center gap-2 text-base text-muted-foreground">
+        <label className="flex items-center gap-2 text-base text-muted-foreground">
           Run with
           <div className="min-w-0 flex-1">
             <ModelSelector
@@ -120,14 +127,14 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
             />
           </div>
         </label>
-        <div className="flex justify-end gap-2">
+        <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={onSkip} disabled={busy}>Not now</Button>
           <Button type="button" onClick={() => onEnable(selected)} disabled={busy}>
             {busy ? 'Turning on…' : 'Turn on & run now'}
           </Button>
-        </div>
-      </Card>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -369,27 +376,32 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         </div>
       )}
 
-      {urlDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-          <Card variant="floating" size="lg" className="w-full max-w-md">
-            <div className="mb-2 text-lg font-semibold">Install from URL</div>
-            <p className="mb-3 text-base text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
+      {/* The kit's Dialog, and a form so Enter previews (2026-12-08). */}
+      <Dialog open={urlDialog} onOpenChange={setUrlDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Install from URL</DialogTitle>
+            <DialogDescription>Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</DialogDescription>
+          </DialogHeader>
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (url.trim().startsWith('https://')) void startUrlPreview() }}>
             <Input
+              autoFocus
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://github.com/owner/repo/releases/download/v1.0.0/name.rowboat-app"
+              aria-label="Bundle URL"
               size="lg"
-              className="mb-3 w-full font-mono"
+              className="w-full font-mono"
             />
-            <div className="flex justify-end gap-2">
+            <DialogFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => setUrlDialog(false)}>Cancel</Button>
-              <Button type="button" onClick={() => void startUrlPreview()} disabled={!url.trim().startsWith('https://')}>
+              <Button type="submit" disabled={!url.trim().startsWith('https://')}>
                 Preview
               </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {preview && (
         <InstallConfirmDialog

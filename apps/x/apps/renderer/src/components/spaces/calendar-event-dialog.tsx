@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Check, Plus, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
@@ -12,7 +13,6 @@ import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
-import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
 
 // Creating and changing a calendar event (2026-11-28, harbor spec §7 The
@@ -81,26 +81,26 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
-                    <div className="p-2">
-                        <SearchField autoFocus value={query} placeholder="Search this space" onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
-                    </div>
-                    <div role="listbox" aria-multiselectable="true" aria-label="People and agents in this space" className="max-h-60 overflow-y-auto border-t border-border p-1.5">
-                        {candidates.length === 0 && <div className="px-2 py-5 text-center text-sm text-muted-foreground">No one matches.</div>}
+                    {/* The kit's Command (2026-12-08): arrow keys move through the list and Enter picks, as in every other picker. */}
+                    <Command shouldFilter={false} label="People and agents in this space">
+                        <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder="Search this space" aria-label="Search this space" />
+                        <CommandList label="People and agents in this space" aria-multiselectable="true" className="max-h-60 p-1.5">
+                        <CommandEmpty>No one matches.</CommandEmpty>
                         {candidates.map((m) => {
                             const on = value.includes(m.id)
                             return (
-                                <RowButton key={m.id} type="button" role="option" aria-selected={on} onClick={() => toggle(m.id)}
-                                    selected={on} className="flex items-center gap-2 px-2 py-1.5 text-base">
+                                <CommandItem key={m.id} value={m.id} aria-checked={on} onSelect={() => toggle(m.id)} className="gap-2 text-base">
                                     <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                     <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
-                                </RowButton>
+                                </CommandItem>
                             )
                         })}
-                    </div>
+                        </CommandList>
+                    </Command>
                 </PopoverContent>
             </Popover>
         </div>
