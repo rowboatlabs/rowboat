@@ -156,13 +156,15 @@ describe('the chat list', () => {
             { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
             { id: 'lonely', body: 'No replies', replyCount: 0, postedAt: '2026-09-09T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
         ]
+        // A renamed session shows its title, not its first line (2026-12-08).
+        stream.threadRoots = new Map([['sess', { id: 'sess', body: 'Session: the long original ask', session: { title: 'sessions vs threads' }, replyCount: 1, lastReplyAt: '2026-09-10T00:00:00.000Z', postedAt: '2026-09-01T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } }]])
         const openThread = vi.fn()
         const openAll = vi.fn()
         try {
             nav({ onOpenThread: openThread, onOpenSpaceThreads: openAll })
             const tree = () => [...document.querySelectorAll('.spaces-thread-tree button')].map((b) => b.textContent)
             // A plain root counts once it has replies; the archived discussion and a root without replies don't.
-            expect(tree()).toEqual(['Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'Discussion 0', 'All threads'])
+            expect(tree()).toEqual(['sessions vs threads', 'Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'All threads'])
             // Only the open space has a tree.
             expect(document.querySelectorAll('.spaces-thread-tree')).toHaveLength(1)
             fireEvent.click(screen.getByRole('button', { name: 'Discussion 2' }))
@@ -176,6 +178,7 @@ describe('the chat list', () => {
             expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
         } finally {
             stream.messages = []
+            stream.threadRoots = new Map()
         }
     })
 
