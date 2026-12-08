@@ -169,7 +169,10 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
                 // distinct layers; at this subtle a shift the hairline to the
                 // canvas earns its place. Floating, the panel inside carries it.
                 // A floating rail takes its host's surface when it sets one (Spaces' warm canvas, 2026-12-07).
-                open ? cn('z-10 overflow-hidden', !floating && 'bg-ground-soft') : cn('overflow-visible', floating ? 'bg-[var(--rowboat-floating-bg,var(--background))]' : 'bg-background'),
+                // Floating, the clip reaches 8px past the edge so the resize
+                // handle can span the gutter to the sheet (2026-12-08, "sidebar
+                // resize grab" in rowboat); the panel itself still ends at the edge.
+                open ? cn('z-10', floating ? 'overflow-clip [overflow-clip-margin:8px]' : 'overflow-hidden', !floating && 'bg-ground-soft') : cn('overflow-visible', floating ? 'bg-[var(--rowboat-floating-bg,var(--background))]' : 'bg-background'),
                 // The drawer rides over the content's own sticky layers (z-20).
                 !open && (peek ? 'z-30' : 'z-10'),
                 className,
@@ -179,15 +182,22 @@ export function SecondaryRail({ open, onTogglePin, widthStorageKey, edgeDot = fa
             {open ? (
                 <>
                     {floating ? <div className="rowboat-floating-rail my-2 ml-2 flex min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--rowboat-floating-bg,var(--ground-soft))]">{body}</div> : body}
-                    {/* Docked: drag the right edge to resize. */}
+                    {/* Docked: drag the right edge to resize. Floating, the edge people
+                        see is the sheet's, 8px past the rail on the canvas, so the handle
+                        covers that gutter and lights the line at the sheet (2026-12-08). */}
                     <div
                         onMouseDown={startWidthResize}
                         title="Drag to resize"
                         className={cn(
-                            'absolute inset-y-0 -right-px z-10 w-1 cursor-col-resize transition-colors hover:bg-primary/20',
-                            resizingWidth && 'bg-primary/30',
+                            'group/resize absolute inset-y-0 z-10 cursor-col-resize',
+                            floating ? '-right-2 w-3' : '-right-px w-1',
                         )}
-                    />
+                    >
+                        <div className={cn(
+                            'absolute inset-y-0 right-0 w-1 transition-colors group-hover/resize:bg-primary/20',
+                            resizingWidth && 'bg-primary/30',
+                        )} />
+                    </div>
                 </>
             ) : (
                 <>
