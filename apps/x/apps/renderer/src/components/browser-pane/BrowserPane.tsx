@@ -33,7 +33,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
 
 /**
@@ -261,8 +261,7 @@ function BrowserScreenSharePickerDialog({
               audioAvailable ? 'text-foreground' : 'text-muted-foreground/60',
             )}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={audioAvailable && shareAudio}
               disabled={!audioAvailable}
               onChange={(e) => setShareAudio(e.target.checked)}
@@ -654,7 +653,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
+        <div className="rowboat-header field-on-ground flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
           <IconButton
             type="button"
             onClick={handleBack}
@@ -684,8 +683,9 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
             )}
           </IconButton>
           <form onSubmit={handleSubmitAddress} className="flex-1 min-w-0">
-            <input
+            <Input
               type="text"
+              size="sm"
               value={addressValue}
               onChange={(e) => setAddressValue(e.target.value)}
               onFocus={(e) => {
@@ -697,11 +697,6 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
                 setAddressValue(activeTab?.url ?? '')
               }}
               placeholder="Enter URL or search..."
-              className={cn(
-                'h-7 w-full rounded-md border border-transparent bg-background px-3 text-base text-foreground',
-                'placeholder:text-muted-foreground/60',
-                'focus:border-border focus:outline-hidden',
-              )}
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"

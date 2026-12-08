@@ -7,12 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Bell, Clock, Settings, Smile, X } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/kit/dropdown-menu'
 import { NotificationMenu } from './notification-menu'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input, NativeSelect } from '@/components/kit/input'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import type { spaces } from '@x/shared'
 
 const ROW = 'flex items-center gap-2.5 px-3 py-2 text-base'
-const SELECT = 'w-full rounded-md border border-input bg-background px-2 py-1.5 text-base'
 
 export function AvailabilityMenu() {
     const { orgs } = useSpacesOrgs()
@@ -22,7 +21,7 @@ export function AvailabilityMenu() {
     const member = org && rosters.get(org.id)?.find(member => member.id === org.memberId)
     if (!org || !member || member.kind !== 'human') return null
     return <div className="border-t border-border p-1">
-        {orgs.length > 1 && <label className="block px-2 text-sm">Availability on<select className={SELECT} value={org.id} onChange={e => setSelected(e.target.value)}>{orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select></label>}
+        {orgs.length > 1 && <label className="block px-2 text-sm">Availability on<NativeSelect className="w-full" value={org.id} onChange={e => setSelected(e.target.value)}>{orgs.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</NativeSelect></label>}
         <MemberAvailability key={org.id} orgId={org.id} member={member} />
     </div>
 }
@@ -108,15 +107,15 @@ export function AvailabilityEditor({ mode, value, busy, error, onSave, onClose }
             {mode === 'status' ? <>
                 <div className="flex gap-3"><label className="block w-20 shrink-0 text-base">Emoji<Input value={emoji} maxLength={32} placeholder="💬" onChange={e => setEmoji(e.target.value)} /></label>
                 <label className="block min-w-0 flex-1 text-base">Status<Input value={text} maxLength={100} placeholder="What’s your status?" onChange={e => setText(e.target.value)} /></label></div>
-                <label className="block text-base">Clear after<select className={SELECT} value={expiry} onChange={e => setExpiry(e.target.value)}><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="1440">24 hours</option><option value="never">Don’t clear</option></select></label>
-                <label className="flex gap-2 text-base"><input type="checkbox" checked={pause} onChange={e => setPause(e.target.checked)} />Pause notifications until status clears</label>
+                <label className="block text-base">Clear after<NativeSelect className="w-full" value={expiry} onChange={e => setExpiry(e.target.value)}><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="1440">24 hours</option><option value="never">Don’t clear</option></NativeSelect></label>
+                <label className="flex gap-2 text-base"><Checkbox checked={pause} onChange={e => setPause(e.target.checked)} />Pause notifications until status clears</label>
             </> : mode === 'pause' ? <label className="block text-base">Until (your local time)<Input type="datetime-local" required value={until} onChange={e => setUntil(e.target.value)} /></label> : <>
                 <div className="rounded-xl border border-border p-4">
-                    <label className="flex cursor-pointer items-center justify-between gap-3 text-base font-medium"><span>Working hours<span className="mt-1 block text-sm font-normal text-muted-foreground">Pause notifications outside your schedule.</span></span><input aria-label="Use a notification schedule" type="checkbox" className="size-4 accent-primary" checked={enabled} onChange={e => setEnabled(e.target.checked)} /></label>
+                    <label className="flex cursor-pointer items-center justify-between gap-3 text-base font-medium"><span>Working hours<span className="mt-1 block text-sm font-normal text-muted-foreground">Pause notifications outside your schedule.</span></span><Checkbox aria-label="Use a notification schedule" checked={enabled} onChange={e => setEnabled(e.target.checked)} /></label>
                 </div>
                 {enabled && <>
-                    <label className="block text-base">Allow notifications<select className={SELECT} value={dayPreset} onChange={event => { const preset = event.target.value; setDayPreset(preset); if (preset !== 'custom') setSchedule({ ...schedule, days: preset === 'every' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5] }) }}><option value="every">Every day</option><option value="weekdays">Weekdays</option><option value="custom">Custom</option></select></label>
-                    {dayPreset === 'custom' && <div className="flex flex-wrap gap-2">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, index) => <label key={day} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-2 text-sm has-checked:border-primary has-checked:bg-accent"><input type="checkbox" checked={schedule.days.includes(index)} onChange={e => setSchedule({ ...schedule, days: e.target.checked ? [...schedule.days, index] : schedule.days.filter(d => d !== index) })} />{day}</label>)}</div>}
+                    <label className="block text-base">Allow notifications<NativeSelect className="w-full" value={dayPreset} onChange={event => { const preset = event.target.value; setDayPreset(preset); if (preset !== 'custom') setSchedule({ ...schedule, days: preset === 'every' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5] }) }}><option value="every">Every day</option><option value="weekdays">Weekdays</option><option value="custom">Custom</option></NativeSelect></label>
+                    {dayPreset === 'custom' && <div className="flex flex-wrap gap-2">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, index) => <label key={day} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-2 text-sm has-checked:border-primary has-checked:bg-accent"><Checkbox checked={schedule.days.includes(index)} onChange={e => setSchedule({ ...schedule, days: e.target.checked ? [...schedule.days, index] : schedule.days.filter(d => d !== index) })} />{day}</label>)}</div>}
                     <div className="grid grid-cols-2 gap-3"><label className="block text-base">From<Input type="time" required value={schedule.start} onChange={e => setSchedule({ ...schedule, start: e.target.value })} /></label>
                     <label className="block text-base">Until<Input type="time" required value={schedule.end} onChange={e => setSchedule({ ...schedule, end: e.target.value })} /></label></div>
                     <label className="block text-base">Time zone<Input required value={schedule.timeZone} placeholder="Asia/Kolkata" onChange={e => setSchedule({ ...schedule, timeZone: e.target.value })} /></label>

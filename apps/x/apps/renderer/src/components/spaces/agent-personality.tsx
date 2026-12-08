@@ -57,8 +57,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     onChange={(e) => onTitle(e.target.value)}
                     placeholder="e.g. Reviews pull requests and runs the tests"
                     aria-label="Description"
-                    // Bordered like the personality box below it (2026-11-13), not the grey wash.
-                    className="h-9 rounded-md border-input bg-transparent text-sm shadow-xs md:text-sm"
+                    size="lg"
                     maxLength={DESCRIPTION_MAX}
                     disabled={disabled}
                 />
@@ -76,7 +75,8 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                             onChange={(e) => setBrief(e.target.value)}
                             placeholder="Describe it, e.g. a terse reviewer that always runs the tests"
                             aria-label="Describe its personality"
-                            className="h-8 min-w-0 flex-1 text-sm"
+                            size="md"
+                            className="min-w-0 flex-1"
                             maxLength={1000}
                             disabled={disabled || writing}
                             onKeyDown={(e) => {
@@ -96,7 +96,8 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                     onChange={(e) => onInstructions(e.target.value)}
                     placeholder={'How it should behave. It reads this before every request.\nYou are Scout, the team’s reviewer. Be brief…'}
                     aria-label="Personality"
-                    className="min-h-28 text-sm leading-relaxed"
+                    size="sm"
+                    className="min-h-28"
                     maxLength={INSTRUCTIONS_MAX}
                     disabled={disabled || writing}
                 />

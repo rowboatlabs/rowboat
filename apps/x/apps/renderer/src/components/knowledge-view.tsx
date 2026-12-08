@@ -668,6 +668,8 @@ function RenameField({
 
   return (
     <Input
+      variant="inline"
+      size="sm"
       ref={inputRef}
       value={value}
       onChange={(e) => setValue(e.target.value)}
@@ -685,7 +687,7 @@ function RenameField({
       onBlur={() => {
         if (!isSubmittingRef.current) void submit()
       }}
-      className="h-7 text-base"
+      className="text-base"
     />
   )
 }

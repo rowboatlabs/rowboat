@@ -373,30 +373,6 @@
   min-width: 0;
 }
 
-.frontmatter-input {
-  width: 100%;
-  background: none;
-  border: none;
-  border-bottom: 1px solid transparent;
-  padding: 2px 4px;
-  font-size: var(--text-sm);
-  color: var(--foreground);
-  outline: none;
-}
-
-.frontmatter-input:focus {
-  border-bottom-color: var(--primary);
-}
-
-.frontmatter-input:read-only {
-  cursor: default;
-}
-
-.frontmatter-new-key-input {
-  width: 110px;
-  flex-shrink: 0;
-}
-
 /* Array field chips */
 .frontmatter-array {
   display: flex;
@@ -423,20 +399,6 @@
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.frontmatter-chip-input {
-  background: none;
-  border: none;
-  outline: none;
-  font-size: var(--text-sm);
-  color: var(--foreground);
-  width: 60px;
-  padding: 2px 0;
-}
-
-.frontmatter-chip-input::placeholder {
-  color: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
 .editor-toolbar .separator {
@@ -1438,23 +1400,13 @@
   color: color-mix(in srgb, var(--foreground) 70%, transparent);
 }
 
+/* The reply body is a bare kit Textarea (kit/field.tsx, 2026-12-08): the
+   compose box is its frame, so only its place in that frame is set here. */
 .tiptap-editor .ProseMirror .email-gmail-compose-body {
-  width: 100%;
-  font-size: var(--text-base);
-  color: var(--foreground);
-  background: none;
-  border: none;
-  outline: none;
-  padding: 10px 12px;
-  font-family: inherit;
-  line-height: 1.58;
+  width: calc(100% - 24px);
+  margin: 10px 12px;
   resize: none;
   overflow: hidden;
-  box-sizing: border-box;
-}
-
-.tiptap-editor .ProseMirror .email-gmail-compose-body::placeholder {
-  color: var(--muted-foreground);
 }
 
 .tiptap-editor .ProseMirror .email-gmail-compose-footer {

@@ -3,6 +3,7 @@ import Cropper, { type Area } from 'react-easy-crop'
 import { cropToSquare, type CroppedImage } from '@/lib/image-crop'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Button } from '@/components/kit/button'
+import { Slider } from '@/components/kit/input'
 
 // A square crop before a profile photo or org logo uploads (2026-12-07): people
 // pick any aspect ratio, and every place that draws these is a square. The
@@ -45,7 +46,7 @@ export function ImageCropDialog({ file, title, round, onCancel, onCropped }: {
             </div>
             <label className="flex items-center gap-3 text-base text-muted-foreground">
                 Zoom
-                <input type="range" aria-label="Zoom" min={1} max={3} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1" />
+                <Slider aria-label="Zoom" min={1} max={3} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1" />
             </label>
             <DialogFooter>
                 <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancel</Button>

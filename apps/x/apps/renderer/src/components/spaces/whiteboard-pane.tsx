@@ -29,6 +29,7 @@ import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
 
@@ -615,10 +616,12 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                     ))}
                                 </div>
                                 <div className="mt-1 border-t border-border pt-1">
-                                    <input
+                                    <Input
+                                        variant="inline"
+                                        size="md"
                                         disabled={!writable}
                                         placeholder="New board…"
-                                        className="h-8 w-full rounded-md bg-transparent px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:bg-accent/30"
+                                        className="text-sm"
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') submitNewBoard(e.currentTarget.value)
                                         }}

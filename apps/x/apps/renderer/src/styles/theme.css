@@ -37,6 +37,7 @@
 /* Light, the default. Exactly `:root` and `.dark`, as shadcn's CLI finds
    them, so a component it adds lands its colours in these two blocks. */
 :root {
+  color-scheme: light;
   /* Surfaces. Ground is the window (rails, title bar, panels); paper, here
      --background, is where things are read; raised is what floats over both. */
   --background: #ffffff;
@@ -48,6 +49,9 @@
      band), fill-soft for a faint rest state (the composer). */
   --muted: color-mix(in srgb, var(--ground) 70%, var(--background));
   --fill-soft: color-mix(in srgb, var(--ground) 50%, var(--background));
+  /* A field's rest fill (2026-12-08, kit fields): muted on paper. A field on the
+     ground (a pane's chrome) is paper instead, or it would vanish: see .field-on-ground. */
+  --field: var(--muted);
   /* The selected option sitting on a muted track (a segmented control, a
      pill filter): raised in the light, a lighter step in the dark. */
   --chip: var(--raised);
@@ -156,6 +160,8 @@
 }
 
 .dark {
+  /* The platform's own controls (a checkbox, a select's menu, a scrollbar) draw in the theme's light or dark (2026-12-08, kit fields). */
+  color-scheme: dark;
   --background: #212121;
   --ground: #1a1a18;
   --raised: #2a2a2a;
@@ -165,6 +171,7 @@
      (1.14:1; it was 1.05:1), and the chip clears the muted track. */
   --muted: color-mix(in srgb, var(--foreground) 9%, var(--background));
   --fill-soft: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --field: var(--muted);
   --chip: color-mix(in srgb, var(--foreground) 16%, var(--background));
   --card-surface: var(--raised);
   --content-paper: #ffffff;
@@ -407,6 +414,7 @@ html {
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
+  --color-field: var(--field);
   --color-muted-foreground: var(--muted-foreground);
   --color-fill-soft: var(--fill-soft);
   --color-chip: var(--chip);
@@ -512,3 +520,7 @@ html {
     background: var(--scrollbar-thumb-hover);
   }
 }
+
+/* A field on the ground, where muted is barely lighter than the surface (the
+   browser pane's address bar): it rests on paper instead (2026-12-08, kit fields). */
+.field-on-ground { --field: var(--background); }

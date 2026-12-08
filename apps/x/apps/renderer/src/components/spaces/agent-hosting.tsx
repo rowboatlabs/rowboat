@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Folder, Loader2, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { ConfirmButton, Empty, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
@@ -127,7 +127,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
             </div>
             <label className="flex items-center gap-2 text-sm text-foreground">
                 Disk
-                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" className="h-8 w-20 text-sm" />
+                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" size="md" className="w-20" />
                 <span className="text-muted-foreground">GB{size.maxDiskGb !== undefined ? ` (up to ${size.maxDiskGb})` : ''}</span>
             </label>
             {size.resizable ? (
@@ -214,10 +214,10 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             />
             <FormCard title={replacing ? `Replace ${key}` : 'Add a variable'} onSubmit={() => void save()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" className="h-8 w-40 font-mono text-sm" />
-                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" className="h-8 min-w-0 flex-1 basis-40 font-mono text-sm" autoComplete="off" />
+                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" size="md" className="w-40 font-mono" />
+                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" size="md" className="min-w-0 flex-1 basis-40 font-mono" autoComplete="off" />
                     <label className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
+                        <Checkbox checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
                     </label>
                     <Button type="submit" size="sm" disabled={!valid || busy}>
                         {busy && <Loader2 className="size-3.5 animate-spin" />}
@@ -309,7 +309,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                     void run()
                 }}
             >
-                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" className="h-9 min-w-0 flex-1 font-mono text-sm" spellCheck={false} disabled={running} />
+                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" size="lg" className="min-w-0 flex-1 font-mono" spellCheck={false} disabled={running} />
                 {running ? (
                     <Button type="button" variant="outline" onClick={() => void stop()}>
                         <Square className="size-3" /> Stop
@@ -514,7 +514,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     void list(path)
                 }}
             >
-                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" className="h-8 min-w-0 flex-1 font-mono text-sm" spellCheck={false} />
+                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" size="md" className="min-w-0 flex-1 font-mono" spellCheck={false} />
                 <Button type="submit" size="sm" variant="outline" disabled={busy}>Go</Button>
                 {path !== '/' && (
                     <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void list(parent)}>
@@ -525,7 +525,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
             {folder !== null && (
                 <FormCard title={`New folder in ${dir || '/'}`} onSubmit={() => folder.trim() && void act(() => window.ipc.invoke('spaces:makeHostingDir', { orgId, agentId, path: `${dir}/${folder.trim()}` }), 'Could not make the folder')}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" className="h-8 w-56 font-mono text-sm" autoFocus />
+                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" size="md" className="w-56 font-mono" autoFocus />
                         <Button type="submit" size="sm" disabled={!folder.trim() || busy}>Create folder</Button>
                         <Button type="button" size="sm" variant="ghost" onClick={() => setFolder(null)}>Cancel</Button>
                     </div>
@@ -551,7 +551,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                         void act(() => window.ipc.invoke('spaces:moveHostingFile', { orgId, agentId, from: renaming.from, to: renaming.to }), 'Could not move it')
                                     }}
                                 >
-                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" className="h-7 w-56 font-mono text-sm" autoFocus />
+                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" size="sm" className="w-56 font-mono" autoFocus />
                                     <Button type="submit" size="xs" disabled={busy}>Move</Button>
                                     <Button type="button" size="xs" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
                                 </form>
@@ -580,7 +580,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                             <Button size="xs" variant="ghost" onClick={() => setOpen(null)}>Close</Button>
                         </div>
                     </div>
-                    <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 rounded-none border-0 font-mono text-sm focus-visible:ring-0" spellCheck={false} />
+                    <Textarea variant="inline" size="sm" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 font-mono" spellCheck={false} />
                 </div>
             )}
         </>
@@ -723,8 +723,8 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
             <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the space. Times are UTC." />
             <FormCard title="New automation" onSubmit={() => void add()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" className="h-8 w-36 font-mono text-sm" />
-                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" className="h-8 min-w-0 flex-1 basis-48 text-sm" />
+                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" size="md" className="w-36 font-mono" />
+                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" size="md" className="min-w-0 flex-1 basis-48" />
                     <Button type="submit" size="sm" disabled={!schedule.trim() || !prompt.trim() || busy}>Add automation</Button>
                 </div>
             </FormCard>

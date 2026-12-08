@@ -359,6 +359,7 @@ export const AskHumanRequest = ({
               />
               <Textarea
                 ref={textareaRef}
+                variant="bare"
                 dir="auto"
                 rows={1}
                 value={draft}
@@ -372,7 +373,7 @@ export const AskHumanRequest = ({
                   setActiveIndex(choices.length);
                 }}
                 onKeyDown={handleTextareaKey}
-                className="min-h-0 flex-1 resize-none rounded-md border-transparent bg-transparent px-1.5 py-0.5 text-sm leading-relaxed shadow-none placeholder:text-muted-foreground/60 focus-visible:ring-0 dark:bg-transparent"
+                className="min-h-0 flex-1 resize-none text-sm leading-relaxed"
               />
             </label>
           </div>
@@ -386,7 +387,8 @@ export const AskHumanRequest = ({
             placeholder="Type your answer…"
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleTextareaKey}
-            className="min-h-0 resize-none text-sm"
+            size="sm"
+            className="min-h-0 resize-none"
           />
         )}
 

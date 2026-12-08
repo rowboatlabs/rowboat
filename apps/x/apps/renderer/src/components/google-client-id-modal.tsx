@@ -75,7 +75,8 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-sm"
+              size="md"
+              className="font-mono"
               autoFocus
             />
           </div>
@@ -95,7 +96,8 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-sm"
+              size="md"
+              className="font-mono"
             />
           </div>
           <p className="text-sm text-muted-foreground">

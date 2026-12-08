@@ -15,6 +15,27 @@ const FORBIDDEN: Array<{ name: string, pattern: RegExp }> = [
     { name: 'UI library (import it from @/components/kit/…)', pattern: /from\s+(['"])(?:@radix-ui\/[\w-]+|radix-ui|cmdk|sonner|vaul)\1/g },
 ]
 
+// The attributes of the JSX tag opening at `start`, up to its closing `>`:
+// braces nest to any depth, and strings, template literals and comments are skipped.
+function tagAttrs(text: string, start: number): string {
+    let depth = 0
+    for (let i = start + 1; i < text.length; i++) {
+        const c = text[i]
+        if (depth > 0 && c === '/' && (text[i + 1] === '/' || text[i + 1] === '*')) {
+            const close = text[i + 1] === '/' ? text.indexOf('\n', i) : text.indexOf('*/', i + 2) + 1
+            if (close <= 0) break
+            i = close
+        } else if (c === '"' || c === "'" || c === '`') {
+            const close = text.indexOf(c, i + 1)
+            if (close < 0) break
+            i = close
+        } else if (c === '{') depth++
+        else if (c === '}') depth--
+        else if (c === '>' && depth === 0 && text[i - 1] !== '=') return text.slice(start, i)
+    }
+    return text.slice(start)
+}
+
 function sources(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
         const path = join(dir, name)
@@ -71,8 +92,9 @@ describe('the kit', () => {
                 const at = (index: number) => text.slice(0, index).split('\n').length
                 const out: string[] = []
                 for (const m of text.matchAll(/<button[\s>]/g)) out.push(`${file}:${at(m.index!)}  a raw <button> (use Button, IconButton, TextButton, RowButton or Pressable from @/components/kit/button)`)
-                for (const m of text.matchAll(/<(Button|IconButton|TextButton|RowButton|Pressable)\b((?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
-                    const [, kind, attrs] = m
+                for (const m of text.matchAll(/<(Button|IconButton|TextButton|RowButton|Pressable)\b/g)) {
+                    const kind = m[1]!
+                    const attrs = tagAttrs(text, m.index!)
                     const line = at(m.index!)
                     if (kind === 'Pressable') {
                         if (!lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) out.push(`${file}:${line}  a Pressable without an "Exception: why" comment just above it`)
@@ -84,6 +106,52 @@ describe('the kit', () => {
                         const u = utility(c)
                         if (kind === 'RowButton' && ROW_LAYOUT.test(u)) continue
                         if (kind === 'TextButton' && TEXT_INLINE.test(u)) continue
+                        if (LOOK.test(u)) out.push(`${file}:${line}  ${kind} restyled through className: ${c} (choose a variant or size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One field family (2026-12-08, "standardised components" in rowboat):
+    // every place you type or pick is a kit field, which takes its look from
+    // its variant and size. A file picker stays a hidden native input; any
+    // other native input says why in an "Exception" comment just above it.
+    it('draws every field from the kit, and lets className carry layout only', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|min-h-|max-h-|size-|p[xytrbl]?-|font-(?!mono)|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black)|hover:|focus|placeholder:|accent-)/
+        const TEXT = /^(?:font-|text-(?:2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted-foreground|ink-secondary))/
+        const HEIGHT = /^(?:h-|min-h-|max-h-)/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, (prefixes) => /(?:^|:)hover:/.test(prefixes) ? 'hover:' : /(?:^|:)focus[\w-]*:/.test(prefixes) ? 'focus:' : '')
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const out: string[] = []
+                for (const m of text.matchAll(/<(input|textarea|select)\b/g)) {
+                    const line = at(m.index!)
+                    if (m[1] === 'input' && /\btype=["{']*(?:file|hidden)\b/.test(tagAttrs(text, m.index!))) continue
+                    if (lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) continue
+                    out.push(`${file}:${line}  a native <${m[1]}> (use Input, Textarea, NativeSelect, Checkbox, Radio or Slider from @/components/kit/input)`)
+                }
+                // Only the kit's own fields: lucide has a Radio icon, too.
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<(Input|Textarea|NativeSelect|SelectTrigger|Checkbox|Radio|Slider)\b/g)) {
+                    const kind = m[1]!
+                    if (!fromKit.has(kind)) continue
+                    const attrs = tagAttrs(text, m.index!)
+                    const line = at(m.index!)
+                    const textFree = /\bvariant=["{']*(?:inline|bare)\b/.test(attrs!)
+                    const cls = /className=(\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|"[^"]*")/.exec(attrs!)?.[1] ?? ''
+                    const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
+                    for (const c of literals.split(/\s+/).filter(Boolean)) {
+                        const u = utility(c)
+                        if (kind === 'Textarea' && HEIGHT.test(u)) continue
+                        if (textFree && TEXT.test(u)) continue
                         if (LOOK.test(u)) out.push(`${file}:${line}  ${kind} restyled through className: ${c} (choose a variant or size)`)
                     }
                 }

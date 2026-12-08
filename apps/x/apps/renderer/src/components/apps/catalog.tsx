@@ -4,6 +4,7 @@ import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
 import { Button } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { SearchField } from '@/components/kit/search-field'
 
 // Catalog tab (spec §14): search the registry, install with the D18 capability
@@ -372,11 +373,12 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
           <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-lg">
             <div className="mb-2 text-lg font-semibold">Install from URL</div>
             <p className="mb-3 text-base text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
-            <input
+            <Input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://github.com/owner/repo/releases/download/v1.0.0/name.rowboat-app"
-              className="mb-3 w-full rounded-lg border border-transparent bg-muted px-3 py-2 font-mono text-sm outline-none focus:border-border"
+              size="lg"
+              className="mb-3 w-full font-mono"
             />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setUrlDialog(false)}>Cancel</Button>

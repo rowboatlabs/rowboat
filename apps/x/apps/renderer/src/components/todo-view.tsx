@@ -3,6 +3,7 @@ import { ArrowUpRight, Bot, Check, ChevronDown, FileText, ListPlus, Loader2, Mes
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Checkbox, Input, Radio } from '@/components/kit/input'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 
@@ -298,7 +299,8 @@ function SubComposer({ onSubmit, onCancel, onHandoff }: {
     <div className="relative mt-1 flex items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-1.5">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <ListPlus className="size-3.5 shrink-0 text-muted-foreground" />
-      <input
+      <Input
+        variant="bare"
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -315,7 +317,7 @@ function SubComposer({ onSubmit, onCancel, onHandoff }: {
           if (e.key === 'Escape') onCancel()
         }}
         placeholder="Add a step… mention @rowboat to hand it off"
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 text-sm"
       />
     </div>
   )
@@ -331,7 +333,8 @@ function CommentComposer({ onSend, onCancel }: {
     <div className="relative mt-1.5 flex items-center gap-2 rounded-lg border border-transparent bg-muted px-2.5 py-1.5 focus-within:border-border">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <MessageCircle className="size-3.5 shrink-0 text-muted-foreground" />
-      <input
+      <Input
+        variant="bare"
         autoFocus
         value={message}
         onChange={(e) => setMessage(e.target.value)}
@@ -344,7 +347,7 @@ function CommentComposer({ onSend, onCancel }: {
           if (e.key === 'Escape') onCancel()
         }}
         placeholder="Tell @rowboat something about this…"
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 text-sm"
       />
     </div>
   )
@@ -545,17 +548,18 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
           </IconButton>
         </IconTip>
       )}
-      <input
-        type="checkbox"
+      <Checkbox
         checked={item.checked}
         onChange={(e) => onToggle(e.target.checked)}
-        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-link"
+        className="mt-[3px]"
       />
       <div className="min-w-0 flex-1">
         {editing ? (
           <div className="relative">
             {mention.show && <MentionPopup onPick={mention.complete} />}
-            <input
+            <Input
+              variant="inline"
+              size="xs"
               autoFocus
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -568,7 +572,7 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
                 }
                 if (e.key === 'Escape') { setDraft(item.text); setEditing(false) }
               }}
-              className="w-full bg-transparent text-base outline-none"
+              className="-mx-1.5 text-base"
             />
           </div>
         ) : (
@@ -762,7 +766,8 @@ function Composer({ onSubmit }: { onSubmit: (text: string, kind: 'task' | 'chat'
     <div className="relative">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
-        <input
+        <Input
+          variant="bare"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -770,7 +775,7 @@ function Composer({ onSubmit }: { onSubmit: (text: string, kind: 'task' | 'chat'
             if (e.key === 'Enter') { e.preventDefault(); submit() }
           }}
           placeholder="Ask anything… mention @rowboat to hand off a task"
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 text-base"
         />
         <Button
           variant="outline"
@@ -816,7 +821,8 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
     <div className="group/add relative mt-0.5 flex items-center gap-2.5 rounded-md px-2 py-[5px] transition-colors duration-100 hover:bg-accent focus-within:bg-accent">
       {mention.show && <MentionPopup onPick={mention.complete} />}
       <Plus className="size-4 shrink-0 text-muted-foreground/50" />
-      <input
+      <Input
+        variant="bare"
         ref={inputRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -831,7 +837,7 @@ function AddItemRow({ onAdd, onHandoff, focusSignal }: {
         }}
         placeholder="Add a to-do… @rowboat hands it off"
         aria-label="Add a to-do"
-        className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/70"
+        className="min-w-0 flex-1 text-base"
       />
       {!text && (
         <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground/70 group-focus-within/add:hidden">
@@ -1458,27 +1464,23 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                           after an explicit opt-in. ✦ Suggest always works. */}
                       <div className="mt-2 flex flex-col gap-1.5 text-base">
                         <label className="flex cursor-pointer items-center gap-2">
-                          <input
-                            type="radio"
+                          <Radio
                             name="planner-frequency"
                             checked={!planner.active}
                             onChange={() => {
                               void window.ipc.invoke('todo:setPlanner', { active: false }).then(setPlanner)
                             }}
-                            className="size-3.5 accent-primary"
                           />
                           Don't run on its own
                         </label>
                         {([['morning', 'Every morning (6:30–9:30)'], ['twice', 'Morning & midday'], ['thrice', 'Morning, midday & evening']] as const).map(([value, label]) => (
                           <label key={value} className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="radio"
+                            <Radio
                               name="planner-frequency"
                               checked={planner.active && planner.frequency === value}
                               onChange={() => {
                                 void window.ipc.invoke('todo:setPlanner', { active: true, frequency: value }).then(setPlanner)
                               }}
-                              className="size-3.5 accent-primary"
                             />
                             {label}
                           </label>

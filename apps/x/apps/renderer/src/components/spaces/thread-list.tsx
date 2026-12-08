@@ -91,7 +91,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             event.preventDefault()
                             void commit()
                         }}>
-                            <Input autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="h-9 min-w-0 flex-1 text-base"
+                            <Input size="lg" autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="min-w-0 flex-1"
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
                             <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>

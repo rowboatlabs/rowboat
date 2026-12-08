@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
 import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -622,7 +623,8 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         {data.totalRows > 0 && (
           <div className="flex items-center gap-1">
             <label htmlFor="spreadsheet-goto-row">Go to row</label>
-            <input
+            <Input
+              size="xs"
               id="spreadsheet-goto-row"
               value={gotoValue}
               onChange={(e) => setGotoValue(e.target.value.replace(/[^\d]/g, ''))}
@@ -635,7 +637,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setGotoValue('')
               }}
               placeholder="#"
-              className="w-14 rounded-xs border border-transparent bg-muted px-1.5 py-0.5 text-sm text-foreground outline-none transition-colors focus:border-border"
+              className="w-14"
             />
           </div>
         )}

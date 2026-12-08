@@ -11,6 +11,7 @@ import {
 } from "@/components/kit/dialog"
 import { Button, IconButton, Pressable, RowButton } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
+import { Textarea } from "@/components/kit/textarea"
 import { Separator } from "@/components/kit/separator"
 import {
   Select,
@@ -960,21 +961,21 @@ function TagGroupTable({
                 <Input
                   value={tag.tag}
                   onChange={e => onUpdate(globalIdx, "tag", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="tag-name"
                   title={tag.tag}
                 />
                 <Input
                   value={tag.description}
                   onChange={e => onUpdate(globalIdx, "description", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="Description"
                   title={tag.description}
                 />
                 <Input
                   value={tag.example || ""}
                   onChange={e => onUpdate(globalIdx, "example", e.target.value)}
-                  className="h-7 text-sm"
+                  size="sm"
                   placeholder="Example"
                   title={tag.example || ""}
                 />
@@ -1729,21 +1730,16 @@ function LimitStepper({
       >
         <Minus className="size-3" />
       </IconButton>
-      <input
+      {/* w-28 with a placeholder: the placeholder is the field's 15px now, not 11px (2026-12-08, kit fields), and "Same as above" needs the room. */}
+      <Input
+        variant="bare"
         type="text"
         inputMode="numeric"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onInput(e.target.value.replace(/[^0-9]/g, ""))}
         onBlur={() => onCommit(value)}
-        className={cn(
-          "h-full border-x border-input bg-transparent text-center text-base tabular-nums outline-none",
-          // The 11px placeholder sits on the 14px text baseline, so it reads
-          // slightly low; nudge it up for optical centering. Only applies
-          // while the placeholder is visible, so typed text is unaffected.
-          "placeholder:text-xs placeholder:text-muted-foreground/70 placeholder-shown:pb-1",
-          placeholder ? "w-24" : "w-16",
-        )}
+        className={cn("text-center text-base tabular-nums", placeholder ? "w-28" : "w-16")}
       />
       <IconButton
         type="button"
@@ -2213,10 +2209,10 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
                   Loading...
                 </div>
               ) : (
-                <textarea
+                <Textarea
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full h-full resize-none bg-muted/50 rounded-md p-3 font-mono text-base border-0 focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="h-full resize-none font-mono"
                   spellCheck={false}
                   placeholder="Loading configuration..."
                 />

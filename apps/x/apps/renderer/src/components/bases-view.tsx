@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, X, Check, ListFilter, Filter, Search, Save, Copy, FolderOpen, Pencil, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/kit/popover'
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty, CommandGroup } from '@/components/kit/command'
 import {
@@ -723,14 +724,14 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             <DialogTitle>Save Base</DialogTitle>
             <DialogDescription>Choose a name for this base view.</DialogDescription>
           </DialogHeader>
-          <input
+          <Input
             ref={saveInputRef}
             type="text"
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleSaveConfirm() }}
             placeholder="e.g. Contacts, Projects..."
-            className="w-full rounded-md border border-transparent bg-muted px-3 py-2 text-base outline-none focus:border-border focus:ring-1 focus:ring-ring"
+            size="lg"
             autoFocus
           />
           <DialogFooter>
@@ -869,9 +870,11 @@ function NoteRow({
       {visibleColumns.map((col) => (
         <td key={col} className="px-4 py-2 overflow-hidden">
           {col === 'name' && isRenaming ? (
-            <input
+            <Input
               ref={inputRef}
               type="text"
+              variant="inline"
+              size="xs"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onBlur={() => void handleRenameSubmit()}
@@ -880,7 +883,7 @@ function NoteRow({
                 if (e.key === 'Escape') setIsRenaming(false)
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-transparent text-base font-medium outline-none ring-1 ring-ring rounded-xs px-1"
+              className="text-base font-medium"
             />
           ) : (
             <CellRenderer

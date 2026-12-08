@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/kit/button";
+import { IconButton } from "@/components/kit/button";
 import {
   Command,
   CommandEmpty,
@@ -496,19 +496,17 @@ export function PromptInputAttachment({
                 </div>
               )}
             </div>
-            <Button
-              aria-label="Remove attachment"
-              className="absolute inset-0 size-5 cursor-pointer rounded-xs p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
+            <IconButton
+              label="Remove attachment"
+              size="xs"
+              className="absolute inset-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100"
               onClick={(e) => {
                 e.stopPropagation();
                 attachments.remove(data.id);
               }}
-              type="button"
-              variant="ghost"
             >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
+              <XIcon className="size-2.5" />
+            </IconButton>
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
@@ -1669,19 +1667,9 @@ export type PromptInputSelectTriggerProps = ComponentProps<
   typeof SelectTrigger
 >;
 
-export const PromptInputSelectTrigger = ({
-  className,
-  ...props
-}: PromptInputSelectTriggerProps) => (
-  <SelectTrigger
-    className={cn(
-      "border-none bg-transparent font-medium text-muted-foreground shadow-none transition-colors",
-      "hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
-      className
-    )}
-    {...props}
-  />
-);
+export const PromptInputSelectTrigger = (
+  props: PromptInputSelectTriggerProps
+) => <SelectTrigger {...props} />;
 
 export type PromptInputSelectContentProps = ComponentProps<
   typeof SelectContent

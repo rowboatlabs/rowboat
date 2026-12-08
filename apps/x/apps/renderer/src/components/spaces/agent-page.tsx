@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Bell, Clock, Folder, KeyRound, LayoutDashboard, ListChecks, Loader2, ScrollText, SlidersHorizontal, Sparkles, SquareTerminal, Terminal } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
-import { Input } from '@/components/kit/input'
+import { Checkbox, Input, NativeSelect } from '@/components/kit/input'
 import { CommandsScreen, EnvScreen, FilesScreen, LogsScreen, MachineBlock, SizeBlock, SkillsScreen, TriggersScreen } from '@/components/spaces/agent-hosting'
 import { HOME, useHostingState, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { TerminalScreen } from '@/components/spaces/agent-terminal'
@@ -444,16 +444,16 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
         <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
             <div className="flex flex-wrap items-center gap-1.5">
                 {providers.length > 1 ? (
-                    <select aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
+                    <NativeSelect aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} size="md">
                         {providers.map((p) => (
                             <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                 ) : (
                     <span className="text-sm text-foreground">{info.label}</span>
                 )}
-                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" className="h-8 min-w-0 flex-1 basis-48 font-mono text-sm" autoComplete="off" autoFocus />
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" className="h-8 w-52 font-mono text-sm" />
+                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" size="md" className="min-w-0 flex-1 basis-48 font-mono" autoComplete="off" autoFocus />
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" size="md" className="w-52 font-mono" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
                     {busy && <Loader2 className="size-3.5 animate-spin" />}
                     Use this key
@@ -622,29 +622,28 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                     option.type === 'select' ? (
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
-                            <select
+                            <NativeSelect
                                 aria-label={`Default ${option.label}`}
                                 value={String(state.defaults[option.key] ?? '')}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.value)}
-                                className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
+                                size="md"
+                                className="max-w-[16rem]"
                             >
                                 <option value="">No default (ask)</option>
                                 {option.choices.map((choice) => (
                                     <option key={choice.id} value={choice.id}>{choice.label}</option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                         </label>
                     ) : (
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
-                            <input
-                                type="checkbox"
+                            <Checkbox
                                 aria-label={`${option.label} by default`}
                                 checked={state.defaults[option.key] === true}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.checked ? true : undefined)}
-                                className="size-4 accent-foreground disabled:opacity-60"
                             />
                         </label>
                     ),
@@ -714,18 +713,19 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             {url && <CopyField value={{ label: 'URL', text: url, secret: true }} />}
             {canSet && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <select
+                    <NativeSelect
                         aria-label="Space for alerts"
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
-                        className="h-8 max-w-[16rem] rounded-md border border-border bg-background px-2 text-sm disabled:opacity-60"
+                        size="md"
+                        className="max-w-[16rem]"
                     >
                         <option value="">Pick a space {agent.displayName} is in</option>
                         {org.spaces.map((s) => (
                             <option key={s.id} value={s.id}>#{s.name}</option>
                         ))}
-                    </select>
+                    </NativeSelect>
                     <Button size="sm" disabled={!spaceId || busy} onClick={() => void set()}>
                         {busy && <Loader2 className="size-3 animate-spin" />}
                         {hook ? 'New address' : 'Get address'}
@@ -792,7 +792,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         onChange={(e) => setSecret(e.target.value)}
                         placeholder={`New ${platform} key`}
                         aria-label={`New ${platform} key`}
-                        className="h-7 text-sm"
+                        size="sm"
                         autoFocus
                     />
                     <Button type="submit" size="sm" disabled={!secret.trim() || saving}>

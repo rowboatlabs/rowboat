@@ -5,6 +5,7 @@ import { blocks } from '@x/shared'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '@/contexts/theme-context'
 import { Button, IconButton } from '@/components/kit/button'
+import { Textarea } from '@/components/kit/textarea'
 
 // --- Helpers ---
 
@@ -179,10 +180,11 @@ function EmailExpandedBody({
             <span className="email-gmail-compose-to-label">Reply</span>
             {config.from && <span className="email-gmail-compose-to-addr">{config.from}</span>}
           </div>
-          <textarea
+          <Textarea
             key={resolvedTheme}
             ref={bodyRef}
-            className="email-gmail-compose-body"
+            variant="bare"
+            className="email-gmail-compose-body text-base"
             value={draftBody}
             onChange={(e) => setDraftBody(e.target.value)}
             onMouseDown={(e) => e.stopPropagation()}

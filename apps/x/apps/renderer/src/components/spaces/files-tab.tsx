@@ -238,7 +238,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
         if (renaming?.assetId === entry.id) {
             return (
                 <div key={entry.id} style={pad} className="py-0.5 pr-2">
-                    <input
+                    <Input
+                        variant="inline"
+                        size="xs"
                         autoFocus
                         value={renaming.value}
                         onChange={(e) => setRenaming({ assetId: entry.id, value: e.target.value })}
@@ -248,7 +250,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         }}
                         onBlur={() => setRenaming(null)}
                         placeholder="path/to/file.md"
-                        className="w-full rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 font-mono text-sm outline-none"
+                        className="font-mono"
                     />
                 </div>
             )
@@ -362,9 +364,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 <div className="flex items-center gap-1 px-1 pt-1">
                     <Input
                         autoFocus
+                        size="sm"
                         value={newPath}
                         placeholder="path/to/file.md"
-                        className="h-7 text-sm"
                         onChange={(e) => setNewPath(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && newPath.trim()) {
@@ -383,9 +385,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 <div className="flex items-center gap-1 px-1 pt-1">
                     <Input
                         autoFocus
+                        size="sm"
                         value={newFolder}
                         placeholder="folder or folder/subfolder"
-                        className="h-7 text-sm"
                         onChange={(e) => setNewFolder(e.target.value)}
                         onKeyDown={(e) => {
                             const cleaned = newFolder.trim().replace(/^\/+|\/+$/g, '')
@@ -724,7 +726,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                     </Button>
                 )}
                 {editingPath !== null ? (
-                    <input
+                    <Input
+                        variant="inline"
+                        size="xs"
                         autoFocus
                         value={editingPath}
                         onChange={(e) => setEditingPath(e.target.value)}
@@ -734,7 +738,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         }}
                         onBlur={() => setEditingPath(null)}
                         placeholder="path/to/file.md"
-                        className="w-72 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 font-mono text-sm outline-none"
+                        className="w-72 font-mono"
                     />
                 ) : (
                     <code className="font-mono text-sm text-foreground/80 truncate" title={path}>{fileName}</code>
@@ -832,9 +836,10 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 {draft && (
                     <>
                         <Input
+                            size="xs"
                             value={draft.reason}
                             placeholder="Why? (optional — shows in history forever)"
-                            className="h-6 text-sm w-72"
+                            className="w-72"
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
                         <Button size="xs" disabled={applying} onClick={() => void apply()}>
@@ -900,12 +905,16 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             }}
                         />
                     ) : draft ? (
-                        <Textarea
-                            value={draft.text}
-                            spellCheck={false}
-                            className="w-full h-full min-h-full rounded-none border-0 font-mono text-base resize-none focus-visible:ring-0 px-5 py-4"
-                            onChange={(e) => setDraft({ ...draft, text: e.target.value, conflict: null })}
-                        />
+                        // The pane draws the field and keeps its text off the edges; a label, so a click there still lands in it (2026-12-08, kit fields).
+                        <label className="block h-full px-5 py-4">
+                            <Textarea
+                                variant="bare"
+                                value={draft.text}
+                                spellCheck={false}
+                                className="h-full font-mono text-base resize-none"
+                                onChange={(e) => setDraft({ ...draft, text: e.target.value, conflict: null })}
+                            />
+                        </label>
                     ) : asset && !blob && isTodoListPath(path) ? (
                         <TodoListView
                             key={`${org.id}:${space.id}:${assetId}`}
@@ -1444,7 +1453,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     {choosingFolder && (
                         <label className="block text-sm text-muted-foreground">
                             Folder (optional)
-                            <Input value={folder} placeholder="Leave blank for Space files" className="mt-1 h-7 text-sm" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
+                            <Input size="sm" value={folder} placeholder="Leave blank for Space files" className="mt-1" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
                             <datalist id="space-upload-folders">
                                 {[...new Set(entries.flatMap((entry) => {
                                     const parts = entry.path.split('/')

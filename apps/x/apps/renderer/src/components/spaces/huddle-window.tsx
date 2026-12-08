@@ -263,7 +263,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                     <AudioLines className="size-3.5 text-muted-foreground" aria-hidden="true" />
                                     <span className="font-medium">{voiceList.voices.find((v) => v.id === liveVoice)?.label ?? liveVoice}</span>
                                     <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
-                                    {/* The system's menu, over the pill: the list says how each sounds. */}
+                                    {/* Exception (kit/field): the system's menu, invisible over the pill that draws it; the list says how each sounds. */}
                                     <select
                                         aria-label={`${agent.name}’s voice`}
                                         value={liveVoice}

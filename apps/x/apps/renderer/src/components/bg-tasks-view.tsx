@@ -140,7 +140,8 @@ function TriggersEditor({
                                 value={triggers.cronExpr ?? ''}
                                 onChange={e => updateTriggers({ cronExpr: e.target.value })}
                                 placeholder="0 * * * *"
-                                className="h-7 max-w-[160px] font-mono text-sm"
+                                size="sm"
+                                className="max-w-[160px] font-mono"
                             />
                             <IconButton
                                 type="button"
@@ -184,7 +185,9 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="09:00"
-                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.startTime) ? '' : 'border-destructive'}`}
+                                    size="sm"
+                                    aria-invalid={!HH_MM.test(w.startTime)}
+                                    className="w-20 font-mono"
                                 />
                                 <span className="text-sm text-muted-foreground">–</span>
                                 <Input
@@ -195,7 +198,9 @@ function TriggersEditor({
                                         updateTriggers({ windows: next })
                                     }}
                                     placeholder="12:00"
-                                    className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
+                                    size="sm"
+                                    aria-invalid={!HH_MM.test(w.endTime)}
+                                    className="w-20 font-mono"
                                 />
                                 <IconButton
                                     type="button"
@@ -248,7 +253,7 @@ function TriggersEditor({
                                 rows={5}
                                 autoFocus
                                 placeholder="Emails or calendar events about…"
-                                className="text-sm"
+                                size="sm"
                             />
                             <div className="flex items-center gap-2">
                                 <Button
@@ -546,7 +551,7 @@ function NewTaskDialog({
                             </div>
                             <div>
                                 <label className="mb-1 block text-sm text-muted-foreground">Instructions</label>
-                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} className="text-sm leading-relaxed" />
+                                <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={6} size="sm" />
                             </div>
                             <div>
                                 <label className="mb-2 block text-sm text-muted-foreground">Triggers</label>
@@ -591,7 +596,8 @@ function NewTaskDialog({
 Example: every morning at 7, summarize my unread Gmail into a one-paragraph brief plus a bulleted list of action items."
                             rows={8}
                             autoFocus
-                            className="resize-y text-sm leading-relaxed"
+                            size="sm"
+                            className="resize-y"
                         />
                         <p className="mt-2 text-xs text-muted-foreground">
                             Tip: be specific about the cadence and the format you want. <kbd className="rounded-xs border bg-muted px-1 py-0.5 text-2xs font-mono">⌘↵</kbd> to submit.
@@ -633,7 +639,8 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                                     onChange={e => setInstructions(e.target.value)}
                                     placeholder="Show SF weather as one line: `<temp>°F, <conditions>`"
                                     rows={4}
-                                    className="font-mono text-sm"
+                                    size="sm"
+                                    className="font-mono"
                                 />
                                 <p className="mt-1 text-xs text-muted-foreground">
                                     The agent reads the verbs each run to decide whether to update <code className="font-mono">index.md</code> (OUTPUT) or perform an action and journal it (ACTION).
@@ -862,7 +869,8 @@ function InstructionsBlock({
                     spellCheck
                     placeholder="What should this task keep doing?"
                     rows={8}
-                    className="resize-y font-mono text-sm leading-relaxed"
+                    size="sm"
+                    className="resize-y font-mono"
                 />
                 <div className="flex items-center gap-2">
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>

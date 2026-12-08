@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { Textarea } from '@/components/kit/textarea'
 
 interface RowboatMentionPopoverProps {
   open: boolean
@@ -66,9 +67,10 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
       <div className="relative border border-input rounded-md bg-popover shadow-sm">
         <div className="flex items-start gap-1.5 px-3 pt-2 pb-8">
           <span className="text-base text-muted-foreground select-none shrink-0 leading-[1.5]">@rowboat</span>
-          <textarea
+          <Textarea
             ref={textareaRef}
-            className="flex-1 bg-transparent text-base placeholder:text-muted-foreground focus:outline-none resize-none leading-[1.5]"
+            variant="bare"
+            className="flex-1 resize-none text-base leading-[1.5]"
             placeholder=""
             rows={2}
             value={text}

@@ -6,6 +6,7 @@ export {
   SelectItem,
   SelectLabel,
   SelectSeparator,
-  SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+// The trigger is drawn as a field, like every other place you pick (kit/field.tsx, 2026-12-08).
+export { SelectTrigger } from '@/components/kit/field'

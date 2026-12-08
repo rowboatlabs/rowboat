@@ -93,7 +93,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                         autoFocus
                         value={query}
                         placeholder="To: a teammate's name"
-                        className="h-8 text-base"
+                        size="md"
                         onChange={(e) => {
                             setQuery(e.target.value)
                             setActive(0)

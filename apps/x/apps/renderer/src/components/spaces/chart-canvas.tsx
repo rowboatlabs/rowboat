@@ -7,6 +7,7 @@ import { memberLabel } from '@/lib/spaces-direct'
 import { countHolders, holderKind, holdersLine, positionRows, positionsBelow, positionWork, runLabel, type PositionRow } from '@/lib/spaces-chart'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import '@/styles/spaces-chart.css'
 
 // The org chart's canvas (2026-12-01, "pods, org charts and tasks"; a tree of
@@ -111,7 +112,7 @@ function RenameInput({ value, label, className, onDone }: { value: string; label
         reveal(input.closest('[data-position]') ?? input)
     }, [reveal])
     return (
-        <input ref={field} aria-label={label} defaultValue={value} maxLength={128} data-no-pan
+        <Input ref={field} variant="inline" size="xs" aria-label={label} defaultValue={value} maxLength={128} data-no-pan
             onFocus={(event) => event.currentTarget.select()}
             onBlur={(event) => finish(event.currentTarget.value)}
             onKeyDown={(event) => {
@@ -119,7 +120,7 @@ function RenameInput({ value, label, className, onDone }: { value: string; label
                 if (event.key === 'Enter') finish(event.currentTarget.value)
                 if (event.key === 'Escape') finish(null)
             }}
-            className={cn('relative z-10 min-w-0 flex-1 rounded-xs border border-[var(--stream-link)] bg-background px-1 outline-none', className)} />
+            className={cn('relative z-10 min-w-0 flex-1', className)} />
     )
 }
 

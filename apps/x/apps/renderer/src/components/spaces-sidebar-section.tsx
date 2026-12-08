@@ -184,7 +184,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         if (renamingId === space.id) {
             return <SidebarMenuItem key={space.id}>
                 <div className="flex items-center gap-1 px-1 py-0.5">
-                    <Input autoFocus value={renameValue} className="h-7 text-sm"
+                    <Input autoFocus value={renameValue} variant="inline" size="sm"
                         onChange={(event) => setRenameValue(event.target.value)}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter') void renameSpace(space.id)

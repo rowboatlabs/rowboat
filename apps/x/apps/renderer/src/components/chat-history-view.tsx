@@ -5,6 +5,7 @@ import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
 import { cn } from '@/lib/utils'
 import {
@@ -372,7 +373,9 @@ export function ChatHistoryView({
                       >
                         {renamingId === run.id ? (
                           <div className="flex items-center px-4 py-1.5">
-                            <input
+                            <Input
+                              variant="inline"
+                              size="sm"
                               autoFocus
                               value={renameDraft}
                               onChange={(e) => setRenameDraft(e.target.value)}
@@ -386,7 +389,7 @@ export function ChatHistoryView({
                                 }
                               }}
                               onBlur={() => commitRename(run.id)}
-                              className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2 text-base outline-none focus:border-border focus:ring-1 focus:ring-ring"
+                              className="min-w-0 flex-1 text-base"
                             />
                           </div>
                         ) : (

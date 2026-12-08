@@ -144,7 +144,7 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
                             placeholder="Text"
                             value={linkCtx.text}
                             onChange={(e) => setLinkCtx((c) => ({ ...c, text: e.target.value }))}
-                            className="h-8 text-base"
+                            size="md"
                         />
                         <Input
                             autoFocus
@@ -157,7 +157,7 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
                                     submitLink()
                                 }
                             }}
-                            className="h-8 text-base"
+                            size="md"
                         />
                         <div className="flex justify-end gap-1.5">
                             <Button type="button" variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
@@ -320,7 +320,7 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                             placeholder="Text"
                             value={linkText}
                             onChange={(e) => setLinkText(e.target.value)}
-                            className="h-8 text-base"
+                            size="md"
                         />
                         <Input
                             autoFocus
@@ -333,7 +333,7 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                                     submitLink()
                                 }
                             }}
-                            className="h-8 text-base"
+                            size="md"
                         />
                         <div className="flex justify-end gap-1.5">
                             {active?.link ? (

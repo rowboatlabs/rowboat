@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { Input } from '@/components/kit/input'
+import { Input, Radio } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
@@ -104,8 +104,8 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     <label className="text-base">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Kind</legend>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
                     </fieldset>
                     {autonomous && (
                         <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
@@ -117,7 +117,7 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                             </div>
                             <label className="flex flex-col gap-1">
                                 <span className="text-sm font-medium text-muted-foreground">Charter</span>
-                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} className="text-base" placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
+                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
                                     onChange={(event) => setCharter(event.target.value)} />
                             </label>
                             <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
@@ -125,8 +125,8 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     )}
                     <fieldset className="space-y-3" disabled={submitting}>
                         <legend className="mb-2 text-base font-medium">Visibility</legend>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
-                        <label className="flex items-start gap-2 text-base"><input type="radio" name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
                     </fieldset>
                     {directory.error && <p role="alert" className="text-base text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
                     {directory.loaded && !directory.supported && <p className="text-base text-muted-foreground">Update this server to create open spaces.</p>}

@@ -106,7 +106,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     )}
                     <div className="flex flex-col gap-1">
                         <label htmlFor="task-action-text" className="text-sm font-medium text-muted-foreground">{copy.field}</label>
-                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder} className="text-base"
+                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder}
                             onChange={(e) => { setText(e.target.value); setError(null) }} />
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -11,6 +11,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
 import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
 import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
@@ -381,7 +382,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                 <div className="text-base text-muted-foreground">
                     Save this attachment in Files for everyone in the space. It will still be available in this message.
                 </div>
-                <input
+                <Input
                     autoFocus
                     value={path}
                     onChange={(e) => { setPath(e.target.value); setError(null) }}
@@ -391,7 +392,8 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                     aria-label="File name"
                     disabled={saving}
                     placeholder="File name"
-                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-sm outline-none focus:border-foreground/30"
+                    size="md"
+                    className="font-mono"
                 />
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}

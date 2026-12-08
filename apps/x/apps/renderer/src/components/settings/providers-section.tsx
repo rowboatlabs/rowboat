@@ -686,7 +686,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono text-sm" />
+                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono" />
                   <Button variant="outline" size="sm" onClick={() => setReplacingKey(true)}>
                     Replace
                   </Button>

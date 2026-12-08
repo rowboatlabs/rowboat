@@ -198,7 +198,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 value={waAllowDraft}
                 onChange={(e) => setWaAllowDraft(e.target.value)}
                 placeholder="e.g. 14155551234, 919876543210"
-                className="h-8 text-sm"
+                size="md"
               />
               <Button
                 variant="outline"
@@ -259,7 +259,8 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   value={tokenDraft}
                   onChange={(e) => setTokenDraft(e.target.value)}
                   placeholder="123456789:AAF…"
-                  className="h-8 text-sm font-mono"
+                  size="md"
+                  className="font-mono"
                 />
                 <Button
                   variant="outline"
@@ -286,7 +287,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                   value={tgAllowDraft}
                   onChange={(e) => setTgAllowDraft(e.target.value)}
                   placeholder="e.g. 123456789"
-                  className="h-8 text-sm"
+                  size="md"
                 />
                 <Button
                   variant="outline"

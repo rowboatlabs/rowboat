@@ -60,7 +60,7 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 rounded-xl p-0">
                 <div className="p-2">
-                    <Input autoFocus value={query} placeholder={searchLabel} aria-label={searchLabel} className="h-8 text-base" onChange={(e) => setQuery(e.target.value)} />
+                    <Input autoFocus value={query} placeholder={searchLabel} aria-label={searchLabel} size="md" onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div role="listbox" aria-label={label} className="max-h-60 overflow-y-auto border-t border-border p-1.5">
                     {clearLabel !== null && !query.trim() && (

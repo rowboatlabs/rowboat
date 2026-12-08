@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
 import { useApprovalDecision } from '@/hooks/use-approval-decision'
 import { useOrgRoster } from '@/hooks/use-space-members'
@@ -98,8 +99,9 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
             {shown.state === 'open' ? (
                 denying ? (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <input
+                        <Input
                             autoFocus
+                            size="md"
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                             onKeyDown={(e) => {
@@ -108,7 +110,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             }}
                             maxLength={1000}
                             placeholder={`Tell ${agentName} why (optional)`}
-                            className="h-8 min-w-48 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-foreground/40"
+                            className="min-w-48 flex-1"
                         />
                         <Button size="sm" variant="destructive-ghost" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}

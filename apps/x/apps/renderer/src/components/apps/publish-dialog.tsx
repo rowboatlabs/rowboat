@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { NativeSelect } from '@/components/kit/input'
 
 // Publish dialog (spec §14): device-flow sign-in → confirmation → step
 // progress (§11.2 step names) → success links / typed error (name_taken gets
@@ -148,12 +149,11 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
             {published && (
               <label className="flex items-center gap-2 text-muted-foreground">
                 Version bump
-                <select value={increment} onChange={(e) => setIncrement(e.target.value as Increment)}
-                  className="rounded-md border border-border bg-background px-2 py-1 text-base">
+                <NativeSelect size="md" value={increment} onChange={(e) => setIncrement(e.target.value as Increment)}>
                   <option value="patch">patch</option>
                   <option value="minor">minor</option>
                   <option value="major">major</option>
-                </select>
+                </NativeSelect>
               </label>
             )}
             <Button type="button" size="lg" onClick={() => void publish()} className="w-full">
