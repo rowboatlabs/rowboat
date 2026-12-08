@@ -1,5 +1,5 @@
 import { FilePlus2, Sparkles, UserPlus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import type { spaces } from '@x/shared'
 

@@ -1,6 +1,6 @@
 import { startTransition, useMemo, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-data'
 
 // The full emoji picker — search + a frequently-used row over the curated

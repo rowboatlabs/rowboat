@@ -5,7 +5,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { Sparkles } from 'lucide-react'
 import { parse as parseYaml } from 'yaml'
 import { PromptBlockSchema } from '@x/shared/dist/prompt-block.js'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 
 function truncate(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, ' ').trim()

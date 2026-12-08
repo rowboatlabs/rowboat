@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import type { ChartFilter, ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'

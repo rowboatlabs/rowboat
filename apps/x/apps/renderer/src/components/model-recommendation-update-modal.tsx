@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRight } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import type { IPCChannels } from "@x/shared/dist/ipc.js"
 import {
   Dialog,
@@ -10,8 +10,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
 import { providerDisplayNames, type ModelSelection } from "@/components/model-selector"
 import { TASK_SLOTS } from "@/components/settings/task-slots"
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EditorView } from '@codemirror/view'
 import { X } from 'lucide-react'
 import { useTheme } from '@/contexts/theme-context'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cmBaseExtensions, cmLanguageFor } from './cm'
 
 // Read-only, syntax-highlighted view of one file in the session directory.

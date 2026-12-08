@@ -1,7 +1,7 @@
 import { Keyboard, Mic, MonitorUp, Video } from 'lucide-react'
 import { pttKey } from '@x/shared'
 
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import {
   Dialog,
   DialogContent,
@@ -9,7 +9,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/kit/dialog'
 import { isMac } from '@/lib/shortcut'
 
 export type PermissionKind = 'microphone' | 'camera' | 'screen-recording' | 'input-monitoring'

@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'

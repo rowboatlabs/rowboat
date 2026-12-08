@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { toast } from '@/components/kit/toast'
+import { Button } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { GoogleIcon, MicrosoftIcon } from "@/components/onboarding/provider-icons"
 import { beginSignIn, type SignInProvider } from './account'

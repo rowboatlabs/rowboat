@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Loader2, User, CreditCard, LogOut, ExternalLink } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/kit/button"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,12 +13,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
-import { Separator } from "@/components/ui/separator"
+} from "@/components/kit/alert-dialog"
+import { Separator } from "@/components/kit/separator"
 import { useBilling } from "@/hooks/useBilling"
 import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { CreditRewards } from "@/components/settings/credit-rewards"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { getBillingPlanData, type BillingUsageBucket } from "@x/shared/dist/billing.js"
 
 interface AccountSettingsProps {

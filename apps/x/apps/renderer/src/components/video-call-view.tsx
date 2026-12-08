@@ -4,7 +4,7 @@ import { Mic, MicOff, Minimize2, MonitorUp, PhoneOff, Presentation, Square, User
 import { pttKey } from '@x/shared'
 
 import { MascotFaceIcon, TalkingHead } from '@/components/talking-head'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import type { TTSState } from '@/hooks/useVoiceTTS'
 import { isMac } from '@/lib/shortcut'
 import { cn } from '@/lib/utils'

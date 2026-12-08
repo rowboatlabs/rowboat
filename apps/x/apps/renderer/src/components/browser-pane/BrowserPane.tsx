@@ -24,7 +24,7 @@ import type { DisplayMediaRequest, DisplayMediaSource, HttpAuthRequest } from '@
 import { BrowserTabRail } from '@/components/browser-pane/browser-tab-rail'
 import { closeOtherBrowserTabs } from '@/components/browser-pane/browser-tab-actions'
 import { toast } from '@/lib/toast'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import {
   Dialog,
   DialogContent,
@@ -32,8 +32,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
 
 /**

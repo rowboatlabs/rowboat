@@ -4,7 +4,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+} from "@/components/kit/collapsible";
 import {
   ChevronDownIcon,
   GlobeIcon,

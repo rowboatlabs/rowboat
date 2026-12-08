@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDownRight, ArrowUpLeft, ArrowRightToLine } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { ChatHeader } from '@/components/chat-header'
 import { ChatSessionPane, ChatSessionComposer, queuedMessageText, type ChatSessionComposerProps } from '@/components/chat-session'
 import { FileCardProvider } from '@/contexts/file-card-context'

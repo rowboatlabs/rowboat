@@ -1,4 +1,4 @@
-import { toast as notify } from 'sonner'
+import { toast as notify } from '@/components/kit/toast'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { AUTO_TOAST } from '@/lib/spaces-auto-route'
 import { clearFindSession, findNext, landingOf, searchInstead, useFindSession, type FindLanding, type FindNav } from '@/lib/spaces-find'

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { MessagesSquare, Search } from 'lucide-react'
 import type { autoRoute } from '@x/shared'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { formatFeedTime } from '@/lib/spaces-presentation'
 

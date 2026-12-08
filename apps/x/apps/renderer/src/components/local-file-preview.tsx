@@ -4,7 +4,7 @@ import { DocumentFileViewer } from './document-file-viewer'
 import { FileViewerSourceContext } from './file-viewer-source'
 import { createLocalFileSource, type LocalFilePreview as Preview } from '@/lib/local-file-source'
 import { getViewerType } from '@/lib/file-types'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 
 /** Same document column and format viewers as Spaces attachments. */
 export function LocalFilePreview({ path, onClose }: { path: string; onClose: () => void }) {

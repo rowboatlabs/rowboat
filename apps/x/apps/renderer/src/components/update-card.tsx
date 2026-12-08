@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import { Streamdown } from "@/components/streamdown"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/kit/badge"
+import { Button } from "@/components/kit/button"
 import { updatePrompted } from "@/lib/analytics"
 import type { ipc as ipcShared } from "@x/shared"
 

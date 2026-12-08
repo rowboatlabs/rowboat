@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 
 interface ChatInputBarProps {

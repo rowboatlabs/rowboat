@@ -1,6 +1,6 @@
 import { Bell } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { dismissNotificationPrompt, shouldPromptForNotifications, subscribeNotificationState, turnOnNotifications } from './notifications'
 
 // The one-time question across the top (2026-10-15), Slack's: a browser asks

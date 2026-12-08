@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
 import { useApprovalDecision } from '@/hooks/use-approval-decision'
 import { useOrgRoster } from '@/hooks/use-space-members'

@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, BarChart3, Bug, ChevronDown, MessageSquare, MoreHorizontal, Plus } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { TokenUsageDialog } from '@/components/token-usage-menu'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
@@ -17,7 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
 

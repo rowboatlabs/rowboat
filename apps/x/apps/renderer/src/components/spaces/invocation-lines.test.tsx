@@ -8,7 +8,7 @@ vi.mock('@/hooks/use-models', () => ({ useModels: () => ({ groups: [], reasoning
 
 import { AgentActivity, CancelRequestItems, InvocationLines, SpaceInvocationsProvider } from './invocation-lines'
 import { plainActivity } from '@/hooks/use-message-invocations'
-import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent } from '@/components/kit/dropdown-menu'
 import { AgentOptionsCaret } from './agent-chip'
 import { AgentPicksContext, type AgentPicks } from './agent-picks'
 import { FollowUpLine } from './follow-up-line'

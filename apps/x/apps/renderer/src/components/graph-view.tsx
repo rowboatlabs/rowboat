@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/kit/input'
 
 export type GraphNode = {
   id: string

@@ -1,4 +1,4 @@
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton } from '@/components/kit/skeleton'
 
 // What the web app paints while it loads (2026-11-09): the shape of the
 // screen that is coming — the sidebar's sections and a stream of messages —

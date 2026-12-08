@@ -1,6 +1,6 @@
 import { Loader2, CheckCircle2 } from "lucide-react"
 import { motion } from "motion/react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/kit/button"
 import type { OnboardingState } from "../use-onboarding-state"
 import { useCompletionSpace } from "./completion-space"
 

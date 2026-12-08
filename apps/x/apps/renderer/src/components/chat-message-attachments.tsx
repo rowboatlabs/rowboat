@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
-import { ImageLightbox } from '@/components/image-lightbox'
+import { ImageLightbox } from '@/components/kit/image-lightbox'
 import type { MessageAttachment } from '@/lib/chat-conversation'
 import {
   type AttachmentIconKind,

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { toast } from "sonner"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
+import { toast } from "@/components/kit/toast"
 
 type ConnectionInfo = {
   mode: "in-process" | "child" | "remote"

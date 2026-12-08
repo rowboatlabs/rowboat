@@ -1,6 +1,6 @@
 import { SearchMenu, SearchMenuItems } from '@/components/search-menu'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
   ArrowUp,
   AudioLines,
@@ -29,7 +29,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -39,7 +39,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { ModelSelector, type ModelRef, type ModelSelection } from '@/components/model-selector'
 import { useModels } from '@/hooks/use-models'
 import {
@@ -59,7 +59,7 @@ import {
   usePromptInputController,
 } from '@/components/ai-elements/prompt-input'
 import { useSpacesMentionTargets } from '@/hooks/use-spaces-mention-targets'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
 import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
 import { isMac } from '@/lib/shortcut'

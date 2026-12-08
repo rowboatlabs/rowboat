@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CreditCard, LogIn, LogOut, Settings } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { Keys } from '@/components/keys'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { useRowboatConfig } from '@/hooks/use-rowboat-config'

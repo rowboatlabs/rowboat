@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { HarnessSettings } from '@x/shared/src/code-mode'
 import type { CodeAgentModelOptions } from '@x/shared/src/code-sessions'
-import { Button } from './ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './ui/dropdown-menu'
-import { DropdownMenuTrigger } from './ui/dropdown-menu'
+import { Button } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/kit/dropdown-menu'
+import { DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { fetchCodeAgentOptions, withDefault } from './code/code-agent-options'
 import { AGENT_LABEL, fetchCodeAgentsStatus, isAgentReady, type CodeAgentsStatus } from './code/code-agent-status'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 
 export function HarnessControls({ value, onChange }: { value: HarnessSettings; onChange: (value: HarnessSettings) => void | Promise<void> }) {
   const [options, setOptions] = useState<CodeAgentModelOptions>({ models: [], efforts: [] })

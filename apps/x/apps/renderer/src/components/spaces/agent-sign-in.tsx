@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { toast } from '@/lib/toast'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing

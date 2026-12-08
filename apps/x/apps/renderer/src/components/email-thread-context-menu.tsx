@@ -5,7 +5,7 @@ import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuRadioGroup,
   ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub,
   ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 
 export function EmailThreadContextMenu({
   children, threadId, unread, category, section, labels,

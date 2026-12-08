@@ -6,8 +6,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
 
 interface ComposioGoogleMigrationModalProps {
   open: boolean

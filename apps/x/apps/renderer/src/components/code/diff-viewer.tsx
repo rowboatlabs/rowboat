@@ -3,7 +3,7 @@ import { MergeView, unifiedMergeView } from '@codemirror/merge'
 import { EditorView } from '@codemirror/view'
 import { Columns2, FoldVertical, Rows2, UnfoldVertical, X } from 'lucide-react'
 import { useTheme } from '@/contexts/theme-context'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { cmBaseExtensions, cmLanguageFor } from './cm'
 
 // Read-only diff of one file's working-tree changes vs HEAD, side-by-side or

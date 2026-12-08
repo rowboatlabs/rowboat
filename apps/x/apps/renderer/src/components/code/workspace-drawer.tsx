@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { CodeSession } from '@x/shared/src/code-sessions.js'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { TerminalPane } from './terminal-pane'
 import type { CodePanel } from './code-panels'
 

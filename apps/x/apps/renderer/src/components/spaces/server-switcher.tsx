@@ -6,7 +6,7 @@ import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
     DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { setInvitePolicy, useOrgSettings } from '@/hooks/use-org-settings'
 import { toast } from '@/lib/toast'

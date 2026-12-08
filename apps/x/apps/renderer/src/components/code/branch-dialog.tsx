@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
 
 export function BranchDialog({ projectId, mode, initialBranch, excludeBranch, onClose, onConfirm }: {
   projectId: string

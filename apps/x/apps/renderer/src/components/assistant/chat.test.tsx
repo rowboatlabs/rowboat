@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Chat, type ChatServices } from './chat'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/kit/tooltip'
 import { createEmptyChatTabViewState } from '@/lib/chat-conversation'
 
 const actions = vi.hoisted(() => new Map<string, { stop: ReturnType<typeof vi.fn>; permission: ReturnType<typeof vi.fn>; answer: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }>())

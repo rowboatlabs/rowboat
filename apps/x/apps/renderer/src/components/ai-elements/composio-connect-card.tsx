@@ -7,7 +7,7 @@ import {
   LoaderIcon,
   XCircleIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/kit/button";
 
 interface ComposioConnectCardProps {
   toolkitSlug: string;

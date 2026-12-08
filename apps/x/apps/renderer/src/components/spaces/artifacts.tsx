@@ -4,8 +4,8 @@ import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+} from '@/components/kit/dropdown-menu'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
 import { MemberText } from '@/components/spaces/member-text'

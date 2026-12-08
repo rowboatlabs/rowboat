@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
 
 // Sidebar redesign (2026-10-21): Spaces and Chats are sections that fold away,
 // the same way in both. Whether each is open is remembered per machine.
