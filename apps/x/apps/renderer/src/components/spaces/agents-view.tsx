@@ -19,6 +19,8 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { SectionTitle } from '@/components/kit/page'
+import { SpacesPage } from '@/components/spaces/page-shell'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
@@ -34,7 +36,6 @@ type Filter = 'all' | 'mine'
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
 // Faces are soft tints of the identity hues, not the stream's solid avatars.
-const PAGE = 'bg-background'
 const CARD_BG = 'ring-fill-soft'
 const FACES = [
     'bg-identity-1/15 text-identity-1-ink',
@@ -104,35 +105,30 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
     )
 
     return (
-        <section aria-label="Agents" className={cn('flex min-w-0 flex-1 flex-col overflow-y-auto', PAGE)}>
-            <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
-                <header className="flex flex-wrap items-end justify-between gap-4">
-                    <div className="min-w-0">
-                        <h1 className="flex items-baseline gap-2.5 text-3xl font-semibold tracking-tight">
-                            Agents
-                            <span className="text-lg font-normal tabular-nums text-muted-foreground">{agents.length}</span>
-                        </h1>
-                        <p className="mt-1 text-base text-ink-secondary">Every agent in {org.name}, what it runs on, and who added it.</p>
-                    </div>
-                    <Segmented
-                        label="Show"
-                        value={filter}
-                        onChange={setFilter}
-                        options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
-                    />
-                </header>
+        <SpacesPage
+            label="Agents"
+            title="Agents"
+            count={agents.length}
+            subtitle={`Every agent in ${org.name}, what it runs on, and who added it.`}
+            actions={
+                <Segmented
+                    label="Show"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }]}
+                />
+            }
+        >
+            <Group title="Yours" count={mine.length}>
+                {mine.map(card)}
+                <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+            </Group>
 
-                <Group title="Yours" count={mine.length}>
-                    {mine.map(card)}
-                    <NewAgentCard creates={creates} onNew={() => setDialog({ name: 'choose' })} />
+            {filter === 'all' && others.length > 0 && (
+                <Group title="Everyone else’s" count={others.length}>
+                    {others.map(card)}
                 </Group>
-
-                {filter === 'all' && others.length > 0 && (
-                    <Group title="Everyone else’s" count={others.length}>
-                        {others.map(card)}
-                    </Group>
-                )}
-            </div>
+            )}
 
             <AgentsDialog
                 org={org}
@@ -140,17 +136,18 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
                 onOpenChange={(open) => { if (!open) setDialog(null) }}
                 {...(dialog ? { start: dialog } : {})}
             />
-        </section>
+        </SpacesPage>
     )
 }
 
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
-        <section aria-label={title} className="mt-10">
-            <h2 className="mb-3 flex items-baseline gap-2 text-sm font-medium text-muted-foreground">
+        // The first group stays 40px under the title (2026-12-08): SpacesPage's body already starts mt-4 below it.
+        <section aria-label={title} className="mt-10 first:mt-6">
+            <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}
                 {count > 0 && <span className="tabular-nums text-muted-foreground/70">{count}</span>}
-            </h2>
+            </SectionTitle>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{children}</ul>
         </section>
     )

@@ -1,7 +1,7 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { useSpaceAccess, canActInSpace } from '@/lib/spaces-access'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Link as LinkIcon, Loader2, PenTool, X } from 'lucide-react'
+import { Check, ChevronDown, Link as LinkIcon, PenTool, X } from 'lucide-react'
 import {
     CaptureUpdateAction,
     Excalidraw,
@@ -32,6 +32,7 @@ import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { Spinner } from '@/components/kit/page'
 
 // A shared board (Excalidraw), synced Excalidraw's own way on top of the
 // spaces live channel: per-element last-writer-wins. Every element carries
@@ -509,7 +510,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     if (load.phase === 'loading') {
         return (
             <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" /> Opening board…
+                <Spinner size="sm" /> Opening board…
             </div>
         )
     }
@@ -570,7 +571,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                     <div className="flex items-center gap-2">
                         <IconButton
                             label="Copy board link"
-                            title="Copy board link"
+                            tooltip="Copy board link"
                             variant="overlay"
                             size="xl"
                             onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, boardId))}
@@ -579,7 +580,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                         </IconButton>
                         <IconButton
                             label="Close board"
-                            title="Close the board"
+                            tooltip="Close the board"
                             variant="overlay"
                             size="xl"
                             onClick={onClose}
@@ -591,7 +592,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                 <Button
                                     variant="outline"
                                     size="lg"
-                                    title="Switch board"
+                                    tooltip="Switch board"
                                 >
                                     <PenTool className="size-3.5 text-muted-foreground" />
                                     <span className="max-w-40 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>

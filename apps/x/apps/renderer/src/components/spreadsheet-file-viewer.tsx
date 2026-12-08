@@ -1,23 +1,11 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  EyeIcon,
-  FileSpreadsheetIcon,
-  Loader2Icon,
-  PinIcon,
-  PinOffIcon,
-  SearchIcon,
-  XIcon,
-} from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FileSpreadsheetIcon, PinIcon, PinOffIcon, SearchIcon, XIcon } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
+import { Spinner } from '@/components/kit/page'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -351,7 +339,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
   if (!data) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
+        <Spinner size="xl" />
         <p className="text-base">Loading spreadsheet…</p>
       </div>
     )
@@ -496,7 +484,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
             variant="outline"
             size="sm"
             onClick={() => setFindOpen(true)}
-            title="Find in sheet (Ctrl+F)"
+            tooltip="Find in sheet (Ctrl+F)"
           >
             <SearchIcon />
             Find
@@ -508,7 +496,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           size="sm"
           aria-pressed={pinHeader}
           onClick={() => setPinHeader((v) => !v)}
-          title={pinHeader ? 'Unpin first row' : 'Pin first row as header'}
+          tooltip={pinHeader ? 'Unpin first row' : 'Pin first row as header'}
         >
           {pinHeader ? <PinIcon /> : <PinOffIcon />}
           Header
@@ -536,7 +524,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
             type="button"
             onClick={() => void copySelection()}
             label="Copy selection (Ctrl+C)"
-            title="Copy selection (Ctrl+C)"
+            tooltip="Copy selection (Ctrl+C)"
             size="sm"
             className="shrink-0"
           >
@@ -578,7 +566,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         )}
         {loading && (
           <div className="pointer-events-none absolute inset-0 flex animate-in items-center justify-center bg-background/40 fade-in duration-150">
-            <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+            <Spinner size="lg" className="text-muted-foreground" />
           </div>
         )}
       </div>

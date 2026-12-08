@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import { RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
@@ -9,6 +9,7 @@ import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { isDeparted, isOthersPersonalAgent, isSelfDirect, isRetiredAgent, otherParticipant } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // "New message": pick a person, land in the DM. Get-or-create on the org, so
 // picking someone you already talk to just opens that conversation. The
@@ -137,7 +138,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 </span>
                                 {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                 {opening === m.id ? (
-                                    <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+                                    <Spinner size="sm" className="text-muted-foreground" />
                                 ) : existing.has(m.id) ? (
                                     <span className="shrink-0 text-xs text-muted-foreground">open</span>
                                 ) : null}

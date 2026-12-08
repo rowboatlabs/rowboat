@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "@/components/kit/toast"
 import * as analytics from "@/lib/analytics"
-import { ArrowLeft, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Plus, RefreshCw } from "lucide-react"
 import { Button, Pressable } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/kit/dialog"
@@ -23,6 +23,7 @@ import {
   OpenRouterIcon,
   VercelIcon,
 } from "@/components/onboarding/provider-icons"
+import { Spinner } from '@/components/kit/page'
 
 // Provider lifecycle: connected-provider cards (status + model counts), the
 // add-provider flow, per-provider manage (replace key / endpoint / refresh
@@ -524,7 +525,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "authwait" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Complete sign-in in your browser…</div>
             <Button variant="ghost" size="sm" onClick={() => setStep({ kind: "choose" })}>
               Cancel
@@ -534,7 +535,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "loading" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+            <Spinner size="xl" className="text-muted-foreground" />
             <div className="text-base font-medium">Loading available models…</div>
             <div className="text-sm text-muted-foreground">Validating the connection and fetching the model list.</div>
           </div>

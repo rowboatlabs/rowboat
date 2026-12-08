@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bookmark, Loader2, Pin, X as XIcon } from 'lucide-react'
+import { Bookmark, Pin, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
@@ -8,6 +8,7 @@ import { useSpaceNames } from '@/hooks/use-spaces'
 import { loadSpaceCorpus, peekSpaceCorpus, pinnedMessages } from '@/lib/spaces-corpus'
 import { removeSaved, useSaved } from '@/lib/spaces-saved'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
+import { Spinner } from '@/components/kit/page'
 
 // The header's bookmark panel: two lists over the same gesture — Pinned
 // (shared, the 📌 reaction; everyone sees the same list) and Saved (personal,
@@ -134,7 +135,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 ))}
                 <span className="flex-1" />
                 {loading && tab === 'pinned' ? (
-                    <Loader2 className="size-3 animate-spin text-muted-foreground" />
+                    <Spinner size="xs" className="text-muted-foreground" />
                 ) : (
                     <span className="pr-1 text-xs text-muted-foreground">{count}</span>
                 )}

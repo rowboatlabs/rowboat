@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { fail } from '@/components/spaces/agent-hosting-state'
 import { ScreenHeader, Tag } from '@/components/spaces/agent-tabs'
 import { useTheme } from '@/contexts/theme-context'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The VM's shell, live (2026-10-30). Harbor mints a short-lived console token for
 // the agent's own end user on Maritime, and the browser opens Maritime's terminal
@@ -209,7 +210,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
                 <div className="ml-auto flex items-center gap-1.5">
                     {signIn && (
                         <Button type="button" variant="outline" size="sm" disabled={checking} onClick={checkSignIn}>
-                            {checking && <Loader2 className="size-3 animate-spin" />} Check sign-in
+                            {checking && <Spinner size="xs" />} Check sign-in
                         </Button>
                     )}
                     {link === 'disconnected' && (

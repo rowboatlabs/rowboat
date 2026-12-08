@@ -9,7 +9,7 @@ import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, Loader2, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -36,6 +36,7 @@ import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/spac
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -360,7 +361,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 />
             )}
             {tree.map((node) => renderNode(node, 0))}
-            {tree.length === 0 && !creating && !creatingFolder && <div className="px-3 py-10 text-base text-muted-foreground">No files yet. Use New, or drop files here.</div>}
+            {tree.length === 0 && !creating && !creatingFolder && <EmptyState title="No files yet">Use New, or drop files here.</EmptyState>}
             {creating && (
                 <div className="flex items-center gap-1 px-1 pt-1">
                     <Input
@@ -720,7 +721,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         variant="ghost"
                         size="xs"
                         onClick={crumb.onBack}
-                        title="Back to the topic (Esc)"
+                        tooltip="Back to the topic (Esc)"
                         className="max-w-[16rem] shrink-0"
                     >
                         <ArrowLeft /> <span className="truncate">{crumb.label}</span>
@@ -776,7 +777,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                     disabled={!writable || replacing}
                                     onClick={() => replaceInputRef.current?.click()}
                                 >
-                                    {replacing ? <Loader2 className="size-3 animate-spin" /> : <Upload />} Replace
+                                    {replacing ? <Spinner size="xs" /> : <Upload />} Replace
                                 </Button>
                             </>
                         ) : (
@@ -844,7 +845,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
                         <Button size="xs" disabled={applying} onClick={() => void apply()}>
-                            {applying ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Check className="size-3 mr-1" />}
+                            {applying ? <Spinner size="xs" className="mr-1" /> : <Check className="size-3 mr-1" />}
                             Apply{draft.conflict ? ` against v${draft.conflict.currentVersion}` : ''}
                         </Button>
                         <Button variant="ghost" size="xs" onClick={() => setDraft(null)}>
@@ -856,7 +857,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                     <IconButton
                         type="button"
                         label="Close the file — the chat takes the width"
-                        title="Close the file — the chat takes the width"
+                        tooltip="Close the file — the chat takes the width"
                         size="xs"
                         onClick={onDismiss}
                     >
@@ -1136,7 +1137,7 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                                 variant="ghost"
                                 size="xs"
                                 aria-label={`Restore to v${cs.resultVersion}`}
-                                title={`Bring this file back to v${cs.resultVersion}`}
+                                tooltip={`Bring this file back to v${cs.resultVersion}`}
                                 onClick={() => onRestore(cs.resultVersion)}
                                 className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
                             >
@@ -1145,7 +1146,7 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                         )}
                     </div>
                 ))}
-                {changeSets.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">No history yet.</div>}
+                {changeSets.length === 0 && <EmptyState title="No history yet" />}
             </div>
         </aside>
     )
@@ -1231,7 +1232,7 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={busy} onClick={() => void confirm()}>
-                            {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
+                            {busy ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                             Restore v{version}
                         </Button>
                     </div>
@@ -1286,7 +1287,7 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
                         <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
-                            {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
+                            {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
                     </div>
                 </div>
@@ -1358,7 +1359,7 @@ export function TrashDialog({ org, space, onClose }: {
                                 disabled={restoring !== null}
                                 onClick={() => void restore(e)}
                             >
-                                {restoring === e.id ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
+                                {restoring === e.id ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                                 Restore
                             </Button>
                         </Card>
@@ -1468,7 +1469,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                         {rows.map((row, i) => (
                             <Card key={i} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
                                 {row.status === 'uploading' ? (
-                                    <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                                    <Spinner size="sm" className="shrink-0 text-muted-foreground" />
                                 ) : row.status === 'done' ? (
                                     <Check className="size-3.5 shrink-0 text-success" />
                                 ) : row.status === 'error' ? (
@@ -1488,7 +1489,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     {!fileSave.conflict && <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
                         <Button size="sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
-                            {running ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Upload className="size-3 mr-1" />}
+                            {running ? <Spinner size="xs" className="mr-1" /> : <Upload className="size-3 mr-1" />}
                             Upload {rows.length === 1 ? '' : `${rows.length} files`}
                         </Button>
                     </div>}

@@ -227,6 +227,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8">
                         <div className="my-auto flex flex-col items-center py-4 text-center">
                             <HuddleOrb id={agent.id} name={agent.name} className={wide ? 'w-[min(440px,42vh)]' : 'w-[min(304px,38vh)]'} />
+                            {/* Exception (kit/page): a huddle's hero title, whose 30–60px size follows the window and is the design. */}
                             <h1 className={cn('font-semibold', wide ? 'mt-1 text-6xl leading-[50px] tracking-[-0.035em]' : '-mt-3 text-3xl leading-8 tracking-[-0.025em]')}>Huddle with {agent.name}</h1>
                             <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
                                 Talk through your day. Nothing starts until you approve it.

@@ -6,7 +6,7 @@ import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
-import { Eye, FileDown, FilePlus2, FileText, Loader2, MessageSquare, X } from 'lucide-react'
+import { Eye, FileDown, FilePlus2, FileText, MessageSquare, X } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
@@ -45,6 +45,7 @@ import {
     type SpaceRefs,
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
+import { Spinner } from '@/components/kit/page'
 
 // The one markdown renderer for space bodies (messages, thread parents).
 // Three responsibilities layered over Streamdown, all space-specific:
@@ -151,13 +152,13 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     return (
         <>
             <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
-                <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} title="Preview file" className="min-w-0">
+                <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
                 </Button>
-                <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
-                <IconButton type="button" disabled={saving} onClick={() => void save()} title="Download" label="Download">
-                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : <FileDown className="size-3.5" />}
+                <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
+                <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip="Download" label="Download">
+                    {saving ? <Spinner size="sm" /> : <FileDown className="size-3.5" />}
                 </IconButton>
             </span>
             {writable && saveOpen && <SaveToSpaceDialog src={href} suggestedName={suggestedName} onClose={() => setSaveOpen(false)} />}
@@ -401,7 +402,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={saving} onClick={() => void save()}>
-                        {saving ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null} Save
+                        {saving ? <Spinner size="sm" className="mr-1" /> : null} Save
                     </Button>
                 </div>}
             </DialogContent>
@@ -494,7 +495,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-            {writable && parsed && <IconButton type="button" variant="overlay" title="Save to space files" label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
+            {writable && parsed && <IconButton type="button" variant="overlay" tooltip="Save to space files" label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
             </span>
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <SpaceImageActions src={src} />
@@ -645,7 +646,7 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
                                 variant="outline"
                                 size="sm"
                                 className="mr-auto min-w-0 max-w-full"
-                                title={domain}
+                                tooltip={domain}
                                 aria-label={`Trust ${domain}`}
                                 onClick={() => { trustDomain(domain); setConfirming(false); open() }}
                             >
@@ -820,7 +821,7 @@ function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddr
             type="button"
             variant="stream"
             onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            title="Go to message"
+            tooltip="Go to message"
             className="inline-flex max-w-full items-baseline gap-1 align-baseline"
         >
             <MessageSquare className="size-3 shrink-0 self-center" />
@@ -937,7 +938,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} title="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
+            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
             </TextButton>
         )
@@ -984,7 +985,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
                 variant="outline"
                 size="xs"
                 onClick={open}
-                title={target.kind === 'open' ? target.title : 'Open in its space'}
+                tooltip={target.kind === 'open' ? target.title : 'Open in its space'}
                 className="max-w-full align-middle"
             >
                 <FileText className="size-4 shrink-0 text-muted-foreground" />

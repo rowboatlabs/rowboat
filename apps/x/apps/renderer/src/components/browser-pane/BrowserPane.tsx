@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Loader2, RotateCw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
 // Custom element provided by electron-chrome-extensions (injected via the
 // preload script): a row of extension action icons for the given session
@@ -35,6 +35,7 @@ import {
 } from '@/components/kit/dialog'
 import { Checkbox, Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 /**
  * Embedded browser pane.
@@ -677,7 +678,7 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
             label="Reload"
           >
             {activeTab?.loading ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Spinner size="md" />
             ) : (
               <RotateCw />
             )}

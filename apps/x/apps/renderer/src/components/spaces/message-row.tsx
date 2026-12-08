@@ -5,7 +5,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useState, type ReactNode } from 'react'
-import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Bot, ChevronRight, Copy, Forward, Link as LinkIcon, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Pin, PinOff, Quote, SmilePlus, Square, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Card } from '@/components/kit/card'
@@ -39,6 +39,7 @@ import {
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
 } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // One message in a stream (general or a thread). Consecutive messages by the
 // same author compact to a time gutter; hover reveals the action bar.
@@ -124,7 +125,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
             {onReact && <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={onPickerOpenChange}>
                 <IconButton
                     label="Add reaction"
-                    title="Add reaction"
+                    tooltip="Add reaction"
                     variant="outline"
                     round
                     className="spaces-reaction spaces-reaction-add"
@@ -377,7 +378,7 @@ function MessageRowImpl({
                                 <TextButton
                                     variant="muted"
                                     onClick={() => onOpenResponseChat!(message)}
-                                    title="Open the agent chat that wrote this"
+                                    tooltip="Open the agent chat that wrote this"
                                     className="cursor-pointer"
                                 >
                                     via {message.author.agentName ?? 'agent'}{message.author.actingMode === 'scheduled' ? ', scheduled' : ''}
@@ -563,16 +564,16 @@ function MessageRowImpl({
                             variant="outline"
                             size="sm"
                             onClick={() => onOpenThread(thread.rootMessageId)}
-                            title="Open the thread"
+                            tooltip="Open the thread"
                         >
-                            <Loader2 className="size-3 animate-spin" /> Rowboat is working on a reply…
+                            <Spinner size="xs" /> Rowboat is working on a reply…
                         </Button>
                         {onOpenAgentChat && (
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => onOpenAgentChat(thread.rootMessageId)}
-                                title="Open the agent chat for this run"
+                                tooltip="Open the agent chat for this run"
                             >
                                 <MessageSquareText className="size-3" /> Open chat
                             </Button>
@@ -582,7 +583,7 @@ function MessageRowImpl({
                                 variant="destructive-ghost"
                                 size="sm"
                                 onClick={() => onStopAgent(thread.rootMessageId)}
-                                title="Stop your Rowboat"
+                                tooltip="Stop your Rowboat"
                             >
                                 <Square className="size-2.5 fill-current" /> Stop
                             </Button>
@@ -599,7 +600,7 @@ function MessageRowImpl({
                 <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
-                            <IconButton label="Add reaction" title="Add reaction" size="md">
+                            <IconButton label="Add reaction" tooltip="Add reaction" size="md">
                                 <SmilePlus />
                             </IconButton>
                         </ReactionPicker>
@@ -610,7 +611,7 @@ function MessageRowImpl({
                         <Button
                             variant="ghost"
                             size="sm"
-                            title={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                            tooltip={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
                             onClick={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
                         >
                             <MessageSquare />
@@ -620,7 +621,7 @@ function MessageRowImpl({
                     {(onCopyLink || canDelete || canEdit || canQuote || canForward || canPin || canSave || canOpenResponseChat) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
-                                <IconButton label="More" title="More" size="md">
+                                <IconButton label="More" tooltip="More" size="md">
                                     <MoreHorizontal />
                                 </IconButton>
                             </DropdownMenuTrigger>
@@ -833,7 +834,7 @@ export function InlineCardHeader({ label, general, day, onClick }: { label: stri
     return (
         <div className="spaces-inline-card-header flex items-center gap-3">
             {onClick ? (
-                <TextButton variant="inherit" title="Open this thread" onClick={onClick} className="min-w-0 truncate">
+                <TextButton variant="inherit" tooltip="Open this thread" onClick={onClick} className="min-w-0 truncate">
                     {name}
                 </TextButton>
             ) : (

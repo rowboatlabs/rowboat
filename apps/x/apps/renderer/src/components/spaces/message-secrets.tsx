@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Copy, Eye, EyeOff, KeyRound, Loader2, X as XIcon } from 'lucide-react'
+import { Copy, Eye, EyeOff, KeyRound, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Secrets in a thread (Harbor spec §8, 2026-11-04, "secrets card" in Main): a
 // person shares an API key with the people and agents a message mentions, and
@@ -164,7 +165,7 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
                 {reveal && (value === null ? (
                     <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
                         className="inline-flex items-center gap-1">
-                        {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
+                        {loading ? <Spinner size="xs" /> : <Eye className="size-3" />}
                         <span>Reveal</span>
                     </TextButton>
                 ) : (

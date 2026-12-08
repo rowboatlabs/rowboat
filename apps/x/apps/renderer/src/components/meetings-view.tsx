@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, Loader2, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
+import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
 import { Streamdown } from '@/components/streamdown'
 
 import { Badge } from '@/components/kit/badge'
@@ -15,6 +15,7 @@ import * as analytics from '@/lib/analytics'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
+import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
 const CALENDAR_DIR = 'calendar_sync'
@@ -721,10 +722,10 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
     <section className="border-b border-border/60 pb-6 pt-5">
       <div className="w-full">
         <div className="mb-3 flex items-baseline justify-between">
-          <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+          <SectionTitle as="h3" size="sm" className="flex items-center gap-2">
             <Calendar className="size-4 text-muted-foreground" />
             Coming up
-          </h3>
+          </SectionTitle>
           {loading && events.length === 0 ? null : (
             <span className="text-sm text-muted-foreground">
               {totalVisible} {totalVisible === 1 ? 'event' : 'events'}
@@ -733,21 +734,23 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
         </div>
 
         {calendarConnected === false && events.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <Calendar className="size-7 text-muted-foreground opacity-50" />
-            <p className="text-base text-muted-foreground">Connect your calendar to see upcoming meetings here.</p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <Calendar />
-              Connect your calendar
-            </Button>
-          </div>
+          <EmptyState
+            icon={<Calendar />}
+            title="Connect your calendar to see upcoming meetings here"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Calendar />
+                Connect your calendar
+              </Button>
+            }
+          />
         ) : loading && events.length === 0 ? (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            <Spinner size="md" className="text-muted-foreground" />
           </div>
         ) : error ? (
           <div className="py-4 text-base text-muted-foreground">{error}</div>
@@ -882,7 +885,7 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
                   onClick={(e) => { e.stopPropagation(); setPrepOpen((v) => !v) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   aria-expanded={prepOpen}
-                  title={prepOpen ? 'Hide prep' : 'Show meeting prep'}
+                  tooltip={prepOpen ? 'Hide prep' : 'Show meeting prep'}
                 >
                   <Sparkles />
                   Prep
@@ -940,7 +943,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
             size="lg"
             onClick={() => window.open(event.htmlLink!, '_blank')}
             label="Open in Google Calendar"
-            title="Open in Google Calendar"
+            tooltip="Open in Google Calendar"
           >
             <ExternalLink />
           </IconButton>
@@ -950,7 +953,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
           size="lg"
           onClick={onClose}
           label="Close event details"
-          title="Close"
+          tooltip="Close"
         >
           <X />
         </IconButton>
@@ -1251,28 +1254,28 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Meetings</h2>
-          <Button
-            type="button"
-            size="sm"
-            variant={isRecording ? 'destructive' : 'default'}
-            disabled={isBusy}
-            onClick={onTakeMeetingNotes}
-          >
-            {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
-              <Loader2 className="mr-2 size-4 animate-spin" />
-            ) : isRecording ? (
-              <Square className="mr-2 size-3.5" />
-            ) : (
-              <Mic className="mr-2 size-4" />
-            )}
-            {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
-          </Button>
-	        </div>
-        <p className="mt-1 text-base text-muted-foreground">
-          Upcoming events and meeting notes.
-        </p>
+        <PageHeader
+          title="Meetings"
+          description="Upcoming events and meeting notes."
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              variant={isRecording ? 'destructive' : 'default'}
+              disabled={isBusy}
+              onClick={onTakeMeetingNotes}
+            >
+              {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
+                <Spinner size="md" className="mr-2" />
+              ) : isRecording ? (
+                <Square className="mr-2 size-3.5" />
+              ) : (
+                <Mic className="mr-2 size-4" />
+              )}
+              {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
+            </Button>
+          }
+        />
       </div>
       <div className="flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
@@ -1280,21 +1283,16 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
         <div className="pt-6">
         {loading ? (
           <div className="flex items-center justify-center py-10">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            <Spinner size="lg" className="text-muted-foreground" />
           </div>
         ) : error ? (
           <div className="flex items-center justify-center px-8 py-10 text-center text-base text-muted-foreground">
             {error}
           </div>
         ) : notes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 px-8 py-10 text-center">
-            <div className="rounded-full bg-muted p-3">
-              <Mic className="size-6 text-muted-foreground" />
-            </div>
-            <p className="text-base text-muted-foreground">
-              No meeting notes yet. Use <strong>Take meeting notes</strong> to start one.
-            </p>
-          </div>
+          <EmptyState icon={<Mic />} title="No meeting notes yet">
+            Use <strong>Take meeting notes</strong> to start one.
+          </EmptyState>
         ) : (
           <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
             <table className="w-full table-fixed border-collapse">

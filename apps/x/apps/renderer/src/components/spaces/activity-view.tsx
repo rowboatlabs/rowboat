@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Bell, CheckCheck, Loader2, RefreshCw } from 'lucide-react'
+import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
@@ -15,6 +15,7 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
 // newest first — the org's query (spaces:getActivity), not a client-side
@@ -170,10 +171,10 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             title="Activity"
             subtitle="Mentions, DMs, replies in threads you follow, and reactions to your messages."
             actions={<>
-                <IconButton variant="ghost" size="lg" onClick={() => void load()} title="Refresh" label="Refresh">
+                <IconButton variant="ghost" size="lg" onClick={() => void load()} tooltip="Refresh" label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
                 </IconButton>
-                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} title="Mark everything read — every space, thread and reaction">
+                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} tooltip="Mark everything read — every space, thread and reaction">
                     <CheckCheck className="size-4" /> Mark all read
                 </Button>
             </>}
@@ -192,11 +193,11 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                 </SpacesEmpty>
             )}
             {!page && loading && (
-                <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>
+                <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>
             )}
             {groups.map((group) => (
-                <section key={group.day} className="mb-4">
-                    <h2 className="px-3 pb-1.5 pt-2 text-sm font-medium text-muted-foreground">{formatDayLabel(group.items[0]!.at)}</h2>
+                <section key={group.day} className="mb-4 pt-2">
+                    <SectionTitle size="label" className="mx-3 mb-1.5">{formatDayLabel(group.items[0]!.at)}</SectionTitle>
                     <ul className="flex flex-col gap-0.5">
                         {group.items.map((item) => (
                             <li key={item.id}>

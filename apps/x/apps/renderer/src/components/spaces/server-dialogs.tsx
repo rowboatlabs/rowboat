@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/kit/skeleton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loader2, MoreHorizontal } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Input } from '@/components/kit/input'
@@ -12,6 +12,7 @@ import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { listNames } from '@/lib/spaces-invites'
+import { Spinner } from '@/components/kit/page'
 
 // The server dialogs, one host for the whole app (lib/server-dialog.ts is
 // how anything opens one). Two intents, two dialogs: CREATE a server, or
@@ -126,7 +127,7 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 function BrowserWait() {
     return (
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
+            <Spinner size="xs" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
         </div>
     )
 }
@@ -200,11 +201,11 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     {needsSignIn ? (
                         <Button onClick={() => void signIn()} disabled={busy !== null}>
-                            {busy === 'signin' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in with Rowboat
+                            {busy === 'signin' && <Spinner size="sm" className="mr-1" />} Sign in with Rowboat
                         </Button>
                     ) : (
                         <Button onClick={() => void create()} disabled={busy !== null || !name.trim() || !apexDomain}>
-                            {busy === 'create' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Create
+                            {busy === 'create' && <Spinner size="sm" className="mr-1" />} Create
                         </Button>
                     )}
                 </>
@@ -339,7 +340,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />}
+                        {busy && <Spinner size="sm" className="mr-1" />}
                         {preview ? `Join ${preview.org}` : 'Join'}
                     </Button>
                 </>
@@ -420,7 +421,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !address.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Add
+                        {busy && <Spinner size="sm" className="mr-1" />} Add
                     </Button>
                 </>
             }
@@ -470,7 +471,7 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !baseUrl.trim() || !memberId.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in
+                        {busy && <Spinner size="sm" className="mr-1" />} Sign in
                     </Button>
                 </>
             }

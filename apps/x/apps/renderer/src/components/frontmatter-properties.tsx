@@ -150,7 +150,7 @@ export function FrontmatterProperties({ raw, onRawChange, editable = true }: Fro
                   className="opacity-0 group-hover/property:opacity-100"
                   onClick={() => removeField(index)}
                   label="Remove property"
-                  title="Remove property"
+                  tooltip="Remove property"
                 >
                   <X size={12} />
                 </IconButton>

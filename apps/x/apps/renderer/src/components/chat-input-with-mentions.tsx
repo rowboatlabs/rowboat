@@ -1,33 +1,7 @@
 import { SearchMenu, SearchMenuItems } from '@/components/search-menu'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import {
-  ArrowUp,
-  AudioLines,
-  Copy,
-  FileArchive,
-  FileCode2,
-  FileIcon,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
-  FolderCheck,
-  FolderClock,
-  FolderCog,
-  FolderOpen,
-  ImagePlus,
-  ListTodo,
-  LoaderIcon,
-  MessageCircle,
-  Lock,
-  Mic,
-  MoreHorizontal,
-  PictureInPicture2,
-  Plus,
-  ShieldCheck,
-  Square,
-  X,
-} from 'lucide-react'
+import { ArrowUp, AudioLines, Copy, FileArchive, FileCode2, FileIcon, FileSpreadsheet, FileText, FileVideo, FolderCheck, FolderClock, FolderCog, FolderOpen, ImagePlus, ListTodo, MessageCircle, Lock, Mic, MoreHorizontal, PictureInPicture2, Plus, ShieldCheck, Square, X } from 'lucide-react'
 
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -64,6 +38,7 @@ import { toast } from '@/components/kit/toast'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
 import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
 import { isMac } from '@/lib/shortcut'
+import { Spinner } from '@/components/kit/page'
 
 export type StagedAttachment = {
   id: string
@@ -782,7 +757,7 @@ function ChatInputInner({
             className="shrink-0"
           >
             {recordingState === 'stopping' ? (
-              <LoaderIcon className="size-4 animate-spin" />
+              <Spinner size="md" />
             ) : (
               <ArrowUp />
             )}
@@ -981,7 +956,7 @@ function ChatInputInner({
                   type="button"
                   onClick={() => void copyWorkDir()}
                   label="Copy directory path"
-                  title="Copy directory path"
+                  tooltip="Copy directory path"
                   size="xs"
                   className="ml-1.5 shrink-0"
                 >
@@ -1165,7 +1140,7 @@ function ChatInputInner({
                 className="shrink-0"
               >
                 {isStopping ? (
-                  <LoaderIcon className="size-4 animate-spin" />
+                  <Spinner size="md" />
                 ) : (
                   <Square className="size-3 fill-current" />
                 )}

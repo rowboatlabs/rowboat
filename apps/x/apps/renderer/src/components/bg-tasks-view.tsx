@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from '@/components/streamdown'
-import {
-    ListChecks, Play, Square, Loader2, Trash2, Plus, X, AlertCircle,
-    Repeat, Clock, Zap, ChevronLeft, ChevronDown, ChevronRight,
-    Pencil, Check, PanelRightClose, PanelRightOpen, Sparkles,
-    Code2, FolderOpen, LayoutTemplate, MoreVertical,
-} from 'lucide-react'
+import { ListChecks, Play, Square, Trash2, Plus, X, AlertCircle, Repeat, Clock, Zap, ChevronLeft, ChevronDown, ChevronRight, Pencil, Check, PanelRightClose, PanelRightOpen, Sparkles, Code2, FolderOpen, LayoutTemplate, MoreVertical } from 'lucide-react'
 import type { BackgroundTask, BackgroundTaskSummary, Triggers } from '@x/shared/dist/background-task.js'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -47,6 +42,7 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
+import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -462,7 +458,7 @@ function NewTaskDialog({
                 onClick={e => e.stopPropagation()}
             >
                 <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-lg font-semibold">New background task</h2>
+                    <SectionTitle>New background task</SectionTitle>
                     <IconButton
                         type="button"
                         onClick={onClose}
@@ -540,7 +536,7 @@ function NewTaskDialog({
                                     </Card>
                                 ) : (
                                     <Button variant="outline" size="sm" onClick={pickRepo} disabled={addingProject}>
-                                        {addingProject ? <Loader2 className="mr-1 size-3 animate-spin" /> : <FolderOpen className="mr-1 size-3" />}
+                                        {addingProject ? <Spinner size="xs" className="mr-1" /> : <FolderOpen className="mr-1 size-3" />}
                                         Choose a git repository…
                                     </Button>
                                 )}
@@ -577,7 +573,7 @@ function NewTaskDialog({
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitCoding} disabled={!canSubmitCoding}>
-                                    {submitting && <Loader2 className="mr-1 size-3 animate-spin" />}
+                                    {submitting && <Spinner size="xs" className="mr-1" />}
                                     Create
                                 </Button>
                             </div>
@@ -673,7 +669,7 @@ Example: every morning at 7, summarize my unread Gmail into a one-paragraph brie
                             <div className="flex items-center gap-2">
                                 <Button variant="outline" size="sm" onClick={onClose} disabled={submitting}>Cancel</Button>
                                 <Button size="sm" onClick={submitManual} disabled={!canSubmitManual}>
-                                    {submitting && <Loader2 className="mr-1 size-3 animate-spin" />}
+                                    {submitting && <Spinner size="xs" className="mr-1" />}
                                     Create
                                 </Button>
                             </div>
@@ -805,12 +801,12 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
                             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Loader2 className="size-3 animate-spin" /> Loading…
+                                <Spinner size="xs" /> Loading…
                             </div>
                         ) : isEmpty ? (
-                            <p className="text-base italic text-muted-foreground">
-                                No output yet. Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
-                            </p>
+                            <EmptyState title="No output yet">
+                                Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
+                            </EmptyState>
                         ) : viewSource ? (
                             <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-sm leading-relaxed">{body}</pre>
                         ) : (
@@ -878,7 +874,7 @@ function InstructionsBlock({
                 />
                 <div className="flex items-center gap-2">
                     <Button size="sm" onClick={onSave} disabled={saving || !dirty}>
-                        {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />} Save
+                        {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                     </Button>
                     <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
                         Cancel
@@ -995,7 +991,7 @@ function SetupTab({
                                             Cancel
                                         </Button>
                                         <Button variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
-                                            {saving ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} Delete
+                                            {saving ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
                                         </Button>
                                     </div>
                                 </Card>
@@ -1104,14 +1100,12 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
         <div className="flex-1 overflow-auto">
             {loading ? (
                 <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" /> Loading…
+                    <Spinner size="xs" /> Loading…
                 </div>
             ) : rows.length === 0 ? (
-                <div className="px-6 py-12 text-center">
-                    <p className="text-sm text-muted-foreground">
-                        No runs yet. Click <span className="font-medium text-foreground">Run now</span> below.
-                    </p>
-                </div>
+                <EmptyState title="No runs yet" align="center">
+                    Click <span className="font-medium text-foreground">Run now</span> below.
+                </EmptyState>
             ) : (
                 <div className="divide-y divide-border">
                     {rows.map(row => {
@@ -1226,7 +1220,7 @@ function RunTranscriptView({
                     </div>
                     {loading && (
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="size-3 animate-spin" /> Loading…
+                            <Spinner size="xs" /> Loading…
                         </div>
                     )}
                     {error && !loading && (
@@ -1335,7 +1329,7 @@ function ControlSidebar({
                     type="button"
                     onClick={onCollapse}
                     label="Hide sidebar"
-                    title="Hide sidebar"
+                    tooltip="Hide sidebar"
                 >
                     <PanelRightClose />
                 </IconButton>
@@ -1396,7 +1390,7 @@ function ControlSidebar({
                 {isRunning ? (
                     <>
                         <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
-                            <Loader2 className="size-3 animate-spin" /> Running
+                            <Spinner size="xs" /> Running
                         </span>
                         <span className="ml-auto" />
                         <Button variant="destructive" size="sm" onClick={onStop} disabled={saving}>
@@ -1412,7 +1406,7 @@ function ControlSidebar({
                         )}
                         {dirty && !editingInstructions && tab === 'setup' && (
                             <Button variant="outline" size="sm" onClick={onSave} disabled={saving}>
-                                {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />} Save
+                                {saving ? <Spinner size="xs" /> : <Check className="size-3" />} Save
                             </Button>
                         )}
                         <span className="ml-auto" />
@@ -1573,7 +1567,7 @@ function TaskDetail({
     if (loading || !task || !draft) {
         return (
             <div className="flex h-full items-center justify-center">
-                <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                <Spinner size="xl" className="text-muted-foreground" />
             </div>
         )
     }
@@ -1904,21 +1898,21 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background">
             <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-                <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Background tasks</h2>
-                    <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                        New task
-                    </Button>
-                </div>
-                <p className="mt-1 text-base text-muted-foreground">
-                    Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it.
-                </p>
+                <PageHeader
+                    title="Background tasks"
+                    description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
+                    actions={
+                        <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                            New task
+                        </Button>
+                    }
+                />
             </div>
             <div className="flex-1 overflow-auto">
                 <div className="mx-auto h-full w-full max-w-[1120px] px-[30px] pb-12">
                 {loading ? (
                     <div className="flex h-full items-center justify-center">
-                        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                        <Spinner size="lg" className="text-muted-foreground" />
                     </div>
                 ) : error ? (
                     <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
@@ -1928,16 +1922,17 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                         <p className="text-base text-muted-foreground">{error}</p>
                     </div>
                 ) : items.length === 0 ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-                        <div className="rounded-full bg-muted p-3">
-                            <ListChecks className="size-6 text-muted-foreground" />
-                        </div>
-                        <p className="text-base text-muted-foreground">
-                            No background tasks yet.
-                        </p>
-                        <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                            <Plus className="size-3" /> Create your first task
-                        </Button>
+                    <div className="flex h-full items-center justify-center">
+                        <EmptyState
+                            icon={<ListChecks />}
+                            title="No background tasks yet"
+                            align="center"
+                            action={
+                                <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                                    <Plus /> Create your first task
+                                </Button>
+                            }
+                        />
                     </div>
                 ) : (
                     <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
@@ -1998,7 +1993,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                     variant="inherit"
                                                                     onClick={() => setSelectedSlug(task.slug)}
                                                                     className="truncate"
-                                                                    title={task.name}
+                                                                    tooltip={task.name}
                                                                 >
                                                                     {task.name}
                                                                 </TextButton>
@@ -2028,7 +2023,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                         {isRunning ? (
                                                             <div className="flex flex-wrap items-center gap-2">
                                                                 <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                                                                    <Loader2 className="size-3 animate-spin" />
+                                                                    <Spinner size="xs" />
                                                                     Updating
                                                                 </span>
                                                                 <Button
@@ -2037,7 +2032,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                     onClick={() => handleStop(task.slug)}
                                                                     disabled={isStopping}
                                                                 >
-                                                                    {isStopping ? <Loader2 className="size-3 animate-spin" /> : <Square className="size-3" />}
+                                                                    {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
                                                                     Stop
                                                                 </Button>
                                                             </div>
@@ -2052,7 +2047,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                                     {task.active ? 'Active' : 'Inactive'}
                                                                 </span>
                                                                 {isUpdating && (
-                                                                    <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                                                                    <Spinner size="md" className="text-muted-foreground" />
                                                                 )}
                                                             </div>
                                                         )}
@@ -2116,7 +2111,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                             disabled={deleting}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            {deleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} Delete
+                            {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

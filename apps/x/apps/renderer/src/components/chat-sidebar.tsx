@@ -525,8 +525,8 @@ export function ChatSidebar({
                 <TooltipContent side="bottom">{isMaximized ? (onMinimize ? 'Restore chat panel' : 'Dock to side pane') : 'Expand chat'}</TooltipContent>
               </Tooltip>
             )}
-            {onMinimize && <IconButton size="lg" onClick={onMinimize} className="titlebar-no-drag my-1" label="Minimize chat" title="Minimize chat"><Minus /></IconButton>}
-            {onCloseTab && <IconButton size="lg" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1" label="Close chat tab" title="Close tab — conversation stays in history"><X /></IconButton>}
+            {onMinimize && <IconButton size="lg" onClick={onMinimize} className="titlebar-no-drag my-1" label="Minimize chat" tooltip="Minimize chat"><Minus /></IconButton>}
+            {onCloseTab && <IconButton size="lg" onClick={onCloseTab} className="titlebar-no-drag my-1 mr-1" label="Close chat tab" tooltip="Close tab — conversation stays in history"><X /></IconButton>}
           </header>
 
           {codeSessionTabs ?? <div className="rowboat-header flex shrink-0 border-b border-border">

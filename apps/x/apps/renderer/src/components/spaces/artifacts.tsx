@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, ChevronDown, ChevronRight, FileText, Loader2, PanelRightClose } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, FileText, PanelRightClose } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
@@ -13,6 +13,7 @@ import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
 import { MemberText } from '@/components/spaces/member-text'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Files changed here — output only: the change-sets made from a topic, grouped
 // by file with their version span. The rail holds the list + a diff preview;
@@ -43,9 +44,9 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
                     variant="outline"
                     size="xs"
                     disabled={busy}
-                    title="Ask your Rowboat to fold this topic’s decision into a file"
+                    tooltip="Ask your Rowboat to fold this topic’s decision into a file"
                 >
-                    {busy ? <Loader2 className="size-3 animate-spin" /> : <Bot />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
+                    {busy ? <Spinner size="xs" /> : <Bot />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
@@ -98,7 +99,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
                 <span className="flex-1" />
                 <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />
-                <IconButton type="button" size="sm" label="Hide" title="Hide" onClick={onCollapse}>
+                <IconButton type="button" size="sm" label="Hide" tooltip="Hide" onClick={onCollapse}>
                     <PanelRightClose />
                 </IconButton>
             </div>
@@ -126,17 +127,17 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                                 type="button"
                                 variant="ghost"
                                 size="xs"
-                                title="What this topic changed"
+                                tooltip="What this topic changed"
                                 onClick={() => void openDiff(g)}
                                 className="shrink-0"
                             >
-                                {diffBusy === g.assetId ? <Loader2 className="size-3 animate-spin" /> : 'diff'}
+                                {diffBusy === g.assetId ? <Spinner size="xs" /> : 'diff'}
                             </Button>
                         )}
                     </Card>
                 ))}
                 {working && (
-                    <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> A Rowboat is working in this topic…</div>
+                    <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Spinner size="xs" /> A Rowboat is working in this topic…</div>
                 )}
             </div>
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
@@ -169,7 +170,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                 size="xs"
                 onClick={onToggleRail}
                 aria-pressed={railOpen}
-                title={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
+                tooltip={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
                 className="min-w-0"
             >
                 <FileText className="size-3 shrink-0" />
@@ -181,7 +182,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}
-                {working && <Loader2 className="size-3 shrink-0 animate-spin" />}
+                {working && <Spinner size="xs" className="shrink-0" />}
                 {railOpen ? <ChevronRight className="size-3 shrink-0 rotate-180" /> : <ChevronRight className="size-3 shrink-0" />}
             </Button>
             {groups.length === 0 && <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />}

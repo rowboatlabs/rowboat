@@ -8,6 +8,7 @@ import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Input } from '@/components/kit/input'
 import { Segmented } from '@/components/kit/segmented'
+import { EmptyState, PageHeader } from '@/components/kit/page'
 import { cn } from '@/lib/utils'
 import {
   ContextMenu,
@@ -284,40 +285,40 @@ export function ChatHistoryView({
     return `${plural(chatRuns.length, 'conversation', 'conversations')} with the assistant, newest first.`
   })()
 
-  const emptyMessage = activeFacet
-    ? 'No threads in this space yet.'
+  const empty = activeFacet
+    ? { title: 'No threads in this space yet' }
     : hasThreads && !showMentions
-      ? 'No assistant chats yet. The Space chats tab lists the conversations Rowboat had inside your spaces.'
-      : 'No chats yet.'
+      ? { title: 'No assistant chats yet', hint: 'The Space chats tab lists the conversations Rowboat had inside your spaces.' }
+      : { title: 'No chats yet' }
+
+  const actions = (
+    <>
+      {hasThreads && <Segmented label="History view" value={showMentions ? 'mentions' : 'chats'} onChange={changeTab} options={[{ value: 'chats', label: 'Assistant chats' }, { value: 'mentions', label: 'Space chats', count: threadRuns.length }]} />}
+      {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
+      {onOpenSearch && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onOpenSearch}
+        >
+          <SearchIcon className="size-4" />
+          <span>Search</span>
+        </Button>
+      )}
+      {onNewChat && (
+        <Button size="sm" onClick={onNewChat}>
+          <SquarePen className="size-4" />
+          New chat
+        </Button>
+      )}
+    </>
+  )
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Chat history</h1>
-          <div className="flex items-center gap-2">
-            {hasThreads && <Segmented label="History view" value={showMentions ? 'mentions' : 'chats'} onChange={changeTab} options={[{ value: 'chats', label: 'Assistant chats' }, { value: 'mentions', label: 'Space chats', count: threadRuns.length }]} />}
-            {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
-            {onOpenSearch && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onOpenSearch}
-              >
-                <SearchIcon className="size-4" />
-                <span>Search</span>
-              </Button>
-            )}
-            {onNewChat && (
-              <Button size="sm" onClick={onNewChat}>
-                <SquarePen className="size-4" />
-                New chat
-              </Button>
-            )}
-          </div>
-        </div>
-        <p className="mt-1 text-base text-muted-foreground">{subtitle}</p>
+        <PageHeader title="Chat history" description={subtitle} actions={actions} />
 
         {showMentions && facets.length > 1 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
@@ -347,10 +348,7 @@ export function ChatHistoryView({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
           {visibleRuns.length === 0 ? (
-            // Exception (kit/card): the empty list's dashed placeholder, where the table would be.
-            <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
-              {emptyMessage}
-            </div>
+            <EmptyState align="center" title={empty.title}>{empty.hint}</EmptyState>
           ) : (
             <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
               <div className="flex items-center border-b border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">

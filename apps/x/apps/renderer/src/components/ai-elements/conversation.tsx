@@ -1,6 +1,7 @@
 "use client";
 
 import { IconButton } from "@/components/kit/button";
+import { EmptyState } from "@/components/kit/page";
 import {
   ChatScrollController,
   type ChatScrollMode,
@@ -215,15 +216,9 @@ export const ConversationEmptyState = ({
     {...props}
   >
     {children ?? (
-      <>
-        {icon && <div className="text-muted-foreground">{icon}</div>}
-        <div className="space-y-1">
-          <h3 className="font-medium text-base">{title}</h3>
-          {description && (
-            <p className="text-muted-foreground text-base">{description}</p>
-          )}
-        </div>
-      </>
+      <EmptyState align="center" icon={icon} title={title}>
+        {description}
+      </EmptyState>
     )}
   </div>
 );

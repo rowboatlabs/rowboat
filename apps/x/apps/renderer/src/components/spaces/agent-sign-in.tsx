@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
+import { ArrowUpRight, Check, Copy } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
 // `codex login --device-auth` into the Terminal tab and then pressing Check
@@ -128,7 +129,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
     if (plan && !device) {
         return (
             <Button size="sm" variant="outline" disabled={!ready || checking} onClick={() => void checkAgain()}>
-                {checking && <Loader2 className="size-3.5 animate-spin" />}
+                {checking && <Spinner size="sm" />}
                 Check again
             </Button>
         )
@@ -138,7 +139,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         <>
             {!device && (
                 <Button size="sm" disabled={!ready || starting} onClick={() => void start()}>
-                    {starting && <Loader2 className="size-3.5 animate-spin" />}
+                    {starting && <Spinner size="sm" />}
                     {starting ? 'Starting…' : expired ? 'Get a new code' : 'Sign in with ChatGPT'}
                 </Button>
             )}
@@ -160,7 +161,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                         </Button>
                     </div>
                     <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin" />
+                        <Spinner size="xs" />
                         Waiting for you to finish. {agent.displayName} switches to your plan on its own.
                         <TextButton type="button" variant="muted" className="ml-1" onClick={() => setDevice(null)}>
                             Cancel

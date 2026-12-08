@@ -7,7 +7,7 @@ import classicThemePlugin from '@fullcalendar/react/themes/classic'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/classic/theme.css'
-import { ChevronLeft, ChevronRight, Loader2, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
@@ -25,6 +25,7 @@ import {
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The Calendar tab (2026-11-28, harbor spec §7 The space calendar): what is
 // planned in a space, on a month, week or day grid, the way a shared Google
@@ -306,8 +307,8 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
                     <IconButton variant="ghost" size="lg" label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
                 </div>
-                <h2 aria-live="polite" className="min-w-0 truncate text-lg font-semibold">{title}</h2>
-                {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
+                <SectionTitle aria-live="polite" className="truncate">{title}</SectionTitle>
+                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
                 {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
                 <div className="min-w-0 flex-1" />
                 <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
@@ -361,7 +362,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
                                 <Input value={update} aria-label="Post an update" placeholder="Post an update…" size="md" onChange={(e) => setUpdate(e.target.value)} />
                                 <IconButton type="submit" variant="default" size="lg" className="shrink-0" label="Post" disabled={!update.trim() || posting}>
-                                    {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                                    {posting ? <Spinner size="sm" /> : <Send className="size-3.5" />}
                                 </IconButton>
                             </form>
                         ) : null}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Loader2, Plus, X as XIcon } from 'lucide-react'
+import { Check, Plus, X as XIcon } from 'lucide-react'
 import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, IconButton } from '@/components/kit/button'
@@ -10,6 +10,7 @@ import { HuddleTitleBar, KindPill } from '@/components/spaces/huddle-parts'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { thingsToDo } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The huddle's review (2026-11-24, docs/huddles.md; its own screen in the
 // huddle window since 2026-11-25; redrawn 2026-12-01): what came of the call
@@ -55,6 +56,7 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
             <p className={cn('text-muted-foreground', wide ? 'text-base' : 'text-sm')}>
                 Huddle with {agentName} · {minutes} {minutes === 1 ? 'minute' : 'minutes'}
             </p>
+            {/* Exception (kit/page): the huddle's hero title, 36–60px by design, not a page header. */}
             <h1 className={cn('font-semibold', wide ? 'mt-2 text-6xl leading-[52px] tracking-[-0.04em]' : 'mt-1 text-4xl leading-9 tracking-[-0.03em]')}>{thingsToDo(approved.length)}</h1>
             {reading === 'reading' && (
                 <div role="status" className={cn(wide ? 'mt-8 text-lg' : 'mt-3 text-base')}>
@@ -130,7 +132,7 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                                     round
                                     onClick={() => remove(d.key)}
                                     label={`Remove task ${i + 1}`}
-                                    title="Remove"
+                                    tooltip="Remove"
                                     className="-mr-2"
                                 >
                                     <XIcon className="size-3.5" />
@@ -192,9 +194,9 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                     pill
                     onClick={() => onPost(true)}
                     disabled={posting || reading === 'reading' || approved.length === 0}
-                    title={`Posts to ${spaceName} and hands them to ${agentName}`}
+                    tooltip={`Posts to ${spaceName} and hands them to ${agentName}`}
                 >
-                    {posting && <Loader2 className="size-4 animate-spin" />}
+                    {posting && <Spinner size="md" />}
                     Approve {approved.length} {approved.length === 1 ? 'task' : 'tasks'}
                 </Button>
             </footer>
@@ -210,7 +212,7 @@ function SummaryView({ summary, wide }: { summary: HuddleExtract['summary']; wid
         <motion.section aria-label="Summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} className={cn('flex flex-col', wide ? 'mt-9 gap-6' : 'mt-4 gap-2.5')}>
             {shown.map(([title, lines]) => (
                 <div key={title} className={cn(!wide && 'grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 text-base leading-[21px]')}>
-                    <h2 className={cn('text-muted-foreground', wide && 'text-base font-medium')}>{title}</h2>
+                    <SectionTitle size="sm">{title}</SectionTitle>
                     <ul className={cn('flex flex-col', wide ? 'mt-1 gap-1 text-lg leading-[25px]' : 'gap-0.5')}>
                         {lines.map((l, i) => <li key={i}>{l}</li>)}
                     </ul>

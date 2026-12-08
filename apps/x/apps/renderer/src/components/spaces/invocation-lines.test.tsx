@@ -17,6 +17,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { useEffect, type ReactNode } from 'react'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
+import { byHint, queryByHint } from '@/test/hint'
 
 afterEach(cleanup)
 
@@ -194,7 +195,7 @@ describe('AgentOptionsCaret', () => {
     it('opens an agent’s declared options and reports the pick for this message', async () => {
         const onChange = caret(agent('echo', 'Echo'))
         fireEvent.click(await screen.findByRole('button', { name: "Echo's options" }))
-        fireEvent.click(await screen.findByTitle('Echo Env'))
+        fireEvent.click(await waitFor(() => byHint('Echo Env')))
         fireEvent.click(await screen.findByRole('option', { name: /payments-api/ }))
         expect(onChange).toHaveBeenCalledWith({ echo: { environment: 'api' } })
     })
@@ -214,12 +215,12 @@ describe('AgentOptionsCaret', () => {
     it('shows the usual settings, the thread’s last over the owner’s defaults, and a pick equal to them is no pick', async () => {
         const onChange = caret(agent('coder', 'Coder'), { lastUsed: () => ({ environment: 'web' }) })
         fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
-        expect(await screen.findByTitle('Coder Env')).toHaveTextContent('Env: web-app')
+        expect(await waitFor(() => byHint('Coder Env'))).toHaveTextContent('Env: web-app')
         const plan = screen.getByRole('button', { name: 'Plan first' })
         expect(plan).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(plan)
         expect(onChange).toHaveBeenLastCalledWith({ coder: { plan_first: false } })
-        fireEvent.click(screen.getByTitle('Coder Env'))
+        fireEvent.click(byHint('Coder Env'))
         fireEvent.click(await screen.findByRole('option', { name: /^web-app/ }))
         expect(onChange).toHaveBeenLastCalledWith({})
     })
@@ -238,9 +239,9 @@ describe('AgentOptionsCaret', () => {
     it('shows Model and Effort as one picker: the model on the pill, its effort on hover', async () => {
         const onChange = caret(agent('claude', 'Claude'))
         fireEvent.click(await screen.findByRole('button', { name: "Claude's options" }))
-        const pill = await screen.findByTitle('Claude Model')
+        const pill = await waitFor(() => byHint('Claude Model'))
         expect(pill).toHaveTextContent('Model: default')
-        expect(screen.queryByTitle('Claude Effort')).toBeNull() // no separate effort pill
+        expect(queryByHint('Claude Effort')).toBeNull() // no separate effort pill
         expect(screen.getByRole('button', { name: 'Fast mode' })).toBeInTheDocument()
         fireEvent.click(pill)
         fireEvent.mouseEnter(await screen.findByRole('option', { name: /Haiku 4.5/ }))

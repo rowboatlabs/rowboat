@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
-import { AlertTriangle, Loader2, Mic, Mail, Calendar, User } from "lucide-react"
+import { AlertTriangle, Mic, Mail, Calendar, User } from "lucide-react"
 
 import {
   Popover,
@@ -19,6 +19,7 @@ import { Separator } from "@/components/kit/separator"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors } from "@/hooks/useConnectors"
+import { Spinner } from '@/components/kit/page'
 
 interface ConnectorsPopoverProps {
   children: React.ReactNode
@@ -74,7 +75,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
         </div>
         <div className="shrink-0">
           {state.isLoading ? (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            <Spinner size="md" className="text-muted-foreground" />
           ) : needsReconnect ? (
             <Button
               variant="default"
@@ -99,7 +100,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               disabled={state.isConnecting}
             >
               {state.isConnecting ? (
-                <Loader2 className="size-3 animate-spin" />
+                <Spinner size="xs" />
               ) : (
                 provider === 'rowboat' ? 'Log In' : 'Connect'
               )}
@@ -194,7 +195,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
         <div className="p-2">
           {c.providersLoading ? (
             <div className="flex items-center justify-center py-4">
-              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              <Spinner size="lg" className="text-muted-foreground" />
             </div>
           ) : allConnected ? (
             <div className="flex flex-col items-center py-6 px-4 gap-2">
@@ -250,7 +251,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                         </div>
                         <div className="shrink-0">
                           {c.gmailLoading ? (
-                            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                            <Spinner size="md" className="text-muted-foreground" />
                           ) : c.gmailConnected ? (
                             <Button
                               variant="outline"
@@ -267,7 +268,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                               disabled={c.gmailConnecting}
                             >
                               {c.gmailConnecting ? (
-                                <Loader2 className="size-3 animate-spin" />
+                                <Spinner size="xs" />
                               ) : (
                                 "Connect"
                               )}
@@ -298,7 +299,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                       </div>
                       <div className="shrink-0">
                         {c.googleCalendarLoading ? (
-                          <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                          <Spinner size="md" className="text-muted-foreground" />
                         ) : c.googleCalendarConnected ? (
                           <Button
                             variant="outline"
@@ -315,7 +316,7 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             disabled={c.googleCalendarConnecting}
                           >
                             {c.googleCalendarConnecting ? (
-                              <Loader2 className="size-3 animate-spin" />
+                              <Spinner size="xs" />
                             ) : (
                               "Connect"
                             )}

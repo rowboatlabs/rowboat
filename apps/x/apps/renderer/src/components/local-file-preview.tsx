@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FolderOpen, Loader2, X } from 'lucide-react'
+import { FolderOpen, X } from 'lucide-react'
 import { DocumentFileViewer } from './document-file-viewer'
 import { FileViewerSourceContext } from './file-viewer-source'
 import { createLocalFileSource, type LocalFilePreview as Preview } from '@/lib/local-file-source'
 import { getViewerType } from '@/lib/file-types'
 import { toast } from '@/components/kit/toast'
 import { IconButton } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 /** Same document column and format viewers as Spaces attachments. */
 export function LocalFilePreview({ path, onClose }: { path: string; onClose: () => void }) {
@@ -34,7 +35,7 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
         <FileViewerSourceContext.Provider value={source}>{getViewerType(file.name)
           ? <DocumentFileViewer path={file.name} />
           : <LocalTextPreview file={file} />}</FileViewerSourceContext.Provider>
-        : <div role="status" className="flex items-center gap-2 p-6 text-base"><Loader2 className="size-4 animate-spin" />Loading preview…</div>}
+        : <div role="status" className="flex items-center gap-2 p-6 text-base"><Spinner size="md" />Loading preview…</div>}
     </div>
   </section>
 }

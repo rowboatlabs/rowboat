@@ -11,7 +11,7 @@ export function SecondaryRailToggle({ open, onToggle, shortcut }: { open: boolea
     const button = <IconButton
         type="button"
         onClick={onToggle}
-        title={shortcut ? undefined : label}
+        tooltip={shortcut ? undefined : label}
         label={label}
     >
         {open ? <PanelLeftClose /> : <PanelLeftOpen />}

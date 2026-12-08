@@ -1552,7 +1552,7 @@ function PinnedPill({
               className="absolute bottom-1 right-1.5"
               style={noDragRegion}
               aria-label="Stop the assistant"
-              title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
+              tooltip={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
               <Square className="size-2.5 fill-current" />
               Stop
@@ -1580,7 +1580,7 @@ function PinnedPill({
           disabled={state.micMuted}
           className="select-none"
           aria-label={`Hold to talk — or hold the ${PTT_LABEL} key from any app`}
-          title={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
+          tooltip={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
         >
           <Mic className="size-3" />
           {state.pttLocked ? 'Tap to send' : state.status === 'listening' ? 'Release to send' : 'Hold to talk'}
@@ -1592,7 +1592,7 @@ function PinnedPill({
           size="sm"
           round
           label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
-          title={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
+          tooltip={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
         >
           {state.micMuted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
         </IconButton>
@@ -1603,7 +1603,7 @@ function PinnedPill({
           size="sm"
           round
           label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
-          title={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
+          tooltip={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
         >
           {state.speakerMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
         </IconButton>
@@ -1614,7 +1614,7 @@ function PinnedPill({
           size="sm"
           round
           label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
-          title={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
+          tooltip={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
         >
           {state.cameraOn ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
         </IconButton>
@@ -1625,7 +1625,7 @@ function PinnedPill({
           size="sm"
           round
           label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
-          title={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
+          tooltip={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
         >
           <MonitorUp className="size-3.5" />
         </IconButton>
@@ -1636,7 +1636,7 @@ function PinnedPill({
           size="sm"
           round
           label="End call"
-          title="End call"
+          tooltip="End call"
         >
           <PhoneOff className="size-3.5" />
         </IconButton>
@@ -1647,7 +1647,7 @@ function PinnedPill({
           size="sm"
           round
           label="Expand to full screen (stops screen sharing)"
-          title="Expand to full screen (stops sharing)"
+          tooltip="Expand to full screen (stops sharing)"
         >
           <Maximize2 className="size-3.5" />
         </IconButton>
@@ -1658,7 +1658,7 @@ function PinnedPill({
           size="sm"
           round
           label="Tuck down to just the mascot"
-          title="Tuck down to just the mascot — the call keeps going"
+          tooltip="Tuck down to just the mascot — the call keeps going"
         >
           <ChevronsRight className="size-3.5" />
         </IconButton>

@@ -3,6 +3,7 @@ import { Briefcase, LayoutTemplate, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, Pressable, RowButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { SectionTitle } from '@/components/kit/page'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import type { ChartDrag } from '@/components/spaces/chart-canvas'
 import { canHoldPosition } from '@/lib/spaces-chart'
@@ -58,12 +59,11 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
     }, [members, query])
     const people = holders.filter((m) => m.kind !== 'agent')
     const agents = holders.filter((m) => m.kind === 'agent')
-    const heading = 'mb-1.5 flex items-baseline justify-between text-sm font-semibold uppercase tracking-wide text-muted-foreground'
 
     return (
         <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
             <section aria-label="Blocks">
-                <h2 className={heading}>Blocks</h2>
+                <SectionTitle size="label" className="mb-1.5">Blocks</SectionTitle>
                 {/* Exception (kit/button): a drag source, drawn as the same tile as the people and agents below it. */}
                 <Pressable draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
                     onDragStart={(event) => onDragStart({ kind: 'new-position' }, event)} onDragEnd={onDragEnd} onClick={onAddRoot}
@@ -90,14 +90,14 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
             <SearchField size="sm" value={query} placeholder="Search people and agents" className="shrink-0" onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
 
             <section aria-label="People">
-                <h2 className={heading}>People<span className="font-normal tabular-nums">{people.length}</span></h2>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">People<span className="font-normal tabular-nums">{people.length}</span></SectionTitle>
                 {people.length === 0
                     ? <p className="text-sm text-muted-foreground">No one matches.</p>
                     : <ul className="flex flex-col gap-1">{people.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
             </section>
 
             <section aria-label="Agents">
-                <h2 className={heading}>Agents<span className="font-normal tabular-nums">{agents.length}</span></h2>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">Agents<span className="font-normal tabular-nums">{agents.length}</span></SectionTitle>
                 {agents.length === 0
                     ? <p className="text-sm text-muted-foreground">{query.trim() ? 'No agent matches.' : 'No team agents yet. A personal agent works for its owner and holds no position.'}</p>
                     : <ul className="flex flex-col gap-1">{agents.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}

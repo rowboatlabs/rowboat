@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { Check, Plus, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -13,6 +13,7 @@ import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/kit/search-field'
+import { Spinner } from '@/components/kit/page'
 
 // Creating and changing a calendar event (2026-11-28, harbor spec §7 The
 // space calendar): Google Calendar's quick form. A title, when, whether it
@@ -222,7 +223,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                                 <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
                                 {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
-                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
+                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" tooltip="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
                                     </IconButton>
                                 )}
@@ -268,7 +269,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                         <div className="flex items-center gap-2">
                             <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={onClose}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!canSave}>
-                                {busy === 'save' && <Loader2 className="size-3.5 animate-spin" />}{editing ? 'Save' : 'Create'}
+                                {busy === 'save' && <Spinner size="sm" />}{editing ? 'Save' : 'Create'}
                             </Button>
                         </div>
                     </DialogFooter>

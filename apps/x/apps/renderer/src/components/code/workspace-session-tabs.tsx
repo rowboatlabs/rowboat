@@ -43,6 +43,6 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
       </RowButton>)}
     </div>
     <IconButton variant="ghost" size="xl" className="shrink-0 self-center" disabled={creating || !!session.worktree?.removedAt}
-      label="New session in this thread" title="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></IconButton>
+      label="New session in this thread" tooltip="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></IconButton>
   </div>
 }

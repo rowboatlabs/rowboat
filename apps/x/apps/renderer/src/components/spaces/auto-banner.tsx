@@ -1,7 +1,8 @@
 import { Fragment } from 'react'
-import { Check, Loader2, Route, X as XIcon } from 'lucide-react'
+import { Check, Route, X as XIcon } from 'lucide-react'
 import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { Spinner } from '@/components/kit/page'
 
 // The strip Auto puts above a composer (2026-09-23) when it has something to
 // say about the text in the box: "Auto put this reply here" over a thread
@@ -55,7 +56,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                             onClick={action.onClick}
                             className="inline-flex items-center gap-1"
                         >
-                            {busy && i === actions.length - 1 && <Loader2 className="size-3 animate-spin" />}
+                            {busy && i === actions.length - 1 && <Spinner size="xs" />}
                             {action.label}
                         </TextButton>
                     </Fragment>
@@ -66,7 +67,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                     size="xs"
                     onClick={onDismiss}
                     label={dismissTitle}
-                    title={dismissTitle}
+                    tooltip={dismissTitle}
                 >
                     <XIcon className="size-3.5" />
                 </IconButton>
@@ -85,7 +86,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                                     pill
                                     onClick={chip.onToggle}
                                     aria-pressed={chip.added}
-                                    title={chip.added ? 'Remove the tag' : 'Tag them'}
+                                    tooltip={chip.added ? 'Remove the tag' : 'Tag them'}
                                 >
                                     {chip.added && <Check />}
                                     {chip.label}
@@ -97,7 +98,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                                         round
                                         onClick={chip.onDecline}
                                         label={`Not ${chip.label}`}
-                                        title="Not this one"
+                                        tooltip="Not this one"
                                         className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
                                     >
                                         <XIcon />

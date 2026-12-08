@@ -14,7 +14,7 @@ import { RunEvent } from '@x/shared/src/runs.js';
 import type { ToolUIPart } from 'ai';
 import './App.css'
 import z from 'zod';
-import { CheckIcon, LoaderIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
 import { useFullScreen } from '@/hooks/use-full-screen';
@@ -140,6 +140,7 @@ import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcut'
+import { Spinner } from '@/components/kit/page'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -7402,7 +7403,7 @@ function App() {
                   <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
                     {isSaving ? (
                       <>
-                        <LoaderIcon className="size-3 animate-spin" />
+                        <Spinner size="xs" />
                         <span>Saving...</span>
                       </>
                     ) : lastSaved ? (
@@ -7498,7 +7499,7 @@ function App() {
                                   type="button"
                                   variant="outline"
                                   size="xs"
-                                  title={p.path}
+                                  tooltip={p.path}
                                   onClick={() => setHomeCodeProject((cur) => (cur?.id === p.id ? null : p))}
                                   aria-pressed={homeCodeProject?.id === p.id}
                                 >
@@ -7516,7 +7517,7 @@ function App() {
                                   variant="outline"
                                   size="xs"
                                   onClick={() => setHomeCodeIsolation((v) => (v === 'worktree' ? 'in-repo' : 'worktree'))}
-                                  title="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
+                                  tooltip="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
                                 >
                                   {homeCodeIsolation}
                                 </Button>

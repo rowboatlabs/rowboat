@@ -177,7 +177,7 @@ export const PermissionRequest = ({
           variant="inherit"
           onClick={() => setExpanded((v) => !v)}
           className="min-w-0 flex-1 cursor-pointer truncate"
-          title="Show request details"
+          tooltip="Show request details"
         >
           {summary}
         </TextButton>

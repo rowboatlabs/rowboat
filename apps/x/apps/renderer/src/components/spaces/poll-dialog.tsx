@@ -109,7 +109,7 @@ export function PollDialog({ onClose, onSubmit }: {
                                         variant="outline"
                                         size="lg"
                                         label={answer.emoji ? 'Change emoji' : 'Add emoji'}
-                                        title={answer.emoji ? 'Change emoji' : 'Add emoji'}
+                                        tooltip={answer.emoji ? 'Change emoji' : 'Add emoji'}
                                     >
                                         {answer.emoji ? <span className="text-lg leading-none">{answer.emoji}</span> : <SmilePlus />}
                                     </IconButton>
@@ -125,7 +125,7 @@ export function PollDialog({ onClose, onSubmit }: {
                                         type="button"
                                         size="lg"
                                         label="Remove answer"
-                                        title="Remove answer"
+                                        tooltip="Remove answer"
                                         onClick={() => removeAnswer(i)}
                                     >
                                         <X />

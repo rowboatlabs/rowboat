@@ -1,6 +1,7 @@
 import { Bot, Calendar, Clock, AlertCircle, CheckCircle } from "lucide-react"
 import { Switch } from "@/components/kit/switch"
 import { Card } from "@/components/kit/card"
+import { PageHeader, SectionTitle } from "@/components/kit/page"
 
 interface BackgroundTaskSchedule {
   type: "cron" | "window" | "once"
@@ -67,10 +68,7 @@ export function BackgroundTaskDetail({
           <div className="flex items-center justify-center size-10 rounded-lg bg-muted">
             <Bot className="size-5 text-primary" />
           </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-2xl font-semibold truncate">{name}</h1>
-            <p className="text-base text-muted-foreground">Background Agent</p>
-          </div>
+          <PageHeader className="flex-1 min-w-0" title={<span className="truncate">{name}</span>} description="Background Agent" />
         </div>
       </div>
 
@@ -79,14 +77,14 @@ export function BackgroundTaskDetail({
         {/* Description */}
         {description && (
           <section>
-            <h2 className="text-base font-medium text-muted-foreground mb-2">Description</h2>
+            <SectionTitle size="sm" className="mb-2">Description</SectionTitle>
             <p className="text-base">{description}</p>
           </section>
         )}
 
         {/* Schedule */}
         <section>
-          <h2 className="text-base font-medium text-muted-foreground mb-2">Schedule</h2>
+          <SectionTitle size="sm" className="mb-2">Schedule</SectionTitle>
           <Card variant="soft" className="space-y-2">
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-muted-foreground" />
@@ -101,7 +99,7 @@ export function BackgroundTaskDetail({
         {/* Enabled Toggle - hide for completed one-time schedules */}
         {status === "triggered" ? (
           <section>
-            <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
+            <SectionTitle size="sm" className="mb-2">Status</SectionTitle>
             <Card variant="soft">
               <div className="flex items-center gap-2">
                 <CheckCircle className="size-4 text-success" />
@@ -114,7 +112,7 @@ export function BackgroundTaskDetail({
           </section>
         ) : (
           <section>
-            <h2 className="text-base font-medium text-muted-foreground mb-2">Status</h2>
+            <SectionTitle size="sm" className="mb-2">Status</SectionTitle>
             <Card variant="soft" className="flex items-center justify-between">
               <div>
                 <p className="text-base font-medium">{enabled ? "Enabled" : "Disabled"}</p>
@@ -132,7 +130,7 @@ export function BackgroundTaskDetail({
 
         {/* Run Statistics */}
         <section>
-          <h2 className="text-base font-medium text-muted-foreground mb-2">Run History</h2>
+          <SectionTitle size="sm" className="mb-2">Run History</SectionTitle>
           <div className="grid grid-cols-2 gap-4">
             <Card variant="soft">
               <p className="text-3xl font-semibold">{runCount}</p>
@@ -148,7 +146,7 @@ export function BackgroundTaskDetail({
         {/* Next Run */}
         {nextRunAt && schedule.type !== "once" && (
           <section>
-            <h2 className="text-base font-medium text-muted-foreground mb-2">Next Scheduled Run</h2>
+            <SectionTitle size="sm" className="mb-2">Next Scheduled Run</SectionTitle>
             <Card variant="soft">
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-muted-foreground" />
@@ -161,7 +159,7 @@ export function BackgroundTaskDetail({
         {/* Last Error */}
         {lastError && (
           <section>
-            <h2 className="text-base font-medium text-destructive mb-2">Last Error</h2>
+            <SectionTitle size="sm" tone="destructive" className="mb-2">Last Error</SectionTitle>
             <Card tone="danger">
               <div className="flex items-start gap-2">
                 <AlertCircle className="size-4 text-destructive mt-0.5 shrink-0" />

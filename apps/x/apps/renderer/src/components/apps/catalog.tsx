@@ -298,7 +298,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
           onClear={() => void search('')}
           placeholder="Search the catalog…"
         />
-        <Button type="button" variant="outline" size="lg" title="Install from URL"
+        <Button type="button" variant="outline" size="lg" tooltip="Install from URL"
           onClick={() => setUrlDialog(true)}>
           <Link2 /> From URL
         </Button>
@@ -340,7 +340,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
                   <Button type="button" variant="ghost" size="xs" pill
                     aria-pressed={Boolean(starred[r.repo])}
-                    title={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
+                    tooltip={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
                     onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}>
                     <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current text-warning' : ''}`} />
                     {stars[r.repo] ?? '—'}
@@ -352,7 +352,7 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 <div className="ma-footer">
                   <span className="ma-lastrun">{r.repo}</span>
                   {installedFolder ? (
-                    <Button type="button" variant="ghost" title="Installed — open it"
+                    <Button type="button" variant="ghost" tooltip="Installed — open it"
                       onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}>
                       <BadgeCheck className="text-success" /> Open
                     </Button>

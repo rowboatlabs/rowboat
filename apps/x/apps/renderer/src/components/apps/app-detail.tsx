@@ -260,7 +260,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                   <IconButton
                     label="Run now"
                     type="button"
-                    title="Run now"
+                    tooltip="Run now"
                     onClick={() => void runAgent(a.slug)}
                   >
                     <Play className="size-3.5" />

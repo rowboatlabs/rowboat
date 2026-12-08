@@ -1,8 +1,9 @@
 import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
-import { CalendarClock, Loader2, X } from 'lucide-react'
+import { CalendarClock, X } from 'lucide-react'
 import { inlineTask } from '@x/shared'
 import { IconButton } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso)
@@ -51,7 +52,7 @@ function TaskBlockView({ node, deleteNode }: { node: { attrs: Record<string, unk
           <span className="task-block-instruction"><span className="task-block-prefix">@rowboat</span> {instruction}</span>
           {processing && (
             <span className="task-block-schedule">
-              <Loader2 size={12} className="animate-spin" />
+              <Spinner size="xs" />
               processing…
             </span>
           )}

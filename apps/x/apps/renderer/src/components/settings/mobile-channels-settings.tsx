@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import type { z } from "zod"
-import { Coffee, Loader2, Smartphone } from "lucide-react"
+import { Coffee, Smartphone } from "lucide-react"
 import { TelegramIcon, WhatsAppIcon } from "@/components/onboarding/provider-icons"
 import { Button } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
@@ -10,6 +10,7 @@ import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
 import { toast } from "@/components/kit/toast"
 import type { ChannelsConfig, ChannelsStatus } from "@x/shared/src/channels.js"
+import { Spinner } from '@/components/kit/page'
 
 type Config = z.infer<typeof ChannelsConfig>
 type Status = z.infer<typeof ChannelsStatus>
@@ -82,7 +83,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
   if (!config) {
     return (
       <div className="flex items-center justify-center py-8 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
+        <Spinner size="md" />
       </div>
     )
   }

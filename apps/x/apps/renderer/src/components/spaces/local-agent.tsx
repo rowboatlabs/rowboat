@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { CheckCircle2, Download, Folder, Laptop, Loader2, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Download, Folder, Laptop, TriangleAlert } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -8,6 +8,7 @@ import { kindInfo } from '@/lib/agent-kinds'
 import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/code-mode-provisioning'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // Local agents (Harbor spec §4 Agent members, 2026-10-28): the owner's own
 // Claude Code or Codex, run by this computer as a Spaces agent. Main holds
@@ -169,7 +170,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
             className="flex min-w-0 items-center gap-3"
         >
             <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-                {engine.installing || !status ? <Loader2 className="size-4 animate-spin" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
+                {engine.installing || !status ? <Spinner size="md" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-foreground">{title}</div>
@@ -303,7 +304,7 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
     return (
         <section aria-label="This computer" className="flex min-w-0 flex-col gap-3">
             <div>
-                <h3 className="flex items-center gap-1.5 text-base font-semibold text-foreground"><Laptop className="size-4" /> On {mine ? 'your' : `${ownerName}’s`} computer</h3>
+                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><Laptop className="size-4" /> On {mine ? 'your' : `${ownerName}’s`} computer</SectionTitle>
                 <p role="status" className={cn('mt-0.5 text-sm leading-snug', here?.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
                     {mine && !here && LOCAL_RUNTIME ? 'Not running on this computer. Run it here to have it answer from this one.' : statusLine(here, mine ? 'your' : `${ownerName}’s`)}
                 </p>
@@ -321,7 +322,7 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
                     {here.status === 'error' && (
                         <div>
                             <Button size="sm" disabled={busy} onClick={() => void run(() => window.ipc.invoke('spaces:connectLocalAgent', { orgId, agentId: agent.id, cwd: here.cwd, policy: here.policy }), `${agent.displayName} runs on this computer again`)}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />} Reconnect
+                                {busy && <Spinner size="sm" />} Reconnect
                             </Button>
                         </div>
                     )}
@@ -351,7 +352,7 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
                                 }, `${agent.displayName} runs on this computer now`)
                             }
                         >
-                            {(busy || engine.installing) && <Loader2 className="size-3.5 animate-spin" />}
+                            {(busy || engine.installing) && <Spinner size="sm" />}
                             {engine.status && !engine.status.installed ? `Enable ${engine.label} and run it here` : 'Run on this computer'}
                         </Button>
                         <p className="mt-1 text-xs text-muted-foreground">Any other computer running it stops: one computer answers for it.</p>

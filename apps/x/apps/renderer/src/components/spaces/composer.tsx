@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Loader2, LoaderIcon, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
+import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -38,6 +38,7 @@ import { draftStorageKey, readComposerPicks, writeComposerPicks } from '@/lib/sp
 import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -971,10 +972,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 onClick={() => void stopRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
                                 label="Stop recording"
-                                title="Stop — the text lands in the box to review (↵)"
+                                tooltip="Stop — the text lands in the box to review (↵)"
                             >
                                 {finalizing === 'insert' ? (
-                                    <LoaderIcon className="size-4 animate-spin" />
+                                    <Spinner size="md" />
                                 ) : (
                                     <Square className="size-3 fill-current" />
                                 )}
@@ -985,10 +986,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 onClick={() => void sendRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
                                 label="Stop and send"
-                                title="Send it straight away (⌘↵)"
+                                tooltip="Send it straight away (⌘↵)"
                             >
                                 {finalizing === 'send' ? (
-                                    <LoaderIcon className="size-4 animate-spin" />
+                                    <Spinner size="md" />
                                 ) : (
                                     <ArrowUp className="size-4" />
                                 )}
@@ -1105,7 +1106,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 >
                                     <span title={a.status === 'error' ? a.error : `${a.name} · ${formatBytes(a.size)}`}>
                                         {a.status === 'uploading' ? (
-                                            <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+                                            <Spinner size="xs" className="shrink-0 text-muted-foreground" />
                                         ) : refs && a.hash && isImageMime(a.mime) ? (
                                             <img src={blobAppUrl({ orgId: refs.orgId, spaceId: refs.spaceId }, a.hash, { thumb: 64 })} alt="" className="size-5 shrink-0 rounded-xs object-cover" />
                                         ) : (
@@ -1229,7 +1230,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     pill
                                     onClick={autoRoute.onToggle}
                                     aria-pressed={autoRoute.mode !== 'off'}
-                                    title={autoRoute.mode !== 'off'
+                                    tooltip={autoRoute.mode !== 'off'
                                         ? 'Auto on: Jev decides at send time whether this is a new message or a reply to an open thread. Click to turn off'
                                         : 'Auto: let Jev decide whether this is a new message or a reply to an open thread'}
                                 >
@@ -1243,7 +1244,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         size="sm"
                                         pill
                                         onClick={() => autoRoute.onModeChange(autoRoute.mode === 'preview' ? 'post' : 'preview')}
-                                        title={autoRoute.mode === 'preview'
+                                        tooltip={autoRoute.mode === 'preview'
                                             ? 'Preview: a reply opens its thread with the text staged for you to send. Click to post replies straight away'
                                             : 'Post: a reply is sent to its thread straight away. Click to preview replies in the thread first'}
                                     >
@@ -1265,7 +1266,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     size="sm"
                                     pill
                                     onClick={() => setPermissionMode((m) => (m === 'auto' ? 'manual' : 'auto'))}
-                                    title={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
+                                    tooltip={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
                                 >
                                     <ShieldCheck className="size-3.5 shrink-0" />
                                     <span>{permissionMode === 'auto' ? 'Auto' : 'Manual'}</span>
@@ -1282,7 +1283,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         pill
                                         onClick={() => setCodeMode((m) => (m ? null : 'claude'))}
                                         aria-pressed={!!codeMode}
-                                        title={codeMode ? 'Terminal on (Claude Code) — click to turn off' : 'Let it use the terminal / code tools'}
+                                        tooltip={codeMode ? 'Terminal on (Claude Code) — click to turn off' : 'Let it use the terminal / code tools'}
                                     >
                                         <Terminal className="size-4 shrink-0" />
                                         {codeMode && <span className="ml-1.5 text-sm font-medium">Terminal</span>}
@@ -1297,7 +1298,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <IconButton
                                         size="lg"
                                         label="Send later"
-                                        title="Send later"
+                                        tooltip="Send later"
                                         disabled={busy || uploading}
                                     >
                                         <Clock />
@@ -1317,7 +1318,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 size="lg"
                                 onClick={startRecording}
                                 label="Voice input"
-                                title="Voice input"
+                                tooltip="Voice input"
                             >
                                 <Mic />
                             </IconButton>
@@ -1329,9 +1330,9 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             onClick={() => void send()}
                             disabled={!canSend}
                             label="Send"
-                            title={uploading ? 'Waiting for uploads…' : 'Send (↵ · Shift+↵ for a new line)'}
+                            tooltip={uploading ? 'Waiting for uploads…' : 'Send (↵ · Shift+↵ for a new line)'}
                         >
-                            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+                            {busy ? <Spinner size="sm" /> : <ArrowUp className="size-3.5" />}
                         </IconButton>
                     </div>
                 </div>

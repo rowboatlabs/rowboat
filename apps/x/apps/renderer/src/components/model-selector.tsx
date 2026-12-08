@@ -474,7 +474,7 @@ export function ModelSelector({
             size="xs"
             pill
             aria-pressed={shownEffort === option.value}
-            title={option.hint}
+            tooltip={option.hint}
             onClick={() => onChange({
               provider: lockedModel.provider,
               model: lockedModel.model,
@@ -661,7 +661,7 @@ export function ModelSelector({
               <Button
                 variant="outline"
                 size="lg"
-                title={triggerTitle}
+                tooltip={triggerTitle}
                 className="w-full justify-between"
               >
                 <span className="flex min-w-0 items-center gap-2">
@@ -684,7 +684,7 @@ export function ModelSelector({
                 variant="ghost"
                 size="sm"
                 pill
-                title={triggerTitle}
+                tooltip={triggerTitle}
                 className="min-w-0"
               >
                 {/* Name in foreground vs muted effort — same hierarchy as the

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FileText, Folder, Loader2, Play, RefreshCw, Square } from 'lucide-react'
+import { FileText, Folder, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, RowButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -10,6 +10,7 @@ import { ConfirmButton, Empty, FormCard, Row, RowAction, Rows, ScreenHeader, Sub
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/kit/search-field'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 // Managing a managed agent's VM from its page (2026-10-27, Harbor spec §8
 // Maritime, the management area). The owner has no login on the platform,
@@ -42,7 +43,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
     const awake = machine?.status === 'active' || machine?.status === 'running'
     const button = (action: spaces.HostingPowerAction, label: string) => (
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act(action)}>
-            {busy === action ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {busy === action ? <Spinner size="sm" /> : null}
             {label}
         </Button>
     )
@@ -135,7 +136,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                 <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
                     <Button size="sm" disabled={!changed || !diskOk || busy} onClick={() => void apply()}>
-                        {busy && <Loader2 className="size-3.5 animate-spin" />}
+                        {busy && <Spinner size="sm" />}
                         Apply and restart
                     </Button>
                 </div>
@@ -208,7 +209,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                 note="Variables on the VM. A secret is kept by Maritime and never shown again. A change applies after Reload environment, or a restart."
                 action={
                     <Button size="sm" variant="outline" disabled={reloading} onClick={() => void reload()}>
-                        {reloading && <Loader2 className="size-3.5 animate-spin" />}
+                        {reloading && <Spinner size="sm" />}
                         Reload environment
                     </Button>
                 }
@@ -221,7 +222,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                         <Checkbox checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
                     </label>
                     <Button type="submit" size="sm" disabled={!valid || busy}>
-                        {busy && <Loader2 className="size-3.5 animate-spin" />}
+                        {busy && <Spinner size="sm" />}
                         {replacing ? 'Replace variable' : 'Add variable'}
                     </Button>
                 </div>
@@ -229,7 +230,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             {env === null ? (
                 <Empty>Loading…</Empty>
             ) : env.length === 0 ? (
-                <Empty>No environment variables.</Empty>
+                <EmptyState title="No environment variables" />
             ) : (
                 <Rows label="Environment variables">
                     {env.map((v) => (
@@ -317,7 +318,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                     </Button>
                 ) : (
                     <Button type="submit" disabled={!command.trim() || busy}>
-                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3" />} Run
+                        {busy ? <Spinner size="sm" /> : <Play className="size-3" />} Run
                     </Button>
                 )}
             </form>
@@ -404,7 +405,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             {logs === null ? (
                 <Empty>Loading…</Empty>
             ) : logs.length === 0 ? (
-                <Empty>No log lines.</Empty>
+                <EmptyState title="No log lines" />
             ) : (
                 // Exception (kit/card): the machine's log lines, a code block.
                 <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
@@ -642,7 +643,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
                 {skills === null ? (
                     <Empty>Loading…</Empty>
                 ) : skills.length === 0 ? (
-                    <Empty>No skills on the VM.</Empty>
+                    <EmptyState title="No skills on the VM" />
                 ) : (
                     <Rows label="Installed skills">
                         {skills.map((s) => (
@@ -734,7 +735,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
             {triggers === null ? (
                 <Empty>Loading…</Empty>
             ) : triggers.length === 0 ? (
-                <Empty>No automations yet.</Empty>
+                <EmptyState title="No automations yet." />
             ) : (
                 <Rows label="Automations">
                     {triggers.map((t) => (

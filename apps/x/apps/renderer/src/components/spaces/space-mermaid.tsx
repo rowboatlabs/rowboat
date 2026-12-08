@@ -63,10 +63,10 @@ export function SpaceMermaid({ source }: { source: string }) {
     return (
         <div className="group/mermaid relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
             <Card variant="toolbar" size="none" className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 p-0.5 opacity-0 transition-opacity group-hover/mermaid:opacity-100 focus-within:opacity-100">
-                <IconButton type="button" size="sm" onClick={copy} title="Copy Mermaid source" label="Copy Mermaid source">
+                <IconButton type="button" size="sm" onClick={copy} tooltip="Copy Mermaid source" label="Copy Mermaid source">
                     {copied ? <Check /> : <Copy />}
                 </IconButton>
-                <IconButton type="button" size="sm" onClick={() => setExpanded(true)} title="Expand" label="Expand diagram">
+                <IconButton type="button" size="sm" onClick={() => setExpanded(true)} tooltip="Expand" label="Expand diagram">
                     <Maximize2 />
                 </IconButton>
             </Card>
@@ -185,11 +185,11 @@ function ExpandedDiagram({ source }: { source: string }) {
             <div className="flex items-center gap-1 pr-8">
                 <DialogTitle className="mr-auto text-base font-medium text-muted-foreground">Diagram</DialogTitle>
                 <span className="mr-2 text-sm text-muted-foreground">Scroll to zoom · drag to move</span>
-                <IconButton type="button" label="Zoom out" title="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus /></IconButton>
-                <Button type="button" variant="ghost" size="sm" className="min-w-14 tabular-nums" title="Fit to window" onClick={() => setView(null)}>
+                <IconButton type="button" label="Zoom out" tooltip="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus /></IconButton>
+                <Button type="button" variant="ghost" size="sm" className="min-w-14 tabular-nums" tooltip="Fit to window" onClick={() => setView(null)}>
                     {view === null ? 'Fit' : `${Math.round(view.s * 100)}%`}
                 </Button>
-                <IconButton type="button" label="Zoom in" title="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus /></IconButton>
+                <IconButton type="button" label="Zoom in" tooltip="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus /></IconButton>
             </div>
             <div
                 ref={boxRef}

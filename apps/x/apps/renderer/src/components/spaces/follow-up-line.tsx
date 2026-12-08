@@ -42,7 +42,7 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
                             label={`Send to people only, not ${agentName}`}
                             size="xs"
                             onClick={() => onPeopleOnly(true)}
-                            title="Send to people only"
+                            tooltip="Send to people only"
                         >
                             <X />
                         </IconButton>

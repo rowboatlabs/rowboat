@@ -1295,7 +1295,7 @@ export function GeneralStream({
                 {onClose && (
                     <IconButton
                         size="sm"
-                        title="Close the chat — the file takes the width"
+                        tooltip="Close the chat — the file takes the width"
                         label="Close chat"
                         onClick={onClose}
                     >
@@ -1488,7 +1488,7 @@ export function GeneralStream({
                                     <IconButton
                                         size="xs"
                                         label={`Send to people only, not ${followUp.displayName}`}
-                                        title="Send to people only"
+                                        tooltip="Send to people only"
                                         onClick={() => setPeopleOnly(true)}
                                     >
                                         <X />

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { Segmented } from '@/components/kit/segmented'
 import { Card } from '@/components/kit/card'
+import { EmptyState, SectionTitle } from '@/components/kit/page'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
@@ -387,12 +388,15 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                         onBlur={(e) => (e.currentTarget.dataset.cancel ? setRenaming(false) : commitRename(e.currentTarget.value))}
                     />
                 ) : (
-                    <h3
-                        className={cn('min-w-0 flex-1 truncate font-semibold', board ? 'text-base' : 'text-lg', index === 0 && 'text-muted-foreground')}
+                    <SectionTitle
+                        as="h3"
+                        size={board ? 'sm' : 'md'}
+                        tone={index === 0 ? 'muted' : 'default'}
+                        className="flex-1 truncate"
                         onDoubleClick={() => writable && index > 0 && setRenaming(true)}
                     >
                         {index === 0 ? 'No section' : section.title}
-                    </h3>
+                    </SectionTitle>
                 )}
                 <span className="text-sm text-muted-foreground">{items.filter((i) => i.done).length}/{items.length}</span>
                 {writable && index > 0 && (
@@ -452,8 +456,9 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     </div>
                 ))}
                 {drop?.section === index && drop.index === items.length && line}
-                {/* Exception (kit/card): an empty board column's dashed placeholder, where its cards will be. */}
-                {items.length === 0 && !adding && <p className={cn('px-2 py-1.5 text-sm text-muted-foreground', board && 'rounded-md border border-dashed border-border py-4 text-center')}>No items yet</p>}
+                {items.length === 0 && !adding && (board
+                    ? <EmptyState title="No items yet" align="center" />
+                    : <p className="px-2 py-1.5 text-sm text-muted-foreground">No items yet</p>)}
             </div>
             {writable && (adding ? (
                 <Input
@@ -632,7 +637,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             size="sm"
                             aria-expanded={open}
                             label={open ? 'Hide details' : 'Show details'}
-                            title={open ? 'Hide details' : 'Show details'}
+                            tooltip={open ? 'Hide details' : 'Show details'}
                             onClick={() => setOpen(!open)}
                         >
                             <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
@@ -864,7 +869,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                         type="button"
                         variant="ghost"
                         size="sm"
-                        title={assignee ? `Assigned to ${name}` : 'Assign'}
+                        tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
                         aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
                         className="-mx-1.5"
                     >
@@ -875,7 +880,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                     <IconButton
                         type="button"
                         size="sm"
-                        title={assignee ? `Assigned to ${name}` : 'Assign'}
+                        tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
                         label={assignee ? `Assigned to ${name}` : 'Assign'}
                         className={cn(!assignee && 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100 data-[state=open]:opacity-100')}
                     >

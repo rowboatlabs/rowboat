@@ -2,7 +2,8 @@ import { mergeAttributes } from '@tiptap/react'
 import { Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
-import { Loader2, ImageIcon } from 'lucide-react'
+import { ImageIcon } from 'lucide-react'
+import { Spinner } from '@/components/kit/page'
 
 // Component for the upload placeholder
 function ImageUploadPlaceholder({ node }: { node: { attrs: { progress?: number } } }) {
@@ -14,7 +15,7 @@ function ImageUploadPlaceholder({ node }: { node: { attrs: { progress?: number }
       <div className="flex flex-col items-center justify-center gap-2 p-8 border-2 border-dashed border-border rounded-lg bg-muted/30">
         {progress < 100 ? (
           <>
-            <Loader2 className="size-8 animate-spin text-muted-foreground" />
+            <Spinner size="2xl" className="text-muted-foreground" />
             <span className="text-base text-muted-foreground">
               Uploading image...
             </span>

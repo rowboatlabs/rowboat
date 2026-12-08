@@ -35,7 +35,7 @@ function ExpandButton() {
             style={noDrag}
             onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => {})}
             label={label}
-            title={label}
+            tooltip={label}
         >
             {wide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-3.5" />}
         </IconButton>
@@ -72,7 +72,7 @@ export function KindPill({ kind, n, onChange, className }: { kind: 'pr' | 'issue
             pill
             onClick={() => onChange(other)}
             aria-label={`Task ${n} kind: ${kind === 'pr' ? 'PR' : 'Issue'}`}
-            title={`Switch to ${other === 'pr' ? 'a PR' : 'an issue'}`}
+            tooltip={`Switch to ${other === 'pr' ? 'a PR' : 'an issue'}`}
             className={className}
         >
             {kind === 'pr' ? 'PR' : 'Issue'}

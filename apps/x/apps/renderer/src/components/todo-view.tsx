@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Bot, Check, ChevronDown, FileText, ListPlus, Loader2, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bot, Check, ChevronDown, FileText, ListPlus, MessageCircle, Plus, RotateCcw, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { toast } from '@/components/kit/toast'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
@@ -8,6 +8,7 @@ import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
+import { PageHeader, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -198,7 +199,7 @@ function BubbleText({ text, onOpenNote }: { text: string; onOpenNote: (path: str
               key={j}
               variant="outline"
               size="xs"
-              title={p}
+              tooltip={p}
               onClick={() => onOpenNote(p)}
             >
               <FileText /> {p.split('/').pop()}
@@ -240,7 +241,7 @@ function ReceiptRow({ item, onOpenNote, onRetry, onOpenThread }: {
               key={i}
               variant="inherit"
               onClick={onOpenThread}
-              title="Answer in the thread"
+              tooltip="Answer in the thread"
               className="flex items-baseline gap-1.5 text-left text-sm"
             >
               <span className="select-none text-muted-foreground/50">↳</span>
@@ -615,14 +616,14 @@ function ItemRow({ item, isRunning, needsApproval = null, commentOpen, sessionId
                 size="xs"
                 onClick={(e) => { e.stopPropagation(); if (sessionId) onOpenInChat(sessionId) }}
                 className="ml-2"
-                title={needsApproval}
+                tooltip={needsApproval}
               >
                 <Bot /> approve in chat
               </Button>
             )}
             {isRunning && !needsApproval && (
               <span className={`${CHIP} ml-2 animate-pulse bg-selected text-primary`}>
-                <Loader2 className="size-3 animate-spin" /> working…
+                <Spinner size="xs" /> working…
               </span>
             )}
             {isRunning && onStop && (
@@ -1424,11 +1425,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
         <div className="mx-auto flex min-h-full max-w-[720px] flex-col gap-5">
 
           {/* Header — Notion page anatomy: the title stands alone. */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-4xl font-bold leading-tight tracking-[-0.02em]">Todos</h1>
-            </div>
-            <div className="flex shrink-0 items-center gap-2 pt-1.5">
+          <PageHeader title="Todos" actions={<>
               {suggestions.length > 0 && (
                 <IconTip label="Suggestions waiting for your accept — jump to them">
                   <Button
@@ -1452,7 +1449,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                       onClick={() => void runPlannerNow()}
                       disabled={suggesting}
                     >
-                      {suggesting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles />}
+                      {suggesting ? <Spinner size="sm" /> : <Sparkles />}
                       Suggest
                     </Button>
                   </IconTip>
@@ -1508,8 +1505,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                   Clear done
                 </Button>
               )}
-            </div>
-          </div>
+          </>} />
 
           {/* The list */}
           <div className={`transition-opacity duration-200 ${spotSession ? 'opacity-60' : ''}`}>

@@ -9,16 +9,13 @@ import { Input } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
-import {
-  Play, Square, Loader2, Sparkles,
-  AlertCircle, Plus, X, Check, Pencil, RadioIcon, Repeat, Clock, Zap,
-  ChevronDown, ChevronRight,
-} from 'lucide-react'
+import { Play, Square, Sparkles, AlertCircle, Plus, X, Check, Pencil, RadioIcon, Repeat, Clock, Zap, ChevronDown, ChevronRight } from 'lucide-react'
 import { LiveNoteSchema, type LiveNote, type Triggers } from '@x/shared/dist/live-note.js'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { useAgentRunTranscript } from '@/hooks/use-agent-run-transcript'
 import { TurnConversation } from '@/components/turn-conversation'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 export type OpenLiveNotePanelDetail = {
   filePath: string
@@ -342,7 +339,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
 
       {loading && (
         <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-          <Loader2 className="size-3 animate-spin" /> Loading…
+          <Spinner size="xs" /> Loading…
         </div>
       )}
 
@@ -417,7 +414,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
                 Cancel
               </Button>
               <Button size="sm" onClick={handleSave} disabled={saving || !isDirty}>
-                {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                {saving ? <Spinner size="xs" /> : <Check className="size-3" />}
                 Save
               </Button>
             </div>
@@ -426,7 +423,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
               {isRunning ? (
                 <>
                   <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
-                    <Loader2 className="size-3 animate-spin" />
+                    <Spinner size="xs" />
                     Running
                   </span>
                   <span className="ml-auto" />
@@ -449,7 +446,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
                   </Button>
                   {isDirty && tab === 'details' && (
                     <Button variant="outline" size="sm" onClick={handleSave} disabled={saving}>
-                      {saving ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                      {saving ? <Spinner size="xs" /> : <Check className="size-3" />}
                       Save
                     </Button>
                   )}
@@ -619,7 +616,7 @@ function DetailsTab({
                       Cancel
                     </Button>
                     <Button variant="destructive" size="sm" onClick={onDelete} disabled={saving}>
-                      {saving ? <Loader2 className="size-3 animate-spin" /> : null}
+                      {saving ? <Spinner size="xs" /> : null}
                       Convert
                     </Button>
                   </div>
@@ -668,10 +665,10 @@ function LastRunTab({ live }: { live: LiveNote }) {
 
   if (!runId) {
     return (
-      <div className="flex flex-1 items-center justify-center px-6 py-12 text-center">
-        <p className="text-sm text-muted-foreground max-w-[240px]">
-          No run yet. Click <span className="font-medium text-foreground">Run now</span> below to see the agent's full transcript here.
-        </p>
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState align="center" title="No run yet">
+          Click <span className="font-medium text-foreground">Run now</span> below to see the agent's full transcript here.
+        </EmptyState>
       </div>
     )
   }
@@ -716,7 +713,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
         </div>
         {loadingRun && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> Loading…
+            <Spinner size="xs" /> Loading…
           </div>
         )}
         {fetchError && !loadingRun && (

@@ -79,8 +79,8 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
       }}>
       {grip}
       <div className="absolute inset-y-0 right-1 flex items-center" onPointerDown={(event) => event.stopPropagation()}>
-        <IconButton type="button" label="Minimize chat" title="Minimize" onClick={onMinimize} size="xs" className="cursor-default"><Minus className="size-3.5" /></IconButton>
-        <IconButton type="button" label="Close chat" title="Close — conversation stays in history" onClick={onClose} size="xs" className="cursor-default"><X className="size-3.5" /></IconButton>
+        <IconButton type="button" label="Minimize chat" tooltip="Minimize" onClick={onMinimize} size="xs" className="cursor-default"><Minus className="size-3.5" /></IconButton>
+        <IconButton type="button" label="Close chat" tooltip="Close — conversation stays in history" onClick={onClose} size="xs" className="cursor-default"><X className="size-3.5" /></IconButton>
       </div>
     </div>
     {handles.map(([direction, className]) => <div key={direction}

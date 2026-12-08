@@ -25,6 +25,7 @@ import {
 import { Input } from '@/components/kit/input'
 import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
+import { EmptyState, PageHeader } from '@/components/kit/page'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
@@ -176,27 +177,31 @@ export function KnowledgeView({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 flex items-start justify-between gap-4 px-[30px] pt-[34px] pb-5">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-[650] tracking-[-0.02em] text-foreground">Brain</h1>
-          <p className="mt-1 text-base text-muted-foreground">
-            {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
-            {folders.length === 1 ? 'folder' : 'folders'}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Segmented
-            label="View"
-            value={mode}
-            onChange={onModeChange}
-            options={[
-              { value: 'graph', label: 'Graph', icon: Network },
-              { value: 'basis', label: 'Base', icon: Table2 },
-              { value: 'files', label: 'Files', icon: FileText },
-            ]}
-          />
-          <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
-        </div>
+      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
+        <PageHeader
+          title="Brain"
+          description={
+            <>
+              {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
+              {folders.length === 1 ? 'folder' : 'folders'}
+            </>
+          }
+          actions={
+            <>
+              <Segmented
+                label="View"
+                value={mode}
+                onChange={onModeChange}
+                options={[
+                  { value: 'graph', label: 'Graph', icon: Network },
+                  { value: 'basis', label: 'Base', icon: Table2 },
+                  { value: 'files', label: 'Files', icon: FileText },
+                ]}
+              />
+              <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
+            </>
+          }
+        />
       </div>
 
       {mode === 'graph' ? (
@@ -230,7 +235,7 @@ export function KnowledgeView({
             <>
               <SectionHeader label={`Folders · ${folders.length}`} />
               {folders.length === 0 ? (
-                <EmptyState text="No folders yet." />
+                <EmptyState title="No folders yet" />
               ) : (
                 <div className="overflow-hidden rounded-xl border border-border">
                   {folders.map((node, i) => (
@@ -353,15 +358,6 @@ function SectionHeader({ label, aside }: { label: string; aside?: string }) {
         {label}
       </span>
       {aside && <span className="text-sm text-muted-foreground">{aside}</span>}
-    </div>
-  )
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    // Exception (kit/card): an empty slot, dashed where the folders and notes would be; it groups nothing.
-    <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
-      {text}
     </div>
   )
 }
@@ -520,7 +516,7 @@ function FolderDetail({
 
       <SectionHeader label={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} />
       {items.length === 0 ? (
-        <EmptyState text="This folder is empty." />
+        <EmptyState title="This folder is empty" />
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
           {items.map((node, i) => (

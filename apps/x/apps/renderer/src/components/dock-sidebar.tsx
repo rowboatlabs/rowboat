@@ -1971,7 +1971,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             size="xs"
             onClick={() => void signInAgain()}
             disabled={signingIn}
-            title={`Session expired — ${org.authError}`}
+            tooltip={`Session expired — ${org.authError}`}
           >
             {signingIn ? 'Signing in…' : 'Sign in again'}
           </Button>
@@ -1981,7 +1981,7 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
             variant="outline"
             size="xs"
             onClick={onChanged}
-            title={org.error}
+            tooltip={org.error}
           >
             Retry
           </Button>

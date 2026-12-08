@@ -80,7 +80,7 @@ function Caret({ agentId, inline = false, onDone, picks }: CaretProps & { picks:
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 {inline ? (
-                    <IconButton label={`${name}'s options`} size="xs" title={summary} data-changed={changed || undefined}>
+                    <IconButton label={`${name}'s options`} size="xs" tooltip={summary} data-changed={changed || undefined}>
                         {changed && <span className="composer-mention-dot pointer-events-none" aria-hidden />}
                         <ChevronDown className="pointer-events-none size-3" aria-hidden />
                     </IconButton>

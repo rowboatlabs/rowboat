@@ -1,20 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  AlertCircle,
-  CheckCircle2,
-  Circle,
-  CircleDot,
-  Eye,
-  FileText,
-  Loader,
-  Pencil,
-  Search,
-  ShieldQuestion,
-  Sparkles,
-  Terminal,
-  Trash2,
-  Wrench,
-} from 'lucide-react'
+import { AlertCircle, CheckCircle2, Circle, CircleDot, Eye, FileText, Pencil, Search, ShieldQuestion, Sparkles, Terminal, Trash2, Wrench } from 'lucide-react'
 import type { CodeRunEvent, PermissionAsk, PermissionDecision } from '@x/shared/src/code-mode.js'
 import { cn } from '@/lib/utils'
 import { Button, TextButton } from '@/components/kit/button'
@@ -25,6 +10,7 @@ import { Tool, ToolContent, ToolHeader } from '@/components/ai-elements/tool'
 import { getToolErrorText, toToolState, type ToolCall } from '@/lib/chat-conversation'
 import { clearCodeRunBuffer, useCodeRunFeed } from '@/lib/code-run-feed'
 import { useCodeDiffOpener } from '@/contexts/code-diff-context'
+import { Spinner } from '@/components/kit/page'
 
 // ── Timeline reduction ──────────────────────────────────────────────
 // The raw ACP stream is a flat list of events; collapse it into ordered rows,
@@ -159,7 +145,7 @@ export function CodingRunTimeline({
             <div key={row.id} className="flex flex-col gap-1">
               <div className="flex items-center gap-2 text-base">
                 {running ? (
-                  <Loader className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                  <Spinner size="sm" className="shrink-0 text-muted-foreground" />
                 ) : failed ? (
                   <AlertCircle className="size-3.5 shrink-0 text-destructive" />
                 ) : (
@@ -178,7 +164,7 @@ export function CodingRunTimeline({
                         variant="muted"
                         onClick={() => onOpenDiff(d)}
                         className="truncate"
-                        title={d}
+                        tooltip={d}
                       >
                         {basename(d)}
                       </TextButton>

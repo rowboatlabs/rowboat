@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
+import { Ban, Check, Clock, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
@@ -11,6 +11,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { argumentText, toolRunStalled } from '@/lib/spaces-connections'
+import { Spinner } from '@/components/kit/page'
 
 // An agent's approval card (spec §8 part 4, 2026-10-01): what it asks to do,
 // why, and one button per choice it offers. Any person who can see the card
@@ -67,7 +68,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
         <>
             {allows.map((choice, i) => (
                 <Button key={choice} size="sm" variant={i === 0 ? 'default' : 'outline'} disabled={busy !== null || !orgId} onClick={() => void decide(choice)}>
-                    {busy === choice && <Loader2 className="size-3.5 animate-spin" />}
+                    {busy === choice && <Spinner size="sm" />}
                     {LABELS[choice]}
                 </Button>
             ))}
@@ -115,7 +116,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             className="min-w-48 flex-1"
                         />
                         <Button size="sm" variant="destructive-ghost" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
-                            {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}
+                            {busy === 'deny' && <Spinner size="sm" />}
                             Deny
                         </Button>
                         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDenying(false)}>Cancel</Button>
@@ -179,7 +180,7 @@ function SetUpButton({ orgId, approval, disabled }: { orgId: string; approval: s
 function ActionOutcome({ approval, action, memberNames }: { approval: spaces.Approval; action: AgentAction; memberNames: Map<string, string> }) {
     const name = action.kind === 'create_agent' ? action.displayName : memberNames.get(action.agentId) ?? 'the agent'
     const verb = action.kind === 'create_agent' ? (spaces.ownerSetsUp(action) ? 'add' : 'create') : 'delete'
-    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Working on it…</p>
+    if (!approval.appliedAt) return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Spinner size="sm" />Working on it…</p>
     if (approval.outcome?.error) return <p className="mt-1.5 text-sm text-destructive">Could not {verb} {name}: {approval.outcome.error}</p>
     if (action.kind === 'delete_agent') return <p className="mt-1.5 text-sm text-muted-foreground">Deleted {name}.</p>
     return <p className="mt-1.5 text-sm text-muted-foreground">{spaces.ownerSetsUp(action) ? `Added ${name} to this space.` : `Created ${name}. It’s getting ready and joins this space.`}</p>
@@ -225,7 +226,7 @@ function ToolOutcome({ approval, action }: { approval: spaces.Approval; action: 
     // No outcome yet: allowed, and Harbor is running it, unless that was so long ago that Harbor has given up on it.
     if (!approval.outcome) {
         if (toolRunStalled(approval)) return <p className="mt-1.5 text-sm text-destructive">It was allowed but did not run.</p>
-        return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Running…</p>
+        return <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><Spinner size="sm" />Running…</p>
     }
     if (approval.outcome.error) return <p className="mt-1.5 text-sm text-destructive">{action.appName} refused it: {approval.outcome.error}</p>
     return <p className="mt-1.5 text-sm text-muted-foreground">Ran on {action.connectionName}.</p>

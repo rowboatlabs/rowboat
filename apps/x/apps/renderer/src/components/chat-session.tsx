@@ -394,7 +394,7 @@ export function ChatSessionComposer({
                 variant="muted"
                 onClick={() => onPullQueued?.(entry.queueId)}
                 className="min-w-0 flex-1 truncate"
-                title="Queued — click to edit"
+                tooltip="Queued — click to edit"
               >
                 {queuedMessageText(entry.message) || 'Attachment'}
               </TextButton>

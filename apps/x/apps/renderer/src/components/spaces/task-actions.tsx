@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -8,6 +8,7 @@ import { MemberPicker } from '@/components/spaces/task-pickers'
 import { memberLabel } from '@/lib/spaces-direct'
 import { changeTask, reopenedStatus, type TaskChange } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The changes to a task that need words (2026-12-01, "pods, org charts and
 // tasks"; harbor spec §7 Tasks). Harbor will not block a task without the
@@ -113,7 +114,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kind === 'cancel' ? 'Keep task' : 'Cancel'}</Button>
                         <Button type="submit" size="sm" variant={kind === 'cancel' ? 'destructive' : 'default'} disabled={!ready}>
-                            {busy && <Loader2 className="size-3.5 animate-spin" />}{copy.confirm}
+                            {busy && <Spinner size="sm" />}{copy.confirm}
                         </Button>
                     </DialogFooter>
                 </form>

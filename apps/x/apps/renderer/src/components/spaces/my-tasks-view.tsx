@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ListTodo, Loader2 } from 'lucide-react'
+import { ListTodo } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
@@ -13,6 +13,7 @@ import { Badge } from '@/components/kit/badge'
 import { memberLabel } from '@/lib/spaces-direct'
 import { tasksBySpace, useMyTasks } from '@/lib/spaces-my-tasks'
 import { useTaskRefs } from '@/lib/spaces-tasks'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 /**
  * Your tasks across the server (2026-12-01, "pods, org charts and tasks";
@@ -45,7 +46,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
     return (
         <SpacesPage label="My tasks" title="My tasks" count={tasks.length}
             subtitle="The tasks you have, and the ones waiting for your review, in every space you are in.">
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
             {loaded && tasks.length === 0 && (
                 <SpacesEmpty icon={<ListTodo />} title="Nothing is waiting on you">
                     Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.
@@ -58,10 +59,10 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                             const name = spaceNames.get(group.spaceId) ?? 'A space'
                             return (
                                 <section key={group.spaceId} aria-label={name} className="mb-6">
-                                    <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-sm font-semibold">
+                                    <SectionTitle size="sm" className="mx-1 mb-1.5 flex items-baseline gap-2">
                                         <TextButton variant="inherit" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</TextButton>
                                         <span className="font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
-                                    </h2>
+                                    </SectionTitle>
                                     <ul className="rounded-xl border border-border bg-background">
                                         {group.tasks.map((task: spaces.Task) => (
                                             <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.spaceId, task.id)}

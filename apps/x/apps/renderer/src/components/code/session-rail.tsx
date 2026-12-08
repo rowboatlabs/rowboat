@@ -425,7 +425,7 @@ export function SessionRail({
                       className="opacity-0 transition-opacity group-hover:opacity-100"
                       onClick={() => onNewSession(project.id)}
                       label="New thread"
-                      title="New thread"
+                      tooltip="New thread"
                     >
                       <Plus />
                     </IconButton>

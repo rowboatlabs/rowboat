@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, Loader2, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
 import { ConnectIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
 import { ChoiceRow, ChoiceTag, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
@@ -24,6 +24,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Agents (Harbor spec §4 Agent members, 2026-09-29): add an agent you own,
 // connect whatever runs it, rotate and revoke keys. A key's secret is shown
@@ -678,22 +679,18 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading agents…</div>
+                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading agents…</div>
                             ) : activeAgents.length === 0 ? (
-                                <div className="flex flex-col items-center gap-2 py-8 text-center">
-                                    <Bot className="size-6 text-muted-foreground" />
-                                    <div className="text-base font-medium">{isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}</div>
-                                    <div className="max-w-xs text-sm text-muted-foreground">
-                                        {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
-                                        Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
-                                    </div>
-                                </div>
+                                <EmptyState align="center" icon={<Bot />} title={isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}>
+                                    {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
+                                    Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
+                                </EmptyState>
                             ) : (
                                 <div className="flex flex-col gap-3">
                                     {([['Agents', activeAgents.filter((a) => !isBot(a.agent.agentKind))], ['Bots', activeAgents.filter((a) => isBot(a.agent.agentKind))]] as const).map(([heading, group]) =>
                                         group.length === 0 ? null : (
                                             <section key={heading} aria-label={heading}>
-                                                <h3 className="mb-1 text-xs font-medium text-muted-foreground">{heading}</h3>
+                                                <SectionTitle as="h3" size="label" className="mb-1">{heading}</SectionTitle>
                                                 <ul className="-mx-2 flex flex-col">
                                                     {group.map(({ agent, keys, credential, hosting }) => {
                                                         const mine = agent.ownerId === org.memberId
@@ -896,7 +893,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </Button>
                             )}
                             <Button type="submit" size="sm" disabled={!createReady || busy}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                                {busy && <Spinner size="sm" />}
                                 Create agent
                             </Button>
                         </Footer>
@@ -906,7 +903,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'ready' &&
                     (() => {
                         const listing = agents?.find((a) => a.agent.id === screen.agentId)
-                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading…</div></Body>
+                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading…</div></Body>
                         const state = readiness(listing.hosting, screen.funding, pendingKey)
                         const agentName = listing.agent.displayName
                         return (
@@ -1047,7 +1044,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!ready || busy}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                                {busy && <Spinner size="sm" />}
                                 {addingBot ? 'Add bot' : setup.local && localEngine.status && !localEngine.status.installed ? `Enable ${localEngine.label} and add` : 'Add agent'}
                             </Button>
                         </Footer>
@@ -1178,7 +1175,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </Button>
                             )}
                             <Button type="submit" size="sm" disabled={!createReady || busy}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                                {busy && <Spinner size="sm" />}
                                 Create agent
                             </Button>
                         </Footer>

@@ -64,14 +64,14 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
         <span className="flex-1 truncate text-base font-medium">{title}</span>
         <IconButton
           label="Reload"
-          title="Reload"
+          tooltip="Reload"
           onClick={() => setReloadNonce((n) => n + 1)}
         >
           <RotateCw />
         </IconButton>
         <IconButton
           label="Open in browser"
-          title="Open in browser"
+          tooltip="Open in browser"
           onClick={() => window.open(app.origin, '_blank')}
         >
           <ExternalLink />
@@ -80,7 +80,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
           app.publish ? (
             <Button
               variant="ghost"
-              title={`Published as ${app.publish.repo} — view details`}
+              tooltip={`Published as ${app.publish.repo} — view details`}
               onClick={() => setShowDetail(true)}
             >
               <BadgeCheck className="text-success" /> Published
@@ -88,7 +88,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
           ) : (
             <Button
               variant="ghost"
-              title="Publish this app"
+              tooltip="Publish this app"
               onClick={() => setShowPublish(true)}
             >
               <UploadCloud /> Publish
@@ -97,7 +97,7 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
         )}
         <IconButton
           label="App details"
-          title="App details"
+          tooltip="App details"
           aria-pressed={showDetail}
           onClick={() => setShowDetail((v) => !v)}
         >

@@ -1,8 +1,9 @@
-import { Loader2, CheckCircle2 } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
 import { motion } from "motion/react"
 import { Button } from "@/components/kit/button"
 import type { OnboardingState } from "../use-onboarding-state"
 import { useCompletionSpace } from "./completion-space"
+import { Spinner } from '@/components/kit/page'
 
 interface WelcomeStepProps {
   state: OnboardingState
@@ -27,6 +28,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         transition={{ delay: 0.2 }}
         className="flex items-center gap-4 mb-4"
       >
+        {/* Exception (kit/page): onboarding's welcome is a hero title; its text-4xl size is the design. */}
         <h1 className="text-4xl font-bold tracking-tight">
           Welcome to Rowboat
         </h1>
@@ -71,7 +73,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
               aria-label="Continue"
               className="w-full"
             >
-              {space.loading || space.busy ? <Loader2 className="size-5 animate-spin" /> : "Continue"}
+              {space.loading || space.busy ? <Spinner size="lg" /> : "Continue"}
             </Button>
           </>
         ) : (
@@ -83,7 +85,7 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
               aria-label="Sign in with Rowboat"
               className="w-full"
             >
-              {loading || rowboatState.isConnecting ? <Loader2 className="size-5 animate-spin" /> : "Sign in with Rowboat"}
+              {loading || rowboatState.isConnecting ? <Spinner size="lg" /> : "Sign in with Rowboat"}
             </Button>
             {rowboatState.isConnecting && (
               <p role="status" className="text-sm text-muted-foreground">Complete sign in in your browser, then return here.</p>
