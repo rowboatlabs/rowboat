@@ -844,6 +844,8 @@ describe('the space\'s browser asking someone to sign in (2026-12-07)', () => {
   beforeAll(async () => {
     const created = (await admin().post(base(), { app: 'rowboat_browser', name: 'Browser', actingMode: 'direct' })).body as { connection: SpaceConnection; authorizeUrl: string };
     expect(created.authorizeUrl).toBe(`https://live.test/browser/${created.connection.id}`);
+    // A browser is connected for agents to drive, so it starts open to them, changing without asking (2026-12-08).
+    expect(created.connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: false });
     browserId = created.connection.id;
     backend.authorise([...backend.accounts].find(([, a]) => a.ref === browserId)![0]);
     await admin().post(`${base()}/${browserId}`, { agentAccess: 'read', actingMode: 'direct' });

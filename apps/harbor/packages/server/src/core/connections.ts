@@ -275,8 +275,9 @@ export class Connections {
         filter: true,
         paused: false,
         // Off until an admin says otherwise: connecting an app for its updates must not open its account to every agent in the space (2026-12-01).
-        agentAccess: 'off',
-        askBeforeChanges: true,
+        // The space's browser is the exception (2026-12-08, Arjun: "make the default be the full access"): it is connected only for agents
+        // to drive, and a browser task is many small changes, so it starts able to change without asking. An admin can still narrow it.
+        ...(app.slug === BROWSER_APP ? { agentAccess: 'write' as const, askBeforeChanges: false } : { agentAccess: 'off' as const, askBeforeChanges: true }),
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
