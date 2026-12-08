@@ -12,7 +12,7 @@ import { Input } from '@/components/kit/input'
 import { type SpaceSelection } from '@/components/spaces-view'
 import { openSelfDirect, useSpaceFeed, useSpaceNames, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { threadRows } from '@/components/spaces/space-threads-view'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
@@ -557,7 +557,7 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     return <div className="spaces-thread-tree">
         {shown.map((row) => {
             // Topic, then session, then first line: the title bar's order (2026-12-08, "topic names in sidebar" in rowboat).
-            const label = resolveMentions(row.topic?.title ?? row.root?.session?.title ?? (row.root ? threadLabelOf(row.root.body) : 'Thread'), names, spaceNames)
+            const label = resolveMentions(threadTitleOf(row.topic, row.root), names, spaceNames)
             const badge = threadBadge(orgId, spaceId, row.rootMessageId, false)
             const on = row.rootMessageId === selectedThreadId
             return <RowButton key={row.rootMessageId} title={label} data-active={on || undefined} aria-current={on ? 'page' : undefined}

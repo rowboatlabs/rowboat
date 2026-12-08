@@ -21,7 +21,7 @@ import {
 } from '@/hooks/use-space-chat'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
-import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf } from '@/lib/spaces-conventions'
+import { applyReaction, dayKey, formatDayLabel, isContinuation, threadLabelOf, threadTitleOf } from '@/lib/spaces-conventions'
 import { requestJump } from '@/lib/spaces-jump'
 import { cn } from '@/lib/utils'
 import { useStreamView } from '@/lib/spaces-stream-view'
@@ -247,11 +247,11 @@ export function GeneralStream({
         setReplyingTo(null)
         dismissImplicit()
     }
-    /** What a reply quotes: the discussion's title, else the root's first line, with its author when known. */
+    /** What a reply quotes: the thread's name (threadTitleOf), with its author when known. */
     const quoteFor = (rootMessageId: string): { author?: string; label: string } => {
         const topic = stream.topicsByRoot.get(rootMessageId)
         const root = stream.messages.find((m) => m.id === rootMessageId) ?? stream.threadRoots.get(rootMessageId)
-        const label = topic ? topic.title : root ? (root.deletedAt ? 'a deleted message' : threadLabelOf(root.body)) : 'an earlier message'
+        const label = topic ? topic.title : root ? (root.deletedAt ? 'a deleted message' : threadTitleOf(null, root)) : 'an earlier message'
         const author = root ? memberNames.get(root.author.memberId) : undefined
         return { ...(author ? { author } : {}), label: resolveMentions(label, memberNames, spaceNames) }
     }

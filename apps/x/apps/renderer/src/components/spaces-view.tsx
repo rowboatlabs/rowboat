@@ -61,7 +61,7 @@ import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcut'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
-import { artifactsForThread, threadLabelOf } from '@/lib/spaces-conventions'
+import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/lib/toast'
@@ -1021,8 +1021,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // root's first line, else a generic label.
     const crumbRootId = selection.kind === 'file' ? selection.fromThreadRootId ?? null : null
     const crumbTopic = crumbRootId ? feed.topics.find((t) => t.rootMessageId === crumbRootId) : undefined
-    const crumbRoot = crumbRootId ? stream.messages.find((m) => m.id === crumbRootId) : undefined
-    const crumbLabelRaw = crumbTopic?.title ?? (crumbRoot ? threadLabelOf(crumbRoot.body) : crumbRootId ? 'Back to thread' : null)
+    const crumbRoot = crumbRootId ? stream.messages.find((m) => m.id === crumbRootId) ?? stream.threadRoots.get(crumbRootId) : undefined
+    const crumbLabelRaw = crumbTopic || crumbRoot ? threadTitleOf(crumbTopic, crumbRoot) : crumbRootId ? 'Back to thread' : null
     const crumbLabel = crumbLabelRaw === null ? null : resolveMentions(crumbLabelRaw, memberNames, spaceNames)
 
     // Files picked (rail Upload button) or dropped on the tree, awaiting the
