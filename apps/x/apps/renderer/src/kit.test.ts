@@ -299,6 +299,37 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // Overlays from the kit (2026-12-08, "standardised components" in rowboat):
+    // a dialog is the kit's Dialog (Escape, focus kept inside, a dialog to a
+    // screen reader), and a menu or a picker the kit's DropdownMenu or Command
+    // (the arrow keys). One built by hand that has to stay (a menu that must
+    // not take focus from an editor, a combobox under a field) says why in an
+    // "Exception" comment above it.
+    it('draws dialogs, menus and pickers from the kit', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/<([a-zA-Z]\w*)\b/g)) {
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    const cls = ownClassName(attrs)
+                    if (/\bfixed\b/.test(cls) && /\binset-0\b/.test(cls) && /\bbg-scrim\b/.test(cls) && !excused(line)) {
+                        out.push(`${file}:${line}  a modal built by hand (use Dialog from @/components/kit/dialog)`)
+                    } else if (/(?:^|\s)role=["']?(?:menu|listbox)["']/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a ${/role=["']?menu/.test(attrs) ? 'menu' : 'list to pick from'} built by hand (use DropdownMenu or Command from @/components/kit)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()

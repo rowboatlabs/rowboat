@@ -215,6 +215,7 @@ function FontPicker({ value, deckFonts, disabled, disabledReason, onChange }: Fo
 
       {pos !== null &&
         createPortal(
+          // Exception (kit/menu): it must not take focus, or the text box loses the selection it formats.
           <Card
             ref={menuRef}
             role="listbox"
@@ -419,6 +420,7 @@ function InsertMenu({ onInsert }: { onInsert: (choice: InsertChoice) => void }) 
 
       {pos !== null &&
         createPortal(
+          // Exception (kit/menu): it must not take focus, or the text box loses the selection it formats.
           <Card
             ref={menuRef}
             role="menu"

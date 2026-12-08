@@ -16,9 +16,7 @@ import { chartOf, memberMap, position, sampleChart, team } from '@/lib/spaces-ch
 import { task } from './task-fixtures.test-util'
 
 // A button's hint is the kit's tooltip (2026-12-08): it shows on focus, as it does on hover.
-// Radix places it with a ResizeObserver, which jsdom does not have.
 async function hintOf(button: HTMLElement) {
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
     act(() => button.focus())
     return (await screen.findAllByRole('tooltip'))[0]!.textContent
 }

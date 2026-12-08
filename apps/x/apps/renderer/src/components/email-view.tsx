@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
 import { SearchField } from '@/components/kit/search-field'
-import { Spinner } from '@/components/kit/page'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -1053,6 +1053,7 @@ function RecipientField({
             size="none"
             className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain p-2"
           >
+            {/* Exception (kit/command): a combobox under the To field; the field keeps focus and drives it with the arrow keys. */}
             <ul role="listbox" ref={listRef}>
               {suggestions.map((c, idx) => {
                 return (
@@ -3830,9 +3831,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               </section>
             </div>
           ) : (
-            <div className="gmail-empty-state">
-              {draftsLoading ? 'Loading drafts…' : 'No drafts yet.'}
-            </div>
+            draftsLoading
+              ? <div className="gmail-empty-state">Loading drafts…</div>
+              : <div className="gmail-empty-state"><EmptyState align="center" icon={<SquarePen />} title="No drafts yet" /></div>
           )
         ) : error && !hasAny ? (
           <div className="gmail-empty-state">Could not load mail: {error}</div>
@@ -3950,22 +3951,27 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             )}
           </div>
         ) : needsEmailConnect || needsEmailReconnect ? (
-          <div className="gmail-empty-state flex flex-col items-center gap-3 py-16 text-center">
-            <Mail size={28} className="opacity-50" />
-            <p>
+          <div className="gmail-empty-state">
+            <EmptyState
+              align="center"
+              icon={<Mail />}
+              title={needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
+              action={
+                <Button variant="outline" onClick={() => setSettingsOpen(true)}>
+                  <Mail />
+                  {needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
+                </Button>
+              }
+            >
               {needsEmailReconnect
                 ? 'Reconnect your email to enable sync and actions.'
                 : 'Connect your email to see your inbox here.'}
-            </p>
-            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
-              <Mail size={15} />
-              {needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
-            </Button>
+            </EmptyState>
           </div>
         ) : (
-          <div className="gmail-empty-state">
-            {initialLoading ? 'Loading email threads…' : 'No email threads in your inbox cache yet.'}
-          </div>
+          initialLoading
+            ? <div className="gmail-empty-state">Loading email threads…</div>
+            : <div className="gmail-empty-state"><EmptyState align="center" icon={<Mail />} title="No email threads yet">Your inbox cache is empty.</EmptyState></div>
         )}
       </div>
       {composeOpen && <ComposeBox mode="new" onClose={closeCompose} />}

@@ -1545,7 +1545,8 @@ export function DockSidebar({
       )}
 
       {/* App switcher overlay (⌥/⌃ + Tab or `): a compact dark pill — same
-          icon scale as the rail, with only the selected item's name below. */}
+          icon scale as the rail, with only the selected item's name below.
+          Exception (kit/dialog): a switcher held open by the keys, not a dialog; a focus trap would take the keys it reads. */}
       {switcherOpen && (
         <div data-slot="dock-overlay" data-state="open" className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/20">
           <div className="flex flex-col items-center gap-2">
