@@ -52,16 +52,16 @@ export function SignedOut() {
                 <h1 className="mt-5 text-2xl font-semibold tracking-tight">Sign in to Rowboat</h1>
                 <div className="mt-6 flex flex-col gap-2">
                     {PROVIDERS.map((p) => (
-                        <Button key={p.id} variant="outline" className="w-full gap-2" onClick={() => signIn(p.id)} disabled={busy !== null}>
+                        <Button key={p.id} variant="outline" className="w-full" onClick={() => signIn(p.id)} disabled={busy !== null}>
                             {p.icon}
                             {busy === p.id ? 'Redirecting…' : `Continue with ${p.label}`}
                         </Button>
                     ))}
                 </div>
                 <p className="mt-4 text-sm text-muted-foreground">New here? Continuing creates your account.</p>
-                <button type="button" className="mt-4 text-sm text-muted-foreground hover:underline" onClick={() => openServerDialog({ kind: 'join' })}>
+                <Button type="button" variant="ghost" size="sm" className="mt-4" onClick={() => openServerDialog({ kind: 'join' })}>
                     Have an invite link?
-                </button>
+                </Button>
             </div>
         </main>
     )

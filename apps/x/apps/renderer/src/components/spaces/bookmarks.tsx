@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, Loader2, Pin, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNames } from '@/hooks/use-spaces'
@@ -37,10 +37,9 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
 }) {
     return (
         <div className="group/bm relative">
-            <button
-                type="button"
+            <RowButton
                 onClick={onOpen}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent/60"
+                className="flex items-start gap-2 px-2 py-1.5"
             >
                 <MemberAvatar id={authorId} name={authorName} size="sm" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
@@ -51,16 +50,16 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
                     </span>
                     <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
                 </span>
-            </button>
+            </RowButton>
             {onRemove && (
-                <button
-                    type="button"
-                    aria-label="Remove from saved"
+                <IconButton
+                    label="Remove from saved"
+                    size="xs"
                     onClick={onRemove}
-                    className="absolute right-1.5 top-1.5 hidden rounded-xs p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/bm:block"
+                    className="absolute right-1.5 top-1.5 hidden group-hover/bm:inline-flex"
                 >
-                    <XIcon className="size-3" />
-                </button>
+                    <XIcon />
+                </IconButton>
             )}
         </div>
     )
@@ -121,18 +120,17 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
 
             <div className="flex items-center gap-1 px-1 pb-1.5 pt-0.5">
                 {(['pinned', 'saved'] as const).map((t) => (
-                    <button
+                    <Button
                         key={t}
-                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-pressed={tab === t}
                         onClick={() => setTab(t)}
-                        className={cn(
-                            'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-sm capitalize',
-                            tab === t ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-                        )}
+                        className="capitalize"
                     >
-                        {t === 'pinned' ? <Pin className="size-3" /> : <Bookmark className="size-3" />}
+                        {t === 'pinned' ? <Pin /> : <Bookmark />}
                         {t}
-                    </button>
+                    </Button>
                 ))}
                 <span className="flex-1" />
                 {loading && tab === 'pinned' ? (

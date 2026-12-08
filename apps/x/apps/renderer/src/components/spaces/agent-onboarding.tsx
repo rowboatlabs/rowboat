@@ -4,6 +4,7 @@ import type { spaces } from '@x/shared'
 import { ChatGptSignIn } from '@/components/spaces/agent-sign-in'
 import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import { cn } from '@/lib/utils'
+import { RowButton, TextButton } from '@/components/kit/button'
 
 // The simple way to add an agent (2026-12-05, Arjun: "the user doesn't need to
 // know about Hermes"). Create a new agent asks what it is for and what it runs
@@ -42,12 +43,12 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
     const radio = selected !== undefined
     return (
         <div className={cn('rounded-lg border transition-colors', selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50')}>
-            <button
+            <RowButton
                 type="button"
                 {...(radio ? { role: 'radio', 'aria-checked': selected } : {})}
                 aria-label={title}
                 onClick={onClick}
-                className="group flex w-full items-center gap-3.5 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="group flex items-center gap-3.5 px-4 py-3"
             >
                 <span className="flex size-7 shrink-0 items-center justify-center text-foreground/80">{icon}</span>
                 <span className="min-w-0 flex-1">
@@ -64,7 +65,7 @@ export function ChoiceRow({ icon, title, tag, note, selected, onClick, children 
                 ) : (
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
                 )}
-            </button>
+            </RowButton>
             {selected && children && <div className="flex flex-col gap-1.5 px-4 pb-3 pl-[3.625rem]">{children}</div>}
         </div>
     )
@@ -118,9 +119,9 @@ export function GettingReady({ orgId, agent, hosting, funding, pendingKey, space
 
     const where = spaceNames.length === 0 ? '' : spaceNames.length <= 2 ? ` in ${spaceNames.map((n) => `#${n}`).join(' and ')}` : ` in ${spaceNames.length} spaces`
     const pageLink = (label: string) => (
-        <button type="button" onClick={onOpenPage} className="underline underline-offset-2 hover:text-foreground">
+        <TextButton type="button" variant="inherit" onClick={onOpenPage}>
             {label}
-        </button>
+        </TextButton>
     )
 
     if (keyError) {

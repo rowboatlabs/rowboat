@@ -2,6 +2,7 @@ import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { X, GitBranch } from 'lucide-react'
 import { MermaidRenderer } from '@/components/mermaid-renderer'
+import { IconButton } from '@/components/kit/button'
 
 function MermaidBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const source = (node.attrs.data as string) || ''
@@ -9,13 +10,15 @@ function MermaidBlockView({ node, deleteNode }: { node: { attrs: Record<string, 
   return (
     <NodeViewWrapper className="mermaid-block-wrapper" data-type="mermaid-block">
       <div className="mermaid-block-card">
-        <button
+        <IconButton
+          variant="destructive-ghost"
+          size="sm"
           className="mermaid-block-delete"
           onClick={deleteNode}
-          aria-label="Delete mermaid block"
+          label="Delete mermaid block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {source ? (
           <MermaidRenderer source={source} />
         ) : (

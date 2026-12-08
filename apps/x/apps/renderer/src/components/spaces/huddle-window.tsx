@@ -5,7 +5,7 @@ import '@/styles/huddle.css'
 import { AnimatePresence } from 'motion/react'
 import { AudioLines, ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Toaster } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
@@ -234,20 +234,21 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             {agents.length > 1 && (
                                 <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
                                     {agents.map((a) => (
-                                        <button
+                                        <RowButton
                                             key={a.id}
                                             type="button"
                                             role="radio"
                                             aria-checked={a.id === agent.id}
                                             onClick={() => setAgentId(a.id)}
+                                            selected={a.id === agent.id}
                                             className={cn(
-                                                'flex h-11 items-center gap-2 rounded-full pl-2 pr-4 text-base transition-colors',
-                                                a.id === agent.id ? 'bg-[var(--huddle-pill)] font-medium' : 'text-muted-foreground hover:text-foreground',
+                                                'flex h-11 w-auto items-center gap-2 pl-2 pr-4 text-base',
+                                                a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
                                             <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
                                             {a.name}
-                                        </button>
+                                        </RowButton>
                                     ))}
                                 </div>
                             )}
@@ -276,7 +277,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                 </label>
                             </div>
                         )}
-                        <Button className={cn('rounded-full font-semibold tracking-[-0.01em] transition-transform active:scale-[0.98]', wide ? 'h-14 w-[300px] text-lg' : 'h-[52px] w-full max-w-[344px] text-lg')} onClick={() => {
+                        <Button size="xl" pill className={wide ? 'w-[300px]' : 'w-full max-w-[344px]'} onClick={() => {
                             callAtRef.current = Date.now()
                             setStep('call')
                         }} disabled={!canStart}>

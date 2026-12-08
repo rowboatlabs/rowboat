@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 
 import { SettingsDialog } from '@/components/settings-dialog'
 import { cn } from '@/lib/utils'
+import { TextButton } from '@/components/kit/button'
 
 type ToolkitPreview = { slug: string; logo: string; name: string; description: string }
 
@@ -113,17 +114,14 @@ export function ToolConnectionsCard({ className, compact = false }: { className?
                   onInvalid={removeToolkitPreview}
                 />
               ))}
-              <button
-                type="button"
+              <TextButton
+                variant="link"
                 onClick={() => setConnectionsSettingsOpen(true)}
-                className={cn(
-                  'ml-1 flex h-5 shrink-0 items-center gap-1 rounded-md px-1 font-medium text-primary hover:underline',
-                  compact ? 'text-sm' : 'text-sm',
-                )}
+                className="ml-1 inline-flex shrink-0 items-center gap-1 text-sm font-medium"
               >
                 Connections
                 <ArrowRight className="size-3" />
-              </button>
+              </TextButton>
             </div>
           </div>
         </div>

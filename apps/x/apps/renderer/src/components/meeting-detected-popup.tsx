@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { Button, IconButton } from '@/components/kit/button'
 
 // How long the popup stays up before dismissing itself. The countdown (and
 // its progress line) pauses while the pointer is over the popup — main only
@@ -125,13 +126,16 @@ export function MeetingDetectedPopup() {
       onMouseLeave={() => { hoveredRef.current = false }}
     >
       {/* Close — top-left corner, revealed on hover */}
-      <button
+      <IconButton
+        variant="overlay"
+        size="xs"
+        round
         onClick={() => act('dismiss')}
-        className="absolute left-1 top-1 z-10 flex size-5 items-center justify-center rounded-full bg-secondary border border-input text-foreground shadow-md hover:bg-secondary/80 opacity-0 group-hover:opacity-100 transition-opacity"
-        aria-label="Dismiss"
+        className="absolute left-1 top-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
+        label="Dismiss"
       >
-        <X className="size-3" strokeWidth={2.5} />
-      </button>
+        <X strokeWidth={2.5} />
+      </IconButton>
 
       <div className="flex-1 min-w-0 transition-[padding] group-hover:pl-6">
         <div className="text-base font-semibold text-foreground leading-tight truncate">
@@ -141,15 +145,16 @@ export function MeetingDetectedPopup() {
           {payload?.message ?? ''}
         </div>
       </div>
-      <button
+      <Button
+        variant="secondary"
         onClick={() => act('take-notes')}
-        className="flex h-8.5 shrink-0 items-center gap-1.5 rounded-lg bg-secondary border border-border pl-1.5 pr-2.5 hover:bg-secondary/80 transition-colors"
+        className="shrink-0"
       >
         <span className="flex size-6 items-center justify-center">
           <img src={SAIL_ICON} alt="" className="size-4.5 invert" />
         </span>
         <span className="text-sm font-semibold text-foreground">Take notes</span>
-      </button>
+      </Button>
 
       {/* Time-left line: drains toward dismissal, frozen while hovered */}
       <div

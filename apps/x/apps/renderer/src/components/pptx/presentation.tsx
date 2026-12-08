@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import type { Slide } from '@x/shared/dist/pptx/types.js'
 import { SlideThumbnail } from './canvas'
 
@@ -27,18 +28,17 @@ function ControlButton({
   children: ReactNode
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
+    <IconButton
+      label={label}
       title={label}
+      round
       disabled={disabled}
       // Keep focus on the overlay so the arrow keys keep working.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className="inline-flex size-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-selected disabled:pointer-events-none disabled:opacity-30"
     >
       {children}
-    </button>
+    </IconButton>
   )
 }
 

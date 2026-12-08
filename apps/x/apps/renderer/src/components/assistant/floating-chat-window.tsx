@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { GripHorizontal, Minus, X } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import { fitWindow, type FloatingChat, type WindowSize } from '@/lib/assistant-layout'
 
 /** Pegged to the bottom, so a window grows from its left edge and from the
@@ -78,8 +79,8 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
       }}>
       {grip}
       <div className="absolute inset-y-0 right-1 flex items-center" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" aria-label="Minimize chat" title="Minimize" onClick={onMinimize} className="flex h-full w-6 cursor-default items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Minus className="size-3.5" /></button>
-        <button type="button" aria-label="Close chat" title="Close — conversation stays in history" onClick={onClose} className="flex h-full w-6 cursor-default items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+        <IconButton type="button" label="Minimize chat" title="Minimize" onClick={onMinimize} size="xs" className="cursor-default"><Minus className="size-3.5" /></IconButton>
+        <IconButton type="button" label="Close chat" title="Close — conversation stays in history" onClick={onClose} size="xs" className="cursor-default"><X className="size-3.5" /></IconButton>
       </div>
     </div>
     {handles.map(([direction, className]) => <div key={direction}

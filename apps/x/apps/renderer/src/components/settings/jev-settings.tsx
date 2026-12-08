@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { CheckCircle2, Loader2 } from "lucide-react"
 import { toast } from "@/components/kit/toast"
-import { Button } from "@/components/kit/button"
+import { Button, TextButton } from "@/components/kit/button"
 import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
 import { TYPESAFE_CONFIG_EVENT, setTagSuggestionsEnabled, useTagSuggestionsEnabled } from "@/lib/spaces-auto-route"
@@ -91,20 +91,20 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
             <CheckCircle2 className="size-4" />
             API key configured
           </div>
-          <button
-            type="button"
+          <TextButton
+            variant="muted"
             onClick={() => setEditing(true)}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm"
           >
             Change
-          </button>
-          <button
-            type="button"
+          </TextButton>
+          <TextButton
+            variant="muted"
             onClick={() => void remove()}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm"
           >
             Remove
-          </button>
+          </TextButton>
         </div>
       ) : (
         <div className="flex gap-2">

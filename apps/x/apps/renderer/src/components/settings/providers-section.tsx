@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "@/components/kit/toast"
 import * as analytics from "@/lib/analytics"
 import { ArrowLeft, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react"
-import { Button } from "@/components/kit/button"
+import { Button, Pressable } from "@/components/kit/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/kit/dialog"
 import { Input } from "@/components/kit/input"
 import { Switch } from "@/components/kit/switch"
@@ -452,7 +452,8 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
             </p>
             <div className="grid grid-cols-2 gap-2">
               {chooseEntries.map((e) => (
-                <button
+                // Exception (kit/button): a card in a two-column picker grid, its border is the card's design.
+                <Pressable
                   key={e.id}
                   type="button"
                   onClick={e.onChoose}
@@ -463,7 +464,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
                     <span className="text-base font-medium">{e.name}</span>
                   </div>
                   <div className="text-sm text-muted-foreground mt-0.5">{e.tagline}</div>
-                </button>
+                </Pressable>
               ))}
             </div>
           </div>
@@ -471,14 +472,15 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "creds" && credsMeta && (
           <div className="space-y-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setStep({ kind: "choose" })}
-              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft />
               All providers
-            </button>
+            </Button>
             {credsMeta.needsKey && (
               <div className="space-y-1.5">
                 <span className="text-sm text-muted-foreground">
@@ -742,7 +744,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
                     ? "Sign out of your Rowboat account."
                     : `Remove ${card.name} and its models from Rowboat.`}
                 </span>
-                <Button variant="outline" size="sm" className="text-destructive" onClick={() => setConfirmDisconnect(true)}>
+                <Button variant="destructive-ghost" size="sm" onClick={() => setConfirmDisconnect(true)}>
                   Disconnect
                 </Button>
               </div>

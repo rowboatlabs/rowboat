@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { X, RotateCcw, Play, UploadCloud, ArrowUpCircle, Trash2 } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { PublishDialog } from '@/components/apps/publish-dialog'
+import { Button, IconButton } from '@/components/kit/button'
+import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
 
@@ -149,9 +151,9 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
     <div className="flex h-full flex-col overflow-hidden">
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
         <span className="flex-1 truncate text-base font-semibold">{manifest?.name ?? folder}</span>
-        <button type="button" onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-          <X className="size-4" />
-        </button>
+        <IconButton label="Close" type="button" onClick={onClose}>
+          <X />
+        </IconButton>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
@@ -212,36 +214,31 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
               )}
               <div className="flex flex-wrap gap-2 pt-1">
                 {app.kind === 'installed' && app.install?.repo && (
-                  <button type="button" disabled={busyAction !== null}
-                    onClick={() => void (updateInfo?.updateAvailable ? doUpdate() : checkForUpdate())}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <ArrowUpCircle className="size-3.5" />
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null}
+                    onClick={() => void (updateInfo?.updateAvailable ? doUpdate() : checkForUpdate())}>
+                    <ArrowUpCircle />
                     {busyAction === 'check' || busyAction === 'update' ? 'Working…'
                       : updateInfo?.updateAvailable ? `Update to v${updateInfo.latest}` : 'Check for update'}
-                  </button>
+                  </Button>
                 )}
                 {rollback && (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doRollback()}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <RotateCcw className="size-3.5" /> Roll back
-                  </button>
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doRollback()}>
+                    <RotateCcw /> Roll back
+                  </Button>
                 )}
                 {app.kind === 'local' && (
-                  <button type="button" disabled={busyAction !== null} onClick={() => setShowPublish(true)}
-                    className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-sm font-medium hover:bg-accent disabled:opacity-50">
-                    <UploadCloud className="size-3.5" /> {app.publish ? 'Publish update' : 'Publish'}
-                  </button>
+                  <Button variant="outline" size="sm" type="button" disabled={busyAction !== null} onClick={() => setShowPublish(true)}>
+                    <UploadCloud /> {app.publish ? 'Publish update' : 'Publish'}
+                  </Button>
                 )}
                 {app.kind === 'installed' ? (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doUninstall()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
-                    <Trash2 className="size-3.5" /> Uninstall
-                  </button>
+                  <Button variant="destructive-ghost" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doUninstall()}>
+                    <Trash2 /> Uninstall
+                  </Button>
                 ) : (
-                  <button type="button" disabled={busyAction !== null} onClick={() => void doDelete()}
-                    className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
-                    <Trash2 className="size-3.5" /> Delete
-                  </button>
+                  <Button variant="destructive-ghost" size="sm" type="button" disabled={busyAction !== null} onClick={() => void doDelete()}>
+                    <Trash2 /> Delete
+                  </Button>
                 )}
               </div>
             </section>
@@ -258,23 +255,19 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
                       {a.lastRunError ? `Failed: ${a.lastRunError}` : a.lastRunAt ? `Last run ${new Date(a.lastRunAt).toLocaleString()}` : 'Never run'}
                     </div>
                   </div>
-                  <button
+                  <IconButton
+                    label="Run now"
                     type="button"
                     title="Run now"
                     onClick={() => void runAgent(a.slug)}
-                    className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     <Play className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={a.active}
-                    onClick={() => void toggleAgent(a.slug, !a.active)}
-                    className={`relative h-5 w-9 rounded-full transition ${a.active ? 'bg-primary' : 'bg-muted'}`}
-                  >
-                    <span className={`absolute top-0.5 size-4 rounded-full bg-background shadow-sm transition-all ${a.active ? 'left-[18px]' : 'left-0.5'}`} />
-                  </button>
+                  </IconButton>
+                  <Switch
+                    aria-label={`${a.name} active`}
+                    checked={a.active}
+                    onCheckedChange={(on) => void toggleAgent(a.slug, on)}
+                  />
                 </div>
               ))}
             </section>

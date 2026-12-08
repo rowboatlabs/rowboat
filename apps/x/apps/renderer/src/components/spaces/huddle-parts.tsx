@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Maximize2, Minimize2 } from 'lucide-react'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { cn } from '@/lib/utils'
+import { Button, IconButton } from '@/components/kit/button'
 
 // The huddle window's shared pieces (2026-11-25, the user: "clean, minimal
 // animations … make it look professional"; redrawn 2026-12-01 from the
@@ -27,16 +28,17 @@ function ExpandButton() {
     const wide = useHuddleWide()
     const label = wide ? 'Exit full view' : 'Full view'
     return (
-        <button
+        <IconButton
             type="button"
+            size="xl"
+            round
             style={noDrag}
             onClick={() => void window.ipc.invoke('huddle:setExpanded', { expanded: !wide }).catch(() => {})}
-            aria-label={label}
+            label={label}
             title={label}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
             {wide ? <Minimize2 className="size-4" /> : <Maximize2 className="size-3.5" />}
-        </button>
+        </IconButton>
     )
 }
 
@@ -63,15 +65,18 @@ export function HuddleStatus({ children, id, className }: { children: ReactNode;
 export function KindPill({ kind, n, onChange, className }: { kind: 'pr' | 'issue'; n: number; onChange: (kind: 'pr' | 'issue') => void; className?: string }) {
     const other = kind === 'pr' ? 'issue' : 'pr'
     return (
-        <button
+        <Button
             type="button"
+            variant="secondary"
+            size="sm"
+            pill
             onClick={() => onChange(other)}
             aria-label={`Task ${n} kind: ${kind === 'pr' ? 'PR' : 'Issue'}`}
             title={`Switch to ${other === 'pr' ? 'a PR' : 'an issue'}`}
-            className={cn('h-[26px] shrink-0 rounded-full bg-[var(--huddle-pill)] px-2.5 text-sm transition-opacity hover:opacity-75 active:scale-95', className)}
+            className={className}
         >
             {kind === 'pr' ? 'PR' : 'Issue'}
-        </button>
+        </Button>
     )
 }
 

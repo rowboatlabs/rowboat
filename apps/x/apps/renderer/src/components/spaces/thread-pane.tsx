@@ -7,12 +7,11 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { cn } from '@/lib/utils'
 import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -1104,11 +1103,11 @@ export function ThreadPane({
                     thread it is as a pill. */}
                 {showBack && (
                     <>
-                        <button type="button" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
-                            className="flex min-w-0 max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-base text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+                        <Button type="button" variant="ghost" size="sm" onClick={onBack} title={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
+                            className="min-w-0 max-w-[12rem] shrink-0">
                             {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
                             <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
-                        </button>
+                        </Button>
                         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
                     </>
                 )}
@@ -1139,16 +1138,18 @@ export function ThreadPane({
                     // in Trash; the live listing says whether it can open.
                     const linked = entries.find((e) => e.id === topic.documentAssetId && e.state !== 'deleted')
                     return (
-                        <button
+                        <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
                             title={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
-                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
+                            className="max-w-[12rem] shrink-0"
                         >
                             <FileText className="size-3 shrink-0" />
                             <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : 'linked file'}</span>
-                        </button>
+                        </Button>
                     )
                 })()}
                 <span className="flex-1" />
@@ -1156,7 +1157,7 @@ export function ThreadPane({
                     // Persistent, unlike the working chip: the conversation the
                     // agent had about this thread stays one click away after
                     // the run ends.
-                    <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" onClick={() => void openTopicSession()} title="Open the agent chat for this thread">
+                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} title="Open the agent chat for this thread">
                         <Bot className="size-3.5" /> Chat
                     </Button>
                 )}
@@ -1165,7 +1166,6 @@ export function ThreadPane({
                         <Button
                             variant="ghost"
                             size="xs"
-                            className={cn('gap-1 px-2', followState === 'unfollowed' ? 'text-muted-foreground' : 'text-foreground')}
                             disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
                             aria-pressed={followState !== 'unfollowed'}
                             title={followState === 'unfollowed'
@@ -1176,22 +1176,20 @@ export function ThreadPane({
                             {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
                             <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
                         </Button>
-                        <Button
-                            variant="ghost"
-                            size="xs"
-                            className={cn('px-1.5', following ? 'text-foreground' : 'text-muted-foreground')}
+                        <IconButton
+                            size="sm"
                             disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
-                            aria-pressed={following} aria-label={following ? 'Notifications on' : 'Notifications off'}
+                            aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
                             title={following
                                 ? 'Notifications on: every reply here notifies you. Click to turn off'
                                 : 'Notify me of every reply here'}
                         >
-                            {following ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
-                        </Button>
+                            {following ? <BellRing /> : <BellOff />}
+                        </IconButton>
                     </>
                 )}
                 {session && !root?.archived && (
-                    <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" disabled={!writable} onClick={() => void archiveThread(true)}
+                    <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
                         title="End this session — it leaves your Sessions until a new reply reopens it">
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
@@ -1199,7 +1197,7 @@ export function ThreadPane({
                 {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label="Thread options" className="size-8 shrink-0 text-muted-foreground"><MoreHorizontal className="size-4" /></Button>
+                        <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
@@ -1262,26 +1260,25 @@ export function ThreadPane({
                     </DropdownMenuContent>
                 </DropdownMenu>
                 {onToggleExpanded && (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 shrink-0 text-muted-foreground"
+                    <IconButton
+                        size="lg"
+                        className="shrink-0"
                         onClick={onToggleExpanded}
-                        aria-label={expanded ? 'Show alongside Messages' : 'Expand thread'}
+                        label={expanded ? 'Show alongside Messages' : 'Expand thread'}
                         title={expanded ? 'Show alongside Messages' : 'Expand thread'}
                     >
-                        {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-                    </Button>
+                        {expanded ? <Minimize2 /> : <Maximize2 />}
+                    </IconButton>
                 )}
                 {!showBack && !taskId && (
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onBack} aria-label="Close thread">
-                        <X className="size-4" />
-                    </Button>
+                    <IconButton onClick={onBack} label="Close thread">
+                        <X />
+                    </IconButton>
                 )}
                 {onCloseColumn && (
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onCloseColumn} title="Close the chat — the file takes the width" aria-label="Close chat">
-                        <X className="size-4" />
-                    </Button>
+                    <IconButton onClick={onCloseColumn} title="Close the chat — the file takes the width" label="Close chat">
+                        <X />
+                    </IconButton>
                 )}
             </div>
 
@@ -1324,10 +1321,10 @@ export function ThreadPane({
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (
-                    <button
+                    <RowButton
                         type="button"
                         onClick={() => onOpenFile(anchorChange.assetId)}
-                        className="mb-2 flex w-full items-start gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left hover:border-foreground/20"
+                        className="mb-2 flex items-start gap-2.5 px-3 py-2"
                     >
                         <Anchor className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1 text-sm">
@@ -1339,20 +1336,23 @@ export function ThreadPane({
                             {anchorChange.reason && <div className="mt-0.5 text-muted-foreground">“{anchorChange.reason}”</div>}
                             <div className="mt-1 text-xs text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
                         </div>
-                    </button>
+                    </RowButton>
                 )}
                 {root && !(taskId && root.task?.id === taskId) && (
                     <div className="spaces-thread-root flex items-start gap-3">
                         <MemberProfilePopover id={root.author.memberId}>
-                            <button type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
+                            {/* Exception (kit/button): an avatar; the face is the content. */}
+                            <Pressable type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
                                 <MemberAvatar id={root.author.memberId} name={parentName} size="xl" />
-                            </button>
+                            </Pressable>
                         </MemberProfilePopover>
                         <div className="min-w-0 flex-1">
                             <div className="flex items-baseline gap-1.5 text-sm">
-                                <MemberProfilePopover id={root.author.memberId}>
-                                    <button type="button" className="cursor-pointer text-base font-bold hover:underline">{parentName}</button>
-                                </MemberProfilePopover>
+                                <span className="text-base font-bold">
+                                    <MemberProfilePopover id={root.author.memberId}>
+                                        <TextButton type="button" variant="inherit" className="cursor-pointer">{parentName}</TextButton>
+                                    </MemberProfilePopover>
+                                </span>
                                 <AgentMark id={root.author.memberId} />
                                 {root.author.actingMode !== 'direct' && (
                                     <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
@@ -1396,14 +1396,15 @@ export function ThreadPane({
                     </span>
                     <span className="h-px flex-1 bg-border" />
                     {hasMore && (
-                        <button
+                        <Button
                             type="button"
-                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                            variant="ghost"
+                            size="xs"
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
                             {loadingOlder ? <Loader2 className="size-3 animate-spin" /> : null} show earlier replies
-                        </button>
+                        </Button>
                     )}
                 </div>
                 {rows}
@@ -1411,16 +1412,18 @@ export function ThreadPane({
                 {/* Your agent is stopped, not working — it wants an answer. */}
                 {permissionWait.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
-                        <button
+                        <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
+                            pill
                             onClick={() => void openTopicSession()}
                             title="Open the agent session to review the request"
-                            className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning/10 px-2 py-0.5 text-sm font-medium text-warning hover:bg-warning/20"
                         >
-                            <ShieldAlert className="size-3" />
+                            <ShieldAlert className="text-warning" />
                             Your Rowboat needs permission — {permissionWait[0]}
                             {permissionWait.length > 1 ? ` +${permissionWait.length - 1} more` : ''} · Review
-                        </button>
+                        </Button>
                     </div>
                 )}
                 {/* Typing-indicator position: below the last message, where eyes rest. */}
@@ -1432,18 +1435,20 @@ export function ThreadPane({
                             const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                    <Button variant="outline" size="xs" pill title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
                                         <Loader2 className="size-3 animate-spin" />{label}
                                         <span className="font-medium text-[var(--stream-link)]">Open chat</span>
-                                    </button>
-                                    <button
-                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
+                                    </Button>
+                                    <Button
+                                        variant="destructive-ghost"
+                                        size="xs"
+                                        pill
                                         title="Stop your Rowboat"
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
                                     >
                                         {stopping ? <Loader2 className="size-2.5 animate-spin" /> : <Square className="size-2.5 fill-current" />} Stop
-                                    </button>
+                                    </Button>
                                 </span>
                             ) : (
                                 <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-sm text-muted-foreground"><Bot className="size-3" />{label}</span>
@@ -1455,27 +1460,33 @@ export function ThreadPane({
                 </div>
             </div>
             {hasNewLine && newCount > 0 && !newJumped && (
-                <button
+                <Button
                     type="button"
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-2"
                 >
-                    <ArrowUp className="size-3" />
+                    <ArrowUp className="size-3 text-warning" />
                     {newCount} new — jump to unread
-                </button>
+                </Button>
             )}
             {hasMoreAfter && (
                 // Detached: the newest replies are not in the window at all —
                 // the pill fetches them, with what arrived since when known.
-                <button
+                <Button
                     type="button"
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
                     {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
-                </button>
+                </Button>
             )}
             </div>
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import { Streamdown } from "@/components/streamdown"
 import { Badge } from "@/components/kit/badge"
-import { Button } from "@/components/kit/button"
+import { Button, IconButton } from "@/components/kit/button"
 import { updatePrompted } from "@/lib/analytics"
 import type { ipc as ipcShared } from "@x/shared"
 
@@ -67,14 +67,13 @@ export function UpdateCard() {
         <h4 className="text-base font-semibold">Update available</h4>
         <div className="ml-auto flex items-center gap-1.5">
           {version && <Badge variant="secondary">v{version}</Badge>}
-          <button
-            type="button"
+          <IconButton
+            size="sm"
             onClick={() => setDismissedFor(versionKey)}
-            aria-label="Dismiss"
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+            label="Dismiss"
           >
-            <X className="size-3.5" />
-          </button>
+            <X />
+          </IconButton>
         </div>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">

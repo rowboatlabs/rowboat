@@ -28,6 +28,7 @@ import { avatarColorClass, blobAppUrl, fetchBlob } from '@/lib/spaces-presentati
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { createBoardSaver, type BoardSaver } from '@/lib/whiteboard-saver'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
 
@@ -517,13 +518,14 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
             <div className="flex-1 flex items-center justify-center p-8 text-center">
                 <div className="max-w-xs text-base text-muted-foreground">
                     <p>Could not open this board: {load.message}</p>
-                    <button
-                        type="button"
+                    <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setRetryTick((t) => t + 1)}
-                        className="mt-3 rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+                        className="mt-3"
                     >
                         Try again
-                    </button>
+                    </Button>
                 </div>
             </div>
         )
@@ -565,54 +567,51 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                 // person's cursor.
                 renderTopRightUI={() => (
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
+                        <IconButton
+                            label="Copy board link"
                             title="Copy board link"
-                            aria-label="Copy board link"
+                            variant="overlay"
+                            size="xl"
                             onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, boardId))}
-                            className="flex size-9 items-center justify-center rounded-lg border border-border bg-popover text-muted-foreground shadow-sm hover:bg-accent/50 hover:text-foreground"
                         >
                             <LinkIcon className="size-4" />
-                        </button>
-                        <button
-                            type="button"
+                        </IconButton>
+                        <IconButton
+                            label="Close board"
                             title="Close the board"
-                            aria-label="Close board"
+                            variant="overlay"
+                            size="xl"
                             onClick={onClose}
-                            className="flex size-9 items-center justify-center rounded-lg border border-border bg-popover text-muted-foreground shadow-sm hover:bg-accent/50 hover:text-foreground"
                         >
                             <X className="size-4" />
-                        </button>
+                        </IconButton>
                         <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
                             <PopoverTrigger asChild>
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="outline"
+                                    size="lg"
                                     title="Switch board"
-                                    className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-popover px-2.5 text-sm font-medium text-foreground shadow-sm hover:bg-accent/50"
                                 >
                                     <PenTool className="size-3.5 text-muted-foreground" />
                                     <span className="max-w-40 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>
                                     <ChevronDown className="size-3 text-muted-foreground" />
-                                </button>
+                                </Button>
                             </PopoverTrigger>
                             <PopoverContent align="end" sideOffset={6} className="w-60 p-1">
                                 <div className="max-h-64 overflow-y-auto">
                                     {allBoards.map((b) => (
-                                        <button
+                                        <RowButton
                                             key={b.id}
-                                            type="button"
+                                            selected={b.id === boardId}
                                             onClick={() => {
                                                 setSwitcherOpen(false)
                                                 if (b.id !== boardId) onSelectBoard(b.id)
                                             }}
-                                            className={cn(
-                                                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-                                                b.id === boardId ? 'font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
-                                            )}
+                                            className={cn('flex h-8 items-center gap-2 px-2 text-sm text-foreground', b.id === boardId && 'font-medium')}
                                         >
                                             <span className="flex-1 truncate">{spaces.whiteboardDisplayName(b.path)}</span>
                                             {b.id === boardId && <Check className="size-3.5 shrink-0 text-muted-foreground" />}
-                                        </button>
+                                        </RowButton>
                                     ))}
                                 </div>
                                 <div className="mt-1 border-t border-border pt-1">

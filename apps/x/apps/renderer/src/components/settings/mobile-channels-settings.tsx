@@ -155,7 +155,6 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 px-3 text-sm"
                 onClick={() => {
                   void window.ipc.invoke("channels:whatsappLogout", null).catch(() => {
                     toast.error("Failed to unlink WhatsApp")
@@ -204,7 +203,6 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-sm"
                 disabled={saving}
                 onClick={() =>
                   void save({
@@ -266,7 +264,6 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({
@@ -294,7 +291,6 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-3 text-sm"
                   disabled={saving}
                   onClick={() =>
                     void save({

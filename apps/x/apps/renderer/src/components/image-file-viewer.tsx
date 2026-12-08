@@ -1,6 +1,7 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useState } from 'react'
 import { ExternalLinkIcon, FileImageIcon, Loader2Icon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 interface ImageFileViewerProps {
   path: string
@@ -24,16 +25,17 @@ export function ImageFileViewer({ path }: ImageFileViewerProps) {
         <FileImageIcon className="size-6" />
         <p className="text-base font-medium text-foreground">Cannot preview this image</p>
         <p className="max-w-md text-sm">The format may be unsupported (e.g. HEIC on Windows).</p>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }

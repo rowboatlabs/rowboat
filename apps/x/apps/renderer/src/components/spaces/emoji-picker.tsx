@@ -2,6 +2,7 @@ import { startTransition, useMemo, useState, type ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-data'
 import { SearchField } from '@/components/kit/search-field'
+import { Pressable } from '@/components/kit/button'
 
 // The full emoji picker — search + a frequently-used row over the curated
 // set. Replaces the fixed 12-emoji palette everywhere reactions are picked;
@@ -15,14 +16,15 @@ import { SearchField } from '@/components/kit/search-field'
 
 function EmojiButton({ emoji, title, onPick }: { emoji: string; title?: string; onPick: (emoji: string) => void }) {
     return (
-        <button
+        // Exception (kit/button): an emoji cell in a grid, the emoji is the content.
+        <Pressable
             type="button"
             title={title}
             onClick={() => onPick(emoji)}
             className="inline-flex size-8 items-center justify-center rounded-md text-xl transition-transform duration-100 hover:bg-accent hover:scale-125 active:scale-95"
         >
             {emoji}
-        </button>
+        </Pressable>
     )
 }
 

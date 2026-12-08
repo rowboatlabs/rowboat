@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 // Publish dialog (spec §14): device-flow sign-in → confirmation → step
 // progress (§11.2 step names) → success links / typed error (name_taken gets
@@ -122,10 +123,9 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
         {phase === 'auth' && (
           <div className="space-y-3 text-base">
             <p className="text-muted-foreground">Publishing creates a public GitHub repo under your account, uploads the app as a release, and lists it in the Rowboat catalog. A generated MIT LICENSE is added if your app has none.</p>
-            <button type="button" onClick={() => void startSignIn()}
-              className="w-full rounded-md bg-primary py-2 text-base font-medium text-primary-foreground hover:opacity-90">
+            <Button type="button" size="lg" onClick={() => void startSignIn()} className="w-full">
               Sign in with GitHub
-            </button>
+            </Button>
           </div>
         )}
 
@@ -156,10 +156,9 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
                 </select>
               </label>
             )}
-            <button type="button" onClick={() => void publish()}
-              className="w-full rounded-md bg-primary py-2 text-base font-medium text-primary-foreground hover:opacity-90">
+            <Button type="button" size="lg" onClick={() => void publish()} className="w-full">
               {published ? 'Publish update' : 'Publish'}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -209,10 +208,9 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
         )}
 
         <div className="mt-4 flex justify-end">
-          <button type="button" onClick={onClose}
-            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">
+          <Button type="button" variant="outline" onClick={onClose}>
             {phase === 'done' ? 'Done' : 'Close'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

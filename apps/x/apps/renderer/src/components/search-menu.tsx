@@ -1,6 +1,7 @@
 import { Globe } from 'lucide-react'
 import { useOpenBrowser } from '@/contexts/browser-context'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/kit/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -56,21 +57,19 @@ export function SearchMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
+        <Button
           type="button"
           aria-label="Search"
-          className={cn(
-            'flex h-7 shrink-0 items-center rounded-full border px-1.5 transition-colors duration-150 ease-out',
-            searchAvailable && searchEnabled
-              ? 'border-transparent bg-secondary text-foreground hover:bg-secondary/80'
-              : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
-          )}
+          variant={searchAvailable && searchEnabled ? 'secondary' : 'ghost'}
+          size="sm"
+          pill
+          className={cn('shrink-0', !(searchAvailable && searchEnabled && showLabel) && 'w-7')}
         >
           <Globe className="h-4 w-4 shrink-0" />
           {searchAvailable && searchEnabled && showLabel && (
             <span className="ml-1.5 whitespace-nowrap text-sm font-medium">Search</span>
           )}
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-44">
         <SearchMenuItems

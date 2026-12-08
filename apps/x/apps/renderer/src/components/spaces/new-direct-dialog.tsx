@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
@@ -8,7 +9,6 @@ import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { isDeparted, isOthersPersonalAgent, isSelfDirect, isRetiredAgent, otherParticipant } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 
 // "New message": pick a person, land in the DM. Get-or-create on the org, so
 // picking someone you already talk to just opens that conversation. The
@@ -122,16 +122,13 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                         </div>
                     ) : (
                         candidates.map((m, i) => (
-                            <button
+                            <RowButton
                                 key={m.id}
-                                type="button"
                                 data-index={i}
+                                selected={i === active}
                                 onMouseEnter={() => setActive(i)}
                                 onClick={() => void pick(m.id)}
-                                className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base',
-                                    i === active && 'bg-accent',
-                                )}
+                                className="flex items-center gap-2 px-2 py-1.5 text-base"
                             >
                                 <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                 <span className="min-w-0 flex-1 truncate">
@@ -144,7 +141,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 ) : existing.has(m.id) ? (
                                     <span className="shrink-0 text-xs text-muted-foreground">open</span>
                                 ) : null}
-                            </button>
+                            </RowButton>
                         ))
                     )}
                 </div>

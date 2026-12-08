@@ -223,7 +223,7 @@ the two curves stay concentric.
 - **Composer**: max-width 800px, radius 24, padding `14px 16px 12px`, two rows (input, then controls), send button 36px circle.
 - **Popover**: width ~320px, radius 18, padding 8px, row height 40px, row radius 8, row padding `0 10px`, icon–label gap 10px.
 - **Settings**: content max 720–1000px, page title then 32px, group card radius 14 + hairline border, rows `16px 20px` padding, min-height 64px, title/description gap 4px, hairline between rows optional (padding alone separates within a card).
-- **Buttons**: heights 28 (sm) / 32 (default) / 36 (lg); padding-x 12–14; icon buttons 32×32.
+- **Buttons**: see §6, Buttons.
 - **Toggle**: 40×24, knob 20px, 2px inset.
 
 ---
@@ -291,14 +291,29 @@ libraries anywhere else, and on a kit export nothing uses.
 
 ### Buttons
 
-| Variant | Recipe |
-|---|---|
-| Primary | `bubble` fill, `primary-foreground` text, 14/500, radius 8, h32, px14. Hover: 85% opacity. The send button is this as a 36px circle |
-| Secondary | `secondary` (`muted`) fill, `foreground` text 14/500, radius 8, h32, no border. Hover: darken 4%. ("Change", "View") |
-| Outline / dropdown | `raised` fill, `input`, radius 10, h32, chevron 16px `muted-foreground` at right. ("Cursor ⌄", "Auto detect ⌄") |
-| Ghost | Text 14/400 `ink-secondary` + optional icon, transparent, radius 8. Hover: `accent`. ("Share", "Ask for approval") |
-| Icon | 32×32, radius 8, icon 18px `ink-secondary`. Hover: `accent` |
-| Floating circle | 36px, `raised`, `shadow-md`, icon 18px `ink-secondary`. (scroll-to-bottom) |
+Every button in the app is one of five, from `@/components/kit/button` (2026-12-08,
+"standardise button look and feel" in rowboat). A button takes its look from its
+`variant` and `size`; `className` carries layout only (margins, position, width, flex,
+visibility), and `src/kit.test.ts` fails on a raw `<button>` or a restyle through
+`className`. All default to `type="button"`. Sizes below are at a 16px root; the app's
+17px root makes them about 6% larger.
+
+| Component | For | Variants · sizes |
+|---|---|---|
+| `Button` | A text action, with an optional icon | `default` (black, the primary action), `secondary` (filled grey), `outline` (bordered), `ghost` (quiet, `ink-secondary`), `destructive` (red fill), `destructive-ghost` (red text, red wash on hover), `overlay` (floats over content that scrolls under it: "Jump to latest"). `xs` 24 / `sm` 28 / `default` 32 / `lg` 36 at 13 / 13 / 15 / 15px; `xl` 48 at 17px for the one action a screen is for (onboarding's sign-in, starting a huddle). `pill` for chips and filters |
+| `IconButton` | An icon alone | A required `label` (its accessible name). `ghost` (default), `outline`, `secondary`, `default`, `destructive`, `destructive-ghost` (muted, red on hover: a delete ×), `overlay` (on an image or canvas). `xs` 20 / `sm` 24 / `md` 28 / `lg` 32 / `xl` 36 (the composer's send, a floating circle, a call's controls); `round`. A native tooltip only when given a `title` |
+| `TextButton` | Inline text that acts, like a link | `link`, `stream` (Spaces' link ink), `muted`, `destructive`, `inherit`. No height or padding; it may set its own text size and weight |
+| `RowButton` | A clickable row, list item, picker option or card | `selected`. It owns hover, selected, focus and the radius; the row keeps its own layout, text size and ink |
+| `Pressable` | A bespoke surface whose look is its content: a call control, a colour swatch, a calendar cell, a file card | Only the focus ring. Each one says why with an `Exception (kit/button): …` comment just above it |
+
+- **Toggles** say so with `aria-pressed`, radios with `aria-checked`; ghost and outline
+  buttons show the `selected` wash from either, and keep it on hover, as a selected row does. A call's controls instead switch variant
+  with their state (red while muted), and their label changes with it.
+- **A send button** is grey (`secondary`) until there is something to send, then `default`.
+- **Status shows on the icon**, not the button: an amber refresh icon on "Stale —
+  refresh", a green check on "Published", a red square on "Stop recording". The button
+  stays standard.
+- **Focus** is a 2px `ring` at full strength on every button, at least 3:1 against the page in both themes.
 
 ### Inputs
 

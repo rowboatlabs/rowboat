@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, Mail, Zap } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { RowButton } from '@/components/kit/button'
 import { ToolConnectionsCard } from '@/components/tool-connections-card'
 
 interface ChatEmptyStateProps {
@@ -72,16 +73,15 @@ export function ChatEmptyState({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border">
-        {SUGGESTED_ACTIONS.map((action, i) => (
-          <button
+      <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
+        {SUGGESTED_ACTIONS.map((action) => (
+          <RowButton
             key={action.title}
             type="button"
             onClick={() => onPickPrompt(action.prompt)}
             className={cn(
-              'group flex w-full items-center gap-1.5 text-left transition-colors hover:bg-accent/50',
+              'group flex items-center gap-1.5',
               wide ? 'px-3.5 py-3' : 'px-3 py-2.5',
-              i > 0 && 'border-t border-border/60',
             )}
           >
             <action.icon className={cn('mr-2 shrink-0 text-foreground/80', wide ? 'size-4' : 'size-3.5')} strokeWidth={1.75} />
@@ -92,7 +92,7 @@ export function ChatEmptyState({
               {action.sub}
             </span>
             <ArrowRight className={cn('ml-auto shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground', wide ? 'size-3.5' : 'size-3')} />
-          </button>
+          </RowButton>
         ))}
       </div>
 

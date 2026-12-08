@@ -74,7 +74,7 @@ function PromptBlockView({ node, extension }: {
           <div className="truncate text-base font-medium">{prompt.label}</div>
           <div className="truncate text-sm text-muted-foreground">{truncate(prompt.instruction, 80)}</div>
         </div>
-        <Button variant="outline" size="sm" className="shrink-0 text-sm h-8 rounded-lg pointer-events-none">
+        <Button variant="outline" size="sm" className="pointer-events-none">
           Run
         </Button>
       </div>

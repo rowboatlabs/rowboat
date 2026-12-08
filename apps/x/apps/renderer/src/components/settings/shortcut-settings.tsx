@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/kit/dialog"
-import { Button } from "@/components/kit/button"
+import { Button, TextButton } from "@/components/kit/button"
 import { cn } from "@/lib/utils"
 import { useQuickAskShortcut } from "@/hooks/use-quick-ask-shortcut"
 import {
@@ -241,23 +241,23 @@ export function ShortcutSettings() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 gap-1.5 text-sm text-muted-foreground"
                   onClick={() => void apply(null)}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw />
                   Reset to {formatShortcut(DEFAULT_QUICK_ASK_SHORTCUT, isMac)}
                 </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="lg"
                 onClick={openModal}
-                className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 transition-colors hover:bg-muted/60"
                 aria-label="Change shortcut"
               >
                 {currentParts.map((part, i) => (
                   <Keycap key={i}>{part}</Keycap>
                 ))}
-              </button>
+              </Button>
             </div>
           </div>
           {!current.registered && (
@@ -266,13 +266,13 @@ export function ShortcutSettings() {
               <span>
                 Not active — another app is using {formatShortcut(current.accelerator, isMac)}.
                 Pick a different shortcut, or free it up in the other app and{" "}
-                <button
+                <TextButton
                   type="button"
-                  className="underline underline-offset-2 hover:text-foreground"
+                  variant="inherit"
                   onClick={() => void apply(current.accelerator)}
                 >
                   try again
-                </button>
+                </TextButton>
                 .
               </span>
             </div>

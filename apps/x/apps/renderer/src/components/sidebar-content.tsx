@@ -75,6 +75,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/kit/context-menu"
+import { Button, IconButton, Pressable } from "@/components/kit/button"
 import { cn } from "@/lib/utils"
 import { getPinnedApps, onPinnedAppsChanged, unpinApp } from "@/lib/pinned-apps"
 import { isOutOfCredits, CREDIT_EXHAUSTED_EVENT, CREDIT_REPLENISHED_EVENT } from "@/lib/credit-status"
@@ -361,19 +362,18 @@ function SyncStatusBar() {
         <Tooltip delayDuration={400}>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Sync activity: ${statusLabel}`}
-                className={cn("sb-row-action sb-sync", hasServiceErrors && !isSyncing && "text-destructive!")}
+              <IconButton
+                label={`Sync activity: ${statusLabel}`}
+                round
               >
                 {isSyncing ? (
                   <LoaderIcon className="animate-spin" />
                 ) : hasServiceErrors ? (
-                  <AlertTriangle />
+                  <AlertTriangle className="text-destructive" />
                 ) : (
                   <span className="size-1.5 rounded-full bg-success/80" />
                 )}
-              </button>
+              </IconButton>
             </PopoverTrigger>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>{statusLabel}</TooltipContent>
@@ -903,9 +903,10 @@ export function SidebarContentPanel({
               {onOpenSearch && (
                 <Tooltip delayDuration={400}>
                   <TooltipTrigger asChild>
-                    <button type="button" className="sb-square" aria-label="Search" onClick={onOpenSearch}>
+                    {/* Exception (kit/button): it wears New chat's sidebar frame, so the two read as one row. */}
+                    <Pressable className="sb-square" aria-label="Search" onClick={onOpenSearch}>
                       <Search />
-                    </button>
+                    </Pressable>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">Search <Keys keys={SHORTCUTS.search} tone="dark" /></TooltipContent>
                 </Tooltip>
@@ -965,16 +966,16 @@ export function SidebarContentPanel({
                   </span>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Stop recording"
+                      <IconButton
+                        label="Stop recording"
+                        variant="destructive-ghost"
+                        size="sm"
                         disabled={meetingIsBusy}
                         onClick={(e) => { e.stopPropagation(); onToggleMeetingRecording?.() }}
                         onMouseDown={(e) => e.stopPropagation()}
-                        className="sb-row-action text-destructive! disabled:opacity-50"
                       >
-                        {meetingIsBusy ? <LoaderIcon className="animate-spin" /> : <Square className="size-3! fill-current" />}
-                      </button>
+                        {meetingIsBusy ? <LoaderIcon className="animate-spin" /> : <Square className="size-3! fill-current text-destructive" />}
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={8}>
                       {meetingRecordingState === 'connecting' ? 'Starting…' : meetingRecordingState === 'stopping' ? 'Stopping…' : 'Stop recording'}
@@ -985,30 +986,28 @@ export function SidebarContentPanel({
                 <div className="sb-row-actions">
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Take notes"
+                      <IconButton
+                        label="Take notes"
+                        size="sm"
                         onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(previewMeeting, false) }}
                         onMouseDown={(e) => e.stopPropagation()}
-                        className="sb-row-action"
                       >
                         <Mic />
-                      </button>
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={8}>Take notes</TooltipContent>
                   </Tooltip>
                   {previewMeeting.conferenceLink && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Join & take notes"
+                        <IconButton
+                          label="Join & take notes"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(previewMeeting, true) }}
                           onMouseDown={(e) => e.stopPropagation()}
-                          className="sb-row-action"
                         >
                           <Video />
-                        </button>
+                        </IconButton>
                       </TooltipTrigger>
                       <TooltipContent side="right" sideOffset={8}>Join & take notes</TooltipContent>
                     </Tooltip>
@@ -1147,14 +1146,13 @@ export function SidebarContentPanel({
                           <div className="sb-row-actions">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label="Chat options"
+                                <IconButton
+                                  label="Chat options"
+                                  size="sm"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="sb-row-action"
                                 >
                                   <MoreHorizontal />
-                                </button>
+                                </IconButton>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent side="right" align="start" sideOffset={6}>
                                 <DropdownMenuItem onClick={() => toggleChatPin(chat.id)}>
@@ -1242,13 +1240,14 @@ export function SidebarContentPanel({
               <div className="sb-account-group">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" className="sb-account" aria-label={`${accountName}: account and settings`}>
+                  {/* Exception (kit/button): the avatar and name share one hover surface with the plan pill (sb-account-group). */}
+                  <Pressable className="sb-account" aria-label={`${accountName}: account and settings`}>
                     <span className="sb-avatar" aria-hidden="true">
                       {accountInitial}
                       {(outOfCredits || hasOauthError) && <span className={cn('sb-avatar-flag', outOfCredits && 'is-alert')} />}
                     </span>
                     <span className="sb-account-name">{accountName}</span>
-                  </button>
+                  </Pressable>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   side="top"
@@ -1272,24 +1271,24 @@ export function SidebarContentPanel({
                             {outOfCredits ? 'Out of credits' : (trialLabel ?? 'Current plan')}
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={openUpgrade}
-                          className="h-7 shrink-0 rounded-md bg-accent px-2.5 text-sm font-medium transition-colors hover:bg-selected"
                         >
                           {upgradeLabel}
-                        </button>
+                        </Button>
                       </div>
                     )
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      size="lg"
                       onClick={handleRowboatLogin}
                       disabled={loggingIn}
-                      className="mb-1 flex h-9 w-full items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                      className="mb-1 w-full"
                     >
                       {loggingIn ? 'Signing in…' : 'Sign in to Rowboat'}
-                    </button>
+                    </Button>
                   )}
                   <DropdownMenuItem onSelect={() => setAvailabilityOpen(true)}>Status &amp; availability</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setProfileSettingsOpen(true)}><Pencil />Edit Spaces profile</DropdownMenuItem>
@@ -1312,15 +1311,15 @@ export function SidebarContentPanel({
                 </DropdownMenuContent>
               </DropdownMenu>
               {!isRowboatConnected ? (
-                <button type="button" className="sb-plan-pill" onClick={handleRowboatLogin} disabled={loggingIn}>
+                <Button variant="outline" size="sm" onClick={handleRowboatLogin} disabled={loggingIn}>
                   {loggingIn ? 'Signing in…' : 'Sign in'}
-                </button>
+                </Button>
               ) : billing && (
                 <Tooltip delayDuration={400}>
                   <TooltipTrigger asChild>
-                    <button type="button" className={cn('sb-plan-pill', outOfCredits && 'is-alert')} onClick={openUpgrade}>
+                    <Button variant={outOfCredits ? 'destructive' : 'outline'} size="sm" onClick={openUpgrade}>
                       {pillLabel}
-                    </button>
+                    </Button>
                   </TooltipTrigger>
                   {pillTip && <TooltipContent side="top" sideOffset={6}>{pillTip}</TooltipContent>}
                 </Tooltip>
@@ -1339,24 +1338,25 @@ export function SidebarContentPanel({
                 </span>
                 <h4 className="text-base font-bold text-foreground">You&apos;ve run out of credits</h4>
               </div>
-              <button
-                type="button"
-                aria-label="Close"
+              <IconButton
+                label="Close"
+                size="xs"
                 onClick={() => setCreditPopoverOpen(false)}
-                className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <X className="size-4" />
-              </button>
+              </IconButton>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               Upgrade your plan to continue using all features.
             </p>
-            <button
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={() => { openUpgrade(); setCreditPopoverOpen(false) }}
-              className="mt-3 w-full rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-on-color transition-colors hover:bg-destructive/90"
+              className="mt-3 w-full"
             >
               Upgrade now
-            </button>
+            </Button>
           </PopoverContent>
         </Popover>
       </SidebarFooter>

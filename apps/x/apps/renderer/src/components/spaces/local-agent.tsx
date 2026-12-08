@@ -214,20 +214,17 @@ function PolicyField({ value, onChange, disabled }: { value: Policy; onChange: (
         <div className="flex flex-col gap-1.5">
             <div role="radiogroup" aria-label="Approvals" className="flex flex-wrap gap-1.5">
                 {POLICIES.map((p) => (
-                    <button
+                    <Button
                         key={p.value}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         role="radio"
                         aria-checked={p.value === value}
                         disabled={disabled}
                         onClick={() => onChange(p.value)}
-                        className={cn(
-                            'rounded-lg border px-2.5 py-1.5 text-sm',
-                            p.value === value ? 'border-foreground/50 bg-accent font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                        )}
                     >
                         {p.label}
-                    </button>
+                    </Button>
                 ))}
             </div>
             {note && <span className="text-xs text-muted-foreground">{note}</span>}

@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/kit/dialog'
-import { Button } from '@/components/kit/button'
+import { Button, Pressable } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { cn } from '@/lib/utils'
 import { DECK_PALETTES, newDeckPptx, type DeckPalette } from '@x/shared/dist/pptx/new-deck.js'
@@ -41,8 +41,8 @@ function PaletteSwatch({
 }) {
   const s = palette.scheme
   return (
-    <button
-      type="button"
+    // Exception (kit/button): a palette swatch, its colours are the content.
+    <Pressable
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
@@ -62,7 +62,7 @@ function PaletteSwatch({
         </div>
       </div>
       <div className="mt-1.5 text-sm font-medium">{palette.name}</div>
-    </button>
+    </Pressable>
   )
 }
 

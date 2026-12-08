@@ -4,6 +4,7 @@ import { SidebarChatContextMenu } from "./sidebar-chat-context-menu"
 
 import { Keys } from '@/components/keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { SHORTCUTS, type ShortcutKeys } from '@/lib/shortcuts'
 import { readLastSpace, resolveSpacesLocation } from '@/lib/spaces-navigation'
 
@@ -126,7 +127,6 @@ const DOCK_SHORTCUTS: Record<string, ShortcutKeys | undefined> = {
   spaces: SHORTCUTS.spaces,
   settings: SHORTCUTS.settings,
 }
-const RAIL_BUTTON_PX = 32
 const RAIL_ICON_PX = 18
 
 /** The most recently opened space — App writes it on every space navigation;
@@ -1350,9 +1350,9 @@ export function DockSidebar({
         {onNewChat && (
           <Tooltip delayDuration={300}>
             <TooltipTrigger asChild>
-              <button type="button" aria-label="New chat" className="sb-square mb-2" onClick={() => { closeFlyouts(); onNewChat() }}>
+              <IconButton type="button" variant="outline" size="lg" label="New chat" className="mb-2" onClick={() => { closeFlyouts(); onNewChat() }}>
                 <SquarePen />
-              </button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={12} className="flex items-center gap-2">
               New chat <Keys keys={SHORTCUTS.newChat} tone="dark" />
@@ -1370,17 +1370,15 @@ export function DockSidebar({
           const item = row.item
           const Icon = item.icon
           const tile = (
-            <button
+            <IconButton
               key={item.key}
               type="button"
-              aria-label={item.label}
+              size="lg"
+              label={item.label}
               data-tour-id={item.tourId}
               data-active={item.running || undefined}
-              className={cn(
-                'rowboat-dock-tile relative flex shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/65',
-                'hover:bg-accent hover:text-sidebar-foreground',
-              )}
-              style={{ width: RAIL_BUTTON_PX, height: RAIL_BUTTON_PX }}
+              aria-pressed={!!item.running}
+              className="relative"
               onMouseEnter={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
                 setHoverTip({ index: i, centerY: r.top + r.height / 2 })
@@ -1399,7 +1397,7 @@ export function DockSidebar({
                   aria-label={item.notification === 'alert' ? 'Unread Spaces activity for you' : 'Unread Spaces activity'}
                 />
               )}
-            </button>
+            </IconButton>
           )
           const menu = contextMenuFor(item.key)
           const wrapped = menu ? (
@@ -1422,12 +1420,13 @@ export function DockSidebar({
                   <Tooltip delayDuration={300}>
                     <TooltipTrigger asChild>
                       <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label={`${accountName}: account and settings`} className={cn('sb-avatar-button', isSyncing && 'is-syncing')}>
+                        {/* Exception (kit/button): the account avatar is the content, and the button carries its syncing ring. */}
+                        <Pressable type="button" aria-label={`${accountName}: account and settings`} className={cn('sb-avatar-button', isSyncing && 'is-syncing')}>
                           <span className="sb-avatar" aria-hidden="true">
                             {accountInitial}
                             {(outOfCredits || hasOauthError) && <span className={cn('sb-avatar-flag', outOfCredits && 'is-alert')} />}
                           </span>
-                        </button>
+                        </Pressable>
                       </DropdownMenuTrigger>
                     </TooltipTrigger>
                     <TooltipContent side="right" sideOffset={12}>{accountName} · {settingsStatus}</TooltipContent>
@@ -1686,16 +1685,16 @@ function ChatsFlyout({
 
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
-      <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
+      <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
         <span className="text-sm font-bold text-foreground/70">Chats</span>
         {onNewChat && (
-          <button
+          <TextButton
             type="button"
             onClick={onNewChat}
-            className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
+            className="inline-flex items-center gap-1"
           >
             <SquarePen className="size-3" /> New chat
-          </button>
+          </TextButton>
         )}
       </div>
       {recentChats.length === 0 ? (
@@ -1735,29 +1734,30 @@ function ChatsFlyout({
                   onRename={onRenameRun ? () => { setRenameDraft(chat.title || ''); setRenamingChatId(chat.id) } : undefined}
                   onRequestDelete={onRequestDelete ? () => onRequestDelete(chat.id, chat.title || '(Untitled chat)') : undefined}
                 >
-                  <button
+                  <RowButton
                     type="button"
                     onClick={() => onOpenRun?.(chat.id)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground/90 hover:bg-accent"
+                    className="flex items-center gap-2.5 px-2.5 py-2 text-sm text-foreground"
                   >
                     <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate pr-5">{chat.title || '(Untitled chat)'}</span>
                     {pinnedChatIds.includes(chat.id) && (
                       <Pin className="size-3 shrink-0 text-muted-foreground/70 transition-opacity group-hover/chat-row:opacity-0" />
                     )}
-                  </button>
+                  </RowButton>
                 </SidebarChatContextMenu>
                 {onRenameRun && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
-                        aria-label="Chat options"
+                        size="xs"
+                        label="Chat options"
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/chat-row:opacity-100 data-[state=open]:opacity-100"
                       >
                         <MoreVertical className="size-4" />
-                      </button>
+                      </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start">
                       <DropdownMenuItem onClick={() => onTogglePin(chat.id)}>
@@ -1791,14 +1791,14 @@ function ChatsFlyout({
         ))
       )}
       {onOpenChatHistory && recentChats.length > 0 && (
-        <button
+        <RowButton
           type="button"
           onClick={onOpenChatHistory}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2.5 px-2.5 py-2 text-sm text-muted-foreground"
         >
           <ArrowUpRight className="size-4 shrink-0" />
           View all
-        </button>
+        </RowButton>
       )}
     </div>
   )
@@ -1831,26 +1831,26 @@ function SpacesFlyout({
 }) {
   return (
     <div data-dock-flyout="" data-slot="dock-overlay" data-state="open" className="rowboat-dock-flyout titlebar-no-drag" style={{ left: DOCK_FLYOUT_LEFT_PX }}>
-      <div className="flex items-center justify-between px-2 pb-2.5 pt-1">
+      <div className="flex items-center justify-between px-2 pb-2.5 pt-1 text-sm">
         <span className="text-sm font-bold text-foreground/70">Spaces</span>
-        <button
+        <TextButton
           type="button"
           onClick={onAddOrg}
-          className="flex items-center gap-1 text-sm font-semibold text-link hover:text-link/80"
+          className="inline-flex items-center gap-1"
         >
           <Plus className="size-3" /> Add organization
-        </button>
+        </TextButton>
       </div>
       {loading ? (
         <div className="px-2.5 pb-2 text-sm text-muted-foreground">Loading…</div>
       ) : orgs.length === 0 ? (
-        <button
+        <RowButton
           type="button"
           onClick={onAddOrg}
-          className="px-2.5 pb-2 text-left text-sm italic text-muted-foreground hover:text-foreground"
+          className="px-2.5 py-2 text-sm italic text-muted-foreground"
         >
           Create an organization or join one with an invite.
-        </button>
+        </RowButton>
       ) : (
         orgs.map((org) => (
           <FlyoutOrgRows
@@ -1966,34 +1966,37 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         <OrgMonogram org={org} size="sm" />
         <span className="flex-1 truncate">{org.name}</span>
         {needsSignIn ? (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => void signInAgain()}
             disabled={signingIn}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent disabled:opacity-50"
             title={`Session expired — ${org.authError}`}
           >
             {signingIn ? 'Signing in…' : 'Sign in again'}
-          </button>
+          </Button>
         ) : org.error ? (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onChanged}
-            className="rounded-sm border border-border bg-background px-1.5 py-px text-xs text-foreground/80 hover:bg-accent"
             title={org.error}
           >
             Retry
-          </button>
+          </Button>
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button
+            <IconButton
               type="button"
-              aria-label="Server options"
-              className="flex size-5 items-center justify-center rounded-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/org:opacity-100 data-[state=open]:opacity-100"
+              size="xs"
+              label="Server options"
+              className="opacity-0 transition-opacity group-hover/org:opacity-100 data-[state=open]:opacity-100"
             >
               <MoreVertical className="size-3.5" />
-            </button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem onClick={() => setCreating(true)}>
@@ -2018,18 +2021,16 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         for (const [key, badge] of unread) if (key.startsWith(`${org.id}/`)) forYou += badge.forYou
         const active = activeSpace?.orgId === org.id && activeSpace.view === 'activity'
         return (
-          <button
+          <RowButton
             type="button"
             onClick={() => onOpenActivity(org.id)}
-            className={cn(
-              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-              active && 'bg-sidebar-accent',
-            )}
+            selected={active}
+            className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
           >
             <Bell className="size-3.5 shrink-0 text-muted-foreground" />
             <span className={cn('min-w-0 flex-1 truncate', forYou > 0 && !active && 'font-medium text-foreground')}>Activity</span>
             {!active && <UnreadBadge badge={{ unread: forYou, forYou }} />}
-          </button>
+          </RowButton>
         )
       })()}
       {org.spaces.filter((space) => !space.archived).map((space) => {
@@ -2058,17 +2059,15 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         return (
           <ContextMenu key={space.id}>
             <ContextMenuTrigger asChild>
-              <button
+              <RowButton
                 type="button"
                 onClick={() => onOpenSpace(org.id, space.id)}
-                className={cn(
-                  'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-                  active && 'bg-sidebar-accent',
-                )}
+                selected={active}
+                className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
               >
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>{space.name}</span>
                 {!active && <UnreadBadge badge={badge} />}
-              </button>
+              </RowButton>
             </ContextMenuTrigger>
             <ContextMenuContent>
               <ContextMenuItem
@@ -2084,14 +2083,14 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         )
       })}
       {org.spaces.length === 0 && !org.error && !creating && (
-        <button
+        <RowButton
           type="button"
           onClick={() => setCreating(true)}
-          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2 py-2 pl-5 pr-2.5 text-sm text-muted-foreground"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Create the first space</span>
-        </button>
+        </RowButton>
       )}
       {/* Direct messages — a DM is a space with a two-person roster; the row is the person. */}
       {directsOn && (
@@ -2105,15 +2104,13 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
         const self = isSelfDirect(dm, org.memberId)
         const label = self ? selfName : profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.displayName ?? spaceDisplayName(org, dm)
         return (
-          <button
+          <RowButton
             key={dm.id}
             type="button"
             onClick={() => onOpenSpace(org.id, dm.id)}
             onMouseEnter={() => prefetchStream(org.id, dm.id)}
-            className={cn(
-              'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
-              active && 'bg-sidebar-accent',
-            )}
+            selected={active}
+            className="flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground"
           >
             <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === directAvatarId(dm, org.memberId))?.avatarUrl} id={directAvatarId(dm, org.memberId)} name={label} size="sm" className="size-4 rounded-xs text-2xs" />
             <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !active && 'font-medium text-foreground')}>
@@ -2121,34 +2118,34 @@ function FlyoutOrgRows({ org, activeSpace, unread, onOpenSpace, onOpenActivity, 
               {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
             </span>
             {!active && <UnreadBadge badge={badge} direct />}
-          </button>
+          </RowButton>
         )
       })}
       {directsOn && !selfDm && (
-        <button
+        <RowButton
           type="button"
           onClick={() => void openSelf()}
           title={selfUnsupported
             ? `Notes to self need a newer server — ${org.name} hasn't been updated yet`
             : 'Notes to self — only you (and your agent) can see this'}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-foreground/90 hover:bg-accent',
+            'flex items-center gap-2.5 py-2 pl-5 pr-2.5 text-sm text-foreground',
             selfUnsupported && 'opacity-50',
           )}
         >
           <MemberAvatar orgId={org.id} avatarUrl={profileRoster.find(m => m.id === org.memberId)?.avatarUrl} id={org.memberId} name={selfName} size="sm" className="size-4 rounded-xs text-2xs" />
           <span className="min-w-0 flex-1 truncate">{selfName}<span className="ml-1.5 font-normal text-muted-foreground">you</span></span>
-        </button>
+        </RowButton>
       )}
       {directsOn && (
-        <button
+        <RowButton
           type="button"
           onClick={() => setNewDirectOpen(true)}
-          className="flex w-full items-center gap-2 rounded-lg py-2 pl-5 pr-2.5 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex items-center gap-2 py-2 pl-5 pr-2.5 text-sm text-muted-foreground"
         >
           <Plus className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">New message</span>
-        </button>
+        </RowButton>
       )}
       <NewDirectDialog org={org} open={newDirectOpen} onOpenChange={setNewDirectOpen} onOpened={onOpenSpace} />
       {creating && (

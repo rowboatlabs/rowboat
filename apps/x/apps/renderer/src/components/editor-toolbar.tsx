@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import {
   Popover,
@@ -69,13 +69,6 @@ export type LivePillVariant = 'passive' | 'idle' | 'running' | 'error'
 export interface LivePillState {
   variant: LivePillVariant
   label: string
-}
-
-const LIVE_PILL_VARIANT_CLASS: Record<LivePillVariant, string> = {
-  passive: 'text-muted-foreground hover:bg-accent',
-  idle: 'text-foreground hover:bg-accent',
-  running: 'text-foreground bg-selected animate-pulse',
-  error: 'text-warning bg-warning/10 hover:bg-warning/15',
 }
 
 export function EditorToolbar({
@@ -157,146 +150,159 @@ export function EditorToolbar({
   return (
     <div className="editor-toolbar">
       {/* Text formatting */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBold().run()}
         data-active={editor.isActive('bold') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('bold')}
+        label="Bold (Ctrl+B)"
         title="Bold (Ctrl+B)"
       >
-        <BoldIcon className="size-4" />
-      </Button>
-      <Button
+        <BoldIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleItalic().run()}
         data-active={editor.isActive('italic') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('italic')}
+        label="Italic (Ctrl+I)"
         title="Italic (Ctrl+I)"
       >
-        <ItalicIcon className="size-4" />
-      </Button>
-      <Button
+        <ItalicIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleStrike().run()}
         data-active={editor.isActive('strike') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('strike')}
+        label="Strikethrough"
         title="Strikethrough"
       >
-        <StrikethroughIcon className="size-4" />
-      </Button>
-      <Button
+        <StrikethroughIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleCode().run()}
         data-active={editor.isActive('code') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('code')}
+        label="Inline Code"
         title="Inline Code"
       >
-        <CodeIcon className="size-4" />
-      </Button>
+        <CodeIcon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Headings */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
         data-active={editor.isActive('heading', { level: 1 }) || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('heading', { level: 1 })}
+        label="Heading 1"
         title="Heading 1"
       >
-        <Heading1Icon className="size-4" />
-      </Button>
-      <Button
+        <Heading1Icon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
         data-active={editor.isActive('heading', { level: 2 }) || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('heading', { level: 2 })}
+        label="Heading 2"
         title="Heading 2"
       >
-        <Heading2Icon className="size-4" />
-      </Button>
-      <Button
+        <Heading2Icon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
         data-active={editor.isActive('heading', { level: 3 }) || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('heading', { level: 3 })}
+        label="Heading 3"
         title="Heading 3"
       >
-        <Heading3Icon className="size-4" />
-      </Button>
+        <Heading3Icon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Lists */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBulletList().run()}
         data-active={editor.isActive('bulletList') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('bulletList')}
+        label="Bullet List"
         title="Bullet List"
       >
-        <ListIcon className="size-4" />
-      </Button>
-      <Button
+        <ListIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
         data-active={editor.isActive('orderedList') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('orderedList')}
+        label="Ordered List"
         title="Ordered List"
       >
-        <ListOrderedIcon className="size-4" />
-      </Button>
-      <Button
+        <ListOrderedIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleTaskList().run()}
         data-active={editor.isActive('taskList') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('taskList')}
+        label="Task List"
         title="Task List"
       >
-        <ListTodoIcon className="size-4" />
-      </Button>
+        <ListTodoIcon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Blocks */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
         data-active={editor.isActive('blockquote') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('blockquote')}
+        label="Blockquote"
         title="Blockquote"
       >
-        <QuoteIcon className="size-4" />
-      </Button>
-      <Button
+        <QuoteIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleCodeBlock().run()}
         data-active={editor.isActive('codeBlock') || undefined}
-        className="data-active:bg-accent"
+        aria-pressed={editor.isActive('codeBlock')}
+        label="Code Block"
         title="Code Block"
       >
-        <CodeSquareIcon className="size-4" />
-      </Button>
-      <Button
+        <CodeSquareIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().setHorizontalRule().run()}
+        label="Horizontal Rule"
         title="Horizontal Rule"
       >
-        <MinusIcon className="size-4" />
-      </Button>
+        <MinusIcon />
+      </IconButton>
 
       {/* Link with popover */}
       <Popover
@@ -308,16 +314,17 @@ export function EditorToolbar({
         }}
       >
         <PopoverTrigger asChild>
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon-sm"
+            size="lg"
             onClick={openLinkPopover}
             data-active={isLinkActive || undefined}
-            className="data-active:bg-accent"
+            aria-pressed={isLinkActive}
+            label="Link"
             title="Link"
           >
-            <LinkIcon className="size-4" />
-          </Button>
+            <LinkIcon />
+          </IconButton>
         </PopoverTrigger>
         <PopoverContent className="w-80 p-3" align="start">
           <div className="flex flex-col gap-3">
@@ -345,24 +352,26 @@ export function EditorToolbar({
               </Button>
               {isLinkActive && (
                 <>
-                  <Button
-                    size="sm"
+                  <IconButton
+                    size="md"
                     variant="outline"
                     onClick={() => {
                       window.open(linkUrl, '_blank')
                     }}
+                    label="Open link"
                     title="Open link"
                   >
-                    <ExternalLinkIcon className="size-4" />
-                  </Button>
-                  <Button
-                    size="sm"
+                    <ExternalLinkIcon />
+                  </IconButton>
+                  <IconButton
+                    size="md"
                     variant="outline"
                     onClick={removeLink}
+                    label="Remove link"
                     title="Remove link"
                   >
-                    <Trash2Icon className="size-4" />
-                  </Button>
+                    <Trash2Icon />
+                  </IconButton>
                 </>
               )}
             </div>
@@ -380,14 +389,15 @@ export function EditorToolbar({
             onChange={handleImageUpload}
             className="hidden"
           />
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon-sm"
+            size="lg"
             onClick={() => fileInputRef.current?.click()}
+            label="Insert Image"
             title="Insert Image"
           >
-            <ImageIcon className="size-4" />
-          </Button>
+            <ImageIcon />
+          </IconButton>
         </>
       )}
 
@@ -397,13 +407,14 @@ export function EditorToolbar({
           <div className="separator" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
+              <IconButton
                 variant="ghost"
-                size="icon-sm"
+                size="lg"
+                label="Export"
                 title="Export"
               >
-                <DownloadIcon className="size-4" />
-              </Button>
+                <DownloadIcon />
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => onExport('md')}>
@@ -431,7 +442,6 @@ export function EditorToolbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1 px-2"
                 title={`Google Doc: ${googleDoc.title}`}
                 disabled={Boolean(googleDoc.isSyncing)}
               >
@@ -470,15 +480,18 @@ export function EditorToolbar({
 
       {/* Live Note pill — pushed to far right */}
       {onOpenLiveNote && liveState && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onOpenLiveNote}
           title={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
-          className={`ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors ${LIVE_PILL_VARIANT_CLASS[liveState.variant]}`}
+          className={liveState.variant === 'running' ? 'ml-auto animate-pulse' : 'ml-auto'}
         >
-          <Radio className="size-3.5" />
+          {/* A failed run shows on the icon; the button keeps the toolbar's look (2026-12-08, kit buttons). */}
+          <Radio className={liveState.variant === 'error' ? 'text-warning' : undefined} />
           <span className="truncate max-w-[160px]">{liveState.label}</span>
-        </button>
+        </Button>
       )}
     </div>
   )

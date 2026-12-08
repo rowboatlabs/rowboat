@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Forward, Hash, Loader2, MessagesSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { Textarea } from '@/components/kit/textarea'
 import { getSpaceFeed, getSpacesOrgs, useSpaceNames } from '@/hooks/use-spaces'
@@ -117,13 +117,14 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                     {shown.map((d) => {
                         const active = picked?.threadRootId === d.threadRootId && picked?.orgId === d.orgId && picked?.spaceId === d.spaceId
                         return (
-                            <button
+                            <RowButton
                                 key={`${d.orgId}/${d.spaceId}/${d.threadRootId ?? 'stream'}`}
                                 type="button"
                                 onClick={() => setPicked(d)}
+                                selected={active}
                                 className={cn(
-                                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm',
-                                    active ? 'bg-accent text-foreground' : 'hover:bg-accent/60',
+                                    'flex items-center gap-2 px-2 py-1.5 text-sm',
+                                    active && 'text-foreground',
                                 )}
                             >
                                 {d.kind === 'topic' ? (
@@ -133,7 +134,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                                 )}
                                 <span className="min-w-0 flex-1 truncate">{d.label}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground">{d.sub}</span>
-                            </button>
+                            </RowButton>
                         )
                     })}
                     {shown.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">No destination matches.</div>}

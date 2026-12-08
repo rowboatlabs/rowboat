@@ -15,6 +15,7 @@ import type { RailSelection } from '@/lib/spaces-selection'
 import { highlight } from './highlight'
 import { useMemberNames } from './member-text'
 import { SearchField } from '@/components/kit/search-field'
+import { RowButton } from '@/components/kit/button'
 
 // The space's search bar (header, top right). ⌘⇧K focuses it while a space is
 // open — registered on window in the CAPTURE phase so it wins over App.tsx's
@@ -455,20 +456,18 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                                     {s.items.map((item, i) => {
                                         const index = from + i
                                         return (
-                                            <button
+                                            <RowButton
                                                 key={item.key}
                                                 type="button"
+                                                selected={index === sel}
                                                 onMouseDown={(e) => e.preventDefault()}
                                                 onClick={item.pick}
                                                 onMouseMove={() => setSel(index)}
                                                 ref={index === sel ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                                className={cn(
-                                                    'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
-                                                    index === sel ? 'bg-accent' : 'hover:bg-accent/60',
-                                                )}
+                                                className="flex items-start gap-2 px-2 py-1.5"
                                             >
                                                 {item.row}
-                                            </button>
+                                            </RowButton>
                                         )
                                     })}
                                 </div>

@@ -13,7 +13,7 @@ import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderO
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
@@ -154,20 +154,18 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                     <div className="group/dirrow relative" {...dirDragProps(node.path)}>
                         <ContextMenu>
                             <ContextMenuTrigger asChild>
-                                <button
+                                <RowButton
                                     type="button"
                                     style={pad}
                                     onClick={() => toggle(node.path)}
-                                    className={cn(
-                                        'flex h-9 w-full items-center gap-2 rounded-lg pr-9 text-base text-foreground/90 transition-colors hover:bg-accent/60',
-                                        dropTarget === node.path && 'bg-accent ring-1 ring-inset ring-foreground/40',
-                                    )}
+                                    selected={dropTarget === node.path}
+                                    className="flex h-9 items-center gap-2 pr-9 text-base text-foreground/90"
                                 >
                                     {open
                                         ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
                                         : <Folder className="size-4 shrink-0 text-muted-foreground" />}
                                     <ClippedText text={node.name} />
-                                </button>
+                                </RowButton>
                             </ContextMenuTrigger>
                             <ContextMenuContent>
                                 <ContextMenuItem disabled={!writable} onSelect={() => onStartCreate?.(`${node.path}/`)}>
@@ -185,13 +183,14 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         </ContextMenu>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button
+                                <IconButton
                                     type="button"
-                                    aria-label="Folder actions"
-                                    className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
+                                    label="Folder actions"
+                                    size="sm"
+                                    className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
                                 >
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={!writable} onClick={() => onStartCreate?.(`${node.path}/`)}>
@@ -258,7 +257,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             <div key={entry.id} className="group/filerow relative">
                 <ContextMenu>
                     <ContextMenuTrigger asChild>
-                        <button
+                        <RowButton
                             type="button"
                             style={pad}
                             draggable={writable}
@@ -268,9 +267,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             }}
                             onDragEnd={() => setDropTarget(null)}
                             onClick={() => onOpenFile(entry.id)}
+                            selected={active}
                             className={cn(
-                                'flex h-9 w-full items-center gap-2 rounded-lg pr-9 text-base text-left transition-colors',
-                                active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/60',
+                                'flex h-9 items-center gap-2 pr-9 text-base',
+                                active ? 'font-medium text-foreground' : 'text-foreground/90',
                             )}
                         >
                             <span className="w-4 shrink-0" />
@@ -285,7 +285,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 className="flex-1"
                             />
                             {unread && !active && <span className="size-1.5 rounded-full bg-foreground shrink-0" aria-label="updated since you last read" />}
-                        </button>
+                        </RowButton>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
                         <ContextMenuItem onSelect={() => onOpenFile(entry.id)}>
@@ -311,13 +311,14 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 </ContextMenu>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button
+                        <IconButton
                             type="button"
-                            aria-label="File actions"
-                            className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
+                            label="File actions"
+                            size="sm"
+                            className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
                         >
-                            <MoreHorizontal className="size-3.5" />
-                        </button>
+                            <MoreHorizontal />
+                        </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => void downloadSpaceFile(fileRef)}>
@@ -373,9 +374,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             if (e.key === 'Escape') onCancelCreate()
                         }}
                     />
-                    <Button size="icon" variant="ghost" className="size-7" onClick={onCancelCreate}>
+                    <IconButton label="Cancel" onClick={onCancelCreate}>
                         <X className="size-3.5" />
-                    </Button>
+                    </IconButton>
                 </div>
             )}
             {creatingFolder && (
@@ -395,9 +396,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             if (e.key === 'Escape') onCancelCreateFolder?.()
                         }}
                     />
-                    <Button size="icon" variant="ghost" className="size-7" onClick={onCancelCreateFolder}>
+                    <IconButton label="Cancel" onClick={onCancelCreateFolder}>
                         <X className="size-3.5" />
-                    </Button>
+                    </IconButton>
                 </div>
             )}
         </div>
@@ -711,14 +712,16 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
         <section className="flex-1 min-w-0 min-h-0 flex flex-col border-r border-border">
             <div className="flex items-center gap-2 px-5 h-9 shrink-0 text-sm text-muted-foreground">
                 {crumb && (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={crumb.onBack}
                         title="Back to the topic (Esc)"
-                        className="inline-flex max-w-[16rem] shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-foreground/80 hover:bg-accent hover:text-foreground"
+                        className="max-w-[16rem] shrink-0"
                     >
-                        <ArrowLeft className="size-3 shrink-0" /> <span className="truncate">{crumb.label}</span>
-                    </button>
+                        <ArrowLeft /> <span className="truncate">{crumb.label}</span>
+                    </Button>
                 )}
                 {editingPath !== null ? (
                     <input
@@ -758,35 +761,38 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                         e.target.value = ''
                                     }}
                                 />
-                                <button type="button" className="hover:text-foreground flex items-center gap-1" onClick={() => void download()}>
-                                    <Download className="size-3" /> Download
-                                </button>
-                                <button
+                                <Button type="button" variant="ghost" size="xs" onClick={() => void download()}>
+                                    <Download /> Download
+                                </Button>
+                                <Button
                                     type="button"
-                                    className="hover:text-foreground flex items-center gap-1"
+                                    variant="ghost"
+                                    size="xs"
                                     disabled={!writable || replacing}
                                     onClick={() => replaceInputRef.current?.click()}
                                 >
-                                    {replacing ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />} Replace
-                                </button>
+                                    {replacing ? <Loader2 className="size-3 animate-spin" /> : <Upload />} Replace
+                                </Button>
                             </>
                         ) : (
-                            <button type="button" className="hover:text-foreground flex items-center gap-1" disabled={!writable} onClick={beginEdit}>
-                                <Pencil className="size-3" /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
-                            </button>
+                            <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={beginEdit}>
+                                <Pencil /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
+                            </Button>
                         )}
-                        <button
+                        <Button
                             type="button"
-                            className={cn('hover:text-foreground flex items-center gap-1', historyOpen && 'text-foreground')}
+                            variant="ghost"
+                            size="xs"
+                            aria-pressed={historyOpen}
                             onClick={() => setHistoryOpen((v) => !v)}
                         >
-                            <History className="size-3" /> History
-                        </button>
+                            <History /> History
+                        </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" aria-label="File actions" className="hover:text-foreground flex items-center">
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton type="button" label="File actions" size="sm">
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => void download()}>
@@ -831,24 +837,25 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             className="h-6 text-sm w-72"
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
-                        <Button size="sm" className="h-6 text-sm" disabled={applying} onClick={() => void apply()}>
+                        <Button size="xs" disabled={applying} onClick={() => void apply()}>
                             {applying ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Check className="size-3 mr-1" />}
                             Apply{draft.conflict ? ` against v${draft.conflict.currentVersion}` : ''}
                         </Button>
-                        <Button variant="ghost" size="sm" className="h-6 text-sm" onClick={() => setDraft(null)}>
+                        <Button variant="ghost" size="xs" onClick={() => setDraft(null)}>
                             <X className="size-3 mr-1" /> Discard
                         </Button>
                     </>
                 )}
                 {onDismiss && !draft && (
-                    <button
+                    <IconButton
                         type="button"
+                        label="Close the file — the chat takes the width"
                         title="Close the file — the chat takes the width"
+                        size="xs"
                         onClick={onDismiss}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-xs hover:bg-accent hover:text-foreground"
                     >
                         <X className="size-3.5" />
-                    </button>
+                    </IconButton>
                 )}
             </div>
             <div className="mx-5 border-t border-border" />
@@ -937,17 +944,17 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                     className={cn('max-w-full rounded-lg border border-border', blob.width && blob.height && 'bg-muted')}
                                 />
                             ) : (
-                                <button
+                                <RowButton
                                     type="button"
                                     onClick={() => void download()}
-                                    className="flex w-full max-w-sm items-center gap-3 rounded-xl border border-border bg-background p-4 text-left hover:border-foreground/30"
+                                    className="flex max-w-sm items-center gap-3 p-4"
                                 >
                                     <FileText className="size-8 shrink-0 text-muted-foreground" />
                                     <span className="min-w-0">
                                         <span className="block truncate text-base font-medium">{fileName}</span>
                                         <span className="block text-sm text-muted-foreground">{blob.mime} · {formatBytes(blob.size)} · click to download</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             )}
                         </div>
                     ) : asset ? (
@@ -991,7 +998,6 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 text-sm"
                                 onClick={() => {
                                     setRestoreTarget(diffView.restorable)
                                     setDiffView(null)
@@ -1047,10 +1053,10 @@ function ConflictNotice({ conflict, memberNames, onUseCurrent, onRebase }: {
                 </div>
             ))}
             <div className="flex gap-2 pt-1">
-                <Button size="sm" variant="outline" className="h-6 text-sm" onClick={onRebase}>
+                <Button size="xs" variant="outline" onClick={onRebase}>
                     Keep my draft, I&apos;ve folded theirs in
                 </Button>
-                <Button size="sm" variant="outline" className="h-6 text-sm" onClick={onUseCurrent}>
+                <Button size="xs" variant="outline" onClick={onUseCurrent}>
                     Start over from v{conflict.currentVersion}
                 </Button>
             </div>
@@ -1091,13 +1097,13 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                 <span className="text-sm text-muted-foreground flex items-center gap-1">
                     History
                 </span>
-                <Button variant="ghost" size="icon" className="size-6" onClick={onClose}><X className="size-3.5" /></Button>
+                <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
             </div>
             <div className="flex-1 overflow-y-auto">
                 {changeSets.map((cs) => (
                     <div key={cs.id} className="group/histrow relative border-b border-border/50">
-                        <button
-                            className="w-full text-left px-3 py-2 hover:bg-accent/40"
+                        <RowButton
+                            className="px-3 py-2"
                             onClick={() => onShowDiff(cs.baseVersion, cs.resultVersion, isRestorableChangeSet(cs, currentVersion) ? cs.resultVersion : null)}
                         >
                             <div className="flex items-center gap-2 pr-14">
@@ -1113,17 +1119,19 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
                             <div className="text-xs text-muted-foreground mt-1 pl-7 flex items-center gap-1">
                                 <Clock className="size-2.5" /> {formatFeedTime(cs.committedAt)} · v{cs.resultVersion}
                             </div>
-                        </button>
+                        </RowButton>
                         {writable && isRestorableChangeSet(cs, currentVersion) && (
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="xs"
                                 aria-label={`Restore to v${cs.resultVersion}`}
                                 title={`Bring this file back to v${cs.resultVersion}`}
                                 onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/histrow:opacity-100"
+                                className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
                             >
                                 <RotateCcw className="size-2.5" /> Restore
-                            </button>
+                            </Button>
                         )}
                     </div>
                 ))}
@@ -1211,8 +1219,8 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
                         v{head} stays in history, so you can come back to it the same way.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-sm" disabled={busy} onClick={onClose}>Cancel</Button>
-                        <Button size="sm" className="h-7 text-sm" disabled={busy} onClick={() => void confirm()}>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
                             Restore v{version}
                         </Button>
@@ -1266,8 +1274,8 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
                         This removes the file from Space files for everyone. You can restore it from Trash.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-sm" disabled={busy} onClick={onClose}>Cancel</Button>
-                        <Button variant="destructive" size="sm" className="h-7 text-sm" disabled={busy} onClick={() => void confirm()}>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
                             {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
                     </div>
@@ -1334,9 +1342,9 @@ export function TrashDialog({ org, space, onClose }: {
                                 <span className="block text-xs text-muted-foreground">deleted {formatFeedTime(e.updatedAt)}{e.blob ? ` · ${formatBytes(e.blob.size)}` : ''}</span>
                             </span>
                             <Button
-                                size="sm"
+                                size="xs"
                                 variant="outline"
-                                className="h-6 shrink-0 text-sm"
+                                className="shrink-0"
                                 disabled={restoring !== null}
                                 onClick={() => void restore(e)}
                             >
@@ -1431,7 +1439,7 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                 <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                         <span>Upload to: {cleanFolder || 'Space files'}</span>
-                        <button type="button" disabled={running || rows.some((row) => row.status === 'done')} onClick={() => setChoosingFolder((value) => !value)} className="shrink-0 underline">Change folder</button>
+                        <TextButton type="button" variant="inherit" disabled={running || rows.some((row) => row.status === 'done')} onClick={() => setChoosingFolder((value) => !value)} className="shrink-0">Change folder</TextButton>
                     </div>
                     {choosingFolder && (
                         <label className="block text-sm text-muted-foreground">
@@ -1468,8 +1476,8 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     </div>
                     {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                     {!fileSave.conflict && <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-sm" disabled={running} onClick={onClose}>Cancel</Button>
-                        <Button size="sm" className="h-7 text-sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
+                        <Button variant="ghost" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
+                        <Button size="sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
                             {running ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Upload className="size-3 mr-1" />}
                             Upload {rows.length === 1 ? '' : `${rows.length} files`}
                         </Button>

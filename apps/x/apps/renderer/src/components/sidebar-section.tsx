@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
+import { IconButton, TextButton } from '@/components/kit/button'
 
 // Sidebar redesign (2026-10-21): Spaces and Chats are sections that fold away,
 // the same way in both. Whether each is open is remembered per machine.
@@ -40,10 +41,11 @@ export function SidebarSection({ id, label, tools, tourId, children }: {
   return (
     <section className="sb-section px-2" data-open={open} aria-label={label}>
       <div className="sb-section-head">
-        <button type="button" className="sb-section-toggle" aria-expanded={open} data-tour-id={tourId} onClick={toggle}>
+        {/* The section's label is its toggle: it keeps the label's look. */}
+        <TextButton variant="muted" className="inline-flex items-center gap-1 text-sm font-semibold" aria-expanded={open} data-tour-id={tourId} onClick={toggle}>
           {label}
           <ChevronDown className="sb-chevron" strokeWidth={2.5} aria-hidden="true" />
-        </button>
+        </TextButton>
         {tools && <div className="sb-section-tools">{tools}</div>}
       </div>
       <div className="sb-collapse" inert={!open}>
@@ -81,10 +83,10 @@ export function SidebarNavSection({ id, label, icon, active, onOpen, tools, fold
           </SidebarMenuButton>
           <div className="sb-row-actions">
             {tools}
-            <button type="button" className="sb-row-action" aria-expanded={open}
-              aria-label={open ? `Hide ${label.toLowerCase()} list` : `Show ${label.toLowerCase()} list`} onClick={toggle}>
+            <IconButton type="button" size="sm" aria-expanded={open}
+              label={open ? `Hide ${label.toLowerCase()} list` : `Show ${label.toLowerCase()} list`} onClick={toggle}>
               <ChevronDown className="sb-chevron" strokeWidth={2.25} aria-hidden="true" />
-            </button>
+            </IconButton>
           </div>
         </SidebarMenuItem>
       </SidebarMenu>

@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { X, Clock } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 
 interface CommitInfo {
   oid: string
@@ -96,14 +95,14 @@ export function VersionHistoryPanel({
       {/* Header */}
       <div className="rowboat-header flex items-center justify-between px-3 border-b border-border shrink-0">
         <span className="text-base font-medium text-foreground">Version history</span>
-        <button
+        <IconButton
           type="button"
+          size="sm"
           onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          aria-label="Close version history"
+          label="Close version history"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <X className="size-4" />
+        </IconButton>
       </div>
 
       {/* Commit list */}
@@ -128,16 +127,12 @@ export function VersionHistoryPanel({
               const { date, time } = formatTimestamp(commit.timestamp)
 
               return (
-                <button
+                <RowButton
                   key={commit.oid}
                   type="button"
                   onClick={() => handleSelectCommit(commit.oid, isLatest)}
-                  className={cn(
-                    'w-full text-left px-3 py-2 transition-colors',
-                    isSelected
-                      ? 'bg-accent'
-                      : 'hover:bg-accent/50'
-                  )}
+                  selected={isSelected}
+                  className="px-3 py-2"
                 >
                   <div className="flex items-center gap-1.5">
                     {!isLatest && (
@@ -152,7 +147,7 @@ export function VersionHistoryPanel({
                       Current version
                     </div>
                   )}
-                </button>
+                </RowButton>
               )
             })}
           </div>

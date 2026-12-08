@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 interface RowboatMentionPopoverProps {
   open: boolean
@@ -87,21 +88,22 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
         </div>
         <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1.5">
           {onRemove && (
-            <button
-              className="inline-flex items-center justify-center rounded-xs px-2.5 py-1 text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            <Button
+              variant="destructive-ghost"
+              size="sm"
               onClick={onRemove}
               disabled={loading}
             >
               Remove
-            </button>
+            </Button>
           )}
-          <button
-            className="inline-flex items-center justify-center rounded-xs bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          <Button
+            size="sm"
             disabled={!text.trim() || loading}
             onClick={() => void handleSubmit()}
           >
             {loading ? <Loader2 className="size-3 animate-spin" /> : 'Add'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

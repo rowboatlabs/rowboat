@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EditorView } from '@codemirror/view'
 import { X } from 'lucide-react'
 import { useTheme } from '@/contexts/theme-context'
-import { Button } from '@/components/kit/button'
+import { IconButton } from '@/components/kit/button'
 import { cmBaseExtensions, cmLanguageFor } from './cm'
 
 // Read-only, syntax-highlighted view of one file in the session directory.
@@ -54,9 +54,9 @@ export function CodeFileViewer({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-1.5">
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground/90" title={path}>{path}</span>
-        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={onClose} title="Close file">
+        <IconButton label="Close file" onClick={onClose} title="Close file">
           <X className="size-3.5" />
-        </Button>
+        </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {error && <div className="p-4 text-base text-destructive">{error}</div>}

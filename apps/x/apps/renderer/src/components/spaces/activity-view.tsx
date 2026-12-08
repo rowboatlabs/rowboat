@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Bell, CheckCheck, Loader2, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
 import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
@@ -170,9 +170,9 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
             title="Activity"
             subtitle="Mentions, DMs, replies in threads you follow, and reactions to your messages."
             actions={<>
-                <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => void load()} title="Refresh" aria-label="Refresh">
+                <IconButton variant="ghost" size="lg" onClick={() => void load()} title="Refresh" label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
-                </Button>
+                </IconButton>
                 <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} title="Mark everything read — every space, thread and reaction">
                     <CheckCheck className="size-4" /> Mark all read
                 </Button>

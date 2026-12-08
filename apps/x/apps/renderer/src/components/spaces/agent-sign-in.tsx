@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
 import { toast } from '@/lib/toast'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05). It replaces typing
@@ -160,9 +160,9 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
                     <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Loader2 className="size-3 animate-spin" />
                         Waiting for you to finish. {agent.displayName} switches to your plan on its own.
-                        <button type="button" className="ml-1 underline hover:text-foreground" onClick={() => setDevice(null)}>
+                        <TextButton type="button" variant="muted" className="ml-1" onClick={() => setDevice(null)}>
                             Cancel
-                        </button>
+                        </TextButton>
                     </p>
                 </div>
             )}

@@ -17,7 +17,7 @@ import type { CodingAgent } from '@x/shared/src/code-mode.js'
 import { cn, compactPath, parentPath } from '@/lib/utils'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { SecondaryRail } from '@/components/secondary-rail'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -215,29 +215,25 @@ function SessionRow({
           <div className="pointer-events-none absolute right-1 -top-2 z-10 flex items-center rounded-md border border-border bg-raised p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
+                <IconButton
                   size="sm"
-                  className="h-6 w-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
                   onClick={(e) => { e.stopPropagation(); onSetDone(!done) }}
-                  aria-label={toggleLabel}
+                  label={toggleLabel}
                 >
-                  <ToggleIcon className="size-3.5" />
-                </Button>
+                  <ToggleIcon />
+                </IconButton>
               </TooltipTrigger>
               <TooltipContent side="bottom">{toggleLabel}</TooltipContent>
             </Tooltip>
             <DropdownMenu onOpenChange={setActionsOpen}>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
+                <IconButton
                   size="sm"
-                  className="h-6 w-6 shrink-0 p-0 text-muted-foreground"
                   onClick={(e) => e.stopPropagation()}
-                  aria-label="Session actions"
+                  label="Session actions"
                 >
-                  <MoreHorizontal className="size-3.5" />
-                </Button>
+                  <MoreHorizontal />
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
                 <SessionMenuItems baseChange={worktree ? baseChange : undefined} done={done} onSetDone={onSetDone} onDelete={onDelete} />
@@ -344,9 +340,9 @@ export function SessionRail({
         <span className="text-sm text-muted-foreground">Projects</span>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-muted-foreground" onClick={onAddProject}>
-              <FolderPlus className="size-3.5" />
-            </Button>
+            <IconButton size="sm" label="Add a project folder" onClick={onAddProject}>
+              <FolderPlus />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent side="bottom">Add a project folder</TooltipContent>
         </Tooltip>
@@ -385,22 +381,22 @@ export function SessionRail({
               <ContextMenu>
                 <ContextMenuTrigger asChild>
                   <div className="group flex h-8 items-center gap-1 rounded-lg pl-1 pr-1 hover:bg-accent/60">
-                    <button
+                    <IconButton
                       type="button"
+                      size="xs"
                       onClick={() => toggleCollapsed(project.id)}
-                      className="flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground/70 hover:text-foreground"
-                      aria-label={isCollapsed ? 'Expand project' : 'Collapse project'}
+                      label={isCollapsed ? 'Expand project' : 'Collapse project'}
                     >
                       {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                    </button>
+                    </IconButton>
                     {/* Deliberate hover delay — the full path is reference info,
                         not something that should pop up on a passing cursor. */}
                     <Tooltip delayDuration={1000}>
                       <TooltipTrigger asChild>
-                        <button
+                        <RowButton
                           type="button"
                           onClick={() => toggleCollapsed(project.id)}
-                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                          className="flex flex-1 items-center gap-1.5"
                         >
                           <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
                           <span className="min-w-0 flex-1 truncate text-sm font-medium" dir="rtl">
@@ -417,30 +413,30 @@ export function SessionRail({
                             </span>
                           </span>
                           <UnreadBadge badge={{ unread: projectUnreadCount, forYou: projectUnreadCount }} direct />
-                        </button>
+                        </RowButton>
                       </TooltipTrigger>
                       <TooltipContent side="right" className="max-w-[420px] break-all font-mono text-sm">
                         {project.path}
                       </TooltipContent>
                     </Tooltip>
-                    <Button
-                      variant="ghost"
+                    <IconButton
                       size="sm"
-                      className="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                      className="opacity-0 transition-opacity group-hover:opacity-100"
                       onClick={() => onNewSession(project.id)}
+                      label="New thread"
                       title="New thread"
                     >
-                      <Plus className="size-3.5" />
-                    </Button>
+                      <Plus />
+                    </IconButton>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
+                        <IconButton
                           size="sm"
-                          className="h-6 w-6 shrink-0 p-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
+                          label="Project actions"
+                          className="opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
                         >
-                          <MoreHorizontal className="size-3.5" />
-                        </Button>
+                          <MoreHorizontal />
+                        </IconButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         <ProjectMenuItems projectId={project.id} agentsStatus={agentsStatus} onNewSession={onNewSession} onRemoveProject={onRemoveProject} onSwitchBranch={row.git.isGitRepo ? onSwitchBranch : undefined} branch={row.git.branch} />
@@ -453,14 +449,16 @@ export function SessionRail({
                 </ContextMenuContent>
               </ContextMenu>
               {!isCollapsed && projectSessions.length === 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onNewSession(project.id)}
-                  className="ml-6 flex h-7 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  className="ml-6"
                 >
                   <Plus className="size-3" />
                   New thread
-                </button>
+                </Button>
               )}
               {visibleSessions.map((session) => (
                 <SessionRow
@@ -494,17 +492,17 @@ export function SessionRail({
             doneOpen && 'flex max-h-[36%] min-h-0 flex-col',
           )}
         >
-          <button
+          <RowButton
             type="button"
             onClick={() => setDoneOpen((v) => !v)}
-            className="flex h-9 w-full shrink-0 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-sm text-muted-foreground"
             aria-expanded={doneOpen}
           >
             {doneOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
             <span>Done</span>
             <span className="tabular-nums text-muted-foreground/70">{done.length}</span>
             <UnreadBadge badge={{ unread: doneUnreadCount, forYou: doneUnreadCount }} direct />
-          </button>
+          </RowButton>
           {doneOpen && (
             <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
               {visibleDone.map((session) => (
@@ -526,13 +524,13 @@ export function SessionRail({
                 />
               ))}
               {done.length > DONE_VISIBLE_LIMIT && !showAllDone && (
-                <button
+                <RowButton
                   type="button"
                   onClick={() => setShowAllDone(true)}
-                  className="mt-1 flex h-7 w-full items-center rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  className="mt-1 flex h-7 items-center px-2 text-sm text-muted-foreground"
                 >
                   Show all {done.length}
-                </button>
+                </RowButton>
               )}
             </div>
           )}

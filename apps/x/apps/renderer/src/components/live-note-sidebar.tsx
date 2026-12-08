@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Streamdown } from '@/components/streamdown'
 import '@/styles/live-note-panel.css'
 import * as analytics from '@/lib/analytics'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
 import { Textarea } from '@/components/kit/textarea'
 import { Input } from '@/components/kit/input'
@@ -276,14 +276,13 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           <Radio className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-base font-semibold">{noteTitle}</span>
           <span className="ml-auto" />
-          <button
+          <IconButton
             type="button"
-            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={onClose}
-            aria-label="Close"
+            label="Close"
           >
-            <X className="size-4" />
-          </button>
+            <X />
+          </IconButton>
         </div>
         {error && (
           <div className="mx-4 mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -328,14 +327,13 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           disabled={saving || !live}
           aria-label="Active"
         />
-        <button
+        <IconButton
           type="button"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           onClick={onClose}
-          aria-label="Close"
+          label="Close"
         >
-          <X className="size-4" />
-        </button>
+          <X />
+        </IconButton>
       </div>
 
       {error && (
@@ -484,20 +482,17 @@ function TabButton({
   children: React.ReactNode
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={onClick}
       disabled={disabled}
-      className={`relative px-3 py-2.5 text-sm font-medium transition-colors ${
-        active
-          ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-foreground'
-          : disabled
-            ? 'text-muted-foreground/50 cursor-not-allowed'
-            : 'text-muted-foreground hover:text-foreground'
-      }`}
+      aria-pressed={active}
+      className="my-1.5"
     >
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -594,15 +589,15 @@ function DetailsTab({
       </SectionRegion>
 
       <div className="border-b border-border px-4 py-3">
-        <button
+        <RowButton
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex w-full items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="-mx-1.5 -my-1 flex items-center gap-1.5 px-1.5 py-1 text-sm text-muted-foreground"
           aria-expanded={showAdvanced}
         >
           {showAdvanced ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
           Advanced
-        </button>
+        </RowButton>
         {showAdvanced && (
           <div className="mt-3">
             <div className="grid grid-cols-[74px_1fr] gap-x-3 gap-y-2.5 text-sm">
@@ -631,13 +626,14 @@ function DetailsTab({
                   </div>
                 </div>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="destructive-ghost"
+                  size="sm"
                   onClick={() => setConfirmingDelete(true)}
-                  className="text-sm font-medium text-destructive hover:underline"
                 >
                   Convert to static note →
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -786,27 +782,28 @@ function TriggersEditor({
                 placeholder="0 * * * *"
                 className="h-7 max-w-[160px] font-mono text-sm"
               />
-              <button
+              <IconButton
                 type="button"
+                size="sm"
                 onClick={() => updateTriggers({ cronExpr: undefined })}
-                className="inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                aria-label="Remove cron"
+                label="Remove cron"
               >
                 <X className="size-3" />
-              </button>
+              </IconButton>
             </div>
             {triggers.cronExpr && (
               <div className="text-xs text-muted-foreground">{describeCron(triggers.cronExpr)}</div>
             )}
           </div>
         ) : (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => updateTriggers({ cronExpr: '0 * * * *' })}
-            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Plus className="size-3" /> Cron
-          </button>
+            <Plus /> Cron
+          </Button>
         )}
       </div>
 
@@ -840,37 +837,40 @@ function TriggersEditor({
                   placeholder="12:00"
                   className={`h-7 w-20 font-mono text-sm ${HH_MM.test(w.endTime) ? '' : 'border-destructive'}`}
                 />
-                <button
+                <IconButton
                   type="button"
+                  size="sm"
                   onClick={() => {
                     const next = (triggers.windows ?? []).filter((_, i) => i !== idx)
                     updateTriggers({ windows: next.length === 0 ? undefined : next })
                   }}
-                  className="ml-auto inline-flex size-6 items-center justify-center rounded-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                  aria-label="Remove window"
+                  className="ml-auto"
+                  label="Remove window"
                 >
                   <X className="size-3" />
-                </button>
+                </IconButton>
               </div>
             ))}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => updateTriggers({
                 windows: [...(triggers.windows ?? []), { startTime: '13:00', endTime: '15:00' }],
               })}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
-              <Plus className="size-3" /> Window
-            </button>
+              <Plus /> Window
+            </Button>
           </div>
         ) : (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => updateTriggers({ windows: [{ startTime: '09:00', endTime: '12:00' }] })}
-            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Plus className="size-3" /> Window
-          </button>
+            <Plus /> Window
+          </Button>
         )}
       </div>
 
@@ -891,48 +891,52 @@ function TriggersEditor({
                 className="text-sm"
               />
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => setEditingEvents(false)}
-                  className="text-xs font-medium text-foreground hover:underline"
                 >
                   Done
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="destructive-ghost"
+                  size="xs"
                   onClick={() => {
                     updateTriggers({ eventMatchCriteria: undefined })
                     setEditingEvents(false)
                   }}
-                  className="text-xs text-muted-foreground hover:text-destructive"
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <div className="text-sm leading-relaxed text-foreground/85">
               {triggers.eventMatchCriteria || <span className="italic text-muted-foreground">No criteria yet.</span>}
-              <button
+              <TextButton
                 type="button"
+                variant="muted"
                 onClick={() => setEditingEvents(true)}
-                className="ml-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="ml-1"
               >
                 {triggers.eventMatchCriteria ? 'Edit rule →' : 'Add →'}
-              </button>
+              </TextButton>
             </div>
           )
         ) : (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => {
               updateTriggers({ eventMatchCriteria: '' })
               setEditingEvents(true)
             }}
-            className="inline-flex items-center gap-1 pt-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Plus className="size-3" /> Event rule
-          </button>
+            <Plus /> Event rule
+          </Button>
         )}
       </div>
     </div>

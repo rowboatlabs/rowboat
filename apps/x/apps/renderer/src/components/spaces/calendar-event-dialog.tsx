@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, Loader2, Plus, Trash2, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
@@ -66,17 +66,17 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                     <span key={id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-1 pr-1 text-sm">
                         <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={id} name={name} size="sm" agent={member?.kind === 'agent'} agentKind={member?.agentKind} />
                         <span className="truncate">{name}</span>
-                        <button type="button" aria-label={`Remove ${name}`} onClick={() => toggle(id)}
-                            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
-                            <X className="size-3" />
-                        </button>
+                        <IconButton type="button" label={`Remove ${name}`} onClick={() => toggle(id)}
+                            size="xs" round>
+                            <X />
+                        </IconButton>
                     </span>
                 )
             })}
             <Popover onOpenChange={(open) => { if (!open) setQuery('') }}>
                 <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-sm font-normal text-muted-foreground">
-                        <Plus className="size-3.5" />Add people or agents
+                    <Button type="button" variant="outline" size="sm" pill>
+                        <Plus />Add people or agents
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
@@ -88,15 +88,15 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                         {candidates.map((m) => {
                             const on = value.includes(m.id)
                             return (
-                                <button key={m.id} type="button" role="option" aria-selected={on} onClick={() => toggle(m.id)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base hover:bg-accent/60', on && 'bg-accent')}>
+                                <RowButton key={m.id} type="button" role="option" aria-selected={on} onClick={() => toggle(m.id)}
+                                    selected={on} className="flex items-center gap-2 px-2 py-1.5 text-base">
                                     <MemberAvatar orgId={orgId} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                     <span className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-xs border', on ? 'border-foreground bg-foreground text-background' : 'border-border')}>
                                         {on && <Check className="size-3" />}
                                     </span>
-                                </button>
+                                </RowButton>
                             )
                         })}
                     </div>
@@ -115,8 +115,8 @@ export function DeleteEventButton({ repeats, disabled, onDelete }: { repeats: bo
     const [asking, setAsking] = useState(false)
     if (!asking) {
         return (
-            <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={disabled} onClick={() => setAsking(true)}>
-                <Trash2 className="size-3.5" />Delete
+            <Button type="button" variant="destructive-ghost" size="sm" disabled={disabled} onClick={() => setAsking(true)}>
+                <Trash2 />Delete
             </Button>
         )
     }
@@ -213,8 +213,8 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                             <Input type="date" aria-label="Start date" value={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => setStartDate(e.target.value)} />
                             {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
-                                <Button type="button" variant="ghost" size="sm" className="h-8 justify-self-start px-2 text-sm font-normal text-[var(--stream-link)] hover:text-[var(--stream-link)]" onClick={addEnd}>
-                                    <Plus className="size-3.5" />Add end time
+                                <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={addEnd}>
+                                    <Plus />Add end time
                                 </Button>
                             )}
                             {showEnd && <>
@@ -222,9 +222,9 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                                 <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} className="h-8 w-auto text-base" onChange={(e) => set({ endDate: e.target.value })} />
                                 {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} className="h-8 w-auto text-base" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
-                                    <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-start text-muted-foreground" aria-label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
+                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" title="Remove end time" onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
-                                    </Button>
+                                    </IconButton>
                                 )}
                             </>}
                         </div>

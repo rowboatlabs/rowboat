@@ -7,7 +7,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { uploadInputFor } from '@/lib/spaces-upload'
 import { ArrowUp, BarChart3, Clock, Eye, FileText, KeyRound, Loader2, LoaderIcon, Mic, Paperclip, Plus, Route, Send, ShieldCheck, Sparkles, Square, Terminal, Type, X as XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger,
 } from '@/components/kit/dropdown-menu'
@@ -945,14 +945,13 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 {recording && (
                     /* ── Recording bar (the assistant composer's, verbatim) ── */
                     <div className="flex items-center gap-3 px-4 py-3">
-                        <button
-                            type="button"
+                        <IconButton
+                            round
                             onClick={cancelRecording}
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            aria-label="Cancel recording"
+                            label="Cancel recording"
                         >
                             <XIcon className="h-4 w-4" />
-                        </button>
+                        </IconButton>
                         <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
                             <VoiceWaveform audioLevelsRef={voice.audioLevelsRef} />
                             <div
@@ -965,39 +964,34 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                            <Button
-                                size="icon"
+                            <IconButton
+                                variant="secondary"
+                                round
                                 onClick={() => void stopRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
-                                aria-label="Stop recording"
+                                label="Stop recording"
                                 title="Stop — the text lands in the box to review (↵)"
-                                className="h-7 w-7 shrink-0 rounded-full bg-muted text-foreground transition-all hover:bg-muted/80 disabled:text-muted-foreground"
                             >
                                 {finalizing === 'insert' ? (
                                     <LoaderIcon className="h-4 w-4 animate-spin" />
                                 ) : (
                                     <Square className="h-3 w-3 fill-current" />
                                 )}
-                            </Button>
-                            <Button
-                                size="icon"
+                            </IconButton>
+                            <IconButton
+                                variant="default"
+                                round
                                 onClick={() => void sendRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
-                                aria-label="Stop and send"
+                                label="Stop and send"
                                 title="Send it straight away (⌘↵)"
-                                className={cn(
-                                    'h-7 w-7 shrink-0 rounded-full transition-all',
-                                    !(finalizing || voice.state === 'submitting')
-                                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                                        : 'bg-muted text-muted-foreground',
-                                )}
                             >
                                 {finalizing === 'send' ? (
                                     <LoaderIcon className="h-4 w-4 animate-spin" />
                                 ) : (
                                     <ArrowUp className="h-4 w-4" />
                                 )}
-                            </Button>
+                            </IconButton>
                         </div>
                     </div>
                 )}
@@ -1007,17 +1001,17 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     {showCommands && (
                         <div className="absolute bottom-full left-0 right-0 z-20 mb-1.5 overflow-hidden rounded-2xl border-none bg-popover p-1.5 shadow-lg">
                             {cmdCandidates.map((c, i) => (
-                                <button
+                                <RowButton
                                     key={c.name}
-                                    type="button"
+                                    selected={i === cmdIndex}
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => pickCommand(c)}
-                                    className={cn('flex w-full items-baseline gap-2.5 rounded-lg px-3 py-2 text-left', i === cmdIndex ? 'bg-accent' : 'hover:bg-accent/60')}
+                                    className="flex items-baseline gap-2.5 px-3 py-2"
                                 >
                                     <span className="shrink-0 font-mono text-base font-medium">/{c.name}</span>
                                     {c.args && <span className="shrink-0 font-mono text-sm text-muted-foreground">{c.args}</span>}
                                     <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{c.hint}</span>
-                                </button>
+                                </RowButton>
                             ))}
                             <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
@@ -1029,20 +1023,20 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     {c.section && c.section !== choices[i - 1]?.section && (
                                         <div className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{c.section}</div>
                                     )}
-                                    <button
-                                        type="button"
+                                    <RowButton
                                         role="option"
                                         aria-selected={i === choiceIndex}
                                         aria-disabled={c.disabled || undefined}
+                                        selected={i === choiceIndex}
                                         onMouseDown={(e) => e.preventDefault()}
                                         onMouseEnter={() => setChoiceIndex(i)}
                                         onClick={() => pickChoice(c)}
-                                        className={cn('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left', i === choiceIndex ? 'bg-accent' : 'hover:bg-accent/60', c.disabled && 'text-muted-foreground')}
+                                        className={cn('flex items-center gap-2.5 px-3 py-2', c.disabled && 'text-muted-foreground')}
                                     >
                                         {c.icon && <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{c.icon}</span>}
                                         <span className="min-w-0 flex-1 truncate text-base">{c.label}</span>
                                         {c.detail && <span className="shrink-0 text-sm text-muted-foreground">{c.detail}</span>}
-                                    </button>
+                                    </RowButton>
                                 </div>
                             ))}
                             <div className="px-3 pb-1 pt-1.5 text-xs text-muted-foreground/80">↑↓ · ↵ to pick · esc</div>
@@ -1057,16 +1051,16 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                     {showEmoji && (
                         <div className="absolute bottom-full left-2 z-20 mb-1 w-64 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-md">
                             {emojiCandidates.map((c, i) => (
-                                <button
+                                <RowButton
                                     key={c.n}
-                                    type="button"
+                                    selected={i === emojiIndex}
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => pickEmoji(c)}
-                                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1 text-left', i === emojiIndex ? 'bg-accent' : 'hover:bg-accent/60')}
+                                    className="flex items-center gap-2 px-2 py-1"
                                 >
                                     <span className="text-lg leading-none">{c.e}</span>
                                     <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground">:{c.n}:</span>
-                                </button>
+                                </RowButton>
                             ))}
                             <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
                         </div>
@@ -1115,14 +1109,13 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     )}
                                     <span className="truncate">{a.name}</span>
                                     <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
-                                    <button
-                                        type="button"
+                                    <IconButton
+                                        size="xs"
                                         onClick={() => removeAttachment(a.id)}
-                                        aria-label={`Remove ${a.name}`}
-                                        className="shrink-0 rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                        label={`Remove ${a.name}`}
                                     >
-                                        <XIcon className="size-3" />
-                                    </button>
+                                        <XIcon />
+                                    </IconButton>
                                 </span>
                             ))}
                         </div>
@@ -1149,13 +1142,13 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {(refs || onCreatePoll) && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
-                                        aria-label="Add"
-                                        className="spaces-plus inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground"
+                                    <IconButton
+                                        size="lg"
+                                        label="Add"
+                                        className="spaces-plus"
                                     >
                                         <Plus className="size-[17px]" />
-                                    </button>
+                                    </IconButton>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-60 p-1.5">
                                     {refs && (
@@ -1188,20 +1181,16 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         )}
                         <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label="Formatting"
+                                <IconButton
+                                    size="lg"
+                                    label="Formatting"
                                     aria-pressed={formattingOpen}
                                     // Keep the editor focused (and its selection alive) through the click.
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={toggleFormatting}
-                                    className={cn(
-                                        'inline-flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-muted hover:text-foreground',
-                                        formattingOpen ? 'bg-muted text-foreground' : 'text-muted-foreground',
-                                    )}
                                 >
-                                    <Type className="size-4" />
-                                </button>
+                                    <Type />
+                                </IconButton>
                             </TooltipTrigger>
                             <TooltipContent side="top">Formatting</TooltipContent>
                         </Tooltip>
@@ -1210,16 +1199,18 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 <span className="mx-1 h-4 w-px shrink-0 bg-border" />
                                 <Tooltip delayDuration={400}>
                                     <TooltipTrigger asChild>
-                                        <button
-                                            type="button"
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            pill
                                             onMouseDown={(e) => e.preventDefault()}
                                             onClick={insertRowboatChip}
                                             aria-pressed={mentioned}
-                                            className={cn('spaces-ask-chip', mentioned && 'is-on')}
                                         >
-                                            <Sparkles className="size-3.5 shrink-0" />
+                                            {/* On, the spark takes the stream's link ink; the chip keeps the pressed look (2026-12-08, kit buttons). */}
+                                            <Sparkles className={cn('size-3.5 shrink-0', mentioned && 'text-[var(--stream-link)]')} />
                                             <span>Ask Rowboat</span>
-                                        </button>
+                                        </Button>
                                     </TooltipTrigger>
                                     <TooltipContent side="top">Ask your Rowboat — or type @rowboat</TooltipContent>
                                 </Tooltip>
@@ -1227,34 +1218,33 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         )}
                         {autoRoute && (
                             <>
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    pill
                                     onClick={autoRoute.onToggle}
                                     aria-pressed={autoRoute.mode !== 'off'}
                                     title={autoRoute.mode !== 'off'
                                         ? 'Auto on: Jev decides at send time whether this is a new message or a reply to an open thread. Click to turn off'
                                         : 'Auto: let Jev decide whether this is a new message or a reply to an open thread'}
-                                    className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
-                                        autoRoute.mode !== 'off' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                                    )}
                                 >
                                     <Route className="size-3.5 shrink-0" />
                                     <span>Auto</span>
-                                </button>
+                                </Button>
                                 {autoRoute.mode !== 'off' && (
                                     /* The mode pill cycles, like the permission pill beside @rowboat. */
-                                    <button
-                                        type="button"
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        pill
                                         onClick={() => autoRoute.onModeChange(autoRoute.mode === 'preview' ? 'post' : 'preview')}
                                         title={autoRoute.mode === 'preview'
                                             ? 'Preview: a reply opens its thread with the text staged for you to send. Click to post replies straight away'
                                             : 'Post: a reply is sent to its thread straight away. Click to preview replies in the thread first'}
-                                        className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         {autoRoute.mode === 'preview' ? <Eye className="size-3.5 shrink-0" /> : <Send className="size-3.5 shrink-0" />}
                                         <span>{autoRoute.mode === 'preview' ? 'Preview' : 'Post'}</span>
-                                    </button>
+                                    </Button>
                                 )}
                             </>
                         )}
@@ -1265,37 +1255,33 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 <span className="mx-0.5 h-4 w-px bg-border" />
                                 <span className="text-xs text-muted-foreground">runs as your Rowboat</span>
                                 <ModelSelector value={model} onChange={setModel} defaultOption={{ label: 'Assistant model' }} effortSelectable />
-                                <button
-                                    type="button"
+                                <Button
+                                    variant={permissionMode === 'auto' ? 'secondary' : 'ghost'}
+                                    size="sm"
+                                    pill
                                     onClick={() => setPermissionMode((m) => (m === 'auto' ? 'manual' : 'auto'))}
                                     title={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
-                                    className={cn(
-                                        'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium transition-colors',
-                                        permissionMode === 'auto' ? 'bg-secondary text-foreground hover:bg-secondary/70' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                                    )}
                                 >
                                     <ShieldCheck className="size-3.5 shrink-0" />
                                     <span>{permissionMode === 'auto' ? 'Auto' : 'Manual'}</span>
-                                </button>
+                                </Button>
                                 <SearchMenu
                                     searchAvailable
                                     searchEnabled={searchEnabled}
                                     onSearchEnabledChange={setSearchEnabled}
                                 />
                                 {codeModeAvailable && (
-                                    <button
-                                        type="button"
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        pill
                                         onClick={() => setCodeMode((m) => (m ? null : 'claude'))}
                                         aria-pressed={!!codeMode}
                                         title={codeMode ? 'Terminal on (Claude Code) — click to turn off' : 'Let it use the terminal / code tools'}
-                                        className={cn(
-                                            'flex h-7 shrink-0 items-center rounded-full border px-1.5 transition-colors',
-                                            codeMode ? 'bg-secondary text-foreground border-transparent hover:bg-secondary/70' : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
-                                        )}
                                     >
                                         <Terminal className="size-4 shrink-0" />
                                         {codeMode && <span className="ml-1.5 text-sm font-medium">Terminal</span>}
-                                    </button>
+                                    </Button>
                                 )}
                             </>
                         )}
@@ -1303,14 +1289,14 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {onSchedule && (draft.trim() || hasDoneAttachment) && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
+                                    <IconButton
+                                        size="lg"
+                                        label="Send later"
                                         title="Send later"
                                         disabled={busy || uploading}
-                                        className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                                     >
-                                        <Clock className="size-4" />
-                                    </button>
+                                        <Clock />
+                                    </IconButton>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                     {schedulePresets().map((p) => (
@@ -1322,30 +1308,26 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             </DropdownMenu>
                         )}
                         {voiceAvailable && (
-                            <button
-                                type="button"
+                            <IconButton
+                                size="lg"
                                 onClick={startRecording}
-                                aria-label="Voice input"
+                                label="Voice input"
                                 title="Voice input"
-                                className="inline-flex size-8 items-center justify-center rounded-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
-                                <Mic className="size-4" />
-                            </button>
+                                <Mic />
+                            </IconButton>
                         )}
-                        <button
-                            type="button"
+                        {/* Grey until there is something to send, then filled (Spaces redesign, 2026-10-21). */}
+                        <IconButton
+                            variant={canSend ? 'default' : 'secondary'}
+                            size="lg"
                             onClick={() => void send()}
                             disabled={!canSend}
-                            aria-label="Send"
+                            label="Send"
                             title={uploading ? 'Waiting for uploads…' : 'Send (↵ · Shift+↵ for a new line)'}
-                            className={cn(
-                                'spaces-send inline-flex size-8 items-center justify-center rounded-lg',
-                                // Spaces redesign (2026-10-21): muted until there is something to send, then filled.
-                                canSend ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-muted text-muted-foreground',
-                            )}
                         >
                             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
-                        </button>
+                        </IconButton>
                     </div>
                 </div>
             </div>

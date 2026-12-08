@@ -4,6 +4,7 @@ import { Copy, Globe, Loader2, PanelLeftClose, Plus, X } from 'lucide-react'
 import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 
 import { cn } from '@/lib/utils'
+import { IconButton, RowButton } from '@/components/kit/button'
 import { toast } from '@/lib/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
@@ -99,11 +100,11 @@ export function BrowserTabRail({
       {!open ? (
         // The collapsed edge strip: click to reopen. Deliberately not
         // hover-triggered — the rail appears only on an explicit act.
-        <button
+        <RowButton
           type="button"
           onClick={onTogglePin}
           title="Show tabs"
-          className="flex flex-1 flex-col items-center gap-2.5 py-3.5 hover:bg-accent/50"
+          className="flex flex-1 flex-col items-center gap-2.5 py-3.5"
         >
           {tabs.slice(0, STRIP_FAVICON_PREVIEW).map((tab) => (
             <span
@@ -122,29 +123,30 @@ export function BrowserTabRail({
               {tabs.length}
             </span>
           )}
-        </button>
+        </RowButton>
       ) : (
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
           <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
             <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
-            <button
+            <IconButton
               type="button"
+              size="sm"
               onClick={onNewTab}
               title="New tab"
-              aria-label="New browser tab"
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              label="New browser tab"
             >
-              <Plus className="size-3.5" />
-            </button>
-            <button
+              <Plus />
+            </IconButton>
+            <IconButton
               type="button"
+              size="sm"
               onClick={onTogglePin}
               title="Collapse — reopen from the edge strip"
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              label="Collapse — reopen from the edge strip"
             >
-              <PanelLeftClose className="size-3.5" />
-            </button>
+              <PanelLeftClose />
+            </IconButton>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
@@ -153,15 +155,16 @@ export function BrowserTabRail({
               return (
                 <ContextMenu key={tab.id}>
                   <ContextMenuTrigger asChild>
-                    <button
+                    <RowButton
                       type="button"
                       onClick={() => onSwitchTab(tab.id)}
                       title={title}
+                      selected={tab.id === activeTabId}
                       className={cn(
-                        'group/tab flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm',
+                        'group/tab flex h-8 shrink-0 items-center gap-2 px-2 text-sm',
                         tab.id === activeTabId
-                          ? 'bg-selected font-medium text-foreground'
-                          : 'text-foreground/90 hover:bg-accent',
+                          ? 'font-medium text-foreground'
+                          : 'text-foreground/90',
                       )}
                     >
                       <TabFavicon tab={tab} />
@@ -180,7 +183,7 @@ export function BrowserTabRail({
                           <X className="size-3" />
                         </span>
                       )}
-                    </button>
+                    </RowButton>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
                     <ContextMenuItem onSelect={() => onReloadTab(tab.id)}>Reload</ContextMenuItem>
@@ -202,14 +205,14 @@ export function BrowserTabRail({
                 </ContextMenu>
               )
             })}
-            <button
+            <RowButton
               type="button"
               onClick={onNewTab}
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              className="flex h-8 shrink-0 items-center gap-2 px-2 text-sm text-muted-foreground"
             >
               <Plus className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">New tab</span>
-            </button>
+            </RowButton>
           </div>
         </div>
       )}

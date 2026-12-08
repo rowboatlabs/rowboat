@@ -1,6 +1,7 @@
 import { SecondaryRailToggle } from '@/components/secondary-rail-toggle'
 import { Inbox, Mail, PenLine, Sparkles, Star, Tag } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { RowButton } from '@/components/kit/button'
 import { SecondaryRail, type SecondaryRailContext } from '@/components/secondary-rail'
 import { labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
 
@@ -46,20 +47,17 @@ export function EmailRail({
         count: number | null,
         select: () => void,
     ) => (
-        <button
-            type="button"
+        <RowButton
+            selected={active}
             onClick={select}
-            className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-                active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
-            )}
+            className={cn('flex h-8 items-center gap-2 px-2 text-sm text-foreground', active && 'font-medium')}
         >
             {icon}
             <span className="flex-1 truncate">{label}</span>
             {count !== null && count > 0 && (
                 <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
             )}
-        </button>
+        </RowButton>
     )
 
     const renderBody = ({ togglePin }: SecondaryRailContext) => (
@@ -114,20 +112,17 @@ export function EmailRail({
                                 {categories.map((cat) => {
                                     const active = inInbox && otherCategory === cat
                                     return (
-                                        <button
+                                        <RowButton
                                             key={cat}
-                                            type="button"
+                                            selected={active}
                                             // Clicking the active category clears it back to all of Everything else.
                                             onClick={() => onSelect({ kind: 'other', category: active ? null : cat })}
-                                            className={cn(
-                                                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-                                                active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/50',
-                                            )}
+                                            className={cn('flex h-7 items-center gap-2 px-2 text-sm text-foreground', active && 'font-medium')}
                                         >
                                             <Tag className="size-3.5 shrink-0 text-muted-foreground" />
                                             <span className="flex-1 truncate">{labelNameFor(labels, cat)}</span>
                                             <span className="text-xs tabular-nums text-muted-foreground">{categoryCounts[cat]}</span>
-                                        </button>
+                                        </RowButton>
                                     )
                                 })}
                             </div>

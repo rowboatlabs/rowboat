@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { Brain, Check, ChevronDown } from 'lucide-react'
 
+import { Button, RowButton } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import {
@@ -466,24 +467,21 @@ export function ModelSelector({
       </span>
       <div className="flex items-center gap-0.5">
         {effortOptions.map((option) => (
-          <button
+          <Button
             key={option.value || 'auto'}
-            type="button"
+            variant="ghost"
+            size="xs"
+            pill
+            aria-pressed={shownEffort === option.value}
             title={option.hint}
             onClick={() => onChange({
               provider: lockedModel.provider,
               model: lockedModel.model,
               ...(option.value ? { effort: option.value as ReasoningEffortLevel } : {}),
             })}
-            className={cn(
-              'rounded-full px-2 py-0.5 text-sm transition-colors',
-              shownEffort === option.value
-                ? 'bg-accent text-accent-foreground'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
           >
             {option.label}
-          </button>
+          </Button>
         ))}
       </div>
     </div>
@@ -572,18 +570,17 @@ export function ModelSelector({
           Effort
         </div>
         {effortOptions.map((option) => (
-          <button
+          <RowButton
             key={option.value || 'auto'}
-            type="button"
             title={option.hint}
             onClick={() => select({ provider: sub.provider, model: sub.model }, option.value)}
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-base hover:bg-accent hover:text-accent-foreground"
+            className="flex items-center gap-2 px-2 py-1.5 text-base"
           >
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
             {subEffort === option.value && (
               <Check className="size-3.5 shrink-0" />
             )}
-          </button>
+          </RowButton>
         ))}
       </div>,
       document.body,
@@ -618,14 +615,11 @@ export function ModelSelector({
     return effortControl ? (
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
+          <Button variant="ghost" size="sm" pill className="min-w-0">
             <span className="min-w-0 truncate text-foreground/80">{getModelDisplayName(lockedModel.model)}</span>
             {renderEffortBadge()}
             <ChevronDown className="h-3 w-3 shrink-0" />
-          </button>
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 p-0 overflow-hidden">
           <div className="px-3 py-2 text-sm text-muted-foreground">
@@ -658,12 +652,14 @@ export function ModelSelector({
         <Popover open={open} onOpenChange={handleOpenChange} modal>
           <PopoverTrigger asChild>
             {variant === 'field' ? (
-              // Styled after ui/select's SelectTrigger so it sits naturally
-              // in forms next to real Select fields.
-              <button
-                type="button"
+              // The outline button at field height, so it sits in forms next
+              // to real Select fields (2026-12-08, kit buttons: it was a
+              // hand-copied SelectTrigger).
+              <Button
+                variant="outline"
+                size="lg"
                 title={triggerTitle}
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-base whitespace-nowrap shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+                className="w-full justify-between"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={cn('truncate', !value && sentinelMuted && 'text-muted-foreground')}>
@@ -679,12 +675,14 @@ export function ModelSelector({
                   )}
                 </span>
                 <ChevronDown className="size-4 shrink-0 opacity-50" />
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
+                pill
                 title={triggerTitle}
-                className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="min-w-0"
               >
                 {/* Name in foreground vs muted effort — same hierarchy as the
                     list rows, else the two read as one undifferentiated label. */}
@@ -695,7 +693,7 @@ export function ModelSelector({
                 </span>
                 {renderEffortBadge()}
                 <ChevronDown className="h-3 w-3 shrink-0" />
-              </button>
+              </Button>
             )}
           </PopoverTrigger>
           <PopoverContent
@@ -756,17 +754,14 @@ export function ModelSelector({
                     {/* Provider column — tab-like: click or ←/→. */}
                     <div className="w-40 shrink-0 border-r max-h-80 overflow-y-auto p-1" role="tablist" aria-label="Providers">
                       {groups.map((g) => (
-                        <button
+                        <RowButton
                           key={g.id}
-                          type="button"
                           role="tab"
                           aria-selected={g.id === activeGroup.id}
                           tabIndex={-1}
+                          selected={g.id === activeGroup.id}
                           onClick={() => switchProvider(g)}
-                          className={cn(
-                            'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-base',
-                            g.id === activeGroup.id ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50',
-                          )}
+                          className="flex items-center gap-2 px-2 py-1.5 text-base"
                         >
                           <span className="min-w-0 flex-1 truncate">{providerDisplayNames[g.flavor] || g.flavor}</span>
                           {g.status === 'error' ? (
@@ -774,7 +769,7 @@ export function ModelSelector({
                           ) : (
                             <span className="shrink-0 text-2xs text-muted-foreground">{g.models.length}</span>
                           )}
-                        </button>
+                        </RowButton>
                       ))}
                     </div>
                     <CommandList className="max-h-80 flex-1" onScroll={() => setSub(null)}>

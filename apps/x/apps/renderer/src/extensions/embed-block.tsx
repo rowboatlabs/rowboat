@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { X, ExternalLink } from 'lucide-react'
 import { Tweet } from 'react-tweet'
 import { blocks } from '@x/shared'
+import { IconButton } from '@/components/kit/button'
 
 function getEmbedUrl(provider: string, url: string): string | null {
   if (provider === 'youtube') {
@@ -74,13 +75,15 @@ function EmbedBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
   return (
     <NodeViewWrapper className="embed-block-wrapper" data-type="embed-block">
       <div className="embed-block-card">
-        <button
+        <IconButton
+          label="Delete embed block"
+          variant="destructive-ghost"
+          size="sm"
           className="embed-block-delete"
           onClick={deleteNode}
-          aria-label="Delete embed block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {config.provider === 'tweet' && tweetId ? (
           <div
             className="embed-block-tweet-shell"

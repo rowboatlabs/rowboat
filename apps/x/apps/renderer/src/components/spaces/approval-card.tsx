@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Ban, Check, Clock, Loader2, ShieldAlert, X } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, TextButton } from '@/components/kit/button'
 import { AgentsDialog } from '@/components/spaces/agents-dialog'
 import { useApprovalDecision } from '@/hooks/use-approval-decision'
 import { useOrgRoster } from '@/hooks/use-space-members'
@@ -70,7 +70,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                 </Button>
             ))}
             {canDeny && (
-                <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null || !orgId} onClick={() => setDenying(true)}>
+                <Button size="sm" variant="destructive-ghost" disabled={busy !== null || !orgId} onClick={() => setDenying(true)}>
                     Deny
                 </Button>
             )}
@@ -110,7 +110,7 @@ export function ApprovalCard({ approval, orgId, selfMemberId, memberNames }: {
                             placeholder={`Tell ${agentName} why (optional)`}
                             className="h-8 min-w-48 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-foreground/40"
                         />
-                        <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
+                        <Button size="sm" variant="destructive-ghost" disabled={busy !== null} onClick={() => void decide('deny', note.trim() || undefined)}>
                             {busy === 'deny' && <Loader2 className="size-3.5 animate-spin" />}
                             Deny
                         </Button>
@@ -208,9 +208,9 @@ function ToolArguments({ args }: { args: Record<string, unknown> }) {
                 ))}
             </dl>
             {(more > 0 || cut) && (
-                <button type="button" aria-expanded={all} className="mt-1.5 text-sm text-link hover:underline" onClick={() => setAll((v) => !v)}>
+                <TextButton type="button" variant="stream" aria-expanded={all} className="mt-1.5 block text-sm" onClick={() => setAll((v) => !v)}>
                     {all ? 'Show less' : more > 0 ? `Show all ${entries.length} arguments` : 'Show the full values'}
-                </button>
+                </TextButton>
             )}
         </div>
     )

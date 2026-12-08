@@ -6,7 +6,7 @@ import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/kit/alert-dialog'
-import { Button } from '@/components/kit/button'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Input } from '@/components/kit/input'
 import { Switch } from '@/components/kit/switch'
@@ -295,7 +295,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>Open browser to log in</Button>
                     )}
                     <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
-                    <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
+                    <Button variant="destructive-ghost" size="sm" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
                 </div>
             </div>
 
@@ -316,7 +316,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
                 <p className="mt-3 text-base text-muted-foreground sm:ml-12">
-                    {app} is authorised. <button type="button" className="text-link hover:underline" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</button>
+                    {app} is authorised. <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</TextButton>
                 </p>
             )}
             {error && <p role="alert" className="mt-3 text-base text-destructive">{error}</p>}
@@ -648,10 +648,10 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
 /** The toggle of a row's disclosure: its list is read when it opens. */
 function DisclosureButton({ open, controls, onToggle, children }: { open: boolean; controls: string; onToggle: () => void; children: string }) {
     return (
-        <button type="button" aria-expanded={open} aria-controls={controls} className="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={onToggle}>
-            {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+        <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+            {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -837,13 +837,13 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                             {apps && !available && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">This server connects no apps to spaces.</p>}
                             {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? 'No apps match.' : 'No apps can be connected yet.'}</p>}
                             {apps?.map((app) => (
-                                <button key={app.slug} type="button" className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent" onClick={() => pick(app)}>
+                                <RowButton key={app.slug} type="button" className="flex items-center gap-3 px-3 py-2" onClick={() => pick(app)}>
                                     <ConnectionLogo app={app} className="size-8" />
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-base font-medium">{app.name}</span>
                                         <span className="block truncate text-sm text-muted-foreground">{appOffers(app)}{app.description ? ` · ${app.description}` : ''}</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             ))}
                             {apps && truncated && <p className="px-3 py-2 text-center text-sm text-muted-foreground">Showing the first {apps.length}. Search to narrow it down.</p>}
                         </div>

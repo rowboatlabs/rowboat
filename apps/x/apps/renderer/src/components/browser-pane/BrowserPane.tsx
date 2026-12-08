@@ -24,7 +24,7 @@ import type { DisplayMediaRequest, DisplayMediaSource, HttpAuthRequest } from '@
 import { BrowserTabRail } from '@/components/browser-pane/browser-tab-rail'
 import { closeOtherBrowserTabs } from '@/components/browser-pane/browser-tab-actions'
 import { toast } from '@/lib/toast'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   Dialog,
   DialogContent,
@@ -204,16 +204,12 @@ function BrowserScreenSharePickerDialog({
   const renderSources = (sources: DisplayMediaSource[]) => (
     <div className="grid grid-cols-3 gap-2">
       {sources.map((source) => (
-        <button
+        <RowButton
           key={source.id}
           type="button"
           onClick={() => setSelectedId(source.id)}
-          className={cn(
-            'flex min-w-0 flex-col gap-1.5 rounded-md border p-1.5 text-left transition-colors',
-            source.id === selectedId
-              ? 'border-ring bg-accent'
-              : 'border-border hover:bg-accent/50',
-          )}
+          selected={source.id === selectedId}
+          className="flex min-w-0 flex-col gap-1.5 p-1.5"
         >
           <div className="flex h-20 items-center justify-center overflow-hidden rounded-xs bg-muted">
             {source.thumbnailDataUrl ? (
@@ -230,7 +226,7 @@ function BrowserScreenSharePickerDialog({
             ) : null}
             <span className="truncate text-sm text-foreground">{source.name}</span>
           </div>
-        </button>
+        </RowButton>
       ))}
     </div>
   )
@@ -659,46 +655,34 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border bg-sidebar px-2">
-          <button
+          <IconButton
             type="button"
             onClick={handleBack}
             disabled={!activeTab?.canGoBack}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab?.canGoBack ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Back"
+            label="Back"
           >
-            <ArrowLeft className="size-4" />
-          </button>
-          <button
+            <ArrowLeft />
+          </IconButton>
+          <IconButton
             type="button"
             onClick={handleForward}
             disabled={!activeTab?.canGoForward}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab?.canGoForward ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Forward"
+            label="Forward"
           >
-            <ArrowRight className="size-4" />
-          </button>
-          <button
+            <ArrowRight />
+          </IconButton>
+          <IconButton
             type="button"
             onClick={handleReload}
             disabled={!activeTab}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors',
-              activeTab ? 'hover:bg-accent hover:text-foreground' : 'opacity-40',
-            )}
-            aria-label="Reload"
+            label="Reload"
           >
             {activeTab?.loading ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
-              <RotateCw className="size-4" />
+              <RotateCw />
             )}
-          </button>
+          </IconButton>
           <form onSubmit={handleSubmitAddress} className="flex-1 min-w-0">
             <input
               type="text"
@@ -728,14 +712,14 @@ export function BrowserPane({ onClose, forceHidden = false }: BrowserPaneProps) 
             alignment="bottom right"
             className="ml-1 flex shrink-0 items-center"
           />
-          <button
+          <IconButton
             type="button"
             onClick={onClose}
-            className="ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Close browser"
+            className="ml-1 shrink-0"
+            label="Close browser"
           >
-            <X className="size-4" />
-          </button>
+            <X />
+          </IconButton>
         </div>
 
         <div

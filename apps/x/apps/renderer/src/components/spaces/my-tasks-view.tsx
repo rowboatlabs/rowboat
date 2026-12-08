@@ -8,6 +8,7 @@ import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces
 import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { TaskRow } from '@/components/spaces/task-card'
+import { TextButton } from '@/components/kit/button'
 import { memberLabel } from '@/lib/spaces-direct'
 import { tasksBySpace, useMyTasks } from '@/lib/spaces-my-tasks'
 import { useTaskRefs } from '@/lib/spaces-tasks'
@@ -57,7 +58,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                             return (
                                 <section key={group.spaceId} aria-label={name} className="mb-6">
                                     <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-sm font-semibold">
-                                        <button type="button" className="hover:underline" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</button>
+                                        <TextButton variant="inherit" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</TextButton>
                                         <span className="font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
                                     </h2>
                                     <ul className="rounded-xl border border-border bg-background">

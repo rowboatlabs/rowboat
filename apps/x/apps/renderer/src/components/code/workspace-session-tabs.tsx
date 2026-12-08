@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
 import { codeWorkspaceKey, type CodeSession } from '@x/shared/src/code-sessions.js'
-import { Button } from '@/components/kit/button'
+import { IconButton, RowButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
 import { useCodeSessions } from './use-code-sessions'
 import { useUnreadCodeSessions } from './session-read-state'
@@ -33,15 +33,16 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
   }
   return <div className="rowboat-header flex min-w-0 shrink-0 border-b border-border">
     <div role="tablist" aria-label="Thread sessions" className="flex min-w-0 flex-1 overflow-x-auto">
-      {members.map((member) => <button key={member.id} type="button" role="tab" aria-selected={member.id === session.id}
+      {members.map((member) => <RowButton key={member.id} type="button" role="tab" aria-selected={member.id === session.id}
+        selected={member.id === session.id}
         onClick={() => onSelect(member.id)} title={`${member.title} · ${statusOf(member.id)}${member.doneAt ? ' · Done' : ''}`}
-        className={cn('flex max-w-60 shrink-0 items-center gap-2 border-r px-3 text-sm hover:bg-accent/50', member.id === session.id ? 'bg-accent text-foreground' : 'text-muted-foreground')}>
+        className={cn('flex w-auto max-w-60 shrink-0 items-center gap-2 px-3 text-sm', member.id === session.id ? 'text-foreground' : 'text-muted-foreground')}>
         {statusOf(member.id) !== 'idle' && <span className={cn('size-1.5 shrink-0 rounded-full', statusOf(member.id) === 'working' ? 'working-dot bg-progress' : 'animate-pulse bg-warning')} />}
         <span className="truncate">{member.title}</span>
         {unreadSessions.has(member.id) && <UnreadBadge badge={{ unread: 1, forYou: 1 }} direct />}
-      </button>)}
+      </RowButton>)}
     </div>
-    <Button variant="ghost" size="icon" className="size-9 shrink-0 self-center rounded-none" disabled={creating || !!session.worktree?.removedAt}
-      aria-label="New session in this thread" title="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></Button>
+    <IconButton variant="ghost" size="xl" className="shrink-0 self-center" disabled={creating || !!session.worktree?.removedAt}
+      label="New session in this thread" title="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></IconButton>
   </div>
 }

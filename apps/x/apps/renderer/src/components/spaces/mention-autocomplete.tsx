@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { Bot, FileText, Hash, Megaphone } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
+import { RowButton } from '@/components/kit/button'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
@@ -289,13 +289,13 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
             className="z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-lg"
         >
             {candidates.map((c, i) => (
-                <button
+                <RowButton
                     key={c.id}
-                    type="button"
+                    selected={i === index}
                     data-active={i === index ? '' : undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onPick(c)}
-                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left', i === index ? 'bg-accent' : 'hover:bg-accent/60')}
+                    className="flex items-center gap-2 px-2 py-1.5"
                 >
                     {c.isAgent ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Bot className="size-3.5" /></span>
@@ -312,7 +312,7 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                         <span className="block truncate text-sm font-medium">{c.label}</span>
                         {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
                     </span>
-                </button>
+                </RowButton>
             ))}
             <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
         </div>,

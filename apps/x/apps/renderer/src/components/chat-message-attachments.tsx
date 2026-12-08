@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { Pressable } from '@/components/kit/button'
 import { ImageLightbox } from '@/components/kit/image-lightbox'
 import type { MessageAttachment } from '@/lib/chat-conversation'
 import {
@@ -65,13 +66,14 @@ function ImageAttachmentPreview({ attachment, onOpen }: { attachment: MessageAtt
   const src = useAttachmentImage(attachment)
   const name = getAttachmentDisplayName(attachment)
   return (
-    <button type="button" aria-label={`Preview ${name}`} onClick={onOpen} className="rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    // Exception (kit/button): an image tile, the picture is the content.
+    <Pressable type="button" aria-label={`Preview ${name}`} onClick={onOpen} className="rounded-2xl cursor-pointer">
       <img
         src={src}
         alt={name}
         className="h-44 w-auto max-w-[300px] rounded-2xl border border-border/70 bg-muted object-cover"
       />
-    </button>
+    </Pressable>
   )
 }
 

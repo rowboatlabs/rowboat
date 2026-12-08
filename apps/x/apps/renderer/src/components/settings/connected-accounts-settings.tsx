@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Loader2, Calendar } from "lucide-react"
 import { FirefliesIcon, GoogleIcon, OutlookIcon, SlackIcon } from "@/components/onboarding/provider-icons"
-import { Button } from "@/components/kit/button"
+import { Button, TextButton } from "@/components/kit/button"
 import { Switch } from "@/components/kit/switch"
 import { Textarea } from "@/components/kit/textarea"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
@@ -72,7 +72,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               variant="default"
               size="sm"
               onClick={() => c.handleReconnect(provider)}
-              className="h-7 px-3 text-sm"
             >
               Reconnect
             </Button>
@@ -81,7 +80,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               variant="outline"
               size="sm"
               onClick={() => c.handleDisconnect(provider)}
-              className="h-7 px-3 text-sm"
             >
               Disconnect
             </Button>
@@ -92,7 +90,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
               onClick={() => c.handleConnect(provider)}
               disabled={state.isConnecting || connectDisabled}
               title={connectDisabled ? disabledReason : undefined}
-              className="h-7 px-3 text-sm"
             >
               {state.isConnecting ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -167,7 +164,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       variant="outline"
                       size="sm"
                       onClick={c.handleDisconnectGmail}
-                      className="h-7 px-3 text-sm"
                     >
                       Disconnect
                     </Button>
@@ -177,7 +173,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       size="sm"
                       onClick={c.handleConnectGmail}
                       disabled={c.gmailConnecting}
-                      className="h-7 px-3 text-sm"
                     >
                       {c.gmailConnecting ? (
                         <Loader2 className="size-3 animate-spin" />
@@ -229,7 +224,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       variant="outline"
                       size="sm"
                       onClick={c.handleDisconnectGoogleCalendar}
-                      className="h-7 px-3 text-sm"
                     >
                       Disconnect
                     </Button>
@@ -239,7 +233,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       size="sm"
                       onClick={c.handleConnectGoogleCalendar}
                       disabled={c.googleCalendarConnecting}
-                      className="h-7 px-3 text-sm"
                     >
                       {c.googleCalendarConnecting ? (
                         <Loader2 className="size-3 animate-spin" />
@@ -300,7 +293,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     variant="outline"
                     size="sm"
                     onClick={c.handleSlackDisable}
-                    className="h-7 px-3 text-sm"
                   >
                     Disable
                   </Button>
@@ -309,7 +301,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     variant="default"
                     size="sm"
                     onClick={c.handleSlackEnable}
-                    className="h-7 px-3 text-sm"
                   >
                     Enable
                   </Button>
@@ -323,12 +314,11 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     <p className="text-sm text-muted-foreground">
                       {c.slackDiscoverError ?? 'Connect your signed-in Slack desktop app to continue.'}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm">
                       <Button
                         size="sm"
                         onClick={c.handleSlackImportDesktop}
                         disabled={c.slackAuthImporting}
-                        className="h-7 px-3 text-sm"
                       >
                         {c.slackAuthImporting ? <Loader2 className="size-3 animate-spin" /> : "Connect Slack"}
                       </Button>
@@ -338,19 +328,17 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                           size="sm"
                           onClick={c.handleSlackQuitAndImport}
                           disabled={c.slackAuthImporting}
-                          className="h-7 px-3 text-sm"
                           title="Closes Slack so its data unlocks, then connects"
                         >
                           Quit Slack &amp; connect
                         </Button>
                       )}
-                      <button
+                      <TextButton
                         type="button"
                         onClick={() => c.setSlackCurlOpen(!c.slackCurlOpen)}
-                        className="text-sm text-primary underline-offset-2 hover:underline"
                       >
                         Paste from browser instead
-                      </button>
+                      </TextButton>
                     </div>
                     {c.slackCurlOpen && (
                       <div className="space-y-1.5">
@@ -370,7 +358,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                           size="sm"
                           onClick={c.handleSlackParseCurl}
                           disabled={c.slackCurlSubmitting || c.slackCurlValue.trim().length === 0}
-                          className="h-7 px-3 text-sm"
                         >
                           {c.slackCurlSubmitting ? <Loader2 className="size-3 animate-spin" /> : "Connect with cURL"}
                         </Button>
@@ -403,7 +390,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       size="sm"
                       onClick={c.handleSlackSaveWorkspaces}
                       disabled={c.slackSelectedUrls.size === 0 || c.slackLoading}
-                      className="h-7 px-3 text-sm"
                     >
                       Save
                     </Button>
@@ -456,7 +442,6 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                       size="sm"
                       onClick={c.handleSlackKnowledgeSave}
                       disabled={c.slackKnowledgeSaving || (c.slackKnowledgeEnabled && c.slackKnowledgeChannels.trim().length === 0)}
-                      className="h-7 px-3 text-sm"
                     >
                       {c.slackKnowledgeSaving ? <Loader2 className="size-3 animate-spin" /> : "Save"}
                     </Button>

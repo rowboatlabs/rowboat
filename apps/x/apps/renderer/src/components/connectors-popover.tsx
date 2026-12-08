@@ -80,7 +80,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               variant="default"
               size="sm"
               onClick={() => c.handleReconnect(provider)}
-              className="h-7 px-2 text-sm"
             >
               Reconnect
             </Button>
@@ -89,7 +88,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               variant="outline"
               size="sm"
               onClick={() => c.handleDisconnect(provider)}
-              className="h-7 px-2 text-sm"
             >
               {provider === 'rowboat' ? 'Log Out' : 'Disconnect'}
             </Button>
@@ -99,7 +97,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
               size="sm"
               onClick={() => c.handleConnect(provider)}
               disabled={state.isConnecting}
-              className="h-7 px-2 text-sm"
             >
               {state.isConnecting ? (
                 <Loader2 className="size-3 animate-spin" />
@@ -259,7 +256,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                               variant="outline"
                               size="sm"
                               onClick={c.handleDisconnectGmail}
-                              className="h-7 px-2 text-sm"
                             >
                               Disconnect
                             </Button>
@@ -269,7 +265,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                               size="sm"
                               onClick={c.handleConnectGmail}
                               disabled={c.gmailConnecting}
-                              className="h-7 px-2 text-sm"
                             >
                               {c.gmailConnecting ? (
                                 <Loader2 className="size-3 animate-spin" />
@@ -309,7 +304,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             variant="outline"
                             size="sm"
                             onClick={c.handleDisconnectGoogleCalendar}
-                            className="h-7 px-2 text-sm"
                           >
                             Disconnect
                           </Button>
@@ -319,7 +313,6 @@ export function ConnectorsPopover({ children, tooltip, open: openProp, onOpenCha
                             size="sm"
                             onClick={c.handleConnectGoogleCalendar}
                             disabled={c.googleCalendarConnecting}
-                            className="h-7 px-2 text-sm"
                           >
                             {c.googleCalendarConnecting ? (
                               <Loader2 className="size-3 animate-spin" />

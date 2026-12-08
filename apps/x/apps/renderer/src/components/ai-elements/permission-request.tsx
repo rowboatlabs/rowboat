@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@/components/kit/button";
+import { Button, IconButton, RowButton, TextButton } from "@/components/kit/button";
+import { ButtonGroup } from "@/components/kit/button-group";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -10,7 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronDownIcon, ShieldQuestionIcon, XIcon } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
@@ -134,10 +135,10 @@ export const PermissionRequest = ({
   if (isResponded) {
     return (
       <div className={cn(quietRowContainerClass, className)} {...props}>
-        <button
+        <RowButton
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={quietRowTriggerClass}
+          className="group/row -mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
         >
           <span className={quietRowGlyphSlotClass}>
             {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
@@ -152,7 +153,7 @@ export const PermissionRequest = ({
               expanded && "rotate-180 opacity-100",
             )}
           />
-        </button>
+        </RowButton>
         {expanded && <div className="my-1 ml-[2.5px] border-l-2 border-border pl-3">{details}</div>}
       </div>
     );
@@ -168,37 +169,38 @@ export const PermissionRequest = ({
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <ShieldQuestionIcon className="size-3.5 shrink-0 text-warning" />
-        <button
+        <TextButton
           type="button"
+          variant="inherit"
           onClick={() => setExpanded((v) => !v)}
-          className="min-w-0 flex-1 cursor-pointer truncate text-left"
+          className="min-w-0 flex-1 cursor-pointer truncate"
           title="Show request details"
         >
           {summary}
-        </button>
+        </TextButton>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center">
+          <ButtonGroup>
             <Button
               variant="default"
               size="sm"
+              pill
               onClick={onApprove}
               disabled={isProcessing}
-              className={cn("h-7 rounded-full px-3 text-sm", hasScopeActions && "rounded-r-none")}
             >
-              <CheckIcon className="size-3.5" />
+              <CheckIcon />
               Allow
             </Button>
             {hasScopeActions && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
+                  <IconButton
+                    label="More ways to allow"
                     variant="default"
-                    size="sm"
+                    round
                     disabled={isProcessing}
-                    className="h-7 rounded-l-none rounded-r-full border-l border-l-primary-foreground/20 px-1.5"
                   >
                     <ChevronDownIcon className="size-3" />
-                  </Button>
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={onApproveSession}>
@@ -210,15 +212,15 @@ export const PermissionRequest = ({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
+          </ButtonGroup>
           <Button
-            variant="outline"
+            variant="destructive-ghost"
             size="sm"
+            pill
             onClick={onDeny}
             disabled={isProcessing}
-            className="h-7 rounded-full px-3 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
             Deny
           </Button>
         </div>

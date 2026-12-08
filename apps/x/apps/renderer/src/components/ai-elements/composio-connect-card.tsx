@@ -103,21 +103,21 @@ export function ComposioConnectCard({
       {connectionState === "connected" ? (
         <CheckCircleIcon className="size-4 text-success flex-shrink-0" />
       ) : connectionState === "connecting" ? (
-        <Button size="sm" disabled className="text-sm h-7 flex-shrink-0">
+        <Button size="sm" disabled className="flex-shrink-0">
           <LoaderIcon className="size-3 animate-spin mr-1" />
           Connecting...
         </Button>
       ) : connectionState === "error" ? (
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <XCircleIcon className="size-3.5 text-destructive" />
-          <Button size="sm" variant="outline" onClick={handleConnect} className="text-sm h-7">
+          <Button size="sm" variant="outline" onClick={handleConnect}>
             Retry
           </Button>
         </div>
       ) : isToolRunning ? (
         <LoaderIcon className="size-3.5 animate-spin text-muted-foreground flex-shrink-0" />
       ) : (
-        <Button size="sm" onClick={handleConnect} className="text-sm h-7 flex-shrink-0">
+        <Button size="sm" onClick={handleConnect} className="flex-shrink-0">
           <Link2Icon className="size-3 mr-1" />
           Connect
         </Button>

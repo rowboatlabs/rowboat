@@ -5,6 +5,7 @@ import { ActivityRow } from '@/components/spaces/activity-row'
 import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
+import { TextButton } from '@/components/kit/button'
 
 const LIMIT = 45
 
@@ -62,7 +63,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
     return <section aria-label="Recent activity">
         {error && <div className="px-2 py-2 text-sm text-muted-foreground">
             <p>{error}</p>
-            <button type="button" onClick={() => setRetry((v) => v + 1)} className="mt-1 underline">Retry activity</button>
+            <TextButton type="button" variant="stream" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
         </div>}
         {!page && !error && <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Loading activity…</p>}
         {page?.items.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">No activity yet.</p>}
@@ -71,9 +72,9 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
                 <ActivityRow compact item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
             </li>)}
         </ul>
-        {onOpenActivity && <button type="button" onClick={() => onOpenActivity(orgId)}
-            className="mx-2 my-3 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+        {onOpenActivity && <TextButton type="button" variant="muted" onClick={() => onOpenActivity(orgId)}
+            className="mx-2 my-3 inline-block text-sm">
             View all activity
-        </button>}
+        </TextButton>}
     </section>
 }

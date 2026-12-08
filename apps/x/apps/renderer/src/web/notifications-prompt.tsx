@@ -15,8 +15,8 @@ export function NotificationsPrompt() {
         <div role="region" aria-label="Notifications" className="flex shrink-0 items-center justify-center gap-3 border-b border-border bg-ground-soft px-4 py-1.5 text-base">
             <Bell className="size-4 text-muted-foreground" />
             <span>Get notified about mentions and direct messages.</span>
-            <Button size="sm" className="h-7" onClick={() => void turnOnNotifications()}>Turn on</Button>
-            <Button size="sm" variant="ghost" className="h-7" onClick={dismissNotificationPrompt}>Not now</Button>
+            <Button size="sm" onClick={() => void turnOnNotifications()}>Turn on</Button>
+            <Button size="sm" variant="ghost" onClick={dismissNotificationPrompt}>Not now</Button>
         </div>
     )
 }

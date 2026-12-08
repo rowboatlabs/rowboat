@@ -4,6 +4,7 @@ import type { spaces } from '@x/shared'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { InvocationsContext, RUNNING, atWork, plainActivity, sentence, useInvocationAct, type InvocationsContextValue } from '@/hooks/use-message-invocations'
 import { cn } from '@/lib/utils'
+import { IconButton, TextButton } from '@/components/kit/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
 
@@ -51,9 +52,9 @@ export function InvocationLines({ messageId }: { messageId: string }) {
                             ? <ActivityPopover invocation={invocation} name={name}><span className="min-w-0 truncate">{text}</span></ActivityPopover>
                             : <span className="min-w-0 truncate">{text}</span>}
                         {act && (
-                            <button type="button" disabled={act.disabled} onClick={act.run} className="shrink-0 font-medium underline-offset-2 hover:underline disabled:text-muted-foreground disabled:no-underline">
+                            <TextButton type="button" variant="inherit" disabled={act.disabled} onClick={act.run} className="shrink-0 font-medium">
                                 {act.label}
-                            </button>
+                            </TextButton>
                         )}
                     </div>
                 )
@@ -83,16 +84,14 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
             <ActivityPopover invocation={invocation} name={name}><span className="spaces-agent-shimmer min-w-0 truncate">{statusLine(invocation, name)}</span></ActivityPopover>
             <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/agent:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {invocation.link && (
-                    <button type="button" title="Open where it runs" aria-label="Open" onClick={() => window.open(invocation.link)}
-                        className="inline-flex size-6 items-center justify-center rounded-md hover:bg-accent hover:text-foreground">
-                        <ExternalLink className="size-3.5" />
-                    </button>
+                    <IconButton type="button" size="sm" title="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
+                        <ExternalLink />
+                    </IconButton>
                 )}
                 {stop && (
-                    <button type="button" title={stop.label} aria-label={stop.label} disabled={stop.disabled} onClick={stop.run}
-                        className="inline-flex size-6 items-center justify-center rounded-md hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
+                    <IconButton type="button" variant="destructive-ghost" size="sm" title={stop.label} label={stop.label} disabled={stop.disabled} onClick={stop.run}>
                         <Square className="size-3 fill-current" />
-                    </button>
+                    </IconButton>
                 )}
             </span>
         </div>
@@ -130,9 +129,9 @@ function ActivityPopover({ invocation, name, children }: { invocation: spaces.In
     if (!RUNNING.includes(invocation.state)) return <>{children}</>
     return <HoverCard open={open} onOpenChange={setOpen} openDelay={200} closeDelay={250}>
         <HoverCardTrigger asChild>
-            <button type="button" className="flex min-w-0 text-left" aria-label={`${name} activity for this turn`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <TextButton type="button" variant="inherit" className="flex min-w-0" aria-label={`${name} activity for this turn`} aria-expanded={open} onClick={() => setOpen(!open)}>
                 {children}
-            </button>
+            </TextButton>
         </HoverCardTrigger>
         <HoverCardContent align="start" side="top" className="w-[min(32rem,calc(100vw-2rem))] p-3">
             <div className="mb-2 text-sm font-medium">{name} · What it has done so far</div>

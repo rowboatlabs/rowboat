@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { Button } from '@/components/kit/button'
+import { Button, IconButton } from '@/components/kit/button'
 import { TalkingHead, type MascotHat } from '@/components/talking-head'
 import { AgentsFleet, MascotVignette, type TourVignetteKind } from '@/components/tour-vignettes'
 import { TourSounds } from '@/lib/tour-sounds'
@@ -700,14 +700,15 @@ export function ProductTour({
               animation: 'tour-bubble-in 0.25s ease-out',
             }}
           >
-            <button
+            <IconButton
               type="button"
+              size="sm"
               onClick={finish}
-              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              aria-label="End tour"
+              className="absolute right-2 top-2"
+              label="End tour"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X />
+            </IconButton>
             <p className="pr-6 text-base font-semibold">{step.title}</p>
             <p className="mt-1.5 text-base text-muted-foreground">{step.text}</p>
             <div className="mt-3 flex items-center justify-between">
@@ -716,13 +717,12 @@ export function ProductTour({
               </span>
               <div className="flex items-center gap-1.5">
                 {!isFirst && (
-                  <Button variant="ghost" size="sm" className="h-7 px-2.5" onClick={() => goTo(stepIndex - 1, -1)}>
+                  <Button variant="ghost" size="sm" onClick={() => goTo(stepIndex - 1, -1)}>
                     Back
                   </Button>
                 )}
                 <Button
                   size="sm"
-                  className="h-7 px-3"
                   onClick={() => (isLast ? finish() : goTo(stepIndex + 1, 1))}
                 >
                   {isLast ? 'Done' : 'Next'}

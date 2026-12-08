@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Briefcase, LayoutTemplate, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/kit/button'
+import { Button, Pressable, RowButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import type { ChartDrag } from '@/components/spaces/chart-canvas'
@@ -64,23 +64,24 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
         <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
             <section aria-label="Blocks">
                 <h2 className={heading}>Blocks</h2>
-                <button type="button" draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
+                {/* Exception (kit/button): a drag source, drawn as the same tile as the people and agents below it. */}
+                <Pressable draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
                     onDragStart={(event) => onDragStart({ kind: 'new-position' }, event)} onDragEnd={onDragEnd} onClick={onAddRoot}
                     className="space-chart-tile flex w-full items-center justify-center gap-1.5 px-2 py-2.5 text-sm font-medium">
                     <Briefcase aria-hidden="true" className="size-4 text-muted-foreground" />Position
-                </button>
+                </Pressable>
                 <p className="mt-2 text-sm leading-snug text-muted-foreground">Drag a person or an agent onto a position to fill it, or under one for a new report. Drag a position onto another to move it there. Name a team from a position’s menu.</p>
                 {onTemplate && <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start gap-2 text-sm font-normal"><LayoutTemplate className="size-3.5" />Start from a template</Button>
+                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start"><LayoutTemplate />Start from a template</Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-72 rounded-xl p-1.5">
                         {spaces.CHART_TEMPLATES.map((template) => (
-                            <button key={template.id} type="button" onClick={() => { setTemplatesOpen(false); onTemplate(template.id) }}
-                                className="flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-accent/60">
+                            <RowButton key={template.id} onClick={() => { setTemplatesOpen(false); onTemplate(template.id) }}
+                                className="flex flex-col gap-0.5 px-2.5 py-2">
                                 <span className="text-base font-medium">{template.name}</span>
                                 <span className="text-sm leading-snug text-muted-foreground">{template.description}</span>
-                            </button>
+                            </RowButton>
                         ))}
                     </PopoverContent>
                 </Popover>}
@@ -101,9 +102,9 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
                     ? <p className="text-sm text-muted-foreground">{query.trim() ? 'No agent matches.' : 'No team agents yet. A personal agent works for its owner and holds no position.'}</p>
                     : <ul className="flex flex-col gap-1">{agents.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
                 {onOpenAgents && (
-                    <button type="button" onClick={onOpenAgents} className="mt-2 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium text-[var(--stream-link)] hover:underline">
-                        <Plus aria-hidden="true" className="size-3.5" />New agent
-                    </button>
+                    <Button variant="ghost" size="sm" onClick={onOpenAgents} className="mt-2">
+                        <Plus aria-hidden="true" />New agent
+                    </Button>
                 )}
             </section>
         </aside>

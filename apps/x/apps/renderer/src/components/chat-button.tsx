@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { Button } from '@/components/kit/button'
-import { cn } from '@/lib/utils'
+import { IconButton } from '@/components/kit/button'
 
 interface ChatInputBarProps {
   onSubmit: (message: string) => void
@@ -42,19 +41,15 @@ export function ChatInputBar({ onSubmit, onOpen }: ChatInputBarProps) {
           placeholder="Ask anything..."
           className="flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
         />
-        <Button
-          size="icon"
+        <IconButton
+          label="Send"
+          variant={message.trim() ? 'default' : 'secondary'}
+          round
           onClick={handleSubmit}
           disabled={!message.trim()}
-          className={cn(
-            "h-7 w-7 rounded-full shrink-0 transition-all",
-            message.trim()
-              ? "bg-primary text-primary-foreground hover:bg-primary/90"
-              : "bg-muted text-muted-foreground"
-          )}
         >
-          <ArrowUp className="h-4 w-4" />
-        </Button>
+          <ArrowUp />
+        </IconButton>
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { TextButton } from "@/components/kit/button"
 import { toast } from "@/components/kit/toast"
 import { ModelSelector, providerDisplayNames, type ModelRef, type ModelSelection } from "@/components/model-selector"
 import { useModels, type ModelPickerGroup } from "@/hooks/use-models"
@@ -192,13 +193,13 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">{label}</span>
                   {override && (
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                    <TextButton
+                      variant="muted"
+                      className="shrink-0 text-xs"
                       onClick={() => void setTask(key, null)}
                     >
                       Use Assistant model
-                    </button>
+                    </TextButton>
                   )}
                 </div>
                 <ModelSelector
@@ -226,13 +227,13 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-medium">Image model</span>
               {imageModel && (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                <TextButton
+                  variant="muted"
+                  className="shrink-0 text-xs"
                   onClick={() => void setImage(null)}
                 >
                   Clear
-                </button>
+                </TextButton>
               )}
             </div>
             <ModelSelector

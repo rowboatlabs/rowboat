@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { AgentOptionsCaret } from '@/components/spaces/agent-chip'
+import { IconButton, TextButton } from '@/components/kit/button'
 
 // Who a thread reply goes to (Harbor spec §8, 2026-10-27): a reply that
 // mentions nobody continues the conversation with the agent the person last
@@ -24,29 +25,27 @@ export function FollowUpLine({ agentId, agentName, peopleOnly, onPeopleOnly, ver
                     <>
                         <span className="text-sm">To people only</span>
                         <span aria-hidden className="text-sm text-muted-foreground/60">·</span>
-                        <button
-                            type="button"
+                        <TextButton
+                            variant="stream"
                             onClick={() => onPeopleOnly(false)}
-                            className="text-sm text-foreground hover:underline"
                         >
                             Include {agentName}
-                        </button>
+                        </TextButton>
                     </>
                 ) : (
                     <>
                         <span className="text-sm">
                             {verb} <span className="font-medium text-foreground">{agentName}</span>
                         </span>
-                        <AgentOptionsCaret agentId={agentId} className="relative flex items-center rounded-xs p-0.5 hover:bg-accent hover:text-foreground data-[changed]:text-foreground" />
-                        <button
-                            type="button"
+                        <AgentOptionsCaret agentId={agentId} inline />
+                        <IconButton
+                            label={`Send to people only, not ${agentName}`}
+                            size="xs"
                             onClick={() => onPeopleOnly(true)}
-                            aria-label={`Send to people only, not ${agentName}`}
                             title="Send to people only"
-                            className="rounded-xs p-0.5 hover:bg-accent hover:text-foreground"
                         >
-                            <X className="size-3" />
-                        </button>
+                            <X />
+                        </IconButton>
                     </>
                 )}
             </div>

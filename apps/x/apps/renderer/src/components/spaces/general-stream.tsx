@@ -52,6 +52,7 @@ import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { runFind, searchInstead } from '@/lib/spaces-find'
 import { toast } from '@/lib/toast'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
 import { toast as notify } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
@@ -1129,11 +1130,10 @@ export function GeneralStream({
                 {/* Not for the thread the box is already in (2026-12-07): its blue band says so. */}
                 {writable && card.latest && card.conversation !== STREAM_CARD && conversation !== replyRoot && (
                     <div className="spaces-inline-card-foot">
-                        <button type="button" onClick={() => replyInConversation(conversation)}
-                            className="spaces-soft-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-foreground/80 hover:text-[var(--stream-link)]">
-                            <MessageSquare className="size-3.5" aria-hidden />
+                        <Button variant="secondary" size="sm" pill onClick={() => replyInConversation(conversation)}>
+                            <MessageSquare aria-hidden />
                             Reply
-                        </button>
+                        </Button>
                     </div>
                 )}
             </div>,
@@ -1175,18 +1175,18 @@ export function GeneralStream({
     if (hiddenCount > 0 || stream.hasMore) {
         rows.push(
             <div key="earlier" className="flex justify-center py-2">
-                <button
-                    type="button"
+                <Button
+                    variant="outline"
+                    size="sm"
                     onClick={loadEarlier}
                     disabled={stream.loadingOlder}
-                    className="rounded-md border border-border bg-background px-2.5 py-1 text-sm text-muted-foreground hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
                 >
                     {stream.loadingOlder
                         ? 'Loading earlier messages…'
                         : hiddenCount > 0
                           ? `Show earlier messages (${hiddenCount} more)`
                           : 'Load earlier messages'}
-                </button>
+                </Button>
             </div>,
         )
     }
@@ -1293,15 +1293,14 @@ export function GeneralStream({
                 <span className="flex-1" />
                 {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>messages unavailable</span>}
                 {onClose && (
-                    <button
-                        type="button"
+                    <IconButton
+                        size="sm"
                         title="Close the chat — the file takes the width"
-                        aria-label="Close chat"
+                        label="Close chat"
                         onClick={onClose}
-                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
-                        <X className="size-3.5" />
-                    </button>
+                        <X />
+                    </IconButton>
                 )}
             </div>}
             <div className="relative flex-1 min-h-0 flex flex-col">
@@ -1373,40 +1372,46 @@ export function GeneralStream({
                 </div>
             </div>
             {hasNewLine && newCount > 0 && !newJumped && (
-                <button
-                    type="button"
+                <Button
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-warning/40 bg-background/95 px-3 py-1 text-sm font-medium text-warning shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-2"
                 >
-                    <ArrowUp className="size-3" />
+                    <ArrowUp className="size-3 text-warning" />
                     {newCount} new — jump to unread
-                </button>
+                </Button>
             )}
             {detached ? (
                 // Detached: the tail is not in the window at all — the pill
                 // fetches it, with what arrived since the landing when known.
-                <button
-                    type="button"
+                <Button
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
                     {stream.newerSince ? `Jump to latest · ${stream.newerSince} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
-                </button>
+                </Button>
             ) : awayFromBottom && (() => {
                 const unseen = streamMessages.filter(
                     (m) => m.offset > lastSeenOffsetRef.current && !m.pending && !m.failed && m.author.memberId !== org.memberId,
                 ).length
                 return (
-                    <button
-                        type="button"
+                    <Button
+                        variant="overlay"
+                        size="sm"
+                        pill
                         onClick={scrollToBottom}
-                        className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-raised px-3 py-1 text-sm font-medium shadow-md hover:bg-accent"
+                        className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                     >
                         {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}
                         <ArrowDown className="size-3" />
-                    </button>
+                    </Button>
                 )
             })()}
             </div>
@@ -1457,15 +1462,15 @@ export function GeneralStream({
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
                     <span className={cn('min-w-0 truncate text-base font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
                     {targetOffscreen && targetLast && (
-                        <button type="button" title="Go to the thread's latest message"
+                        <RowButton title="Go to the thread's latest message"
                             onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}
-                            className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left hover:bg-background/70">
+                            className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-0.5">
                             <span className="min-w-0 truncate">
                                 <span className="font-medium text-foreground/80">{memberNames.get(targetLast.author.memberId) ?? targetLast.author.memberId}:</span>{' '}
                                 {resolveMentions(threadLabelOf(targetLast.body), memberNames, spaceNames)}
                             </span>
                             <ArrowUp className="size-3.5 shrink-0" aria-hidden />
-                        </button>
+                        </RowButton>
                     )}
                     {followUp && !draftMentions && (
                         <span role="status" className="flex shrink-0 items-center gap-1">
@@ -1473,35 +1478,34 @@ export function GeneralStream({
                             {peopleOnly ? (
                                 <>
                                     <span>To people only</span>
-                                    <button type="button" className="text-foreground hover:underline" onClick={() => setPeopleOnly(false)}>
+                                    <TextButton variant="stream" onClick={() => setPeopleOnly(false)}>
                                         Include {followUp.displayName}
-                                    </button>
+                                    </TextButton>
                                 </>
                             ) : (
                                 <>
                                     <span>to <span className="font-medium text-foreground">{followUp.displayName}</span></span>
-                                    <button
-                                        type="button"
-                                        aria-label={`Send to people only, not ${followUp.displayName}`}
+                                    <IconButton
+                                        size="xs"
+                                        label={`Send to people only, not ${followUp.displayName}`}
                                         title="Send to people only"
-                                        className="rounded-xs p-0.5 hover:bg-background hover:text-foreground"
                                         onClick={() => setPeopleOnly(true)}
                                     >
-                                        <X className="size-3" />
-                                    </button>
+                                        <X />
+                                    </IconButton>
                                 </>
                             )}
                             <span aria-hidden className="ml-1 h-3 w-px bg-border" />
                         </span>
                     )}
                     {replyingTo ? (
-                        <button type="button" aria-label="Cancel reply" className="shrink-0 rounded-xs p-0.5 hover:bg-background hover:text-foreground" onClick={cancelReply}>
+                        <IconButton size="xs" label="Cancel reply" onClick={cancelReply}>
                             <X className="size-3.5" />
-                        </button>
+                        </IconButton>
                     ) : (
-                        <button type="button" className="shrink-0 text-foreground hover:underline" onClick={dismissImplicit}>
+                        <TextButton variant="stream" className="shrink-0" onClick={dismissImplicit}>
                             New message instead
-                        </button>
+                        </TextButton>
                     )}
                 </div>
             )}

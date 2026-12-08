@@ -3,6 +3,7 @@ import { BadgeCheck, Bot, Download, Link2, RefreshCw, ShieldAlert, Star } from '
 import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
+import { Button } from '@/components/kit/button'
 import { SearchField } from '@/components/kit/search-field'
 
 // Catalog tab (spec §14): search the registry, install with the D18 capability
@@ -65,12 +66,10 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
         )}
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
+          <Button type="button" onClick={onConfirm} disabled={busy}>
             {busy ? 'Installing…' : 'Install'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -120,12 +119,10 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
           </div>
         </label>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onSkip} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Not now</button>
-          <button type="button" onClick={() => onEnable(selected)} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+          <Button type="button" variant="outline" onClick={onSkip} disabled={busy}>Not now</Button>
+          <Button type="button" onClick={() => onEnable(selected)} disabled={busy}>
             {busy ? 'Turning on…' : 'Turn on & run now'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -299,16 +296,14 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
           onClear={() => void search('')}
           placeholder="Search the catalog…"
         />
-        <button type="button" title="Install from URL"
-          onClick={() => setUrlDialog(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-base font-medium hover:bg-accent">
-          <Link2 className="size-4" /> From URL
-        </button>
+        <Button type="button" variant="outline" size="lg" title="Install from URL"
+          onClick={() => setUrlDialog(true)}>
+          <Link2 /> From URL
+        </Button>
         {stale && (
-          <button type="button" onClick={() => void load(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-base font-medium">
-            <RefreshCw className="size-4" /> Stale — refresh
-          </button>
+          <Button type="button" variant="outline" size="lg" onClick={() => void load(true)}>
+            <RefreshCw className="text-warning" /> Stale — refresh
+          </Button>
         )}
       </div>
 
@@ -341,13 +336,13 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
               >
                 <div className="ma-top">
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
-                  <button type="button"
+                  <Button type="button" variant="ghost" size="xs" pill
+                    aria-pressed={Boolean(starred[r.repo])}
                     title={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
-                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}
-                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-sm font-medium hover:bg-accent ${starred[r.repo] ? 'text-warning' : 'text-muted-foreground'}`}>
-                    <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current' : ''}`} />
+                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}>
+                    <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current text-warning' : ''}`} />
                     {stars[r.repo] ?? '—'}
-                  </button>
+                  </Button>
                 </div>
                 <div className="ma-title">{r.name}</div>
                 <div className="ma-owner">by {r.owner}</div>
@@ -355,17 +350,15 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 <div className="ma-footer">
                   <span className="ma-lastrun">{r.repo}</span>
                   {installedFolder ? (
-                    <button type="button" title="Installed — open it"
-                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}
-                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-base font-medium text-success hover:bg-success/10">
-                      <BadgeCheck className="size-4" /> Open
-                    </button>
+                    <Button type="button" variant="ghost" title="Installed — open it"
+                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}>
+                      <BadgeCheck className="text-success" /> Open
+                    </Button>
                   ) : (
-                    <button type="button"
-                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}
-                      className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">
-                      <Download className="size-4" /> Install
-                    </button>
+                    <Button type="button" variant="outline"
+                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}>
+                      <Download /> Install
+                    </Button>
                   )}
                 </div>
               </div>
@@ -386,12 +379,10 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
               className="mb-3 w-full rounded-lg border border-transparent bg-muted px-3 py-2 font-mono text-sm outline-none focus:border-border"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setUrlDialog(false)}
-                className="rounded-md border border-border px-3 py-1.5 text-base font-medium hover:bg-accent">Cancel</button>
-              <button type="button" onClick={() => void startUrlPreview()} disabled={!url.trim().startsWith('https://')}
-                className="rounded-md bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+              <Button type="button" variant="outline" onClick={() => setUrlDialog(false)}>Cancel</Button>
+              <Button type="button" onClick={() => void startUrlPreview()} disabled={!url.trim().startsWith('https://')}>
                 Preview
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { ExternalLink, MessagesSquare, MoreVertical, Pencil, SearchIcon, SquareP
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { isChatListSession } from '@x/shared/src/sessions.js'
 
-import { Button } from '@/components/kit/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { cn } from '@/lib/utils'
 import {
@@ -146,25 +146,23 @@ function FacetChip({
   onClick: () => void
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="sm"
+      pill
       onClick={onClick}
       aria-pressed={selected}
-      className={cn(
-        'inline-flex max-w-[260px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors',
-        selected
-          ? 'border-foreground/80 bg-foreground text-background'
-          : 'border-border/70 bg-background text-foreground hover:bg-accent',
-      )}
+      className="max-w-[260px]"
     >
-      <SpaceDot color={spaceColor(facet.key)} className={cn(selected && 'ring-1 ring-background/60')} />
-      {facet.isDirect && <span className={cn('text-2xs uppercase tracking-wide', selected ? 'text-background/70' : 'text-muted-foreground')}>DM</span>}
+      <SpaceDot color={spaceColor(facet.key)} />
+      {facet.isDirect && <span className="text-2xs uppercase tracking-wide text-muted-foreground">DM</span>}
       <span className="truncate font-medium">{facet.label}</span>
       {facet.orgName && (
-        <span className={cn('truncate', selected ? 'text-background/70' : 'text-muted-foreground')}>· {facet.orgName}</span>
+        <span className="truncate text-muted-foreground">· {facet.orgName}</span>
       )}
-      <span className={cn('tabular-nums', selected ? 'text-background/70' : 'text-muted-foreground')}>{facet.count}</span>
-    </button>
+      <span className="tabular-nums text-muted-foreground">{facet.count}</span>
+    </Button>
   )
 }
 
@@ -296,14 +294,15 @@ export function ChatHistoryView({
             {hasThreads && <Segmented label="History view" value={showMentions ? 'mentions' : 'chats'} onChange={changeTab} options={[{ value: 'chats', label: 'Assistant chats' }, { value: 'mentions', label: 'Space chats', count: threadRuns.length }]} />}
             {hasThreads && <span className="mx-1 h-5 w-px bg-border/70" aria-hidden="true" />}
             {onOpenSearch && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={onOpenSearch}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-base text-foreground transition-colors hover:bg-accent"
               >
                 <SearchIcon className="size-4" />
                 <span>Search</span>
-              </button>
+              </Button>
             )}
             {onNewChat && (
               <Button size="sm" onClick={onNewChat}>
@@ -317,19 +316,16 @@ export function ChatHistoryView({
 
         {showMentions && facets.length > 1 && (
           <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by space">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              pill
               onClick={() => setSpaceFilter(null)}
               aria-pressed={effectiveFilter === null}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-medium transition-colors',
-                effectiveFilter === null
-                  ? 'border-foreground/80 bg-foreground text-background'
-                  : 'border-border/70 bg-background text-foreground hover:bg-accent',
-              )}
             >
               All spaces
-            </button>
+            </Button>
             <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
             {facets.map((facet) => (
               <FacetChip
@@ -395,7 +391,7 @@ export function ChatHistoryView({
                           </div>
                         ) : (
                           <>
-                            <button
+                            <RowButton
                               type="button"
                               onClick={(e) => {
                                 if (e.metaKey && onOpenInNewTab) {
@@ -404,7 +400,7 @@ export function ChatHistoryView({
                                   onSelectRun(run.id)
                                 }
                               }}
-                              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-base"
+                              className="flex items-center gap-3 px-4 py-2.5 text-base"
                             >
                               <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                                 {run.title || (threadOrigin ? '(Untitled thread)' : '(Untitled chat)')}
@@ -415,17 +411,18 @@ export function ChatHistoryView({
                                 {formatRelativeTime(run.modifiedAt)}
                               </span>
                               <span className="w-7 shrink-0" />
-                            </button>
+                            </RowButton>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <button
+                                <IconButton
                                   type="button"
-                                  aria-label="Chat options"
+                                  label="Chat options"
+                                  size="sm"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 data-[state=open]:opacity-100"
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
                                 >
                                   <MoreVertical className="size-4" />
-                                </button>
+                                </IconButton>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-52">
                                 {openThread && (

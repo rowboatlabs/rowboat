@@ -82,7 +82,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/kit/dialog"
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
-import { Button } from "@/components/kit/button"
+import { Button, IconButton } from "@/components/kit/button"
 import { Segmented } from '@/components/kit/segmented'
 import { Toaster } from "@/components/kit/toast"
 import { UpdateCard } from "@/components/update-card"
@@ -876,24 +876,24 @@ function ContentHeader({
     >
       {onNavigateBack && onNavigateForward ? (
         <div className="titlebar-no-drag flex items-center gap-1 pr-2 shrink-0">
-          <button
+          <IconButton
             type="button"
+            size="lg"
             onClick={onNavigateBack}
             disabled={!canNavigateBack}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Go back"
+            label="Go back"
           >
             <ChevronLeftIcon className="size-5" />
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             type="button"
+            size="lg"
             onClick={onNavigateForward}
             disabled={!canNavigateForward}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Go forward"
+            label="Go forward"
           >
             <ChevronRightIcon className="size-5" />
-          </button>
+          </IconButton>
         </div>
       ) : null}
       {onNavigateBack && onNavigateForward ? (
@@ -7416,8 +7416,9 @@ function App() {
                 {selectedPath && selectedPath.startsWith('knowledge/') && selectedPath.endsWith('.md') && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={() => {
                           if (versionHistoryPath) {
                             setVersionHistoryPath(null)
@@ -7426,14 +7427,12 @@ function App() {
                             setVersionHistoryPath(selectedPath)
                           }
                         }}
-                        className={cn(
-                          "titlebar-no-drag flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors self-center shrink-0",
-                          versionHistoryPath && "bg-accent text-foreground"
-                        )}
-                        aria-label="Version history"
+                        aria-pressed={!!versionHistoryPath}
+                        className="titlebar-no-drag self-center"
+                        label="Version history"
                       >
-                        <HistoryIcon className="size-4" />
-                      </button>
+                        <HistoryIcon />
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">Version history</TooltipContent>
                   </Tooltip>
@@ -7441,14 +7440,15 @@ function App() {
                 {isHomeOpen && !isBrowserOpen && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={handleNewChatTab}
-                        className="titlebar-no-drag flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors self-center shrink-0"
-                        aria-label="New chat"
+                        className="titlebar-no-drag self-center"
+                        label="New chat"
                       >
                         <Plus className="size-5" />
-                      </button>
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">New chat</TooltipContent>
                   </Tooltip>
@@ -7456,14 +7456,15 @@ function App() {
                 {!assistantLayout.sidebarVisible && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={toggleChatSidebar}
-                        className="titlebar-no-drag ml-auto flex h-8 w-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                        aria-label="Open chat sidebar"
+                        className="titlebar-no-drag ml-auto self-center"
+                        label="Open chat sidebar"
                       >
-                        <MessageSquare className="size-4" />
-                      </button>
+                        <MessageSquare />
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">Open chat sidebar</TooltipContent>
                   </Tooltip>
@@ -7492,16 +7493,14 @@ function App() {
                             <div className="flex flex-wrap items-center gap-1.5 px-1">
                               <span className="text-xs font-medium text-muted-foreground">Code lane:</span>
                               {homeCodeProjects.slice(0, 6).map((p) => (
-                                <button
+                                <Button
                                   key={p.id}
                                   type="button"
+                                  variant="outline"
+                                  size="xs"
                                   title={p.path}
                                   onClick={() => setHomeCodeProject((cur) => (cur?.id === p.id ? null : p))}
-                                  className={`rounded-md border px-2 py-0.5 text-xs transition-colors ${
-                                    homeCodeProject?.id === p.id
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
-                                  }`}
+                                  aria-pressed={homeCodeProject?.id === p.id}
                                 >
                                   {p.name}
                                   {/* Same-named repos elsewhere on disk — show where this one lives. */}
@@ -7509,17 +7508,18 @@ function App() {
                                     <span className="ml-1 opacity-60">{compactPath(parentPath(p.path), 20)}</span>
                                   )}
                                   {p.id === homeDefaultProjectId && <span className="ml-1 opacity-60">· default</span>}
-                                </button>
+                                </Button>
                               ))}
                               {homeCodeProject && (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="outline"
+                                  size="xs"
                                   onClick={() => setHomeCodeIsolation((v) => (v === 'worktree' ? 'in-repo' : 'worktree'))}
                                   title="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
-                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                                 >
                                   {homeCodeIsolation}
-                                </button>
+                                </Button>
                               )}
                             </div>
                           )}

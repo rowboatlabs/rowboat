@@ -2,6 +2,7 @@ import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { X, Table2 } from 'lucide-react'
 import { blocks } from '@x/shared'
+import { IconButton } from '@/components/kit/button'
 
 function TableBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const raw = node.attrs.data as string
@@ -27,13 +28,15 @@ function TableBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
   return (
     <NodeViewWrapper className="table-block-wrapper" data-type="table-block">
       <div className="table-block-card">
-        <button
+        <IconButton
+          variant="destructive-ghost"
+          size="sm"
           className="table-block-delete"
           onClick={deleteNode}
-          aria-label="Delete table block"
+          label="Delete table block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {config.title && <div className="table-block-title">{config.title}</div>}
         <div className="table-block-scroll">
           <table className="table-block-table">

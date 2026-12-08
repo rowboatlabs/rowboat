@@ -2,6 +2,7 @@ import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { SearchField } from '@/components/kit/search-field'
+import { RowButton } from '@/components/kit/button'
 
 export type GraphNode = {
   id: string
@@ -524,12 +525,12 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
             {legendItems.map((item) => {
               const isSelected = selectedGroup === item.group
               return (
-                <button
+                <RowButton
                   key={item.group}
                   onClick={() => setSelectedGroup(isSelected ? null : item.group)}
-                  className={`flex items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-accent ${
-                    isSelected ? 'bg-selected' : ''
-                  }`}
+                  selected={isSelected}
+                  aria-pressed={isSelected}
+                  className="flex items-center gap-2 px-1.5 py-1"
                 >
                   <span
                     className="inline-flex h-2.5 w-2.5 rounded-full"
@@ -537,7 +538,7 @@ export function GraphView({ nodes, edges, error, onSelectNode }: GraphViewProps)
                   />
                   <span className="truncate">{item.label}</span>
                   <X className={`ml-auto size-3 ${isSelected ? 'text-muted-foreground' : 'invisible'}`} />
-                </button>
+                </RowButton>
               )
             })}
           </div>

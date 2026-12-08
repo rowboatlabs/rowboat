@@ -8,6 +8,7 @@ import {
   UploadCloudIcon,
 } from 'lucide-react'
 import { toast } from '@/components/kit/toast'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
@@ -246,14 +247,15 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
         <FileTextIcon className="size-6" />
         <p className="text-base font-medium text-foreground">Cannot open this document</p>
         <p className="max-w-md text-sm">The file may be corrupted or not a valid Word document.</p>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => { void source.open({ path }) }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
@@ -264,14 +266,14 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
       {saveError && (
         <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">{saveError}</span>
-          <button type="button" onClick={() => { void persist() }} className="shrink-0 underline">Retry save</button>
-          <button type="button" onClick={() => {
+          <TextButton type="button" variant="inherit" onClick={() => { void persist() }} className="shrink-0">Retry save</TextButton>
+          <TextButton type="button" variant="inherit" onClick={() => {
             if (!window.confirm('Discard your unsaved edits and reload the latest document?')) return
             if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
             dirtyRef.current = false
             setSaveError(null)
             setReloadNonce((n) => n + 1)
-          }} className="shrink-0 underline">Discard edits and reload</button>
+          }} className="shrink-0">Discard edits and reload</TextButton>
         </div>
       )}
       {link && (
@@ -284,32 +286,35 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               : `Synced ${formatRelativeTime(link.syncedAt)}`}
           </span>
           <div className="ml-auto flex items-center gap-1">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { void handleSyncDown() }}
               disabled={Boolean(syncing)}
               title="Pull latest from Google Docs"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground hover:bg-accent disabled:opacity-50"
             >
-              <CloudDownloadIcon className="size-3.5" /> Sync down
-            </button>
-            <button
+              <CloudDownloadIcon /> Sync down
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { void handleSyncUp() }}
               disabled={Boolean(syncing)}
               title="Push your changes to Google Docs"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground hover:bg-accent disabled:opacity-50"
             >
-              <UploadCloudIcon className="size-3.5" /> Sync up
-            </button>
-            <button
+              <UploadCloudIcon /> Sync up
+            </Button>
+            <IconButton
               type="button"
+              label="Open in Google Docs"
+              size="sm"
               onClick={() => { window.open(link.url, '_blank') }}
               title="Open in Google Docs"
-              className="inline-flex items-center rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              <ExternalLinkIcon className="size-3.5" />
-            </button>
+              <ExternalLinkIcon />
+            </IconButton>
           </div>
         </div>
       )}
