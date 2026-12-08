@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refusalText } from '@/lib/spaces-connections'
 
