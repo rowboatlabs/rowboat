@@ -451,13 +451,31 @@ describe('SessionChatStore', () => {
     expect(store.getSnapshot().chatState?.conversation).toEqual([])
   })
 
-  it('surfaces load errors and disconnects its feed subscription', async () => {
+  it('marks a deleted session missing, not errored, and disconnects its feed subscription', async () => {
     const { store, disconnect, getUnsubscribed } = makeStore()
     await store.setSession('missing-session')
-    expect(store.getSnapshot().error).toMatch(/session not found/)
+    expect(store.getSnapshot()).toMatchObject({ missing: true, error: null, loading: false })
     disconnect()
     expect(getUnsubscribed()).toBe(1)
     void store
+  })
+
+  it('matches a not-found wrapped by Electron IPC, and clears it on the next session', async () => {
+    const { client, store } = makeStore()
+    client.get = async (sessionId: string) => {
+      throw new Error(`Error invoking remote method 'sessions:get': Error: session not found: ${sessionId}`)
+    }
+    await store.setSession('gone')
+    expect(store.getSnapshot()).toMatchObject({ missing: true, error: null })
+    await store.setSession(null)
+    expect(store.getSnapshot().missing).toBe(false)
+  })
+
+  it('still surfaces other load failures as errors', async () => {
+    const { client, store } = makeStore()
+    client.get = async () => { throw new Error('EACCES: permission denied') }
+    await store.setSession('s')
+    expect(store.getSnapshot()).toMatchObject({ missing: false, error: 'EACCES: permission denied' })
   })
 
   it('survives a StrictMode-style connect -> cleanup -> connect cycle', async () => {
