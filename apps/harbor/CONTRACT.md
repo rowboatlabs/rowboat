@@ -327,6 +327,7 @@ Installed connectors may send a live `rbk_` agent key to the bare apex for REST,
 - **MCP face attribution**: acting mode defaults to `agent`; automations
   declare `x-acting-mode: scheduled`; `x-agent-name` carries the display label.
   Stateless transport (per-request server bound to the caller's token).
+- **A space's team: `getSpaceTeam`, `SpaceTeam`** (`invocation.ts` — 2026-12-09, Arjun, "agents shortcut" in rowboat). `GET /v1/spaces/:spaceId/team?days=` answers `{since, links}` to whoever may read the space: one link `{fromId, agentId, count, lastAt}` per pair of invoker and agent with an invocation in that space created at or after `since`, which is `days` before now (`TEAM_DAYS_DEFAULT`, 30, when unasked; 1 to `TEAM_DAYS_MAX`, 365, else `invalid_request`). Links come most asked first. `fromId` is the triggering message's author, a person or an agent, so an agent's hand-off is a link like a person's mention. Every delivered invocation counts whatever became of it, a correction (`steers`) and an answer (`answers`) included, and a message that invokes two agents counts once for each; a `refused` one does not count. It is a count of what happened and nothing else: being in the space together, the space's DRI and the org chart make no link. A member who has since left the space or the org still appears by id. Nothing is stored for it and there is no tool; an agent reads the invocations themselves with `get_invocations`.
 
 ## The six wire decisions
 

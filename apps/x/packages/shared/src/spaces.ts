@@ -20,6 +20,7 @@ export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, Manu
 export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
 export type { SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
+export type { SpaceTeam } from '@rowboat/spaces-protocol';
 // Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
 export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
 // The space agent's default name (2026-12-02): what the settings field shows before it is turned on.

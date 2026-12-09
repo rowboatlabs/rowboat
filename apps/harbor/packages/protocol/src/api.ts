@@ -41,7 +41,7 @@ import {
 } from './invite.js';
 import { StreamEvent } from './events.js';
 import { Approval, ApprovalClose, ApprovalDecision, ApprovalId, ApprovalRequest } from './approval.js';
-import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate } from './invocation.js';
+import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate, SpaceTeam, TEAM_DAYS_MAX } from './invocation.js';
 import { SearchKind, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
 import {
@@ -1380,6 +1380,19 @@ export const routes = {
     path: '/v1/hooks/:agentId/:token', // pre-auth allowed
     params: z.object({ agentId: MemberId, token: z.string().min(1).max(128) }),
     response: z.object({ posted: z.boolean() }),
+  },
+  /**
+   * A space's team (2026-12-09): who asked which agent for work there over
+   * the last `days`, any reader of the space. Every invocation that was
+   * delivered counts, a correction and an answer too; a refused one does
+   * not, since it asked no one for anything.
+   */
+  getSpaceTeam: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/team',
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({ days: z.coerce.number().int().positive().max(TEAM_DAYS_MAX).optional() }),
+    response: SpaceTeam,
   },
   /** A space's invocations, newest first (a thread's, with threadRootId): the working indicators and refused lines. */
   listInvocations: {

@@ -3967,6 +3967,12 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), about: z.string().optional(), limit: z.number().optional() }),
     res: z.custom<SpacesTypes.SpaceGraph>(),
   },
+  // A space's team (2026-12-09, harbor CONTRACT getSpaceTeam): who asked which
+  // agent for work there over the last `days`, for the Graph tab's Team view.
+  'spaces:getSpaceTeam': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), days: z.number().optional() }),
+    res: z.custom<SpacesTypes.SpaceTeam>(),
+  },
   // Space connections (2026-11-28, harbor spec §8 Space connections): an org
   // admin connects an app to a shared space and chooses what it posts there.
   // One Harbor route each (api.ts), so the desktop and the web app serve them
