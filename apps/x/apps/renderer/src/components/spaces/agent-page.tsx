@@ -186,6 +186,8 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                             </Rows>
                         )}
                         {credential && !hosting && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
+                        {/* A Grok Bot is added before its routine exists, so its wake URL comes here after (2026-12-09). */}
+                        {!credential && agent.agentConnection === 'webhook' && <CredentialRow orgId={org.id} agent={agent} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
                             <p className="text-xs text-muted-foreground">
                                 {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
@@ -743,7 +745,8 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
 export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced }: {
     orgId: string
     agent: spaces.Member
-    credential: spaces.AgentCredential
+    /** None yet: a Grok Bot's wake URL, added after the agent (2026-12-09). */
+    credential?: spaces.AgentCredential
     canReplace: boolean
     onReplaced: () => Promise<void>
 }) {
@@ -751,7 +754,9 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
     const [secret, setSecret] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
+    const wake = agent.agentConnection === 'webhook'
     const platform = PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'
+    const what = wake ? 'wake URL' : `${platform} key`
     const save = async () => {
         setSaving(true)
         setError(null)
@@ -759,10 +764,10 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast.success(`${platform} key replaced`)
+            toast.success(credential ? `${what} replaced` : `${what} added`)
             await onReplaced()
         } catch (err) {
-            setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)
+            setError(err instanceof Error ? err.message : `Could not save the ${what}`)
         } finally {
             setSaving(false)
         }
@@ -771,12 +776,12 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
         <div className="mt-1 flex flex-col gap-1 text-xs">
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
-                    {platform} key {credential.hint}
-                    {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
+                    {credential ? <>{wake ? 'Wake URL' : `${platform} key`} {credential.hint}</> : 'No wake URL yet: mentions wait until you add one'}
+                    {credential?.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
                 </span>
                 {canReplace && !editing && (
                     <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                        Replace
+                        {credential ? 'Replace' : 'Add wake URL'}
                     </Button>
                 )}
             </div>
@@ -792,8 +797,8 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         type="password"
                         value={secret}
                         onChange={(e) => setSecret(e.target.value)}
-                        placeholder={`New ${platform} key`}
-                        aria-label={`New ${platform} key`}
+                        placeholder={wake ? 'Webhook URL, a space, then the key' : `New ${platform} key`}
+                        aria-label={wake ? 'Wake URL and key' : `New ${platform} key`}
                         size="sm"
                         autoFocus
                     />
