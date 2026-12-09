@@ -389,6 +389,24 @@ export interface StoredTeam {
   updatedAt?: string;
 }
 
+/** Where one run of a wake-up is: waiting (or waiting to be retried), running, or ended. */
+export type WakeUpRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+/** A wake-up's next start and latest run: Harbor's own bookkeeping, read by the worker's tests and never sent to a client. */
+export interface WakeUpState {
+  nextRunAt?: string;
+  lastRun?: { scheduledFor: string; status: WakeUpRunStatus; error?: string; updatedAt: string };
+}
+
+/** One start of a wake-up that came due, as the worker carries it out (migration 078). */
+export interface StoredWakeUpRun {
+  id: string;
+  spaceId: string;
+  entryId: string;
+  scheduledFor: string;
+  attempts: number;
+}
+
 export interface Store {
   // members (org-level)
   getMember(id: string): Promise<Member | undefined>;
@@ -797,6 +815,31 @@ export interface Store {
   listUnappliedDecisions(agentId: string): Promise<Approval[]>;
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
+
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+  /** Keep an entry's rule: the next start it is owed, or null when it will not run again. Called in the entry's own write. */
+  putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void>;
+  deleteWakeUp(spaceId: string, entryId: string): Promise<void>;
+  /** The org's rules whose next start has come, earliest first, in spaces that have an agent and aren't archived. */
+  listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>>;
+  /**
+   * Take a due rule, in one statement: move it on to `next` only if it is
+   * still at `expected`, and with it record the run for that start when
+   * `runId` is given. False when another worker took it first.
+   */
+  advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean>;
+  /**
+   * Lock the next run that is ready for this worker, earliest first, and
+   * count the attempt. Skips an entry that has a run going, so one entry
+   * never runs twice at once.
+   */
+  claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined>;
+  /** Release a run: ended, or pending again from `notBefore` for a retry. */
+  settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void>;
+  /** End the runs whose worker went away mid-turn (locked before `lockedBefore`): never run again, since they may have half-acted. */
+  failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number>;
+  /** Each entry's next start and latest run. */
+  listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>>;
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ---
   /** Write an entry as it now stands, new or changed. */

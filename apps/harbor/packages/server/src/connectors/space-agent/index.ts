@@ -5,13 +5,14 @@ import { TurnEventHub } from '@rowboat/agent-runtime/dist/runtime/event-hub.js';
 import { NoopUsageReporter } from '@rowboat/agent-runtime/dist/runtime/usage-reporter.js';
 import { SystemClock } from '@rowboat/agent-runtime/dist/runtime/clock.js';
 import { MODEL_CALL_LIMIT_ERROR_CODE } from '@rowboat/agent-runtime/dist/turns.js';
-import type { ConnectorCapabilities, Invocation, Message, ServerFrame } from '@rowboat/spaces-protocol';
+import type { CalendarEntry, ConnectorCapabilities, Invocation, Member, Message, ServerFrame, Space, SpaceConnection } from '@rowboat/spaces-protocol';
 import { monotonicFactory } from 'ulid';
 import { HarborError } from '../../errors.js';
 import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
 import type { SpaceAgentModels } from './models.js';
-import { requestMessage, systemPrompt } from './prompt.js';
+import type { WakeUpOutcome } from './wake-ups.js';
+import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
 import { StoreTurnRepo } from './turn-store.js';
 
@@ -27,6 +28,16 @@ import { StoreTurnRepo } from './turn-store.js';
 // so the agent remembers the conversation. A chain is cut after
 // MAX_CHAINED_TURNS: the agent rereads the thread with its tools rather than
 // carrying an ever longer transcript.
+//
+// Wake-ups (2026-12-05, "space agent schedule" in rowboat): the agent is
+// also started by its space's calendar. The org's worker (wake-ups.ts)
+// decides when a run is due and calls `wakeUp` here, which runs one turn
+// told the entry's title and description and answers how it ended. It is
+// not an Invocation: an invocation is a message's and a thread's (its
+// trigger, its conversation), and a wake-up has neither; its record is the
+// worker's run. Such a turn chains to nothing (Arjun: "you shouldn't
+// programatically give it history"): the agent reads what it posted and
+// wrote before with its tools.
 
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
@@ -38,6 +49,16 @@ interface ThreadRecord {
   chained?: number;
   /** The last offset this agent was told about, so the next turn hears only what is new. */
   deliveredOffset?: number;
+}
+
+/** What a turn needs to know of the space, read fresh for each one. */
+interface Scene {
+  space: Space;
+  members: Member[];
+  connections: SpaceConnection[];
+  owner: Member | undefined;
+  /** The agent as it is now: its owner may have renamed it or changed its instructions since its connector started. */
+  agent: Member;
 }
 
 export function spaceAgentPlatform(store: Store, models: SpaceAgentModels, options: { pollMs?: number } = {}): ConnectorPlatform {
@@ -128,31 +149,70 @@ class SpaceAgentConnector implements RunningConnector {
     await this.report(invocation, 'reading the thread');
 
     const record = ((await env.thread.get(spaceId, threadRootId)) ?? {}) as ThreadRecord;
-    const space = (await env.service.listSpaces(env.ctx)).find((s) => s.id === spaceId);
-    if (!space) return this.fail(invocation, 'I am not in this space any more.');
-    const members = await env.service.listMembers(env.ctx, spaceId);
-    const names = new Map(members.map((m) => [m.id, m.displayName]));
-    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
-    const owner = env.agent.ownerId ? members.find((m) => m.id === env.agent.ownerId) : undefined;
-    // The agent as it is now: its owner may have renamed it or changed its instructions since its connector started.
-    const agent = members.find((m) => m.id === env.agent.id) ?? env.agent;
+    const scene = await this.scene(spaceId);
+    if (!scene) return this.fail(invocation, 'I am not in this space any more.');
+    const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
 
     const trigger = await this.quietly(() => env.service.getMessage(env.ctx, spaceId, invocation.trigger.messageId), undefined);
     const context = await this.unheard(invocation, trigger, record.deliveredOffset);
 
     let lastActivity = 0;
-    const tools = spaceAgentTools({
-      env,
-      spaceId,
+    const chained = record.lastTurnId && (record.chained ?? 0) < MAX_CHAINED_TURNS;
+    const { turnId, outcome } = await this.turn(scene, {
       threadRootId,
-      ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
+      input: requestMessage({ invocation, agentId: scene.agent.id, context, names, now: new Date().toISOString() }),
+      ...(chained ? { previousTurnId: record.lastTurnId! } : {}),
       activity: (line) => {
         if (Date.now() - lastActivity < ACTIVITY_EVERY_MS) return;
         lastActivity = Date.now();
         void this.report(invocation, line);
       },
+      signal,
     });
-    const repo = new StoreTurnRepo(this.store, spaceId);
+    await env.thread.put(spaceId, threadRootId, {
+      lastTurnId: turnId,
+      chained: chained ? (record.chained ?? 0) + 1 : 1,
+      deliveredOffset: Math.max(record.deliveredOffset ?? 0, trigger?.offset ?? 0),
+    } satisfies ThreadRecord);
+
+    if (outcome.status === 'completed') {
+      await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
+      return;
+    }
+    if (outcome.status === 'cancelled') {
+      await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
+      return;
+    }
+    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code));
+    // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
+    return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
+  }
+
+  private async scene(spaceId: string): Promise<Scene | undefined> {
+    const { env } = this;
+    const space = (await env.service.listSpaces(env.ctx)).find((s) => s.id === spaceId);
+    if (!space) return undefined;
+    const members = await env.service.listMembers(env.ctx, spaceId);
+    const connections = await this.quietly(async () => (await env.service.listSpaceConnections(env.ctx, spaceId)).connections, []);
+    const owner = env.agent.ownerId ? members.find((m) => m.id === env.agent.ownerId) : undefined;
+    return { space, members, connections, owner, agent: members.find((m) => m.id === env.agent.id) ?? env.agent };
+  }
+
+  /** One turn of the loop, run to its end: a mention's in its thread, or a wake-up's in none. */
+  private async turn(
+    scene: Scene,
+    input: { threadRootId?: string; input: string; previousTurnId?: string; activity(line: string): void; signal: AbortSignal },
+  ): Promise<{ turnId: string; outcome: Awaited<ReturnType<TurnRuntime['advanceTurn']>['outcome']> }> {
+    const { env } = this;
+    const { space, members, connections, owner, agent } = scene;
+    const tools = spaceAgentTools({
+      env,
+      spaceId: space.id,
+      ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
+      ...(this.options.pollMs !== undefined ? { pollMs: this.options.pollMs } : {}),
+      activity: input.activity,
+    });
+    const repo = new StoreTurnRepo(this.store, space.id);
     const credential = await env.credential().catch(() => undefined);
     const runtime = new TurnRuntime({
       turnRepo: repo,
@@ -179,36 +239,51 @@ class SpaceAgentConnector implements RunningConnector {
       usageReporter: new NoopUsageReporter(),
       defaultMaxModelCalls: async () => MAX_MODEL_CALLS,
     });
-
-    const chained = record.lastTurnId && (record.chained ?? 0) < MAX_CHAINED_TURNS;
     const turnId = await runtime.createTurn({
       agent: { agentId: agent.id },
-      context: chained ? { previousTurnId: record.lastTurnId! } : [],
-      input: { role: 'user', content: requestMessage({ invocation, agentId: agent.id, context, names, now: new Date().toISOString() }) },
+      context: input.previousTurnId ? { previousTurnId: input.previousTurnId } : [],
+      input: { role: 'user', content: input.input },
       analytics: { useCase: 'copilot_chat', subUseCase: 'space_agent' },
       config: { autoPermission: true, humanAvailable: false, maxModelCalls: MAX_MODEL_CALLS },
     });
-    const execution = runtime.advanceTurn(turnId, undefined, { signal });
+    const execution = runtime.advanceTurn(turnId, undefined, { signal: input.signal });
     // Drained so the loop never waits on a reader; what it is doing is reported by the tools themselves.
     for await (const _event of execution.events) { /* drain */ }
-    const outcome = await execution.outcome;
-    await env.thread.put(spaceId, threadRootId, {
-      lastTurnId: turnId,
-      chained: chained ? (record.chained ?? 0) + 1 : 1,
-      deliveredOffset: Math.max(record.deliveredOffset ?? 0, trigger?.offset ?? 0),
-    } satisfies ThreadRecord);
+    return { turnId, outcome: await execution.outcome };
+  }
 
-    if (outcome.status === 'completed') {
-      await env.service.updateInvocation(env.ctx, invocation.id, { state: 'done' });
-      return;
+  /**
+   * One run of a wake-up: a turn told the entry, in no thread, to its end.
+   * The worker (wake-ups.ts) owns when, how often and what is recorded; its
+   * signal is the run's timeout, and stopping this connector stops the turn.
+   */
+  async wakeUp(entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> {
+    if (this.stopped) return { status: 'cancelled' };
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    let settle!: () => void;
+    const key = `wake:${entry.id}:${this.ids()}`;
+    this.running.set(key, { done: new Promise<void>((resolve) => (settle = resolve)), abort });
+    try {
+      const scene = await this.scene(entry.spaceId);
+      if (!scene) return { status: 'cancelled' };
+      const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
+      const { turnId, outcome } = await this.turn(scene, {
+        input: wakeMessage({ entry, names, now: new Date().toISOString() }),
+        activity: () => {},
+        signal: abort.signal,
+      });
+      if (outcome.status === 'completed') return { status: 'completed', turnId };
+      // Stopped by the run's timeout, not by Harbor closing: that is a failure, tried again.
+      if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'I stopped: this took longer than a wake-up may.' } : { status: 'cancelled', turnId };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code) };
+      return { status: 'failed', turnId, error: 'I stopped waiting on something I cannot ask for on a wake-up.' };
+    } finally {
+      signal.removeEventListener('abort', stop);
+      this.running.delete(key);
+      settle();
     }
-    if (outcome.status === 'cancelled') {
-      await this.quietly(() => env.service.updateInvocation(env.ctx, invocation.id, { state: 'cancelled' }), undefined);
-      return;
-    }
-    if (outcome.status === 'failed') return this.fail(invocation, failureLine(outcome.error, outcome.code));
-    // Suspended: no tool of this agent waits on a person inside the loop, so this is not expected.
-    return this.fail(invocation, 'I stopped waiting on something I cannot ask for here. Mention me again.');
   }
 
   /** What the thread said since this agent last heard it, before the trigger, never its own posts. */

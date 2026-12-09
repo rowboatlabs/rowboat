@@ -11,6 +11,7 @@ import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
+import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -70,7 +71,7 @@ export interface OrgRuntimeInput {
    * billing in tests; absent = the gateway on a deployment that bills, else
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -172,6 +173,20 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     });
   }
   await connectors.startAll();
+  // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
+  // A read-only org runs none: the turn could write nothing.
+  const wakeUps = spaceAgent
+    ? new WakeUps(
+        store,
+        (agentId, entry, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : connectors.wakeUp(agentId, entry, signal)),
+        // As the agent, like its hello (core/space-agent.ts): a new root, so it is seen where the work would have been.
+        async (agentId, entry, error) => {
+          await service.postMessage({ memberId: agentId, agent: true }, entry.spaceId, { body: wakeUpFailedBody(entry, error), actingMode: 'direct' });
+        },
+        { ...(spaceAgent.wakeMs !== undefined ? { tickMs: spaceAgent.wakeMs } : {}), ...(spaceAgent.wakeRetryMs !== undefined ? { retryAfterMs: spaceAgent.wakeRetryMs } : {}) },
+      )
+    : undefined;
+  wakeUps?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
   // The space graph (spec §8 Space graph, 2026-11-12): judged with Jev, when the deployment has its key.
   const jev = input.graph?.jev ?? jevFromEnv();
@@ -228,7 +243,10 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
+      // Before the connectors, whose stop ends the turns its runs wait on.
+      const wakeUpsStopped = wakeUps?.stop();
       await connectors.stopAll();
+      await wakeUpsStopped;
     },
   };
 }

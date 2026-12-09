@@ -60,6 +60,9 @@ import {
   type UnreadSpaceRow,
   type StoredGraphThread,
   type StoredConnection,
+  type StoredWakeUpRun,
+  type WakeUpRunStatus,
+  type WakeUpState,
   type StoredConnectionCall,
   type StoredConnectionEvent,
   type StoredConnectionTrigger,
@@ -2455,6 +2458,94 @@ export class PgStore implements Store {
       [spaceId, this.orgId, messageIds],
     );
     return rows.map((r) => r.data);
+  }
+
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+
+  async putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void> {
+    await this.sql.query(
+      `insert into space_agent_wake_ups (org_id, space_id, entry_id, next_run_at, updated_at) values ($1, $2, $3, $4, $5)
+       on conflict (space_id, entry_id) do update set next_run_at = excluded.next_run_at, updated_at = excluded.updated_at`,
+      [this.orgId, spaceId, entryId, nextRunAt, at],
+    );
+  }
+  async deleteWakeUp(spaceId: string, entryId: string): Promise<void> {
+    await this.sql.query('delete from space_agent_wake_ups where space_id = $1 and entry_id = $2', [spaceId, entryId]);
+    // Runs not yet started go with it; one that ran stays as its record until the space goes.
+    await this.sql.query(`delete from space_agent_wake_runs where space_id = $1 and entry_id = $2 and status = 'pending'`, [spaceId, entryId]);
+  }
+  async listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>> {
+    const rows = await this.sql.query<{ space_id: string; entry_id: string; next_run_at: string }>(
+      `select w.space_id, w.entry_id, w.next_run_at from space_agent_wake_ups w join spaces s on s.id = w.space_id
+       where w.org_id = $1 and w.next_run_at is not null and w.next_run_at <= $2 and s.agent_id is not null and not s.archived
+       order by w.next_run_at limit $3`,
+      [this.orgId, now, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, entryId: r.entry_id, nextRunAt: r.next_run_at }));
+  }
+  async advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean> {
+    const rows = await this.sql.query<{ taken: number }>(
+      `with taken as (
+         update space_agent_wake_ups set next_run_at = $4, updated_at = $6
+         where space_id = $1 and entry_id = $2 and next_run_at = $3 returning 1
+       ), run as (
+         insert into space_agent_wake_runs (id, org_id, space_id, entry_id, scheduled_for, status, not_before, created_at, updated_at)
+         select $5, $7, $1, $2, $3, 'pending', $6, $6, $6 from taken where $5::text is not null
+         on conflict (space_id, entry_id, scheduled_for) do nothing
+       )
+       select count(*)::int as taken from taken`,
+      [input.spaceId, input.entryId, input.expected, input.next, input.runId, input.at, this.orgId],
+    );
+    return (rows[0]?.taken ?? 0) > 0;
+  }
+  async claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined> {
+    const rows = await this.sql.query<{ id: string; space_id: string; entry_id: string; scheduled_for: string; attempts: number }>(
+      `update space_agent_wake_runs set status = 'running', worker_id = $2, locked_at = $3, attempts = attempts + 1, updated_at = $3
+       where id = (
+         select r.id from space_agent_wake_runs r
+         where r.org_id = $1 and r.status = 'pending' and r.not_before <= $3
+           and not exists (select 1 from space_agent_wake_runs o where o.space_id = r.space_id and o.entry_id = r.entry_id and o.status = 'running')
+         order by r.not_before, r.id limit 1 for update skip locked
+       ) and status = 'pending'
+       returning id, space_id, entry_id, scheduled_for, attempts`,
+      [this.orgId, workerId, now],
+    );
+    const r = rows[0];
+    return r ? { id: r.id, spaceId: r.space_id, entryId: r.entry_id, scheduledFor: r.scheduled_for, attempts: r.attempts } : undefined;
+  }
+  async settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void> {
+    await this.sql.query(
+      `update space_agent_wake_runs set status = $2, error = $3, turn_id = coalesce($4, turn_id), not_before = coalesce($5, not_before),
+         worker_id = null, locked_at = null, updated_at = $6
+       where id = $1 and org_id = $7`,
+      [id, patch.status, patch.error ?? null, patch.turnId ?? null, patch.notBefore ?? null, at, this.orgId],
+    );
+  }
+  async failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number> {
+    const rows = await this.sql.query<{ id: string }>(
+      `update space_agent_wake_runs set status = 'failed', error = $3, worker_id = null, locked_at = null, updated_at = $4
+       where org_id = $1 and status = 'running' and locked_at < $2 returning id`,
+      [this.orgId, lockedBefore, error, at],
+    );
+    return rows.length;
+  }
+  async listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>> {
+    const states = new Map<string, WakeUpState>();
+    if (entryIds.length === 0) return states;
+    const rules = await this.sql.query<{ entry_id: string; next_run_at: string | null }>(
+      'select entry_id, next_run_at from space_agent_wake_ups where space_id = $1 and entry_id = any($2::text[])',
+      [spaceId, entryIds],
+    );
+    for (const r of rules) states.set(r.entry_id, r.next_run_at ? { nextRunAt: r.next_run_at } : {});
+    const runs = await this.sql.query<{ entry_id: string; scheduled_for: string; status: WakeUpRunStatus; error: string | null; updated_at: string }>(
+      `select distinct on (entry_id) entry_id, scheduled_for, status, error, updated_at from space_agent_wake_runs
+       where space_id = $1 and entry_id = any($2::text[]) order by entry_id, scheduled_for desc`,
+      [spaceId, entryIds],
+    );
+    for (const r of runs) {
+      states.set(r.entry_id, { ...states.get(r.entry_id), lastRun: { scheduledFor: r.scheduled_for, status: r.status, ...(r.error ? { error: r.error } : {}), updatedAt: r.updated_at } });
+    }
+    return states;
   }
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ------------
