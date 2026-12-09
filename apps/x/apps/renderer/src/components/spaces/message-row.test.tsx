@@ -14,6 +14,8 @@ vi.mock('@/components/spaces/space-markdown', () => ({
 }))
 vi.mock('@/components/spaces/link-preview-card', () => ({ MessageLinkPreview: () => null }))
 vi.mock('@/components/spaces/poll-card', () => ({ PollCard: () => null }))
+vi.mock('@/components/spaces/calendar-card', () => ({ CalendarCard: () => null }))
+vi.mock('@/components/spaces/task-card', () => ({ TaskCard: () => null }))
 vi.mock('@/components/spaces/composer-toolbar', () => ({ FormattingToolbar: () => null }))
 vi.mock('@/components/spaces/emoji-picker', () => ({
     EmojiPickerPopover: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -118,5 +120,38 @@ describe('conversation message interactions', () => {
         const { container } = render(<MessageRow message={{ ...message, pending: true }} memberNames={memberNames} continuation={false} onReact={vi.fn()} onReplyInThread={vi.fn()} />)
         expect(screen.queryByRole('button', { name: 'Add reaction' })).not.toBeInTheDocument()
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
+    })
+})
+
+// Add to calendar (2026-12-09, spaces-ux plans/message-to-calendar.md).
+describe('Add to calendar', () => {
+    const openMore = () => fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' })
+
+    it('is in the ⋯ menu and the right-click menu, and hands over the message', () => {
+        const onAddToCalendar = vi.fn()
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} onAddToCalendar={onAddToCalendar} onCopyLink={vi.fn()} />)
+        openMore()
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Add to calendar' }))
+        expect(onAddToCalendar).toHaveBeenCalledWith(message)
+        cleanup()
+        const again = render(<MessageRow message={message} memberNames={memberNames} continuation={false} onAddToCalendar={onAddToCalendar} onCopyLink={vi.fn()} />)
+        fireEvent.contextMenu(again.container.querySelector('[data-mid="message-1"]') as HTMLElement)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Add to calendar' }))
+        expect(onAddToCalendar).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+        ['deleted', { deletedAt: '2026-09-09T10:00:00Z' }],
+        ['pending', { pending: true }],
+        ['failed', { failed: true }],
+        ['an event card', { calendarEntry: { id: 'E1' } }],
+        ['a task card', { task: { id: 'T1' } }],
+    ])('is not offered on a %s message', (_, over) => {
+        const m = { ...message, ...over } as spaces.Message
+        const { container } = render(<MessageRow message={m} memberNames={memberNames} continuation={false} onAddToCalendar={vi.fn()} onCopyLink={vi.fn()} onReact={vi.fn()} />)
+        const more = screen.queryByRole('button', { name: 'More' })
+        if (more) fireEvent.keyDown(more, { key: 'Enter' })
+        else fireEvent.contextMenu(container.querySelector('[data-mid="message-1"]') as HTMLElement)
+        expect(screen.queryByRole('menuitem', { name: 'Add to calendar' })).not.toBeInTheDocument()
     })
 })
