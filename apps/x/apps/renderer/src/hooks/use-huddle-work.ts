@@ -3,7 +3,7 @@ import { sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent, t
 import type { HuddleNote } from '@/components/spaces/huddle-stage'
 import type { HuddleAnswered, HuddleCheckView } from '@/components/spaces/huddle-panel'
 import { isEcho } from '@/lib/huddle-voice'
-import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, type HuddleQuestionThread } from '@/lib/huddle-ask'
+import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@/lib/huddle-ask'
 import { applyTaskEvent } from '@/lib/huddle-live-tasks'
 import { toast } from '@/lib/toast'
 
@@ -59,6 +59,21 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
     const seenEventsRef = useRef(new Set<string>())
     // This huddle's thread in the DM with the agent, once its first question is posted.
     const threadRef = useRef<Promise<HuddleQuestionThread> | null>(null)
+    // Settles once the warm-up turn is over; questions are posted after it (lib/huddle-ask.ts warmHuddleAgent).
+    const readyRef = useRef<Promise<void> | null>(null)
+    const warmStopRef = useRef(new AbortController())
+
+    // The agent is woken when the call starts (2026-12-07), so its machine and harness start
+    // during the hellos, not on the first question. Once per call: StrictMode runs effects twice.
+    useEffect(() => {
+        if (threadRef.current || endedRef.current) return
+        const warmed = warmHuddleAgent({ orgId, agent: { id: agentId, name: agentName }, signal: warmStopRef.current.signal })
+        const started = warmed.then((w) => w.thread)
+        threadRef.current = started
+        readyRef.current = warmed.then((w) => w.ready, () => {})
+        // A warm-up that never got posted leaves no thread: the first question starts it, as before.
+        started.catch(() => { if (threadRef.current === started) threadRef.current = null })
+    }, [orgId, agentId, agentName, endedRef])
 
     const showChecks = useCallback((next: Check[]) => {
         checksRef.current = next
@@ -84,14 +99,20 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
         // One thread for the whole huddle, so one agent session: the first question starts it, and
         // the rest wait for it to exist before replying in it (2026-11-25).
         const prior = threadRef.current
+        const ready = readyRef.current
         const lines = linesRef.current
-        const posted = (async () => postHuddleQuestion({ orgId, agent, question, lines, thread: (await prior?.catch(() => undefined)) ?? undefined }))()
-        if (!prior) {
-            const started = posted.then((p) => p.thread)
-            threadRef.current = started
-            // A first question that never got posted leaves no thread: the next one starts it.
-            started.catch(() => { if (threadRef.current === started) threadRef.current = null })
-        }
+        const posted = (async () => {
+            const thread = (await prior?.catch(() => undefined)) ?? undefined
+            await ready
+            // Stopped, or the call ended, while the warm-up ran: never posted.
+            if (signal.aborted) throw new Error('Stopped')
+            return postHuddleQuestion({ orgId, agent, question, lines, thread })
+        })()
+        // Each question passes the thread on, so one whose warm-up or first question failed starts it
+        // for the rest (2026-12-07). One that never got posted passes on the thread before it, if any.
+        const mine = posted.then((p) => p.thread, (err) => prior ?? Promise.reject(err))
+        threadRef.current = mine
+        mine.catch(() => { if (threadRef.current === mine) threadRef.current = null })
         void posted
             .then((p) => {
                 check.posted = { thread: p.thread, messageId: p.messageId }
@@ -193,7 +214,10 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
     }), [])
 
     /** Stops every question out: the call is over. */
-    const stopAll = useCallback(() => { for (const c of checksRef.current) c.stop.abort() }, [])
+    const stopAll = useCallback(() => {
+        warmStopRef.current.abort()
+        for (const c of checksRef.current) c.stop.abort()
+    }, [])
 
     return {
         tasks, dropped, checks, answered, notes, setNotes,

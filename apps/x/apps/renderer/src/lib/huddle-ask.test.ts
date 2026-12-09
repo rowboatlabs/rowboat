@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { huddleQuestionBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer } from './huddle-ask'
+import { huddleQuestionBody, huddleWarmBody, spokenDoing, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent } from './huddle-ask'
 
 // Questions with the last of the talk, what the agent is doing meanwhile, and stopping one (2026-11-30).
 
@@ -96,4 +96,36 @@ describe('spokenDoing', () => {
         ['`git log --oneline`', 'Still on it, I’m running a check now.'],
         ['Thinking', ''],
     ])('%s', (activity, line) => expect(spokenDoing(activity)).toBe(line))
+})
+
+describe('warmHuddleAgent', () => {
+    it('starts the huddle’s thread in the DM, read-only, and is ready once the agent replies (2026-12-07)', async () => {
+        const posted: unknown[] = []
+        const base = (window as unknown as { ipc: { invoke: (c: string, a: unknown) => Promise<unknown> } }).ipc.invoke
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string, args: unknown) => {
+            if (channel === 'spaces:openDirect') return { space: { id: 'DM1' } }
+            if (channel === 'spaces:postMessage') { posted.push(args); return { message: { id: 'M1', offset: 1 } } }
+            return base(channel, args)
+        })
+        const { thread, ready } = await warmHuddleAgent({ orgId: 'O', agent, pollMs: 1, timeoutMs: 500 })
+        expect(thread).toEqual({ spaceId: 'DM1', rootMessageId: 'M1' })
+        expect(posted).toEqual([{ orgId: 'O', spaceId: 'DM1', body: huddleWarmBody(agent), agentOptions: { A1: { huddle: 'question' } } }])
+        expect(huddleWarmBody(agent)).toMatch(/read-only/)
+        let done = false
+        void ready.then(() => { done = true })
+        await new Promise((r) => setTimeout(r, 10))
+        expect(done).toBe(false)
+        replies = [{ author: { memberId: 'A1' }, offset: 2, body: 'Ready.' }]
+        await ready
+    })
+    it('is ready even when the agent never answers, so questions still go out', async () => {
+        ;(window as unknown as { ipc: { invoke: unknown } }).ipc.invoke = vi.fn(async (channel: string) => {
+            if (channel === 'spaces:openDirect') return { space: { id: 'DM1' } }
+            if (channel === 'spaces:postMessage') return { message: { id: 'M1', offset: 1 } }
+            if (channel === 'spaces:listInvocations') return { invocations: [run('failed', { error: 'offline' })] }
+            return { messages: [] }
+        })
+        const { ready } = await warmHuddleAgent({ orgId: 'O', agent, pollMs: 1, timeoutMs: 500 })
+        await expect(ready).resolves.toBeUndefined()
+    })
 })

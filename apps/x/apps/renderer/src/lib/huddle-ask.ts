@@ -12,7 +12,8 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 // one thread, so they share one agent session.
 
 export const HUDDLE_QUESTION_OPTION = { huddle: 'question' } as const
-const POLL_MS = 3000
+// 2026-12-07: 1 s, not 3. A warm agent answers in seconds, and up to 3 s of that went to noticing.
+const POLL_MS = 1000
 // Long enough for a hosted agent's machine to wake and a coding agent to read around.
 const TIMEOUT_MS = 5 * 60 * 1000
 const MAX_ANSWER_CHARS = 4000
@@ -39,6 +40,19 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
     signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('The huddle ended')) }, { once: true })
 })
 
+/**
+ * The warm-up that starts a huddle's thread (2026-12-07, Gagan in Spaces: agent
+ * answers took 30 s to 4 min, most of it a hosted agent's machine and harness
+ * starting cold). Sent when the call starts, so that start-up happens during
+ * the hellos and the first real question lands in a running session.
+ */
+export function huddleWarmBody(agent: HuddleAgentRef): string {
+    return [
+        `${mentionToken({ kind: 'member', id: agent.id, label: agent.name })} a huddle with me just started, and I may ask you questions about our work here while we talk.`,
+        'Nothing to do yet: reply with just "Ready." This is read-only: don’t change any files, open PRs or issues, or post anywhere else.',
+    ].join('\n\n')
+}
+
 /** Where a huddle's questions go: one thread in the owner's DM with the agent. */
 export type HuddleQuestionThread = { spaceId: string; rootMessageId: string }
 
@@ -60,6 +74,24 @@ export async function postHuddleQuestion(input: { orgId: string; agent: HuddleAg
         agentOptions: { [agent.id]: { ...HUDDLE_QUESTION_OPTION } },
     })
     return { thread: input.thread ?? { spaceId, rootMessageId: message.id }, offset: message.offset, messageId: message.id }
+}
+
+/**
+ * Starts the huddle's thread with the warm-up. `ready` settles once the agent
+ * has replied to it, or its run ended or timed out (never rejects): questions
+ * wait for it, so the warm-up's reply is never taken for a question's answer,
+ * and they would queue behind its turn in the agent's session anyway.
+ */
+export async function warmHuddleAgent(input: { orgId: string; agent: HuddleAgentRef; signal?: AbortSignal; pollMs?: number; timeoutMs?: number }): Promise<{ thread: HuddleQuestionThread; ready: Promise<void> }> {
+    const { orgId, agent } = input
+    const spaceId = (await window.ipc.invoke('spaces:openDirect', { orgId, memberId: agent.id })).space.id
+    const { message } = await invokeSpace('spaces:postMessage', {
+        orgId, spaceId, body: huddleWarmBody(agent),
+        agentOptions: { [agent.id]: { ...HUDDLE_QUESTION_OPTION } },
+    })
+    const thread = { spaceId, rootMessageId: message.id }
+    const ready = waitForHuddleAnswer({ ...input, thread, after: message.offset, messageId: message.id }).then(() => {}, () => {})
+    return { thread, ready }
 }
 
 /**
