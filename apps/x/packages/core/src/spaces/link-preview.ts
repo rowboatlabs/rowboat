@@ -40,25 +40,61 @@ function cachePut(url: string, preview: LinkPreview | null) {
   cache.set(url, { at: Date.now(), preview });
 }
 
+// Latin-1 block, U+00A0..U+00FF in order.
+const LATIN1_ENTITIES =
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ');
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '\u2013',
+  mdash: '\u2014',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  sbquo: '\u201A',
+  ldquo: '\u201C',
+  rdquo: '\u201D',
+  bdquo: '\u201E',
+  bull: '\u2022',
+  hellip: '\u2026',
+  prime: '\u2032',
+  Prime: '\u2033',
+  euro: '\u20AC',
+  trade: '\u2122',
+  larr: '\u2190',
+  rarr: '\u2192',
+};
+LATIN1_ENTITIES.forEach((name, i) => {
+  // A non-breaking space reads as a plain space on a card.
+  NAMED_ENTITIES[name] = name === 'nbsp' ? ' ' : String.fromCharCode(0xa0 + i);
+});
+
+/**
+ * One pass over the text, so `&amp;lt;` becomes the literal `&lt;` and is not
+ * decoded a second time. Unknown or out-of-range references are left as written.
+ */
 function decodeEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]*));/gi, (whole, hex?: string, dec?: string, name?: string) => {
+    if (name !== undefined) return NAMED_ENTITIES[name] ?? whole;
+    const code = hex !== undefined ? parseInt(hex, 16) : parseInt(dec!, 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
 }
+
+/** A quoted attribute value: the quote that opens it is the one that closes it, so `'` may sit inside "…". */
+const QUOTED = `(?:"([^"]*)"|'([^']*)')`;
 
 /** content of the first matching <meta property|name=... content=...> — attribute order varies in the wild. */
 function metaContent(html: string, key: string): string | null {
   const attr = `(?:property|name)\\s*=\\s*["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`;
   const m =
-    new RegExp(`<meta\\s[^>]*${attr}[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<meta\\s[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*${attr}[^>]*>`, 'i').exec(html);
-  const value = m?.[1] ? decodeEntities(m[1]).trim() : '';
+    new RegExp(`<meta\\s[^>]*${attr}[^>]*?content\\s*=\\s*${QUOTED}[^>]*>`, 'i').exec(html) ??
+    new RegExp(`<meta\\s[^>]*?content\\s*=\\s*${QUOTED}[^>]*${attr}[^>]*>`, 'i').exec(html);
+  const raw = m ? (m[1] ?? m[2]) : undefined;
+  const value = raw ? decodeEntities(raw).trim() : '';
   return value.length > 0 ? value : null;
 }
 
@@ -66,9 +102,10 @@ function metaContent(html: string, key: string): string | null {
 function faviconFor(html: string, base: string): string | undefined {
   const rel = `rel\\s*=\\s*["'](?:shortcut icon|icon|apple-touch-icon)["']`;
   const m =
-    new RegExp(`<link\\s[^>]*${rel}[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<link\\s[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*${rel}[^>]*>`, 'i').exec(html);
-  const href = m?.[1] ? decodeEntities(m[1]).trim() : null;
+    new RegExp(`<link\\s[^>]*${rel}[^>]*?href\\s*=\\s*${QUOTED}[^>]*>`, 'i').exec(html) ??
+    new RegExp(`<link\\s[^>]*?href\\s*=\\s*${QUOTED}[^>]*${rel}[^>]*>`, 'i').exec(html);
+  const rawHref = m ? (m[1] ?? m[2]) : undefined;
+  const href = rawHref ? decodeEntities(rawHref).trim() || null : null;
   if (href) {
     try {
       const abs = new URL(href, base);
@@ -91,6 +128,24 @@ function clip(text: string | null, max: number): string | undefined {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** Header charset first, then a <meta> declaration in the first 1 KiB, else UTF-8. Unknown labels fall back to UTF-8. */
+function pickCharset(contentType: string, head: Uint8Array): string {
+  const fromHeader = /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType)?.[1];
+  const sniffed = Buffer.from(head.subarray(0, 1024)).toString('latin1');
+  const fromMeta =
+    /<meta\s[^>]*charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(sniffed)?.[1] ??
+    /<meta\s[^>]*http-equiv\s*=\s*["']?content-type["']?[^>]*charset\s*=\s*([\w.:-]+)/i.exec(sniffed)?.[1];
+  for (const label of [fromHeader, fromMeta]) {
+    if (!label) continue;
+    try {
+      return new TextDecoder(label).encoding;
+    } catch {
+      // unknown label — try the next source
+    }
+  }
+  return 'utf-8';
+}
+
 async function readCapped(res: Response): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return '';
@@ -103,7 +158,8 @@ async function readCapped(res: Response): Promise<string> {
     total += value.byteLength;
   }
   void reader.cancel().catch(() => {});
-  return new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks));
+  const bytes = Buffer.concat(chunks);
+  return new TextDecoder(pickCharset(res.headers.get('content-type') ?? '', bytes), { fatal: false }).decode(bytes);
 }
 
 export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | null> {
