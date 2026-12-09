@@ -16,6 +16,7 @@ import type {
   TaskStatus,
   ApprovalState,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationState,
   ChangeSet,
@@ -2385,6 +2386,19 @@ export class PgStore implements Store {
       [spaceId, this.orgId, threadRootId, limit],
     );
     return rows.map((r) => r.data);
+  }
+
+  // The invoker is the trigger message's author, kept in the object. `created_at` is an ISO string in UTC, so it orders as text.
+  async countSpaceInvocations(spaceId: string, since: string): Promise<SpaceTeam['links']> {
+    const rows = await this.sql.query<{ from_id: string; agent_id: string; count: number; last_at: string }>(
+      `select data->'trigger'->>'authorId' as from_id, agent_id, count(*)::int as count, max(created_at) as last_at
+       from invocations
+       where space_id = $1 and org_id = $2 and created_at >= $3 and state <> 'refused'
+       group by 1, 2
+       order by count desc, from_id, agent_id`,
+      [spaceId, this.orgId, since],
+    );
+    return rows.map((r) => ({ fromId: r.from_id, agentId: r.agent_id, count: r.count, lastAt: r.last_at }));
   }
 
   // --- approvals (spec §8 part 4, 2026-10-01) ------------------------------------

@@ -36,12 +36,10 @@ function titleShortfall(title: HTMLElement) {
 
 const ICONS: Partial<Record<Tab, LucideIcon>> = { files: FileText, calendar: CalendarDays, tasks: ListChecks, graph: Network }
 
-export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact }: {
+export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact }: {
     orgId: string
     spaceId: string
     direct: boolean
-    /** The space's graph is on (2026-11-12): the fourth tab is offered only then. */
-    graph?: boolean
     entries: spaces.SpacesAssetEntry[]
     unreadAssetIds: ReadonlySet<string>
     selection: RailSelection
@@ -72,7 +70,8 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         { id: 'calendar', label: 'Calendar', badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
         // The space's tasks (2026-12-01): every space has them, a DM included.
         { id: 'tasks', label: 'Tasks', badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
-        ...(graph ? [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }] : []),
+        // The Graph tab (2026-11-12) is in every shared space since 2026-12-09: its Team map needs nothing turned on. A DM is two members, and has none.
+        ...(direct ? [] : [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
     ]
     const foldable = tabs.slice(ALWAYS_SHOWN)
 
@@ -153,7 +152,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, graph = false, entrie
         const observer = new ResizeObserver(measure)
         for (const child of Array.from(list.children)) observer.observe(child)
         return () => { cancelAnimationFrame(frame); observer.disconnect() }
-    }, [current, graph, fit?.shown])
+    }, [current, direct, fit?.shown])
 
     return <div ref={slotRef} className="spaces-tabs-slot" style={{ minWidth }}>
         <nav ref={listRef} aria-label="Space content" className="spaces-segmented">

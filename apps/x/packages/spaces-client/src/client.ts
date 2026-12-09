@@ -69,6 +69,7 @@ import {
   type SearchResults,
   type Space,
   type SpaceGraph,
+  type SpaceTeam,
   type SpaceConnection,
   type ConnectionApp,
   type ConnectionTriggerType,
@@ -431,6 +432,11 @@ export class SpacesClient {
     if (opts.limit !== undefined) qs.set('limit', String(opts.limit));
     const query = qs.toString();
     return this.request('GET', this.space(spaceId, `/graph${query ? `?${query}` : ''}`), routes.getSpaceGraph.response);
+  }
+
+  /** Who asked which agent for work in a space over the last `days` (api.ts getSpaceTeam). */
+  async getSpaceTeam(spaceId: string, days?: number): Promise<SpaceTeam> {
+    return this.request('GET', this.space(spaceId, `/team${days !== undefined ? `?days=${days}` : ''}`), routes.getSpaceTeam.response);
   }
 
   // --- space connections (spec §8 Space connections, 2026-11-28) ---------------

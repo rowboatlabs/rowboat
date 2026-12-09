@@ -14,6 +14,7 @@ import type {
   Approval,
   ApprovalState,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationState,
   BlobInfo,
@@ -797,6 +798,8 @@ export interface Store {
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
   /** A space's invocations (one thread's, when given), newest message first. */
   listSpaceInvocations(spaceId: string, threadRootId: string | null, limit: number): Promise<Invocation[]>;
+  /** A space's delivered invocations since a time, counted by who asked which agent, most asked first (getSpaceTeam, 2026-12-09). */
+  countSpaceInvocations(spaceId: string, since: string): Promise<SpaceTeam['links']>;
   /** The hand-off depth an agent a message mentions is invoked at (spec §8 Jev, 2026-10-07); 0 when none was recorded. */
   getMessageHops(spaceId: string, messageId: string): Promise<number>;
   putMessageHops(spaceId: string, messageId: string, depth: number): Promise<void>;

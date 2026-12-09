@@ -75,6 +75,7 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   Invocation,
+  SpaceTeam,
   InvocationOptionValues,
   InvocationUpdate,
   Membership,
@@ -361,6 +362,9 @@ export class HarborService {
   }
   listInvocations(ctx: ActorCtx, spaceId: string, threadRootId?: string): Promise<Invocation[]> {
     return this.invocations.listForSpace(ctx, spaceId, threadRootId);
+  }
+  getSpaceTeam(ctx: ActorCtx, spaceId: string, days?: number): Promise<SpaceTeam> {
+    return this.invocations.teamOfSpace(ctx, spaceId, days);
   }
   cancelInvocation(ctx: ActorCtx, invocationId: string): Promise<Invocation> {
     return this.invocations.cancel(ctx, invocationId);

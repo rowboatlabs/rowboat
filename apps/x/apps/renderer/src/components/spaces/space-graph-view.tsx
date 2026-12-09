@@ -5,7 +5,10 @@ import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
 import { SearchField } from '@/components/kit/search-field'
+import { Segmented } from '@/components/kit/segmented'
+import { CARD_ROW, CardRows, GraphBar } from '@/components/spaces/space-graph-card'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
+import { SpaceTeamView } from '@/components/spaces/space-team-view'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
     buildGraphModel, DRAWN_TYPES, GRAPH_SETTINGS, labelOf, partnersOf, projectGraph, searchGraph,
@@ -38,8 +41,6 @@ const RADIUS: Record<DrawnType, readonly [number, number]> = { topic: [6, 10], p
 const FADED = 0.16
 /** How far a pick zooms in: a topic and two neighbours would otherwise fill the canvas. */
 const PICK_ZOOM = 1.8
-/** Threads and partners a card lists before "Show all". */
-const CARD_ROWS = 5
 
 interface SimNode extends DrawnNode { x?: number; y?: number; fx?: number; fy?: number }
 interface SimLink extends Omit<DrawnLink, 'source' | 'target'> { source: string | SimNode; target: string | SimNode }
@@ -63,15 +64,43 @@ function Dot({ type }: { type: GraphNodeType }) {
     return <span aria-hidden="true" className="space-graph-dot" style={{ background: `var(--graph-${type})` }} />
 }
 
-export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOpenThread, onOpenSettings }: {
+type Mode = 'team' | 'topics'
+const MODES: readonly { value: Mode; label: string }[] = [{ value: 'team', label: 'Team' }, { value: 'topics', label: 'Topics' }]
+
+/**
+ * The Graph tab: two maps of one space (2026-12-09). Team is who asks which
+ * agent for work (space-team-view.tsx), in every shared space, and it opens
+ * first. Topics is the knowledge graph, which a space's admin turns on.
+ */
+export function SpaceGraphView({ orgId, space, members, selfId, admin, refreshTick, onOpenThread, onOpenSettings }: {
     orgId: string
     space: spaces.Space
     members: readonly spaces.Member[]
+    selfId: string
     admin: boolean
     /** Bumped on any durable event in the space: a reason to ask again. */
     refreshTick: number
     onOpenThread: (rootMessageId: string) => void
     onOpenSettings: () => void
+}) {
+    const [mode, setMode] = useState<Mode>('team')
+    const switcher = <Segmented label="Graph of" size="sm" value={mode} onChange={setMode} options={MODES} />
+    return <div className="space-graph flex min-h-0 min-w-0 flex-1 flex-col text-sm">
+        {mode === 'team'
+            ? <SpaceTeamView orgId={orgId} space={space} members={members} selfId={selfId} refreshTick={refreshTick} onOpenThread={onOpenThread} switcher={switcher} />
+            : <TopicsView orgId={orgId} space={space} members={members} admin={admin} refreshTick={refreshTick} onOpenThread={onOpenThread} onOpenSettings={onOpenSettings} switcher={switcher} />}
+    </div>
+}
+
+function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, onOpenSettings, switcher }: {
+    orgId: string
+    space: spaces.Space
+    members: readonly spaces.Member[]
+    admin: boolean
+    refreshTick: number
+    onOpenThread: (rootMessageId: string) => void
+    onOpenSettings: () => void
+    switcher: ReactNode
 }) {
     const [graph, setGraph] = useState<spaces.SpaceGraph | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -95,16 +124,16 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
     const roster = useMemo(() => new Map(members.map((m) => [m.id, m.kind === 'agent' ? 'agent' as const : 'person' as const])), [members])
     const model = useMemo(() => (graph && graph.status === 'ready' ? buildGraphModel(graph, GRAPH_SETTINGS, roster) : null), [graph, roster])
 
-    if (error && !graph) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Could not load the graph">{error}</SpacesEmpty></div>
-    if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>
-    if (graph.status === 'unavailable') return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div>
-    if (graph.status === 'off') return <div className="space-graph flex flex-1 items-start p-5">
+    if (error && !graph) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Could not load the graph">{error}</SpacesEmpty></div></>
+    if (!graph) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div></>
+    if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div></>
+    if (graph.status === 'off') return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5">
         <div><SpacesEmpty icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</SpacesEmpty>
             {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
-    </div>
-    if (graph.status === 'building' || !model) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
+    </div></>
+    if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div></>
 
-    return <GraphMap model={model} pending={graph.pending} onOpenThread={onOpenThread} />
+    return <GraphMap model={model} pending={graph.pending} onOpenThread={onOpenThread} switcher={switcher} />
 }
 
 // --- the map --------------------------------------------------------------------------
@@ -112,7 +141,7 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
 /** What the canvas lights when nothing is hovered or picked: a legend row's type, or what a search found. */
 interface Lit { only: DrawnType | null; found: ReadonlySet<string> | null }
 
-function GraphMap({ model, pending, onOpenThread }: { model: GraphModel; pending: number; onOpenThread: (rootMessageId: string) => void }) {
+function GraphMap({ model, pending, onOpenThread, switcher }: { model: GraphModel; pending: number; onOpenThread: (rootMessageId: string) => void; switcher: ReactNode }) {
     const [picked, setPicked] = useState<string | null>(null)
     const [only, setOnly] = useState<DrawnType | null>(null)
     const [query, setQuery] = useState('')
@@ -129,16 +158,17 @@ function GraphMap({ model, pending, onOpenThread }: { model: GraphModel; pending
     const choose = (id: string) => { pick(id); search('') }
     const types = DRAWN_TYPES.filter((type) => drawn.nodes.some((n) => n.type === type))
 
-    if (drawn.nodes.length === 0) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Nothing to draw yet">{pending > 0 ? `${count(pending, 'thread')} still to read.` : 'The graph fills in as threads here name topics, people and pull requests.'}</SpacesEmpty></div>
+    if (drawn.nodes.length === 0) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Nothing to draw yet">{pending > 0 ? `${count(pending, 'thread')} still to read.` : 'The graph fills in as threads here name topics, people and pull requests.'}</SpacesEmpty></div></>
 
-    return <div className="space-graph relative flex min-h-0 flex-1 text-sm">
+    return <>
+        <GraphBar switcher={switcher}>
+            <span className="text-muted-foreground">{[drawn.nodes.length < drawn.total ? `The ${drawn.nodes.length} strongest of ${drawn.total}. Search finds the rest.` : '', pending > 0 ? `${count(pending, 'thread')} still to read.` : ''].filter(Boolean).join(' ')}</span>
+        </GraphBar>
+        <div className="relative flex min-h-0 flex-1">
         {/* The canvas ends where an open card begins, so what a pick lights is framed beside the card, not under it. */}
         <div className={cn('flex min-h-0 min-w-0 flex-1', shown !== null && 'mr-[19rem]')}>
             <GraphCanvas drawn={drawn} model={model} picked={shown} lit={lit} onPick={pick} tip={tip} setTip={setTip} />
         </div>
-        {(drawn.nodes.length < drawn.total || pending > 0) && <p className="pointer-events-none absolute left-3 top-3 rounded-md px-2 py-1 text-sm text-muted-foreground" style={{ background: 'var(--graph-halo)' }}>
-            {[drawn.nodes.length < drawn.total ? `The ${drawn.nodes.length} strongest of ${drawn.total}. Search finds the rest.` : '', pending > 0 ? `${count(pending, 'thread')} still to read.` : ''].filter(Boolean).join(' ')}
-        </p>}
         <div className="pointer-events-none absolute bottom-3 right-3 top-3 flex w-72 flex-col items-end gap-2">
             <Card variant="floating" size="sm" aria-label="Show only" className="pointer-events-auto w-44">
                 <div className="mb-1 text-sm text-muted-foreground">Show only</div>
@@ -165,7 +195,8 @@ function GraphMap({ model, pending, onOpenThread }: { model: GraphModel; pending
                     else if (e.key === 'Enter') { e.preventDefault(); choose(results[Math.min(active, results.length - 1)] as string) }
                 }} />
         </div>
-    </div>
+        </div>
+    </>
 }
 
 // --- the canvas ---------------------------------------------------------------------
@@ -368,19 +399,6 @@ function GraphCanvas({ drawn, model, picked, lit, onPick, tip, setTip }: {
 
 // --- the card -------------------------------------------------------------------------
 
-function Heading({ children }: { children: ReactNode }) {
-    return <SectionTitle as="h3" size="label" className="mb-1 mt-4">{children}</SectionTitle>
-}
-
-/** A card's list: the first few, and the rest behind "Show all". */
-function Rows<T>({ title, items, row }: { title: string; items: readonly T[]; row: (item: T) => ReactNode }) {
-    const [all, setAll] = useState(false)
-    if (items.length === 0) return null
-    return <><Heading>{title}</Heading>
-        {(all ? items : items.slice(0, CARD_ROWS)).map(row)}
-        {!all && items.length > CARD_ROWS && <RowButton onClick={() => setAll(true)} className="-mx-1.5 w-[calc(100%+12px)] px-1.5 py-1 text-muted-foreground">Show all {items.length}</RowButton>}</>
-}
-
 /** What picking a node opens: what it is, the things it shares threads with, and those threads, each one a click from the thread itself. */
 function NodeCard({ model, id, onPick, onOpenThread }: { model: GraphModel; id: string; onPick: (id: string | null) => void; onOpenThread: (rootMessageId: string) => void }) {
     const entity = model.entities.get(id)
@@ -391,13 +409,13 @@ function NodeCard({ model, id, onPick, onOpenThread }: { model: GraphModel; id: 
     const threads = useMemo(() => [...(model.byNode.get(id) ?? [])].sort((a, b) => (member ? Date.parse(b.thread.lastAt) - Date.parse(a.thread.lastAt) : b.weight - a.weight)), [model, id, member])
     const latest = threads.reduce((at, e) => Math.max(at, Date.parse(e.thread.lastAt)), 0)
     const of = (...types: GraphNodeType[]): Partner[] => partners.filter((p) => types.includes(p.type) && model.here(p.id))
-    const partnerRow = (p: Partner) => <RowButton key={p.id} onClick={() => onPick(p.id)} className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 px-1.5 py-1">
+    const partnerRow = (p: Partner) => <RowButton key={p.id} onClick={() => onPick(p.id)} className={cn(CARD_ROW, 'flex items-center gap-2')}>
         <Dot type={p.type} /><span className="min-w-0 flex-1 truncate" title={labelOf(model, p.id)}>{labelOf(model, p.id)}</span>
     </RowButton>
-    const people = <Rows title={type === 'topic' ? 'Who works on it' : member ? 'Works with' : 'Who worked on it'} items={of('person', 'agent')} row={partnerRow} />
-    const topics = <Rows title={member ? 'Works on' : type === 'topic' ? 'Comes up with' : 'About'} items={of('topic')} row={partnerRow} />
-    const references = <Rows title="PRs and issues" items={of('reference')} row={partnerRow} />
-    const threadRows = <Rows title={member ? 'Recent threads' : 'Threads'} items={threads} row={(e) => <RowButton key={e.threadId} onClick={() => onOpenThread(e.thread.rootMessageId)} title="Open the thread" className="-mx-1.5 flex w-[calc(100%+12px)] items-baseline gap-2 px-1.5 py-1">
+    const people = <CardRows title={type === 'topic' ? 'Who works on it' : member ? 'Works with' : 'Who worked on it'} items={of('person', 'agent')} row={partnerRow} />
+    const topics = <CardRows title={member ? 'Works on' : type === 'topic' ? 'Comes up with' : 'About'} items={of('topic')} row={partnerRow} />
+    const references = <CardRows title="PRs and issues" items={of('reference')} row={partnerRow} />
+    const threadRows = <CardRows title={member ? 'Recent threads' : 'Threads'} items={threads} row={(e) => <RowButton key={e.threadId} onClick={() => onOpenThread(e.thread.rootMessageId)} title="Open the thread" className={cn(CARD_ROW, 'flex items-baseline gap-2')}>
         <span className="line-clamp-2 min-w-0 flex-1 break-words">{e.thread.title}</span><Badge variant="outline" size="md" pill>{e.thread.kind}</Badge>
     </RowButton>} />
     return <Card variant="floating" size="md" aria-label={entity?.label ?? id} className="pointer-events-auto relative min-h-0 w-full overflow-y-auto">
