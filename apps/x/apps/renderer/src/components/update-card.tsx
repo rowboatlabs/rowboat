@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { X } from "lucide-react"
 import { Streamdown } from "@/components/streamdown"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/kit/badge"
+import { Card } from "@/components/kit/card"
+import { Button, IconButton } from "@/components/kit/button"
 import { updatePrompted } from "@/lib/analytics"
 import type { ipc as ipcShared } from "@x/shared"
 
@@ -58,26 +59,26 @@ export function UpdateCard() {
   const releaseNotes = status.releaseNotes?.trim()
 
   return (
-    <div
+    <Card
+      variant="floating"
       role="status"
-      className="fixed bottom-4 left-4 z-50 w-[340px] rounded-2xl border-none bg-popover p-4 shadow-[var(--rowboat-shadow)] animate-in fade-in slide-in-from-bottom-4 duration-300"
+      className="fixed bottom-4 left-4 z-50 w-[340px] animate-in fade-in slide-in-from-bottom-4 duration-300"
     >
       <div className="flex items-center gap-2">
-        <span className="size-2 rounded-full bg-[var(--rowboat-attention)] shrink-0" aria-hidden />
-        <h4 className="text-sm font-semibold">Update available</h4>
+        <span className="size-2 rounded-full bg-destructive shrink-0" aria-hidden />
+        <h4 className="text-base font-semibold">Update available</h4>
         <div className="ml-auto flex items-center gap-1.5">
-          {version && <Badge variant="secondary">v{version}</Badge>}
-          <button
-            type="button"
+          {version && <Badge size="md" pill>v{version}</Badge>}
+          <IconButton
+            size="sm"
             onClick={() => setDismissedFor(versionKey)}
-            aria-label="Dismiss"
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+            label="Dismiss"
           >
-            <X className="size-3.5" />
-          </button>
+            <X />
+          </IconButton>
         </div>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="mt-1 text-sm text-muted-foreground">
         A new version is ready to install. Restart to start using it.
       </p>
       {releaseNotes ? (
@@ -85,15 +86,15 @@ export function UpdateCard() {
         // scrolls with the rest of the notes. A bordered, fixed-height scroll
         // box (not a bare max-h clip): the frame and inset scrollbar signal
         // there is more content below the fold on every platform.
-        <div className="mt-3 max-h-56 overflow-y-auto overscroll-contain rounded-md border border-border/60 bg-muted/30 p-2.5">
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        <Card variant="soft" size="sm" className="mt-3 max-h-56 overflow-y-auto overscroll-contain">
+          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
             {releaseNotes}
           </Streamdown>
-        </div>
+        </Card>
       ) : (
         // Releases are expected to carry notes; if this one doesn't, show
         // a static line instead of an empty pane.
-        <p className="mt-3 text-xs text-muted-foreground">Bug fixes and improvements.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Bug fixes and improvements.</p>
       )}
       <div className="mt-3 flex items-center gap-2">
         <Button size="sm" variant="ghost" onClick={() => setDismissedFor(versionKey)}>
@@ -111,6 +112,6 @@ export function UpdateCard() {
           Restart now
         </Button>
       </div>
-    </div>
+    </Card>
   )
 }

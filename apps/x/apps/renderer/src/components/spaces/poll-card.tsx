@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Check, Circle, CircleCheck, Square, SquareCheck } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { myPollVotes, pollClosed, pollDeadlineLabel, pollVoterCount } from '@/lib/spaces-poll'
 
@@ -74,10 +76,10 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
     }
 
     return (
-        <div className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
-            <div className="text-[15px] font-semibold leading-snug">{poll.question}</div>
+        <Card variant="soft" size="sm" className="mt-1 w-full max-w-md">
+            <div className="text-base font-semibold leading-snug">{poll.question}</div>
             {!showResults && (
-                <div className="mt-0.5 text-xs text-muted-foreground">
+                <div className="mt-0.5 text-sm text-muted-foreground">
                     {poll.allowMultiselect ? 'Select one or more answers' : 'Select one answer'}
                 </div>
             )}
@@ -91,6 +93,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                     if (showResults) {
                         const voters = poll.votes.find((g) => g.answerId === answer.id)?.memberIds ?? []
                         const row = (
+                            // Exception (kit/card): an answer's result bar (its fill is the tally), in the same frame as the answer button it replaces.
                             <div
                                 className={cn(
                                     'relative overflow-hidden rounded-md border bg-background/60 px-3 py-2',
@@ -102,11 +105,11 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                                     className={cn('absolute inset-y-0 left-0 transition-all duration-300', winner ? 'bg-foreground/15' : 'bg-accent')}
                                     style={{ width: `${percent}%` }}
                                 />
-                                <div className="relative flex items-center gap-1.5 text-sm">
-                                    {answer.emoji && <span className="text-[15px] leading-none">{answer.emoji}</span>}
+                                <div className="relative flex items-center gap-1.5 text-base">
+                                    {answer.emoji && <span className="text-base leading-none">{answer.emoji}</span>}
                                     <span className={cn('min-w-0 flex-1 truncate', winner && 'font-semibold')}>{answer.text}</span>
                                     {isMine && <Check className="size-3.5 shrink-0 text-foreground" />}
-                                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{percent}%</span>
+                                    <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{percent}%</span>
                                 </div>
                             </div>
                         )
@@ -119,13 +122,14 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                                             {voters.slice(0, VOTER_AVATAR_CAP).map((id) => (
                                                 <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                             ))}
+                                            {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
                                             {voters.length > VOTER_AVATAR_CAP && (
-                                                <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground ring-2 ring-popover">
+                                                <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-popover">
                                                     +{voters.length - VOTER_AVATAR_CAP}
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-xs leading-snug text-muted-foreground">
+                                        <p className="text-sm leading-snug text-muted-foreground">
                                             <span className="font-medium text-foreground">{joinNames(voters.map(nameOf))}</span> voted “{answer.text}”
                                         </p>
                                     </div>
@@ -139,62 +143,61 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                     // The pick control rides the RIGHT edge, Discord-style.
                     const PickIcon = poll.allowMultiselect ? (picked ? SquareCheck : Square) : picked ? CircleCheck : Circle
                     return (
-                        <button
+                        // Exception (kit/button): a poll answer, in the same bordered frame as its result bar once results show.
+                        <Pressable
                             key={answer.id}
-                            type="button"
                             disabled={!onVote}
                             onClick={() => toggleSelect(answer.id)}
                             className={cn(
-                                'flex items-center gap-2 rounded-md border bg-background/60 px-3 py-2.5 text-left text-sm transition-colors',
+                                'flex items-center gap-2 rounded-md border bg-background/60 px-3 py-2.5 text-left text-base transition-colors',
                                 picked ? 'border-foreground/40 bg-accent' : 'border-border hover:border-foreground/30 hover:bg-accent/40',
                             )}
                         >
-                            {answer.emoji && <span className="text-[15px] leading-none">{answer.emoji}</span>}
+                            {answer.emoji && <span className="text-base leading-none">{answer.emoji}</span>}
                             <span className="min-w-0 flex-1 truncate font-medium">{answer.text}</span>
                             <PickIcon className={cn('size-[18px] shrink-0', picked ? 'text-foreground' : 'text-muted-foreground/70')} />
-                        </button>
+                        </Pressable>
                     )
                 })}
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="mt-2.5 flex items-center gap-2 text-sm text-muted-foreground">
                 <span className="tabular-nums">{voterCount} {voterCount === 1 ? 'vote' : 'votes'}</span>
                 <span>·</span>
                 <span title={poll.expiresAt}>{pollDeadlineLabel(poll, now)}</span>
                 {!closed && onEndPoll && selfMemberId === message.author.memberId && (
                     <>
                         <span>·</span>
-                        <button type="button" onClick={() => onEndPoll(message)} className="hover:text-foreground hover:underline">
+                        <TextButton variant="muted" onClick={() => onEndPoll(message)}>
                             End poll
-                        </button>
+                        </TextButton>
                     </>
                 )}
                 <span className="flex-1" />
                 {!voted && !closed && onVote && (
-                    <button
-                        type="button"
+                    <TextButton
+                        variant="muted"
                         onClick={() => setPeeking((v) => !v)}
-                        className="font-medium hover:text-foreground hover:underline"
+                        className="font-medium"
                     >
                         {peeking ? 'Hide results' : 'Show results'}
-                    </button>
+                    </TextButton>
                 )}
                 {voted && !closed && onRemoveVote && (
-                    <button type="button" onClick={() => onRemoveVote(message)} className="font-medium hover:text-foreground hover:underline">
+                    <TextButton variant="muted" onClick={() => onRemoveVote(message)} className="font-medium">
                         Remove vote
-                    </button>
+                    </TextButton>
                 )}
                 {!voted && !closed && onVote && !peeking && (
-                    <button
-                        type="button"
+                    <Button
+                        size="sm"
                         onClick={submit}
                         disabled={selected.size === 0}
-                        className="rounded-md bg-foreground px-3.5 py-1.5 text-xs font-semibold text-background hover:opacity-90 disabled:opacity-40"
                     >
                         Vote
-                    </button>
+                    </Button>
                 )}
             </div>
-        </div>
+        </Card>
     )
 }

@@ -21,13 +21,17 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/context-menu'
+import { Input } from '@/components/kit/input'
+import { Button, TextButton } from '@/components/kit/button'
+import { Segmented } from '@/components/kit/segmented'
+import { EmptyState, PageHeader } from '@/components/kit/page'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 
 interface TreeNode {
   path: string
@@ -69,9 +73,6 @@ type KnowledgeViewProps = {
 // Folders that have their own dedicated destinations elsewhere in the app.
 const HIDDEN_PATHS = new Set(['knowledge/Meetings', 'knowledge/Workspace'])
 
-// Theme-aware accent palette for folder avatars — colored letter on a faint
-// tint of the same hue. Mirrors the design's six-colour rotation.
-
 function isMarkdown(node: TreeNode): boolean {
   return node.kind === 'file' && node.name.toLowerCase().endsWith('.md')
 }
@@ -94,21 +95,6 @@ function latestMtime(node: TreeNode): number {
   let max = node.stat?.mtimeMs ?? 0
   for (const child of node.children ?? []) max = Math.max(max, latestMtime(child))
   return max
-}
-
-function GoogleDriveIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path fill="#1FA463" d="M8.52 3.5h6.96l6.95 12.04h-6.96L8.52 3.5Z" />
-      <path fill="#FFD04B" d="M1.57 15.54 8.52 3.5l3.48 6.02-3.48 6.02H1.57Z" />
-      <path fill="#4688F1" d="M8.52 15.54h13.91L18.95 21H5.05l3.47-5.46Z" />
-    </svg>
-  )
 }
 
 function sortNodes(nodes: TreeNode[]): TreeNode[] {
@@ -190,38 +176,32 @@ export function KnowledgeView({
   const currentFolder = folderPath ? findNode(tree, folderPath) : null
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#f8f8f9] dark:bg-[#0b0b0d]">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 flex items-start justify-between gap-4 px-[30px] pt-[34px] pb-5">
-        <div className="min-w-0">
-          <h1 className="text-[24px] font-[650] tracking-[-0.02em] text-[#0d0e11] dark:text-[#f4f5f7]">Brain</h1>
-          <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">
-            {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
-            {folders.length === 1 ? 'folder' : 'folders'}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-border bg-background">
-            <ViewModeButton
-              icon={Network}
-              label="Graph"
-              active={mode === 'graph'}
-              onClick={() => onModeChange('graph')}
-            />
-            <ViewModeButton
-              icon={Table2}
-              label="Base"
-              active={mode === 'basis'}
-              onClick={() => onModeChange('basis')}
-            />
-            <ViewModeButton
-              icon={FileText}
-              label="Files"
-              active={mode === 'files'}
-              onClick={() => onModeChange('files')}
-            />
-          </div>
-          <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
-        </div>
+    <div className="flex h-full flex-col overflow-hidden bg-background">
+      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
+        <PageHeader
+          title="Brain"
+          description={
+            <>
+              {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
+              {folders.length === 1 ? 'folder' : 'folders'}
+            </>
+          }
+          actions={
+            <>
+              <Segmented
+                label="View"
+                value={mode}
+                onChange={onModeChange}
+                options={[
+                  { value: 'graph', label: 'Graph', icon: Network },
+                  { value: 'basis', label: 'Base', icon: Table2 },
+                  { value: 'files', label: 'Files', icon: FileText },
+                ]}
+              />
+              <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
+            </>
+          }
+        />
       </div>
 
       {mode === 'graph' ? (
@@ -255,9 +235,9 @@ export function KnowledgeView({
             <>
               <SectionHeader label={`Folders · ${folders.length}`} />
               {folders.length === 0 ? (
-                <EmptyState text="No folders yet." />
+                <EmptyState title="No folders yet" />
               ) : (
-                <div className="overflow-hidden rounded-xl border border-black/15 dark:border-border">
+                <div className="overflow-hidden rounded-xl border border-border">
                   {folders.map((node, i) => (
                     <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
                       <FolderCard
@@ -277,7 +257,7 @@ export function KnowledgeView({
               {looseNotes.length > 0 && (
                 <div className="mt-8">
                   <SectionHeader label={`Loose notes · ${looseNotes.length}`} />
-                  <div className="overflow-hidden rounded-xl border border-black/15 dark:border-border">
+                  <div className="overflow-hidden rounded-xl border border-border">
                     {looseNotes.map((node, i) => (
                       <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
                         <ItemRow
@@ -351,33 +331,6 @@ function QuickActions({
   )
 }
 
-function ViewModeButton({
-  icon: Icon,
-  label,
-  active,
-  onClick,
-}: {
-  icon: typeof SearchIcon
-  label: string
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm transition-colors',
-        active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-      )}
-    >
-      <Icon className="size-4" />
-      <span>{label}</span>
-    </button>
-  )
-}
-
 function QuickAction({
   icon: Icon,
   label,
@@ -388,32 +341,23 @@ function QuickAction({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
     >
-      <Icon className="size-4" />
+      <Icon />
       <span>{label}</span>
-    </button>
+    </Button>
   )
 }
 
 function SectionHeader({ label, aside }: { label: string; aside?: string }) {
   return (
     <div className="mb-2.5 flex items-center justify-between">
-      <span className="text-[13px] text-muted-foreground">
+      <span className="text-sm text-muted-foreground">
         {label}
       </span>
-      {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
-    </div>
-  )
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
-      {text}
+      {aside && <span className="text-sm text-muted-foreground">{aside}</span>}
     </div>
   )
 }
@@ -463,11 +407,11 @@ function FolderCard({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-sm font-semibold text-foreground">
+          <span className="block truncate text-base font-semibold text-foreground">
             {node.name}
           </span>
         )}
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground">
           <span className="shrink-0">
             {count} {count === 1 ? 'note' : 'notes'}
           </span>
@@ -476,16 +420,15 @@ function FolderCard({
               {peek.map((n) => (
                 <span key={n.path}>
                   <span className="text-muted-foreground/40">{' · '}</span>
-                  <button
-                    type="button"
+                  <TextButton
+                    variant="inherit"
                     onClick={(e) => {
                       e.stopPropagation()
                       onOpenNote(n.path)
                     }}
-                    className="transition-colors hover:text-foreground hover:underline"
                   >
                     {displayName(n)}
-                  </button>
+                  </TextButton>
                 </span>
               ))}
             </span>
@@ -493,7 +436,7 @@ function FolderCard({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+        <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
           {modified}
         </span>
         <ChevronRight className="size-4 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
@@ -546,27 +489,26 @@ function FolderDetail({
 
   return (
     <>
-      <div className="mb-4 flex min-w-0 items-center gap-1.5 text-sm">
-        <button
-          type="button"
+      <div className="mb-4 flex min-w-0 items-center gap-1.5 text-base">
+        <Button
+          variant="ghost"
           onClick={() => onNavigate(null)}
-          className="rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           Brain
-        </button>
+        </Button>
         {crumbs.map((c, i) => (
           <span key={c.path} className="flex min-w-0 items-center gap-1.5">
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
             {i === crumbs.length - 1 ? (
               <span className="truncate font-medium text-foreground">{c.name}</span>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => onNavigate(c.path)}
-                className="truncate rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="min-w-0 shrink"
               >
-                {c.name}
-              </button>
+                <span className="truncate">{c.name}</span>
+              </Button>
             )}
           </span>
         ))}
@@ -574,9 +516,9 @@ function FolderDetail({
 
       <SectionHeader label={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} />
       {items.length === 0 ? (
-        <EmptyState text="This folder is empty." />
+        <EmptyState title="This folder is empty" />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-black/15 dark:border-border">
+        <div className="overflow-hidden rounded-xl border border-border">
           {items.map((node, i) => (
             <div key={node.path} className={cn(i > 0 && 'border-t border-border/60')}>
               <ItemRow
@@ -646,12 +588,12 @@ function ItemRow({
             onDone={onClearRename}
           />
         ) : (
-          <span className="block truncate text-sm font-semibold text-foreground">
+          <span className="block truncate text-base font-semibold text-foreground">
             {displayName(node)}
           </span>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
         {isDir && (
           <>
             <span className="whitespace-nowrap">
@@ -723,6 +665,8 @@ function RenameField({
 
   return (
     <Input
+      variant="inline"
+      size="sm"
       ref={inputRef}
       value={value}
       onChange={(e) => setValue(e.target.value)}
@@ -740,7 +684,7 @@ function RenameField({
       onBlur={() => {
         if (!isSubmittingRef.current) void submit()
       }}
-      className="h-7 text-sm"
+      className="text-base"
     />
   )
 }

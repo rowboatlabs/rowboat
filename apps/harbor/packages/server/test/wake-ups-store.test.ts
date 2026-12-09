@@ -3,7 +3,7 @@ import type { PgStore } from '../src/pg-store.js';
 import type { SqlDb } from '../src/sql.js';
 import { freshStore } from './helpers.js';
 
-// The claims a wake-up's reliability rests on (migration 075, 2026-12-07;
+// The claims a wake-up's reliability rests on (migration 078, 2026-12-07;
 // the old web app's job rules, apps/rowboat PR #199): a rule is taken once
 // however many workers see it due, a start is one run, a run is locked by one
 // worker, and one entry never runs twice at once. Asked of the store itself,

@@ -23,8 +23,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import * as analytics from '@/lib/analytics'
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button, TextButton } from '@/components/kit/button'
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { projectLabel, useCodeSessions } from '@/components/code/use-code-sessions'
 import { highlight } from '@/components/spaces/highlight'
 import { useOrgRosters } from '@/hooks/use-space-members'
@@ -49,7 +50,6 @@ import { SPACES_ENABLED } from '@/lib/feature-flags'
 import { chord } from '@/lib/shortcut'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import { spaceVisitedAt, useSpaceVisitsVersion } from '@/lib/spaces-visits'
-import { cn } from '@/lib/utils'
 
 // The app's one ⌘K: Spotlight for Rowboat. Navigation and search in a single
 // box — type a few letters and the best thing to open is first, whatever it
@@ -637,7 +637,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         key: `asset:${space.orgId}/${space.spaceId}/${hit.id}`,
         kind: 'file',
         icon: board ? PenTool : FileText,
-        title: <span className="font-mono text-[13px]">{highlight(hit.path, terms)}</span>,
+        title: <span className="font-mono text-sm">{highlight(hit.path, terms)}</span>,
         subtitle: space.direct ? space.name : `#${space.name}`,
         detail: hit.snippet ? highlight(hit.snippet, terms) : undefined,
         aside: formatFeedTime(hit.updatedAt),
@@ -722,7 +722,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         <Command
           shouldFilter={false}
           loop
-          className="rounded-2xl [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[10.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground/80 [&_[data-slot=command-input-wrapper]]:h-13 [&_[data-slot=command-input-wrapper]_svg]:size-4.5"
+          className="rounded-2xl [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground/80 [&_[data-slot=command-input-wrapper]]:h-13 [&_[data-slot=command-input-wrapper]_svg]:size-4.5"
         >
           <CommandInput
             ref={inputRef}
@@ -730,7 +730,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
             placeholder={PLACEHOLDER[scope]}
             value={query}
             onValueChange={setQuery}
-            className="h-13 text-base"
+            className="h-13 text-lg"
             onKeyDown={(e) => {
               if (e.key === 'Tab') {
                 e.preventDefault()
@@ -740,24 +740,21 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
           />
           <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
             {scopes.map((s) => (
-              <button
+              <Button
                 key={s.key}
-                type="button"
+                variant="ghost"
+                size="xs"
                 aria-pressed={scope === s.key}
                 onClick={() => setScope(s.key)}
-                className={cn(
-                  'rounded-md px-2 py-0.5 text-xs font-medium transition-colors',
-                  scope === s.key ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
               >
                 {s.label}
-              </button>
+              </Button>
             ))}
-            {searching && needle.length >= 2 && <span className="ml-auto pr-1 text-[11px] text-muted-foreground">Searching…</span>}
+            {searching && needle.length >= 2 && <span className="ml-auto pr-1 text-xs text-muted-foreground">Searching…</span>}
           </div>
           <CommandList className="max-h-[min(60vh,520px)] px-1 py-1">
             {count === 0 && (
-              <div className="px-6 py-10 text-center text-sm text-muted-foreground">
+              <div className="px-6 py-10 text-center text-base text-muted-foreground">
                 {!q ? (
                   scope === 'brain' ? 'No notes yet. Type to search your notes and files.' : `Nothing to show in ${SCOPE_LABEL[scope]} yet.`
                 ) : contentPending ? (
@@ -766,9 +763,9 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
                   <>
                     <p>{emptyLabel}</p>
                     {scope !== 'all' && !sigil && (
-                      <button type="button" onClick={() => setScope('all')} className="mt-1.5 text-xs text-primary hover:underline">
+                      <TextButton onClick={() => setScope('all')} className="mt-1.5 inline-block text-sm">
                         Search everything instead
-                      </button>
+                      </TextButton>
                     )}
                   </>
                 )}
@@ -782,12 +779,12 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
               </CommandGroup>
             ))}
             {spaceHits.truncated && (
-              <div className="px-3 pb-1.5 pt-0.5 text-[10.5px] text-muted-foreground/80">
+              <div className="px-3 pb-1.5 pt-0.5 text-xs text-muted-foreground/80">
                 Showing the top matches across spaces. Refine the query, or search inside one space with {chord('K', { shift: true })}.
               </div>
             )}
           </CommandList>
-          <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
             <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> Navigate</span>
             <span className="flex items-center gap-1"><Kbd>↵</Kbd> Open</span>
             <span className="flex items-center gap-1"><Kbd>Tab</Kbd> Scope</span>
@@ -807,19 +804,20 @@ function PaletteRow({ row, onSelect }: { row: Row; onSelect: (row: Row) => void 
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="min-w-0 truncate text-sm">{row.title}</span>
-          {row.subtitle && <span className="min-w-0 truncate text-xs text-muted-foreground">{row.subtitle}</span>}
+          <span className="min-w-0 truncate text-base">{row.title}</span>
+          {row.subtitle && <span className="min-w-0 truncate text-sm text-muted-foreground">{row.subtitle}</span>}
         </div>
-        {row.detail && <div className="line-clamp-1 text-xs text-muted-foreground">{row.detail}</div>}
+        {row.detail && <div className="line-clamp-1 text-sm text-muted-foreground">{row.detail}</div>}
       </div>
-      {row.aside && <span className="ml-auto shrink-0 self-center text-[11px] text-muted-foreground">{row.aside}</span>}
+      {row.aside && <span className="ml-auto shrink-0 self-center text-xs text-muted-foreground">{row.aside}</span>}
     </CommandItem>
   )
 }
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-[10px] text-muted-foreground">
+    // Exception (kit/badge): a keycap, not a label.
+    <kbd className="rounded-xs border border-border bg-muted px-1 py-px font-mono text-2xs text-muted-foreground">
       {children}
     </kbd>
   )

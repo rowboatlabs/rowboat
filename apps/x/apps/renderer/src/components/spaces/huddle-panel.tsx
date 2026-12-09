@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Plus, X as XIcon } from 'lucide-react'
 import type { HuddleLiveTask, HuddleTask } from '@x/shared/dist/huddle.js'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { KindPill } from '@/components/spaces/huddle-parts'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
 import { cn } from '@/lib/utils'
@@ -50,26 +53,27 @@ export function HuddleTaskList({ tasks, dropped, onEdit, onRemove, onPutBack, on
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {tasks.map((t, i) => <TaskRow key={t.id} n={i + 1} task={t} onEdit={(patch) => onEdit(t.id, patch)} onRemove={() => onRemove(t.id)} />)}
                 {dropped.map((t) => (
-                    <div key={t.id} className="flex items-center gap-3 border-t text-[13px] text-muted-foreground">
+                    <div key={t.id} className="flex items-center gap-3 border-t text-sm text-muted-foreground">
                         <span className="min-w-0 flex-1 truncate" title={t.title}>Removed “{t.title}”</span>
-                        <button type="button" onClick={() => onPutBack(t.id)} aria-label={`Put back: ${t.title}`} className="h-11 shrink-0 px-1 font-medium text-foreground transition-opacity hover:opacity-70">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => onPutBack(t.id)} aria-label={`Put back: ${t.title}`} className="shrink-0">
                             Undo
-                        </button>
+                        </Button>
                     </div>
                 ))}
                 <label className="flex h-12 shrink-0 cursor-text items-center gap-2.5 border-t text-muted-foreground">
                     <Plus className="size-4 shrink-0" />
-                    <input
+                    <Input
+                        variant="bare"
                         value={newTask}
                         onChange={(e) => setNewTask(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); add() } }}
                         placeholder="Add a task"
                         aria-label="Add a task"
-                        className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                        className="min-w-0 flex-1 text-base"
                     />
                 </label>
             </div>
-            <p className="shrink-0 pb-3.5 pt-2.5 text-xs text-muted-foreground">You approve these after the call.</p>
+            <p className="shrink-0 pb-3.5 pt-2.5 text-sm text-muted-foreground">You approve these after the call.</p>
         </div>
     )
 }
@@ -80,7 +84,9 @@ function TaskRow({ n, task, onEdit, onRemove }: { n: number; task: HuddleLiveTas
     return (
         <div data-testid="huddle-live-task" className="flex shrink-0 items-start gap-2 border-t py-3">
             <div className="min-w-0 flex-1">
-                <textarea
+                <Textarea
+                    variant="inline"
+                    size="xs"
                     value={task.title}
                     rows={1}
                     onFocus={() => setWas(task.title)}
@@ -88,20 +94,21 @@ function TaskRow({ n, task, onEdit, onRemove }: { n: number; task: HuddleLiveTas
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
                     onBlur={() => { if (!task.title.trim()) onEdit({ title: was }) }}
                     aria-label={`Task ${n} title`}
-                    className="field-sizing-content block w-full resize-none rounded-sm bg-transparent text-[15px] font-medium leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="field-sizing-content -mx-1.5 w-[calc(100%+0.75rem)] resize-none text-base font-medium leading-5"
                 />
-                <p className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-muted-foreground">{task.detail || (task.quote ? `“${task.quote}”` : 'Added by you')}</p>
+                <p className="mt-0.5 line-clamp-2 text-sm leading-[18px] text-muted-foreground">{task.detail || (task.quote ? `“${task.quote}”` : 'Added by you')}</p>
             </div>
             <KindPill n={n} kind={task.kind} onChange={(kind) => onEdit({ kind })} />
-            <button
+            <IconButton
                 type="button"
+                round
                 onClick={onRemove}
-                aria-label={`Remove task ${n}`}
-                title="Remove"
-                className="-mr-1.5 grid h-[26px] w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+                label={`Remove task ${n}`}
+                tooltip="Remove"
+                className="-mr-1.5"
             >
                 <XIcon className="size-3.5" />
-            </button>
+            </IconButton>
         </div>
     )
 }

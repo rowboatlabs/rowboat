@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
-import { BadgeCheck, Bot, Download, Link2, RefreshCw, Search, ShieldAlert, Star } from 'lucide-react'
+import { BadgeCheck, Bot, Download, Link2, RefreshCw, ShieldAlert, Star } from 'lucide-react'
 import type { rowboatApp } from '@x/shared'
 import { themeForIndex, patternFor } from '@/components/apps/card-theme'
 import { ModelSelector } from '@/components/model-selector'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { SearchField } from '@/components/kit/search-field'
 
 // Catalog tab (spec §14): search the registry, install with the D18 capability
 // disclosure, install from a direct bundle URL.
@@ -32,15 +37,18 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
 }) {
   const caps = preview.capabilities ?? []
   const agents = preview.agents ?? []
+  // The kit's Dialog (2026-12-08): Escape and a click outside cancel, as Cancel does, except while installing.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-1 text-base font-semibold">Install {preview.name} v{preview.version}?</div>
-        {preview.description && <p className="mb-3 text-sm text-muted-foreground">{preview.description}</p>}
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Install {preview.name} v{preview.version}?</DialogTitle>
+          {preview.description ? <DialogDescription>{preview.description}</DialogDescription> : <DialogDescription className="sr-only">Review what the app can do before you install it.</DialogDescription>}
+        </DialogHeader>
 
-        <div className="mb-3 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+        <Card variant="soft" size="sm" className="text-base">
           <div className="mb-1.5 flex items-center gap-1.5 font-medium">
-            <ShieldAlert className="size-4 text-amber-500" /> This app will be able to:
+            <ShieldAlert className="size-4 text-warning" /> This app will be able to:
           </div>
           {caps.length === 0 ? (
             <p className="text-muted-foreground">Nothing — it declares no capabilities (no tools, LLM, or copilot access).</p>
@@ -57,22 +65,20 @@ function InstallConfirmDialog({ preview, busy, onConfirm, onCancel }: {
               </ul>
             </div>
           )}
-        </div>
+        </Card>
 
         {preview.updateSource === 'none' && (
-          <p className="mb-3 text-xs text-amber-600 dark:text-amber-400">Installed from a direct URL — updates will be unavailable.</p>
+          <p className="text-sm text-warning">Installed from a direct URL — updates will be unavailable.</p>
         )}
 
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
+          <Button type="button" onClick={onConfirm} disabled={busy}>
             {busy ? 'Installing…' : 'Install'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -94,20 +100,23 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
   // without a model patch, keeping whatever each agent has pinned.
   const [selected, setSelected] = useState<ModelChoice | null>(defaultModel ?? null)
 
+  // The kit's Dialog (2026-12-08): Escape and a click outside are "Not now", except while turning on.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-1 flex items-center gap-2 text-base font-semibold">
-          <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
-        </div>
-        <p className="mb-3 text-sm text-muted-foreground">
-          {appName} ships {names.length === 1 ? 'an agent' : 'agents'} that keep{names.length === 1 ? 's' : ''} its
-          data fresh on a schedule, using your connected accounts and AI models. {names.length === 1 ? 'It is' : 'They are'} currently off.
-        </p>
-        <ul className="mb-3 list-inside list-disc text-sm text-muted-foreground">
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onSkip() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Bot className="size-5" /> Turn on {names.length === 1 ? 'its background agent' : 'its background agents'}?
+          </DialogTitle>
+          <DialogDescription>
+            {appName} ships {names.length === 1 ? 'an agent' : 'agents'} that keep{names.length === 1 ? 's' : ''} its
+            data fresh on a schedule, using your connected accounts and AI models. {names.length === 1 ? 'It is' : 'They are'} currently off.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="list-inside list-disc text-base text-muted-foreground">
           {names.map((n) => <li key={n}>{n}</li>)}
         </ul>
-        <label className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+        <label className="flex items-center gap-2 text-base text-muted-foreground">
           Run with
           <div className="min-w-0 flex-1">
             <ModelSelector
@@ -118,16 +127,14 @@ function EnableAgentsDialog({ appName, names, defaultModel, busy, onEnable, onSk
             />
           </div>
         </label>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onSkip} disabled={busy}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Not now</button>
-          <button type="button" onClick={() => onEnable(selected)} disabled={busy}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={onSkip} disabled={busy}>Not now</Button>
+          <Button type="button" onClick={() => onEnable(selected)} disabled={busy}>
             {busy ? 'Turning on…' : 'Turn on & run now'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -291,32 +298,28 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => void search(e.target.value)}
-            placeholder="Search the catalog…"
-            className="w-full rounded-lg border border-transparent bg-[var(--rowboat-wash)] py-2 pl-8 pr-3 text-sm outline-none focus:border-border"
-          />
-        </div>
-        <button type="button" title="Install from URL"
-          onClick={() => setUrlDialog(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-accent">
-          <Link2 className="size-4" /> From URL
-        </button>
+        <SearchField
+          className="flex-1"
+          value={query}
+          onChange={(e) => void search(e.target.value)}
+          onClear={() => void search('')}
+          placeholder="Search the catalog…"
+        />
+        <Button type="button" variant="outline" size="lg" tooltip="Install from URL"
+          onClick={() => setUrlDialog(true)}>
+          <Link2 /> From URL
+        </Button>
         {stale && (
-          <button type="button" onClick={() => void load(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium">
-            <RefreshCw className="size-4" /> Stale — refresh
-          </button>
+          <Button type="button" variant="outline" size="lg" onClick={() => void load(true)}>
+            <RefreshCw className="text-warning" /> Stale — refresh
+          </Button>
         )}
       </div>
 
-      {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {error && <Card tone="danger" size="sm" className="mb-3 text-base text-destructive">{error}</Card>}
 
       {records.length === 0 ? (
-        <div className="py-16 text-center text-sm text-muted-foreground">
+        <div className="py-16 text-center text-base text-muted-foreground">
           {query ? 'No apps match your search.' : 'No apps in the catalog yet — be the first to publish one.'}
         </div>
       ) : (
@@ -338,17 +341,17 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                   }
                 }}
                 className={`ma-card ma-pat-${patternFor(r.name)}`}
-                style={{ '--accent': theme.accent, '--glow': theme.glow } as React.CSSProperties}
+                style={{ '--ma-hue': theme.hue, '--ma-glow': theme.glow } as React.CSSProperties}
               >
                 <div className="ma-top">
                   {installedFolder && <span className="ma-badge">INSTALLED</span>}
-                  <button type="button"
-                    title={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
-                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}
-                    className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium hover:bg-foreground/10 ${starred[r.repo] ? 'text-amber-500' : 'text-muted-foreground'}`}>
-                    <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current' : ''}`} />
+                  <Button type="button" variant="ghost" size="xs" pill
+                    aria-pressed={Boolean(starred[r.repo])}
+                    tooltip={starred[r.repo] ? 'Unstar on GitHub' : 'Star on GitHub'}
+                    onClick={(e) => { e.stopPropagation(); void toggleStar(r.repo) }}>
+                    <Star className={`size-3.5 ${starred[r.repo] ? 'fill-current text-warning' : ''}`} />
                     {stars[r.repo] ?? '—'}
-                  </button>
+                  </Button>
                 </div>
                 <div className="ma-title">{r.name}</div>
                 <div className="ma-owner">by {r.owner}</div>
@@ -356,17 +359,15 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
                 <div className="ma-footer">
                   <span className="ma-lastrun">{r.repo}</span>
                   {installedFolder ? (
-                    <button type="button" title="Installed — open it"
-                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}
-                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-[var(--rowboat-success)] hover:bg-[var(--rowboat-success)]/10">
-                      <BadgeCheck className="size-4" /> Open
-                    </button>
+                    <Button type="button" variant="ghost" tooltip="Installed — open it"
+                      onClick={(e) => { e.stopPropagation(); onInstalled(installedFolder) }}>
+                      <BadgeCheck className="text-success" /> Open
+                    </Button>
                   ) : (
-                    <button type="button"
-                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}
-                      className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">
-                      <Download className="size-4" /> Install
-                    </button>
+                    <Button type="button" variant="outline"
+                      onClick={(e) => { e.stopPropagation(); void startInstall(r.name) }}>
+                      <Download /> Install
+                    </Button>
                   )}
                 </div>
               </div>
@@ -375,28 +376,32 @@ export function CatalogTab({ onInstalled }: { onInstalled: (folder: string) => v
         </div>
       )}
 
-      {urlDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-            <div className="mb-2 text-base font-semibold">Install from URL</div>
-            <p className="mb-3 text-sm text-muted-foreground">Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</p>
-            <input
+      {/* The kit's Dialog, and a form so Enter previews (2026-12-08). */}
+      <Dialog open={urlDialog} onOpenChange={setUrlDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Install from URL</DialogTitle>
+            <DialogDescription>Paste a direct https link to a <code>.rowboat-app</code> bundle (e.g. a GitHub release asset).</DialogDescription>
+          </DialogHeader>
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (url.trim().startsWith('https://')) void startUrlPreview() }}>
+            <Input
+              autoFocus
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://github.com/owner/repo/releases/download/v1.0.0/name.rowboat-app"
-              className="mb-3 w-full rounded-lg border border-transparent bg-[var(--rowboat-wash)] px-3 py-2 font-mono text-xs outline-none focus:border-border"
+              aria-label="Bundle URL"
+              size="lg"
+              className="w-full font-mono"
             />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setUrlDialog(false)}
-                className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">Cancel</button>
-              <button type="button" onClick={() => void startUrlPreview()} disabled={!url.trim().startsWith('https://')}
-                className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setUrlDialog(false)}>Cancel</Button>
+              <Button type="submit" disabled={!url.trim().startsWith('https://')}>
                 Preview
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {preview && (
         <InstallConfirmDialog

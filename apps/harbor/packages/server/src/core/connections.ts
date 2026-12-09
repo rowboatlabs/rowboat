@@ -29,7 +29,7 @@ import type { UpdateWriter } from '../connections/writer.js';
 import { HarborError } from '../errors.js';
 import { TOPIC_MIN } from '../graph/questions.js';
 import type { JevApi } from '../jev.js';
-import { canManageConnections, canUseConnectionTool, enforce } from '../policy.js';
+import { canManageConnections, canOpenConnectionBrowser, canUseConnectionTool, enforce } from '../policy.js';
 import type { StoredConnection, StoredConnectionCall, StoredConnectionEvent, StoredConnectionTrigger } from '../store.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
@@ -77,6 +77,11 @@ export interface ConnectionsOptions {
   /** How often each active connection's authorisation is checked (default hourly). */
   accountCheckMs?: number;
 }
+
+/** The space's browser (2026-12-07): an app the control plane serves itself, and its one tool Harbor answers with a card. */
+const BROWSER_APP = 'rowboat_browser';
+const BROWSER_REQUEST_LOGIN = 'ROWBOAT_BROWSER_REQUEST_LOGIN';
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const DEFAULT_TICK_MS = 30_000;
 const DEFAULT_ACCOUNT_CHECK_MS = 60 * 60_000;
@@ -269,8 +274,11 @@ export class Connections {
         triggers: [],
         filter: true,
         paused: false,
-        // Off until an admin says otherwise: connecting an app for its updates must not open its account to every agent in the space (2026-12-01).
-        agentAccess: 'off',
+        // Open to agents from the start (2026-12-08, Arjun: "the whole point is for agents to use the apps"; reverses 2026-12-01's off):
+        // reads run, and each change waits on a card. The space's browser changes without asking ("make the default be the full access"),
+        // since a browser task is many small changes. An admin can still narrow either.
+        agentAccess: 'write',
+        askBeforeChanges: app.slug !== BROWSER_APP,
         customer,
         sealedKey: deps.seal(key.key, id),
         createdBy: ctx.memberId,
@@ -335,11 +343,15 @@ export class Connections {
       connection = await this.setTriggers(deps, connection, input.triggers);
       if (first && connection.triggers.length > 0) await this.announce(connection, ctx.memberId);
     }
-    if (input.agentAccess !== undefined && input.agentAccess !== connection.agentAccess) {
-      connection = { ...connection, agentAccess: input.agentAccess };
+    const access = input.agentAccess ?? connection.agentAccess;
+    const ask = input.askBeforeChanges ?? connection.askBeforeChanges;
+    if (access !== connection.agentAccess || ask !== connection.askBeforeChanges) {
+      const before = connection;
+      connection = { ...connection, agentAccess: access, askBeforeChanges: ask };
       await this.k.store.putConnection(connection);
-      // Said in the space each time it changes: from here everyone who can ask an agent in it acts as the connected account.
-      await this.announceAccess(connection, ctx.memberId);
+      // Said in the space each time what agents may do changes: from here everyone who can ask an agent in it acts as the connected account.
+      // A switch of askBeforeChanges while agents can't change the app changes nothing they can do, so it is not said.
+      if (access !== before.agentAccess || access === 'write') await this.announceAccess(connection, ctx.memberId);
     }
     return (await this.wire([connection]))[0]!;
   }
@@ -535,6 +547,7 @@ export class Connections {
         filter: c.filter,
         paused: c.paused,
         agentAccess: c.agentAccess,
+        askBeforeChanges: c.askBeforeChanges,
         createdBy: c.createdBy,
         createdAt: c.createdAt,
         posted: count?.posted ?? 0,
@@ -561,7 +574,9 @@ export class Connections {
         ? `${by} turned off agents' use of ${app} through this connection.`
         : connection.agentAccess === 'read'
           ? `${by} let agents in this space look things up in ${app} through this connection. They read it as the connected account, whoever asks.`
-          : `${by} let agents in this space use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`;
+          : connection.askBeforeChanges
+            ? `${by} let agents in this space use ${app} through this connection: they can look things up, and each change they want to make waits on a card for someone here to allow it.`
+            : `${by} let agents in this space use ${app} through this connection without asking: they can look things up and make changes as the connected account, whoever asks.`;
     await this.post(connection, clean(said)).catch((e) => console.log('[harbor] connections: could not announce', { id: connection.id, error: (e as Error).message }));
   }
 
@@ -613,9 +628,31 @@ export class Connections {
       status: 'done',
       at: this.k.now(),
     };
-    if (tool.readOnly) {
+    // A read runs at once. So does a write on a connection an admin set to run changes without asking (2026-12-07),
+    // still from an agent's turn with a reason, so the call log says who asked and why.
+    const unasked = !tool.readOnly && !connection.askBeforeChanges;
+    // The browser asking someone to sign in (2026-12-07): a read (it only brings the tab to the front), but it posts a card in
+    // the agent's thread, so like a change it comes from an agent's turn there.
+    const login = connection.app.slug === BROWSER_APP && tool.slug === BROWSER_REQUEST_LOGIN;
+    if (login && (!ctx.agent || !input.threadRootId || !turn)) {
+      throw new HarborError('invalid_request', 'ask for a sign-in from the thread you are working in: pass its threadRootId');
+    }
+    if (unasked) {
+      if (!ctx.agent) throw new HarborError('forbidden', `${tool.name} changes ${connection.app.name}: an agent asks for it, from the thread it is working in`);
+      if (!input.threadRootId || !input.reason?.trim() || !turn) throw new HarborError('invalid_request', `${tool.name} changes ${connection.app.name}: pass the threadRootId you are working in and a reason`);
+    }
+    if (tool.readOnly || unasked) {
       const ran = await this.platform(() => deps.backend.execute(connection.id, { customer: connection.customer, accountId: connection.accountId!, tool: tool.slug, arguments: args }));
       await this.k.store.putConnectionCall({ ...record, successful: ran.successful }, CALLS_KEPT);
+      if (login && ran.successful) {
+        const site = typeof args.site === 'string' ? args.site : '';
+        await this.askToSignIn(connection, site, ctx.memberId, turn!.conversation.threadRootId, turn!.trigger.authorId);
+        return {
+          status: 'done',
+          successful: true,
+          data: { ...(isRecord(ran.data) ? ran.data : {}), card: 'posted', next: 'A sign-in card is in your thread. Say what you need signed in to and end your turn: you are mentioned there when someone has signed in.' },
+        };
+      }
       return { status: 'done', successful: ran.successful, ...(ran.data !== undefined ? { data: bounded(ran.data) } : {}), ...(ran.error ? { error: ran.error } : {}) };
     }
     // A write. The card is the agent's own message on its own turn, as a super agent's request is (super-agents.ts),
@@ -642,6 +679,41 @@ export class Connections {
     const approval = message.approval!;
     await this.k.store.putConnectionCall({ ...record, status: 'pending', approvalId: approval.id }, CALLS_KEPT);
     return { status: 'pending', approval };
+  }
+
+  /**
+   * The browser's sign-in card (2026-12-07): posted by the connection in the
+   * agent's thread, mentioning whoever asked the agent, with the site and the
+   * agent on it and no address. Pressing Open browser asks
+   * openConnectionBrowser; I've signed in is the person's own reply to the agent.
+   */
+  private async askToSignIn(connection: StoredConnection, site: string, agentId: string, threadRootId: string, askedBy: string | undefined): Promise<void> {
+    const agent = (await this.k.store.getMember(agentId))?.displayName ?? 'An agent';
+    const asker = askedBy ? await this.k.store.getMember(askedBy) : undefined;
+    // What came from the agent is cleaned; the mention of the person who asked is Harbor's own.
+    const what = clean(`**${agent.replace(/\*/g, '')}** needs someone to sign in to **${site.replace(/\*/g, '')}** in this space's browser. Open the browser from this card, sign in, then tell ${agent} you're done.`);
+    const to = asker && asker.kind === 'human' ? `[@${asker.displayName}](#member:${asker.id}) ` : '';
+    await this.feed.postMessage(
+      { memberId: connection.memberId, agent: true },
+      connection.spaceId,
+      { body: `${to}${what}`, threadRoot: threadRootId, actingMode: 'direct' },
+      { browserLogin: { connectionId: connection.id, site: site.slice(0, 200), agentId } },
+    );
+  }
+
+  /**
+   * The live view of a browser connection's browser (2026-12-07), for a person
+   * in the space. Asks the control plane for the browser's address as linking
+   * does, but changes nothing here: the connection stays as it is.
+   */
+  async openBrowser(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ url: string }> {
+    const { connection, deps } = await this.usable(ctx, spaceId, connectionId);
+    enforce(canOpenConnectionBrowser(await this.k.store.getMember(ctx.memberId), ctx));
+    if (connection.app.slug !== BROWSER_APP) throw new HarborError('invalid_request', `${connection.name} is not a browser`);
+    if (connection.status !== 'active') throw new HarborError('invalid_request', `${connection.name} is not authorised: an admin has to authorise it again`);
+    this.k.guardWrite();
+    const link = await this.platform(() => deps.backend.link(connection.id, { customer: connection.customer, app: connection.app.slug }));
+    return { url: link.redirectUrl };
   }
 
   /** A write asked for earlier, read by the agent that asked: still waiting, denied, or what it answered. */

@@ -575,6 +575,10 @@ export function buildHttpApp(deps: {
     const { agentId } = parseWith(routes.openHostingConsole.params, c.req.param());
     return reply(c, routes.openHostingConsole.response, { console: await service.openHostingConsole(actor(c), agentId) });
   });
+  app.post(routes.startHostingSignIn.path, async (c) => {
+    const { agentId } = parseWith(routes.startHostingSignIn.params, c.req.param());
+    return reply(c, routes.startHostingSignIn.response, { signIn: await service.startHostingSignIn(actor(c), agentId) });
+  });
   app.post(routes.checkHostingSignIn.path, async (c) => {
     const { agentId } = parseWith(routes.checkHostingSignIn.params, c.req.param());
     return reply(c, routes.checkHostingSignIn.response, await service.checkHostingSignIn(actor(c), agentId));
@@ -767,6 +771,11 @@ export function buildHttpApp(deps: {
     const { spaceId } = parseWith(routes.createSpaceConnection.params, c.req.param());
     const input = await body(c, routes.createSpaceConnection.request);
     return reply(c, routes.createSpaceConnection.response, await service.createSpaceConnection(actor(c), spaceId, input));
+  });
+  app.post(routes.openConnectionBrowser.path, async (c) => {
+    const { spaceId, connectionId } = parseWith(routes.openConnectionBrowser.params, c.req.param());
+    await body(c, routes.openConnectionBrowser.request);
+    return reply(c, routes.openConnectionBrowser.response, await service.openConnectionBrowser(actor(c), spaceId, connectionId));
   });
   app.post(routes.authorizeSpaceConnection.path, async (c) => {
     const { spaceId, connectionId } = parseWith(routes.authorizeSpaceConnection.params, c.req.param());
@@ -1293,7 +1302,7 @@ export function buildHttpApp(deps: {
     return reply(
       c,
       routes.followThread.response,
-      await service.followThread(actor(c), spaceId, rootMessageId, input.following),
+      await service.followThread(actor(c), spaceId, rootMessageId, input),
     );
   });
 

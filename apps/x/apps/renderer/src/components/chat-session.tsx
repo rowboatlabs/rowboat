@@ -1,5 +1,7 @@
 import * as React from 'react'
 import { Clock, X } from 'lucide-react'
+import { IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { cn } from '@/lib/utils'
 import {
   Conversation,
@@ -381,29 +383,31 @@ export function ChatSessionComposer({
            composer for editing; ✕ discards it. */
         <div className="mb-1.5 flex flex-col gap-1">
           {queued.map((entry) => (
-            <div
+            <Card
               key={entry.queueId}
-              className="group flex items-center gap-2 rounded-lg border border-border/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground"
+              variant="soft"
+              size="none"
+              className="group flex items-center gap-2 px-2.5 py-1.5 text-sm text-muted-foreground"
             >
-              <Clock className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
-              <button
-                type="button"
+              <Clock className="size-3 shrink-0 opacity-70" aria-hidden />
+              <TextButton
+                variant="muted"
                 onClick={() => onPullQueued?.(entry.queueId)}
-                className="min-w-0 flex-1 truncate text-left transition-colors hover:text-foreground"
-                title="Queued — click to edit"
+                className="min-w-0 flex-1 truncate"
+                tooltip="Queued — click to edit"
               >
                 {queuedMessageText(entry.message) || 'Attachment'}
-              </button>
-              <span className="shrink-0 text-[13px] text-muted-foreground">Queued</span>
-              <button
-                type="button"
+              </TextButton>
+              <span className="shrink-0 text-sm text-muted-foreground">Queued</span>
+              <IconButton
+                label="Remove queued message"
+                size="xs"
+                round
                 onClick={() => onRemoveQueued?.(entry.queueId)}
-                aria-label="Remove queued message"
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 transition-[opacity,color] hover:opacity-100 hover:text-foreground"
               >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
+                <X />
+              </IconButton>
+            </Card>
           ))}
         </div>
       )}

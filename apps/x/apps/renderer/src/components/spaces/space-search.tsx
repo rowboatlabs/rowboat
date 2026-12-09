@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AtSign, ChevronDown, FileText, Hash, Image, Link as LinkIcon, MessageSquare, Paperclip, PenTool, Search, User } from 'lucide-react'
+import { AtSign, ChevronDown, FileText, Hash, Image, Link as LinkIcon, MessageSquare, Paperclip, PenTool, User } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { useDebounce } from '@/hooks/use-debounce'
 import { STREAM_READ_KEY } from '@/hooks/use-space-chat'
@@ -14,6 +14,10 @@ import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { highlight } from './highlight'
 import { useMemberNames } from './member-text'
+import { SearchField } from '@/components/kit/search-field'
+import { RowButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 
 // The space's search bar (header, top right). ⌘⇧K focuses it while a space is
 // open — registered on window in the CAPTURE phase so it wins over App.tsx's
@@ -224,8 +228,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <f.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="w-20 shrink-0 font-mono text-[11px]">{f.token}</span>
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{f.label}</span>
+                        <span className="w-20 shrink-0 font-mono text-xs">{f.token}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{f.label}</span>
                     </>
                 ),
             })),
@@ -246,8 +250,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="text-xs font-medium">me</span>
-                        <span className="text-xs text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
+                        <span className="text-sm font-medium">me</span>
+                        <span className="text-sm text-muted-foreground">{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
                     </>
                 ),
             })
@@ -260,7 +264,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 row: (
                     <>
                         <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="truncate text-xs font-medium">{m.displayName}</span>
+                        <span className="truncate text-sm font-medium">{m.displayName}</span>
                     </>
                 ),
             })
@@ -275,8 +279,8 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
             row: (
                 <>
                     <h.icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="w-20 shrink-0 font-mono text-[11px]">has:{h.value}</span>
-                    <span className="text-xs text-muted-foreground">Messages with {h.label}</span>
+                    <span className="w-20 shrink-0 font-mono text-xs">has:{h.value}</span>
+                    <span className="text-sm text-muted-foreground">Messages with {h.label}</span>
                 </>
             ),
         }))
@@ -298,7 +302,7 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
             row: (
                 <>
                     <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground">Show more {noun}</span>
+                    <span className="text-sm text-muted-foreground">Show more {noun}</span>
                 </>
             ),
         }]
@@ -321,16 +325,16 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                     <MessageSquare className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
-                            <span className="truncate text-xs font-medium">
+                            <span className="truncate text-sm font-medium">
                                 {names.get(m.author.memberId) ?? m.author.memberId}
                                 {m.author.agentName ? <span className="font-normal text-muted-foreground"> · {m.author.agentName}</span> : null}
                             </span>
                             {m.topicTitle
-                                ? <span className="truncate text-[11px] text-muted-foreground">in {mark(m.topicTitle)}</span>
-                                : !isRoot && <span className="shrink-0 text-[11px] text-muted-foreground">in a thread</span>}
-                            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(m.postedAt)}</span>
+                                ? <span className="truncate text-xs text-muted-foreground">in {mark(m.topicTitle)}</span>
+                                : !isRoot && <span className="shrink-0 text-xs text-muted-foreground">in a thread</span>}
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(m.postedAt)}</span>
                         </span>
-                        <span className="line-clamp-2 text-xs text-muted-foreground">{mark(m.snippet)}</span>
+                        <span className="line-clamp-2 text-sm text-muted-foreground">{mark(m.snippet)}</span>
                     </span>
                 </>
             ),
@@ -344,9 +348,9 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 <Hash className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                        <span className="truncate text-xs font-medium">{mark(t.topic.title)}</span>
-                        {t.topic.archived && <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">archived</span>}
-                        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
+                        <span className="truncate text-sm font-medium">{mark(t.topic.title)}</span>
+                        {t.topic.archived && <Badge>archived</Badge>}
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(t.topic.createdAt)}</span>
                     </span>
                 </span>
             </>
@@ -364,10 +368,10 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                         : <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
                     <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
-                            <span className="truncate font-mono text-[11px]">{mark(a.path)}</span>
-                            <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{formatFeedTime(a.updatedAt)}</span>
+                            <span className="truncate font-mono text-xs">{mark(a.path)}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatFeedTime(a.updatedAt)}</span>
                         </span>
-                        {a.snippet && <span className="line-clamp-1 text-xs text-muted-foreground">{mark(a.snippet)}</span>}
+                        {a.snippet && <span className="line-clamp-1 text-sm text-muted-foreground">{mark(a.snippet)}</span>}
                     </span>
                 </>
             ),
@@ -424,69 +428,62 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
     let at = 0
     return (
         <div className={cn('relative', className)}>
-            <label
-                className={cn(
-                    'flex h-8 w-full items-center gap-2 rounded-md border border-transparent bg-muted/60 px-2.5 text-[13px] text-muted-foreground',
-                    'transition-colors focus-within:border-foreground/25 focus-within:bg-background hover:bg-muted',
-                )}
+            <SearchField
+                size="sm"
+                ref={inputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onKeyDown={onKeyDown}
+                placeholder="Search messages, discussions, files"
+                spellCheck={false}
                 title={`Search this space (${chord('K', { shift: true })})`}
-            >
-                <Search className="size-3.5 shrink-0" />
-                <input
-                    ref={inputRef}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    onKeyDown={onKeyDown}
-                    placeholder="Search messages, discussions, files"
-                    spellCheck={false}
-                    className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-                />
-                {!focused && <kbd className="rounded border border-border bg-background px-1 text-[10px]">{chord('K', { shift: true })}</kbd>}
-            </label>
+                trailing={
+                    // Exception (kit/badge): a keycap for the search shortcut.
+                    !focused && <kbd className="rounded-xs border border-border bg-background px-1 text-2xs">{chord('K', { shift: true })}</kbd>
+                }
+            />
             {open && (sections.length > 0 || status) && (
                 // Spaces redesign (2026-10-21): the box sits at the header's right edge now,
                 // so results open leftward from it at a fixed width.
-                <div className="absolute right-0 top-full z-30 mt-1 flex max-h-[min(32rem,70vh)] w-[min(32rem,85vw)] flex-col rounded-lg border border-border bg-popover shadow-md animate-in fade-in-0 slide-in-from-top-1 duration-150">
+                <Card variant="floating" size="none" className="absolute right-0 top-full z-30 mt-1 flex max-h-[min(32rem,70vh)] w-[min(32rem,85vw)] flex-col overflow-hidden animate-in fade-in-0 slide-in-from-top-1 duration-150">
                     <div className="min-h-0 flex-1 overflow-y-auto p-1">
                         {sections.map((s) => {
                             const from = at
                             at += s.items.length
                             return (
                                 <div key={s.label}>
-                                    <div className="flex items-baseline justify-between gap-2 px-2 pb-0.5 pt-1.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground/80">
+                                    <div className="flex items-baseline justify-between gap-2 px-2 pb-0.5 pt-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/80">
                                         {s.label}
                                         {s.note && <span className="truncate normal-case tracking-normal">{s.note}</span>}
                                     </div>
                                     {s.items.map((item, i) => {
                                         const index = from + i
                                         return (
-                                            <button
+                                            <RowButton
                                                 key={item.key}
                                                 type="button"
+                                                selected={index === sel}
                                                 onMouseDown={(e) => e.preventDefault()}
                                                 onClick={item.pick}
                                                 onMouseMove={() => setSel(index)}
                                                 ref={index === sel ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                                className={cn(
-                                                    'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
-                                                    index === sel ? 'bg-accent' : 'hover:bg-accent/60',
-                                                )}
+                                                className="flex items-start gap-2 px-2 py-1.5"
                                             >
                                                 {item.row}
-                                            </button>
+                                            </RowButton>
                                         )
                                     })}
                                 </div>
                             )
                         })}
-                        {status && <div className="px-2 py-3 text-center text-xs text-muted-foreground">{status}</div>}
+                        {status && <div className="px-2 py-3 text-center text-sm text-muted-foreground">{status}</div>}
                     </div>
-                    <div className="border-t border-border px-3 py-1 text-[10.5px] text-muted-foreground/80">
+                    <div className="border-t border-border px-3 py-1 text-xs text-muted-foreground/80">
                         {hasResults ? '↑↓ to move · ↵ to open · esc to clear' : '↑↓ to move · ↵ or tab to pick · from: in: has: mentions: narrow a search'}
                     </div>
-                </div>
+                </Card>
             )}
         </div>
     )

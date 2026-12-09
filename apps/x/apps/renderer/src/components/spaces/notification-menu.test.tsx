@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NotificationMenu } from './notification-menu'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 function pointer(element: Element, type: string) {

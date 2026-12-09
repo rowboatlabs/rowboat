@@ -348,7 +348,7 @@ describe('tools in a turn (2026-11-30)', () => {
     expect(Object.keys(h.tools!)).not.toContain('search_space');
     h.client = {};
     await huddleTurn({ agentName: 'Atlas', briefing: '', lines, where });
-    expect(Object.keys(h.tools!).sort()).toEqual(['add_task', 'agent_status', 'ask_agent', 'cancel_question', 'edit_task', 'last_huddle', 'read_thread', 'remove_task', 'search_space']);
+    expect(Object.keys(h.tools!).sort()).toEqual(['add_task', 'agent_status', 'ask_agent', 'calendar', 'cancel_question', 'edit_task', 'last_huddle', 'list_files', 'list_huddles', 'members', 'read_file', 'read_thread', 'recent_messages', 'remove_task', 'search_space', 'space_tasks']);
   });
 });
 

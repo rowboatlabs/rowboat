@@ -19,6 +19,7 @@ import {
   HostingSize,
   LlmProvider,
   type HostingConsole,
+  type HostingDeviceSignIn,
   type HostingExecution,
   type HostingFileEntry,
   type HostingLogLine,
@@ -461,6 +462,12 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/connections'), routes.createSpaceConnection.response, { ...input, actingMode: 'direct' });
   }
 
+  /** The live view of a space's browser (api.ts openConnectionBrowser, 2026-12-07). */
+  async openConnectionBrowser(spaceId: string, connectionId: string): Promise<{ url: string }> {
+    const { url } = await this.request('POST', this.connection(spaceId, connectionId, '/browser'), routes.openConnectionBrowser.response, {});
+    return { url };
+  }
+
   /** A new address to authorise a connection's app (api.ts authorizeSpaceConnection). */
   async authorizeSpaceConnection(spaceId: string, connectionId: string): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.request('POST', this.connection(spaceId, connectionId, '/authorize'), routes.authorizeSpaceConnection.response, { actingMode: 'direct' });
@@ -470,7 +477,7 @@ export class SpacesClient {
   async updateSpaceConnection(
     spaceId: string,
     connectionId: string,
-    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess },
+    input: { name?: string; triggers?: ConnectionTriggerInput[]; filter?: boolean; paused?: boolean; agentAccess?: ConnectionAgentAccess; askBeforeChanges?: boolean },
   ): Promise<SpaceConnection> {
     return (await this.request('POST', this.connection(spaceId, connectionId, ''), routes.updateSpaceConnection.response, { ...input, actingMode: 'direct' })).connection;
   }
@@ -631,6 +638,10 @@ export class SpacesClient {
   }
   async cancelHostingCommand(agentId: string, executionId: string): Promise<HostingExecution> {
     return (await this.request('DELETE', this.hostingPath(agentId, `/commands/${encodeURIComponent(executionId)}`), routes.cancelHostingCommand.response)).execution;
+  }
+  /** One-click sign-in (2026-12-05): Harbor starts the runtime's device login on the VM and answers its page and code. */
+  async startHostingSignIn(agentId: string): Promise<HostingDeviceSignIn> {
+    return (await this.request('POST', this.hostingPath(agentId, '/sign-in/device'), routes.startHostingSignIn.response)).signIn;
   }
   /** A sign-in to a plan made from the Terminal (2026-10-30): asked, Harbor has the VM say whether one is there; the agent runs on it from then on. */
   async checkHostingSignIn(agentId: string): Promise<{ hosting: AgentHosting; signedIn: boolean }> {
@@ -1023,16 +1034,20 @@ export class SpacesClient {
     return this.request('POST', this.space(spaceId, '/read'), routes.markRead.response, input);
   }
 
+  /**
+   * Follow and the bell (2026-12-07): a state sets both in one write; a
+   * boolean is the bell alone, as before. An older org answers no `state`.
+   */
   async followThread(
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
+    change: boolean | { state: 'unfollowed' | 'followed' | 'notify' },
+  ): Promise<{ following: boolean; state?: 'unfollowed' | 'followed' | 'notify'; readOffset: number }> {
     return this.request(
       'POST',
       this.space(spaceId, `/threads/${encodeURIComponent(rootMessageId)}/follow`),
-      routes.followThread.response,
-      { following },
+      routes.followThread.response.partial({ state: true }),
+      typeof change === 'boolean' ? { following: change } : change,
     );
   }
 

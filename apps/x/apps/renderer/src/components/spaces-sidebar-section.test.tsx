@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerSpaceNavigation } from './spaces-sidebar-section'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
-import { SidebarProvider } from '@/components/ui/sidebar'
+import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
 import { resetChartStore } from '@/lib/spaces-chart'
@@ -12,7 +12,8 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 // pass): New space leads, Activity and Threads above, then Spaces, Agents
 // (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
-const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
+const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
+    stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
     org: {
         id: 'server', name: 'Our server', memberId: 'me', directLabels: {},
         spaces: [{ id: 'main', name: 'main', createdAt: '2026-09-01' }, { id: 'founders', name: 'founders', createdAt: '2026-09-02' }],
@@ -26,13 +27,14 @@ const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
     activity: {} as Record<string, string>,
     permissions: { role: 'admin' },
 }))
-vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), openSelfDirect: vi.fn() }))
+vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn() }))
 // The unread map is the ONE thing both surfaces read; here it is built from the
 // real org-owned read state, so a mark moving in the store must move both.
 vi.mock('@/hooks/use-space-chat', async () => {
     const read = await vi.importActual<typeof import('@/lib/spaces-read-state')>('@/lib/spaces-read-state')
     return {
         prefetchStream: vi.fn(),
+        useStream: () => stream,
         spaceLastActivityAt: (_orgId: string, spaceId: string) => activity[spaceId] ?? null,
         useSpacesUnreadCounts: () => {
             read.useReadStateVersion()
@@ -122,46 +124,67 @@ describe('the chat list', () => {
         expect(names('People')).not.toContain(gone.name)
     })
 
-    it('leads with New space, then Activity, Threads and the Agents section, and pins your link to the foot', () => {
+    it('leads with Activity and Threads, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
         nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = [/^New space$/, 'Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        const order = ['Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        fireEvent.click(order[1])
+        // New space and New message are their sections' last rows, once each; the button above and its "…" went.
+        expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Spaces options' })).toBeNull()
+        expect(screen.getByRole('region', { name: 'Spaces' })).toContainElement(screen.getByRole('button', { name: /New space/ }))
+        fireEvent.click(order[0])
         expect(openActivity).toHaveBeenCalledWith(org.id)
-        fireEvent.click(order[3])
+        fireEvent.click(order[2])
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
     })
 
-    it('offers My tasks beside Activity and Threads, with how many there are (2026-12-01)', async () => {
-        const mine = ['T1', 'T2'].map((id) => ({ id, spaceId: 'main', title: id, status: 'open', waitsOn: [], outputs: [], createdBy: { memberId: 'me', actingMode: 'direct' }, createdAt: '2026-12-01T10:00:00.000Z' }))
-        vi.stubGlobal('ipc', { on: vi.fn(() => () => {}), invoke: vi.fn(async (channel: string) => (channel === 'spaces:myTasks' ? { tasks: mine, refs: [] } : { threads: [], spaces: [] })) })
-        const openMyTasks = vi.fn()
-        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn(), onOpenMyTasks: openMyTasks })
-        const row = screen.getByRole('button', { name: /My tasks/ })
-        expect(screen.getByRole('button', { name: /Threads/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(await within(row).findByLabelText('2 tasks')).toHaveTextContent('2')
-        fireEvent.click(row)
-        expect(openMyTasks).toHaveBeenCalledWith(org.id)
-        cleanup()
-        // Without a way to open it, there is no row.
-        nav({ onOpenActivity: vi.fn() })
-        expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
+    it('puts Browse on the Spaces heading, always shown (2026-12-07)', () => {
+        const openBrowse = vi.fn()
+        nav({ onOpenBrowse: openBrowse })
+        const browse = within(screen.getByRole('region', { name: 'Spaces' })).getByRole('button', { name: 'Browse spaces' })
+        expect(browse).toHaveAttribute('data-always')
+        fireEvent.click(browse)
+        expect(openBrowse).toHaveBeenCalledWith(org.id)
     })
 
-    it('offers the org chart beside them, as a place with no number (2026-12-01)', () => {
-        const openChart = vi.fn()
-        nav({ onOpenActivity: vi.fn(), onOpenMyTasks: vi.fn(), onOpenChart: openChart, chartActive: true })
-        const row = screen.getByRole('button', { name: 'Org chart' })
-        expect(screen.getByRole('button', { name: /My tasks/ }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(row).toHaveAttribute('data-active', 'true')
-        fireEvent.click(row)
-        expect(openChart).toHaveBeenCalledWith(org.id)
-        cleanup()
-        nav({ onOpenActivity: vi.fn() })
+    it('lists the open space\'s five most active threads under it, and its Threads page (2026-12-07)', () => {
+        stream.messages = [
+            { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+            { id: 'lonely', body: 'No replies', replyCount: 0, postedAt: '2026-09-09T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+        ]
+        // A renamed session shows its title, not its first line (2026-12-08).
+        stream.threadRoots = new Map([['sess', { id: 'sess', body: 'Session: the long original ask', session: { title: 'sessions vs threads' }, replyCount: 1, lastReplyAt: '2026-09-10T00:00:00.000Z', postedAt: '2026-09-01T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } }]])
+        const openThread = vi.fn()
+        const openAll = vi.fn()
+        try {
+            nav({ onOpenThread: openThread, onOpenSpaceThreads: openAll })
+            const tree = () => [...document.querySelectorAll('.spaces-thread-tree button')].map((b) => b.textContent)
+            // A plain root counts once it has replies; the archived discussion and a root without replies don't.
+            expect(tree()).toEqual(['sessions vs threads', 'Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'All threads'])
+            // Only the open space has a tree.
+            expect(document.querySelectorAll('.spaces-thread-tree')).toHaveLength(1)
+            fireEvent.click(screen.getByRole('button', { name: 'Discussion 2' }))
+            expect(openThread).toHaveBeenCalledWith('main', 'root2')
+            fireEvent.click(screen.getByRole('button', { name: 'All threads' }))
+            expect(openAll).toHaveBeenCalledWith('main')
+            cleanup()
+            // The thread in the main pane is the lit row, and its space steps back.
+            nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
+            expect(screen.getByRole('button', { name: 'Discussion 1' })).toHaveAttribute('aria-current', 'page')
+            expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
+        } finally {
+            stream.messages = []
+            stream.threadRoots = new Map()
+        }
+    })
+
+    it('has no My tasks or Org chart rows (2026-12-07): those views open from their cards', () => {
+        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn() })
+        expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
         expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     })
 

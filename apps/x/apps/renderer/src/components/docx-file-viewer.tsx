@@ -1,15 +1,12 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  CloudDownloadIcon,
-  ExternalLinkIcon,
-  FileTextIcon,
-  Loader2Icon,
-  UploadCloudIcon,
-} from 'lucide-react'
-import { toast } from 'sonner'
+import { CloudDownloadIcon, ExternalLinkIcon, FileTextIcon, UploadCloudIcon } from 'lucide-react'
+import { toast } from '@/components/kit/toast'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
+import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
+import { Spinner } from '@/components/kit/page'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
 // loads in its own chunk the first time a Word document is viewed.
@@ -243,16 +240,17 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileTextIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot open this document</p>
-        <p className="max-w-md text-xs">The file may be corrupted or not a valid Word document.</p>
-        <button
+        <p className="text-base font-medium text-foreground">Cannot open this document</p>
+        <p className="max-w-md text-sm">The file may be corrupted or not a valid Word document.</p>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => { void source.open({ path }) }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
@@ -261,20 +259,20 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
     // Keep the editor's toolbar layers below surrounding app overlays, including secondary rails.
     <div className="relative isolate flex h-full w-full flex-col overflow-hidden">
       {saveError && (
-        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-xs">
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">{saveError}</span>
-          <button type="button" onClick={() => { void persist() }} className="shrink-0 underline">Retry save</button>
-          <button type="button" onClick={() => {
+          <TextButton type="button" variant="inherit" onClick={() => { void persist() }} className="shrink-0">Retry save</TextButton>
+          <TextButton type="button" variant="inherit" onClick={() => {
             if (!window.confirm('Discard your unsaved edits and reload the latest document?')) return
             if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
             dirtyRef.current = false
             setSaveError(null)
             setReloadNonce((n) => n + 1)
-          }} className="shrink-0 underline">Discard edits and reload</button>
+          }} className="shrink-0">Discard edits and reload</TextButton>
         </div>
       )}
       {link && (
-        <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-3 text-xs">
+        <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-3 text-sm">
           <GoogleDocsIcon className="size-4 shrink-0" />
           <span className="truncate font-medium text-foreground">{link.title}</span>
           <span className="truncate text-muted-foreground">
@@ -283,47 +281,50 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               : `Synced ${formatRelativeTime(link.syncedAt)}`}
           </span>
           <div className="ml-auto flex items-center gap-1">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { void handleSyncDown() }}
               disabled={Boolean(syncing)}
-              title="Pull latest from Google Docs"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground hover:bg-accent disabled:opacity-50"
+              tooltip="Pull latest from Google Docs"
             >
-              <CloudDownloadIcon className="size-3.5" /> Sync down
-            </button>
-            <button
+              <CloudDownloadIcon /> Sync down
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => { void handleSyncUp() }}
               disabled={Boolean(syncing)}
-              title="Push your changes to Google Docs"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground hover:bg-accent disabled:opacity-50"
+              tooltip="Push your changes to Google Docs"
             >
-              <UploadCloudIcon className="size-3.5" /> Sync up
-            </button>
-            <button
+              <UploadCloudIcon /> Sync up
+            </Button>
+            <IconButton
               type="button"
+              label="Open in Google Docs"
+              size="sm"
               onClick={() => { window.open(link.url, '_blank') }}
-              title="Open in Google Docs"
-              className="inline-flex items-center rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              tooltip="Open in Google Docs"
             >
-              <ExternalLinkIcon className="size-3.5" />
-            </button>
+              <ExternalLinkIcon />
+            </IconButton>
           </div>
         </div>
       )}
 
       {loadState === 'loading' || !buffer ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-sm">Loading document…</p>
+          <Spinner size="xl" />
+          <p className="text-base">Loading document…</p>
         </div>
       ) : (
         <Suspense
           fallback={
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Loader2Icon className="size-6 animate-spin" />
-              <p className="text-sm">Loading editor…</p>
+              <Spinner size="xl" />
+              <p className="text-base">Loading editor…</p>
             </div>
           }
         >
@@ -341,7 +342,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
         </Suspense>
       )}
       {saveState !== 'idle' && (
-        <div className="pointer-events-none absolute bottom-3 right-4 z-10 rounded-md bg-background/80 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 right-4 z-10 rounded-md bg-background/80 px-2 py-1 text-sm text-muted-foreground shadow-sm backdrop-blur">
           {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Save failed'}
         </div>
       )}
@@ -349,12 +350,3 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
   )
 }
 
-function GoogleDocsIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
-      <path fill="#4285F4" d="M6 2h8l5 5v15H6V2Z" />
-      <path fill="#AECBFA" d="M14 2v5h5l-5-5Z" />
-      <path fill="#FFFFFF" d="M8.5 11h7v1.2h-7V11Zm0 2.6h7v1.2h-7v-1.2Zm0 2.6h5.2v1.2H8.5v-1.2Z" />
-    </svg>
-  )
-}

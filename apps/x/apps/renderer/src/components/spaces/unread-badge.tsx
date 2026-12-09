@@ -18,7 +18,7 @@ export function UnreadBadge({ badge, direct = false, className }: { badge: Space
           ? `${badge.unread} unread · ${badge.forYou} for you`
           : `${badge.unread} unread · none for you`
     return (
-        <span className={cn('flex shrink-0 items-center gap-[5px] text-[11.5px] leading-4 tabular-nums', className)} title={title} aria-label={title}>
+        <span className={cn('flex shrink-0 items-center gap-[5px] text-sm leading-4 tabular-nums', className)} title={title} aria-label={title}>
             <span aria-hidden className={cn('size-1.5 rounded-full', forYou ? 'bg-[var(--stream-alert)]' : 'bg-muted-foreground')} />
             <span className={forYou ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{figure > 999 ? '999+' : figure}</span>
         </span>

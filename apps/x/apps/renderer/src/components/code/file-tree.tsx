@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from '@/lib/toast'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
+import { RowButton } from '@/components/kit/button'
 
 interface TreeEntry {
   name: string
@@ -61,7 +62,7 @@ export function CodeFileTree({
   const renderDir = (relPath: string, depth: number) => {
     const entries = childrenByDir[relPath]
     if (!entries) {
-      return <div className="px-2 py-1 text-xs text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
+      return <div className="px-2 py-1 text-sm text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
     }
     return entries.map((entry) => {
       const childPath = relPath === '.' ? entry.name : `${relPath}/${entry.name}`
@@ -71,16 +72,16 @@ export function CodeFileTree({
           <div key={childPath}>
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <button
+                <RowButton
                   type="button"
                   onClick={() => toggleDir(childPath)}
-                  className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-muted"
+                  className="flex items-center gap-1.5 px-2 py-1 text-sm"
                   style={{ paddingLeft: depth * 12 + 8 }}
                 >
                   {isOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
                   <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{entry.name}</span>
-                </button>
+                </RowButton>
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem onSelect={() => toggleDir(childPath)}>{isOpen ? 'Collapse folder' : 'Expand folder'}</ContextMenuItem>
@@ -95,18 +96,19 @@ export function CodeFileTree({
       return (
         <ContextMenu key={childPath}>
           <ContextMenuTrigger asChild>
-            <button
+            <RowButton
               type="button"
               onClick={() => onSelectFile(childPath)}
+              selected={selectedPath === childPath}
               className={cn(
-                'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-muted',
-                selectedPath === childPath && 'bg-muted font-medium',
+                'flex items-center gap-1.5 px-2 py-1 text-sm',
+                selectedPath === childPath && 'font-medium',
               )}
               style={{ paddingLeft: depth * 12 + 22 }}
             >
               <FileText className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{entry.name}</span>
-            </button>
+            </RowButton>
           </ContextMenuTrigger>
           <ContextMenuContent>
             <ContextMenuItem onSelect={() => onSelectFile(childPath)}>Open file</ContextMenuItem>
@@ -121,7 +123,7 @@ export function CodeFileTree({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div className="min-h-full overflow-auto py-1">
-          {error ? <div className="p-3 text-xs text-destructive">{error}</div> : renderDir('.', 0)}
+          {error ? <div className="p-3 text-sm text-destructive">{error}</div> : renderDir('.', 0)}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>

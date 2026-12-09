@@ -29,6 +29,8 @@ const SHOPIFY: BackendApp = { slug: 'shopify', name: 'Shopify', triggersCount: 4
 const ATTIO: BackendApp = { slug: 'attio', name: 'Attio', triggersCount: 0, toolsCount: 114, managedAuth: true };
 const EMPTY: BackendApp = { slug: 'empty', name: 'Empty', triggersCount: 0, toolsCount: 0, managedAuth: true };
 const NOTION: BackendApp = { slug: 'notion', name: 'Notion', triggersCount: 8, managedAuth: true };
+/** The space's browser (2026-12-07), which the control plane serves itself. */
+const BROWSER: BackendApp = { slug: 'rowboat_browser', name: 'Browser', triggersCount: 0, toolsCount: 3, managedAuth: true };
 const TYPES: ConnectionTriggerType[] = [
   { slug: 'LINEAR_ISSUE_CREATED_TRIGGER', name: 'Issue created', description: 'Fires when a new issue is created in a team', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
   { slug: 'LINEAR_COMMENT_EVENT_TRIGGER', name: 'Comment added', description: 'Fires when someone comments on an issue', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
@@ -38,11 +40,14 @@ const TOOLS: BackendTool[] = [
   { slug: 'LINEAR_LIST_ISSUES', app: 'linear', name: 'List issues', description: 'List the issues of a team', input: { type: 'object', properties: { team_id: { type: 'string' } } }, readOnly: true },
   { slug: 'LINEAR_CREATE_ISSUE', app: 'linear', name: 'Create issue', description: 'Create an issue in a team', input: { type: 'object', properties: { team_id: { type: 'string' }, title: { type: 'string' } }, required: ['team_id', 'title'] }, readOnly: false },
   { slug: 'GMAIL_SEND_EMAIL', app: 'gmail', name: 'Send email', description: 'Send an email', input: { type: 'object' }, readOnly: false },
+  { slug: 'ROWBOAT_BROWSER_OPEN', app: 'rowboat_browser', name: 'Open a page in the browser', description: 'Open a page', input: { type: 'object' }, readOnly: true },
+  { slug: 'ROWBOAT_BROWSER_CLICK', app: 'rowboat_browser', name: 'Click in the browser', description: 'Click', input: { type: 'object' }, readOnly: false },
+  { slug: 'ROWBOAT_BROWSER_REQUEST_LOGIN', app: 'rowboat_browser', name: 'Ask someone to sign in', description: 'Ask a person to sign in', input: { type: 'object' }, readOnly: true },
 ];
 
 /** rowboatx-backend's connection routes as Harbor sees them, with what it was asked to make. */
 class FakeBackend implements ConnectionsBackend {
-  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY];
+  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY, BROWSER];
   /** How many pages of the catalogue were asked for. */
   pages = 0;
   readonly accounts = new Map<string, { ref: string; status: string }>();
@@ -68,7 +73,8 @@ class FakeBackend implements ConnectionsBackend {
     }
     const accountId = `ca_${++this.made}`;
     this.accounts.set(accountId, { ref, status: 'INITIATED' });
-    return { accountId, redirectUrl: `https://connect.test/link/${accountId}?app=${input.app}` };
+    // The browser's "authorisation page" is its live view.
+    return { accountId, redirectUrl: input.app === 'rowboat_browser' ? `https://live.test/browser/${ref}` : `https://connect.test/link/${accountId}?app=${input.app}` };
   }
   async account(ref: string, accountId: string) {
     const account = this.accounts.get(accountId);
@@ -107,6 +113,7 @@ class FakeBackend implements ConnectionsBackend {
       this.refuseNext = undefined;
       return { successful: false, error };
     }
+    if (input.tool === 'ROWBOAT_BROWSER_REQUEST_LOGIN') return { successful: true, data: { tab: 'TAB1', site: input.arguments.site, url: 'https://www.linkedin.com/login' } };
     return input.tool === 'LINEAR_LIST_ISSUES' ? { successful: true, data: { issues: [{ id: 'ENG-412', title: 'Web login loops on Safari' }] } } : { successful: true, data: { id: 'ENG-500', url: 'https://linear.app/rowboat/issue/ENG-500' } };
   }
   /** The person finished authorising at the link. */
@@ -280,15 +287,15 @@ describe('the catalogue', () => {
     const all = (await gagan().get('/v1/connections/apps')).body as { apps: Array<{ slug: string }>; available: boolean };
     expect(all.available).toBe(true);
     // No list of chosen apps. Attio sends no events but has actions, so agents could use it; Empty has neither; Composio provides no OAuth app for Shopify, so a person could not authorise it from a link.
-    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion']);
+    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion', 'rowboat_browser']);
     // Asked for fewer than match, it says so: the picker searches.
     expect((await gagan().get('/v1/connections/apps?limit=2')).body).toMatchObject({ apps: [{ slug: 'linear' }, { slug: 'attio', triggersCount: 0, toolsCount: 114 }], truncated: true });
     // The catalogue comes a page at a time; all of it was read, and it is kept, so searching asks for nothing more.
-    expect(backend.pages).toBe(3);
+    expect(backend.pages).toBe(4);
     expect(((await gagan().get('/v1/connections/apps?search=lin')).body as { apps: unknown[] }).apps).toEqual([
       { slug: 'linear', name: 'Linear', logo: 'https://logos.test/linear.svg', description: 'Issue tracking', triggersCount: 3, toolsCount: 47 },
     ]);
-    expect(backend.pages).toBe(3);
+    expect(backend.pages).toBe(4);
   });
 
   it('gives an app\'s triggers with the config each needs, on both faces', async () => {
@@ -332,7 +339,7 @@ describe('connecting an app', () => {
     const created = await admin().post(base(), { app: 'linear', name: 'Linear – Eng', actingMode: 'direct' });
     expect(created.status).toBe(200);
     const { connection, authorizeUrl } = created.body as { connection: SpaceConnection; authorizeUrl: string };
-    expect(connection).toMatchObject({ spaceId, name: 'Linear – Eng', status: 'pending', triggers: [], filter: true, paused: false, agentAccess: 'off', createdBy: 'ramnique', posted: 0, skipped: 0, app: { slug: 'linear', name: 'Linear' } });
+    expect(connection).toMatchObject({ spaceId, name: 'Linear – Eng', status: 'pending', triggers: [], filter: true, paused: false, agentAccess: 'write', askBeforeChanges: true, createdBy: 'ramnique', posted: 0, skipped: 0, app: { slug: 'linear', name: 'Linear' } });
     expect(authorizeUrl).toMatch(/^https:\/\/connect\.test\/link\/ca_/);
     // Never on the wire: the app's account, who pays, the gateway key.
     expect(JSON.stringify(connection)).not.toMatch(/ca_\d|rbg_|11111111/);
@@ -653,8 +660,10 @@ describe('agents using a connection', () => {
     await admin().delete(`${base()}/${c.connection.id}`);
   });
 
-  it('is off until an admin turns it on, and only for a connection that is authorised', async () => {
-    expect(c.connection.agentAccess).toBe('off');
+  it('starts open to agents, with each change on a card; an admin may turn it off, and on again only for a connection that is authorised (2026-12-08)', async () => {
+    expect(c.connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: true });
+    expect((await setAccess('off', gagan())).body).toMatchObject({ code: 'forbidden' });
+    expect((await setAccess('off')).body.connection).toMatchObject({ agentAccess: 'off' });
     expect(await refusal({ search: 'issues' }, 'list_connection_tools')).toMatchObject({ code: 'forbidden', message: 'Linear – Tools only posts updates: an admin has not let agents use it' });
     expect(await refusal({ tool: 'LINEAR_LIST_ISSUES', arguments: {} })).toMatchObject({ code: 'forbidden' });
     expect((await setAccess('read', gagan())).body).toMatchObject({ code: 'forbidden' });
@@ -786,6 +795,102 @@ describe('agents using a connection', () => {
     expect(backend.executions).toHaveLength(ran);
     await setAccess('off');
     expect(await refusal({ tool: 'LINEAR_LIST_ISSUES', arguments: {} })).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('runs a change at once on a connection an admin set not to ask, and says so in the space (2026-12-07)', async () => {
+    expect(c.connection.askBeforeChanges).toBe(true);
+    const setAsk = (askBeforeChanges: boolean, client = admin()) => client.post(`${base()}/${c.connection.id}`, { askBeforeChanges, actingMode: 'direct' });
+    expect((await setAsk(false, gagan())).body).toMatchObject({ code: 'forbidden' });
+    // While agents can't change the app, the switch changes nothing they can do: kept, not said.
+    const quiet = (await messages()).length;
+    expect((await setAsk(false)).body.connection).toMatchObject({ agentAccess: 'off', askBeforeChanges: false });
+    expect((await messages()).length).toBe(quiet);
+    const before = (await messages()).length;
+    await setAccess('write');
+    expect((await messages()).slice(before).map((m) => m.body)).toEqual(['Ramnique let agents in this space use Linear through this connection without asking: they can look things up and make changes as the connected account, whoever asks.']);
+
+    const { rootId } = await turn();
+    const args = { team_id: 'ENG', title: 'Safari loses the cart' };
+    // Still from an agent's turn, with a reason, so the record says who asked and why.
+    expect(await refusal({ tool: 'LINEAR_CREATE_ISSUE', arguments: args })).toMatchObject({ code: 'invalid_request' });
+    expect((await gagan().post(tools('/call'), { tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'x' })).body).toMatchObject({ code: 'forbidden' });
+    const ran = backend.executions.length;
+    const posts = (await thread(rootId)).length;
+    const done = await ask({ tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'Ramnique asked me to file it' });
+    expect(done).toMatchObject({ status: 'done', successful: true, data: { id: 'ENG-500' } });
+    expect(backend.executions.slice(ran)).toEqual([{ ref: c.connection.id, customer: RAMNIQUE, accountId, tool: 'LINEAR_CREATE_ISSUE', arguments: args }]);
+    // No card.
+    expect((await thread(rootId)).length).toBe(posts);
+    expect((await callsLogged())[0]).toMatchObject({ tool: 'LINEAR_CREATE_ISSUE', readOnly: false, calledBy: scout.id, askedBy: 'ramnique', status: 'done', successful: true });
+    expect((await callsLogged())[0]!.decidedBy).toBeUndefined();
+
+    // Asking again puts the next change back on a card.
+    expect((await setAsk(true)).body.connection).toMatchObject({ askBeforeChanges: true });
+    expect((await ask({ tool: 'LINEAR_CREATE_ISSUE', arguments: args, threadRootId: rootId, reason: 'again' })).status).toBe('pending');
+    await setAccess('off');
+  });
+});
+
+describe('the space\'s browser asking someone to sign in (2026-12-07)', () => {
+  let browserId: string;
+  let scout: Member;
+  let scoutKey: string;
+  let scoutMcp: Client;
+  const open = (client = gagan(), id = browserId) => client.post(`${base()}/${id}/browser`, {});
+  async function turn(): Promise<string> {
+    const posted = routes.postMessage.response.parse((await admin().post(`/v1/spaces/${spaceId}/messages`, { body: `[@Scout B](#member:${scout.id}) pull my LinkedIn messages`, actingMode: 'direct' })).body);
+    expect((await restClient(harbor, scoutKey).post(`/v1/agent/invocations/${posted.invocations[0]!.id}/ack`)).status).toBe(200);
+    return posted.message.id;
+  }
+
+  beforeAll(async () => {
+    const created = (await admin().post(base(), { app: 'rowboat_browser', name: 'Browser', actingMode: 'direct' })).body as { connection: SpaceConnection; authorizeUrl: string };
+    expect(created.authorizeUrl).toBe(`https://live.test/browser/${created.connection.id}`);
+    // A browser is connected for agents to drive, so it starts open to them, changing without asking (2026-12-08).
+    expect(created.connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: false });
+    browserId = created.connection.id;
+    backend.authorise([...backend.accounts].find(([, a]) => a.ref === browserId)![0]);
+    await admin().post(`${base()}/${browserId}`, { agentAccess: 'read', actingMode: 'direct' });
+    const made = await admin().post('/v1/agents', { displayName: 'Scout B', kind: 'hermes', connection: 'plugin' });
+    scout = made.body.agent;
+    scoutKey = made.body.key.secret;
+    await admin().post(`/v1/spaces/${spaceId}/members`, { memberIds: [scout.id], actingMode: 'direct' });
+    scoutMcp = await agentClient(harbor, scoutKey);
+  });
+  afterAll(async () => {
+    await scoutMcp.close();
+    await admin().delete(`${base()}/${browserId}`);
+  });
+
+  it('posts a card in the agent\'s thread that names the site and mentions who asked, with no address on it', async () => {
+    const rootId = await turn();
+    const done = await call<{ status: string; successful: boolean; data: Record<string, unknown> }>(scoutMcp, 'call_connection_tool', {
+      spaceId, connectionId: browserId, tool: 'ROWBOAT_BROWSER_REQUEST_LOGIN', arguments: { tab: 'TAB1', site: 'linkedin.com' }, threadRootId: rootId,
+    });
+    expect(done).toMatchObject({ status: 'done', successful: true, data: { tab: 'TAB1', card: 'posted' } });
+    const card = (await messages()).filter((m) => m.threadRoot === rootId).at(-1)!;
+    const connection = (await listed()).find((c) => c.id === browserId)!;
+    expect(card).toMatchObject({ author: { memberId: connection.memberId }, browserLogin: { connectionId: browserId, site: 'linkedin.com', agentId: scout.id } });
+    expect(card.body).toBe('[@Ramnique](#member:ramnique) **Scout B** needs someone to sign in to **linkedin.com** in this space\'s browser. Open the browser from this card, sign in, then tell Scout B you\'re done.');
+    expect(card.mentions).toEqual(['ramnique']);
+    expect(JSON.stringify(card)).not.toContain('live.test');
+  });
+
+  it('is asked for only from a thread the agent is working in', async () => {
+    const result = await scoutMcp.callTool({ name: 'call_connection_tool', arguments: { spaceId, connectionId: browserId, tool: 'ROWBOAT_BROWSER_REQUEST_LOGIN', arguments: { tab: 'TAB1', site: 'x.com' } } });
+    expect(result.isError).toBe(true);
+    expect((result.content as Array<{ text: string }>)[0]!.text).toMatch(/from the thread you are working in/);
+  });
+
+  it('hands the live view to a person in the space, and to no agent or outsider, changing nothing', async () => {
+    const before = (await listed()).find((c) => c.id === browserId)!;
+    expect((await open()).body).toEqual({ url: `https://live.test/browser/${browserId}` });
+    expect((await open(restClient(harbor, scoutKey))).body).toMatchObject({ code: 'forbidden' });
+    expect((await open(outsider())).status).toBe(403);
+    expect((await listed()).find((c) => c.id === browserId)).toEqual(before);
+    const linear = (await admin().post(base(), { app: 'linear', name: 'Not a browser', actingMode: 'direct' })).body as { connection: SpaceConnection };
+    expect((await open(gagan(), linear.connection.id)).body).toMatchObject({ code: 'invalid_request' });
+    await admin().delete(`${base()}/${linear.connection.id}`);
   });
 });
 

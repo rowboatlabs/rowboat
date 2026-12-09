@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutTemplate, Loader2, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
+import { LayoutTemplate, Maximize2, Minus, Network, PencilRuler, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/kit/button'
 import type { ChartFilter, ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { ChartDraft } from '@/components/spaces/chart-draft'
 import { ChartLive } from '@/components/spaces/chart-live'
 import { ChartPositionPanel } from '@/components/spaces/chart-position-panel'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
-import { FilterTabs, SpacesEmpty } from '@/components/spaces/page-shell'
+import { SpacesEmpty } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
@@ -15,6 +16,7 @@ import { canChangeChart, chartLine, useChart } from '@/lib/spaces-chart'
 import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
+import { PageHeader, Spinner } from '@/components/kit/page'
 
 // The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
 // The org chart and teams): who does what on this server, people and agents
@@ -55,7 +57,7 @@ const LEGEND: ReadonlyArray<{ status?: spaces.TaskStatus; label: string }> = [
 
 function Legend() {
     return (
-        <ul aria-label="What the dots mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <ul aria-label="What the dots mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             {LEGEND.map((item) => (
                 <li key={item.label} className="inline-flex items-center gap-1.5">
                     {item.status ? <span aria-hidden="true" className="space-task-dot" data-status={item.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
@@ -106,6 +108,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     // The palette is for a member Harbor would take a change from: an admin, or someone who holds a position to add under. Everyone may use a box's menu, and proposes.
     const mayChange = canChangeChart(chart, self)
     const empty = loaded && chart.positions.length === 0
+    const planChanges = loaded && !error && !session && <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Plan changes</Button>
 
     return (
         <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
@@ -113,35 +116,27 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                 <SpaceRefsProvider refs={refs}>
                     <section aria-label="Org chart" className="space-chart flex min-h-0 min-w-0 flex-1 flex-col bg-background">
                         <header className="shrink-0 border-b border-border px-6 pb-3 pt-6">
-                            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                                <div className="min-w-0">
-                                    <h1 className="text-2xl font-semibold tracking-tight">Org chart</h1>
-                                    <p className="mt-1 text-sm text-[var(--rowboat-ink-secondary)]">
-                                        {chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
-                                    </p>
-                                </div>
-                                {loaded && !error && !session && (
-                                    <div className="flex shrink-0 items-center gap-2">
-                                        <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Plan changes</Button>
-                                    </div>
-                                )}
-                            </div>
+                            <PageHeader
+                                title="Org chart"
+                                description={chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
+                                actions={planChanges}
+                            />
                             {!empty && loaded && (
                                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                                    <FilterTabs label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                                    <Segmented label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
                                     <Legend />
                                     <div className="min-w-0 flex-1" />
                                     <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-                                        <Button variant="outline" size="icon-sm" aria-label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></Button>
-                                        <span aria-live="polite" className="w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                                        <Button variant="outline" size="icon-sm" aria-label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></Button>
-                                        <Button variant="outline" size="icon-sm" aria-label="Fit the chart" title="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></Button>
+                                        <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
+                                        <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                                        <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
+                                        <IconButton variant="outline" size="lg" label="Fit the chart" tooltip="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
                                     </div>
                                 </div>
                             )}
                         </header>
 
-                        {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+                        {!loaded && <p className="flex items-center gap-2 px-6 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
                         {loaded && session && (
                             <ChartDraft org={org} chart={chart} roster={roster} members={members} self={self} session={session} filter={filter}
                                 viewport={viewport} onZoom={setZoom} onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} />
@@ -158,11 +153,11 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                         {!error && (
                                             <div className="flex flex-wrap items-center gap-2 px-3">
                                                 {spaces.CHART_TEMPLATES.map((template) => (
-                                                    <Button key={template.id} size="sm" title={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
+                                                    <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
                                                         <LayoutTemplate className="size-3.5" />Start from the {template.name} template
                                                     </Button>
                                                 ))}
-                                                <span className="basis-full text-xs text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                                <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
                                             </div>
                                         )}
                                     </div>

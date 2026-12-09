@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, FileText, Hash, Loader2, Lock, X } from 'lucide-react'
+import { ExternalLink, FileText, Hash, Lock, X } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { ChartTag } from '@/components/spaces/chart-canvas'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
@@ -9,6 +11,7 @@ import { otherPositionsOf } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
 import { TASK_STATUS_LABEL, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // One position, opened from its box (2026-12-01, "pods, org charts and
 // tasks"; a tree of positions with named teams since 2026-12-02): the job,
@@ -43,9 +46,9 @@ export function positionTasks(tasks: readonly spaces.Task[], positionId: string,
 function Part({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
     return (
         <section aria-label={title} className="border-t border-border px-4 py-3.5">
-            <h3 className="mb-1.5 flex items-baseline gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <SectionTitle as="h3" size="label" className="mb-1.5 flex items-baseline gap-1.5">
                 {title}{count !== undefined && count > 0 && <span className="font-normal tabular-nums">{count}</span>}
-            </h3>
+            </SectionTitle>
             {children}
         </section>
     )
@@ -54,8 +57,8 @@ function Part({ title, count, children }: { title: string; count?: number; child
 function Field({ label, children }: { label: string; children: ReactNode }) {
     return (
         <>
-            <dt className="pt-0.5 text-[13px] text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 text-[13px]">{children}</dd>
+            <dt className="pt-0.5 text-sm text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 text-sm">{children}</dd>
         </>
     )
 }
@@ -74,10 +77,10 @@ function PositionLink({ position, chart, members, selfId, onOpen, holder: showHo
     const holder = position.holder ? members.get(position.holder) : undefined
     const name = !position.holder ? 'open' : position.holder === selfId ? 'you' : holder ? memberLabel(holder) : position.holder
     return (
-        <button type="button" onClick={() => onOpen(position.id)} className="max-w-full text-left hover:underline focus-visible:underline focus-visible:outline-none">
+        <TextButton variant="inherit" onClick={() => onOpen(position.id)} className="max-w-full">
             <span className="font-medium">{position.title}</span>
             <span className="text-muted-foreground">{showHolder ? ` · ${name}` : ''}{team ? ` · ${team.name}` : ''}</span>
-        </button>
+        </TextButton>
     )
 }
 
@@ -95,28 +98,28 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
     const shown = read?.assetId === manual.assetId ? read : null
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm">
                 <FileText aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate font-mono text-xs" title={manual.path}>{manual.path}</span>
+                <span className="min-w-0 truncate font-mono text-sm" title={manual.path}>{manual.path}</span>
             </div>
-            {!shown && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Reading…</p>}
-            {shown?.error && <p role="alert" className="text-xs text-muted-foreground">{shown.error}</p>}
+            {!shown && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner size="xs" /> Reading…</p>}
+            {shown?.error && <p role="alert" className="text-sm text-muted-foreground">{shown.error}</p>}
             {shown?.content !== undefined && (shown.content.trim()
-                ? <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={shown.content} /></div>
-                : <p className="text-xs text-muted-foreground">The file is empty.</p>)}
-            <button type="button" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex min-h-7 items-center gap-1.5 self-start text-xs font-medium text-[var(--stream-link)] hover:underline">
+                ? <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={shown.content} /></Card>
+                : <p className="text-sm text-muted-foreground">The file is empty.</p>)}
+            <TextButton variant="stream" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
                 <ExternalLink aria-hidden="true" className="size-3.5" />Open the file
-            </button>
+            </TextButton>
         </div>
     )
 }
 
 function TaskLine({ task, onOpen }: { task: spaces.Task; onOpen: () => void }) {
     return (
-        <li className="flex min-h-7 items-center gap-2 text-[13px]">
+        <li className="flex min-h-7 items-center gap-2 text-sm">
             <span aria-hidden="true" className="space-task-dot" data-status={task.status} />
-            <button type="button" onClick={onOpen} className="min-w-0 truncate text-left hover:underline focus-visible:underline focus-visible:outline-none" title={task.title}>{task.title}</button>
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{TASK_STATUS_LABEL[task.status]}</span>
+            <TextButton variant="inherit" onClick={onOpen} className="min-w-0 truncate" tooltip={task.title}>{task.title}</TextButton>
+            <span className="ml-auto shrink-0 text-sm text-muted-foreground">{TASK_STATUS_LABEL[task.status]}</span>
         </li>
     )
 }
@@ -165,19 +168,19 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
         <aside aria-label={`Position ${position.title}`} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
             <header className="flex items-start gap-2 px-4 pb-3 pt-4">
                 <div className="min-w-0 flex-1">
-                    <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[17px] font-semibold leading-snug [overflow-wrap:anywhere]">
+                    <SectionTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
                         {position.title}
-                    </h2>
+                    </SectionTitle>
                     {/* Its team and channel: the nearest named team at or above it, else the default team's channel. */}
                     {channelName && (
-                        <button type="button" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} title={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground enabled:hover:underline">
+                        <TextButton variant="muted" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} tooltip={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm">
                             <Mark aria-label={team?.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team?.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
                             <span className="truncate">{team ? team.name : channelName}</span>
                             {team && team.spaceName !== team.name && <span className="truncate">in #{team.spaceName}</span>}
-                        </button>
+                        </TextButton>
                     )}
                 </div>
-                <button type="button" aria-label="Close" onClick={onClose} className="-mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-4" /></button>
+                <IconButton label="Close" onClick={onClose} className="-mr-1"><X /></IconButton>
             </header>
 
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 pb-4">
@@ -186,9 +189,9 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <MemberAvatar orgId={orgId} avatarUrl={holder?.avatarUrl} id={position.holder} name={holder ? memberLabel(holder) : position.holder} size="sm" agent={holder?.kind === 'agent'} agentKind={holder?.agentKind} />
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
-                            {position.holder === selfId && <span className="text-xs text-muted-foreground">you</span>}
+                            {position.holder === selfId && <span className="text-sm text-muted-foreground">you</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
-                            {runs && team && <ChartTag data-position-dri className="bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
+                            {runs && team && <ChartTag data-position-dri variant="info" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
                         </span>
                     ) : <span className="text-muted-foreground">Open: no one holds it yet</span>}
                 </Field>
@@ -218,27 +221,27 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
             <Part title="Manual">
                 {draftManual ? (
                     <div className="flex flex-col gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                        <div className="flex min-w-0 items-center gap-1.5 text-sm">
                             <FileText aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="min-w-0 truncate font-mono text-xs" title={draftManual.path}>{draftManual.path}</span>
+                            <span className="min-w-0 truncate font-mono text-sm" title={draftManual.path}>{draftManual.path}</span>
                         </div>
-                        <div data-manual-preview className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto rounded-lg border border-border bg-muted/30 px-3 py-2.5')}><SpaceMarkdown body={draftManual.content} /></div>
-                        <p className="text-xs text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
+                        <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={draftManual.content} /></Card>
+                        <p className="text-sm text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
                     </div>
                 ) : position.manual && spaceId
                     ? <Manual orgId={orgId} spaceId={spaceId} manual={position.manual} onOpenFile={onOpenFile} />
-                    : <p className="text-[13px] text-muted-foreground">No manual. A manual is a file in the position’s channel that says what this job owns and how to do it.</p>}
+                    : <p className="text-sm text-muted-foreground">No manual. A manual is a file in the position’s channel that says what this job owns and how to do it.</p>}
             </Part>
 
             <Part title="Working on" count={working.length}>
-                {tasksError && <p role="alert" className="text-xs text-muted-foreground">{tasksError}</p>}
-                {!tasksError && working.length === 0 && <p className="text-[13px] text-muted-foreground">{position.holder ? 'Nothing right now.' : 'No tasks are waiting for whoever holds this next.'}</p>}
+                {tasksError && <p role="alert" className="text-sm text-muted-foreground">{tasksError}</p>}
+                {!tasksError && working.length === 0 && <p className="text-sm text-muted-foreground">{position.holder ? 'Nothing right now.' : 'No tasks are waiting for whoever holds this next.'}</p>}
                 {working.length > 0 && <ul className="flex flex-col">{working.map((task) => <TaskLine key={task.id} task={task} onOpen={() => onOpenTask(task.spaceId, task.id)} />)}</ul>}
             </Part>
 
             <Part title="Done this week" count={done.length}>
                 {done.length === 0
-                    ? <p className="text-[13px] text-muted-foreground">Nothing finished in the last seven days.</p>
+                    ? <p className="text-sm text-muted-foreground">Nothing finished in the last seven days.</p>
                     : <ul className="flex flex-col">{done.map((task) => <TaskLine key={task.id} task={task} onOpen={() => onOpenTask(task.spaceId, task.id)} />)}</ul>}
             </Part>
         </aside>

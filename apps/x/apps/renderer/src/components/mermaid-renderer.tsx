@@ -60,10 +60,10 @@ export function MermaidRenderer({ source, className }: MermaidRendererProps) {
   if (error) {
     return (
       <div className={className}>
-        <div style={{ color: 'var(--destructive, #ef4444)', fontSize: 12, marginBottom: 4 }}>
+        <div style={{ color: 'var(--destructive)', fontSize: 'var(--text-sm)', marginBottom: 4 }}>
           Invalid mermaid syntax
         </div>
-        <pre style={{ fontSize: 12, opacity: 0.7, whiteSpace: 'pre-wrap', margin: 0 }}>
+        <pre style={{ fontSize: 'var(--text-sm)', opacity: 0.7, whiteSpace: 'pre-wrap', margin: 0 }}>
           <code>{source}</code>
         </pre>
       </div>
@@ -72,7 +72,7 @@ export function MermaidRenderer({ source, className }: MermaidRendererProps) {
 
   if (!svg) {
     return (
-      <div className={className} style={{ fontSize: 13, opacity: 0.5 }}>
+      <div className={className} style={{ fontSize: 'var(--text-sm)', opacity: 0.5 }}>
         Rendering diagram...
       </div>
     )

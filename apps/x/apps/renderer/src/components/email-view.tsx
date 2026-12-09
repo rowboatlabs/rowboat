@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, LoaderIcon, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Search, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
+import { Archive, Bold, BookUser, CheckCheck, Forward, Italic, Link as LinkIcon, List, ListOrdered, Mail, Paperclip, Quote, Redo2, RefreshCw, Reply, ReplyAll, Send, SlidersHorizontal, Sparkles, SquarePen, Star, StarOff, Strikethrough, Trash2, Undo2, X } from 'lucide-react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -15,16 +15,19 @@ import { EmailRail, type EmailRailSelection } from '@/components/email-rail'
 import { EmailThreadContextMenu } from '@/components/email-thread-context-menu'
 import { useTheme } from '@/contexts/theme-context'
 import { SettingsDialog } from '@/components/settings-dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Card } from '@/components/kit/card'
+import { Textarea } from '@/components/kit/textarea'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
+import { SearchField } from '@/components/kit/search-field'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 type GmailThread = blocks.GmailThread
 type GmailThreadMessage = blocks.GmailThreadMessage
@@ -89,13 +92,13 @@ function getInitial(from?: string): string {
   return (extractName(from)[0] || '?').toUpperCase()
 }
 
-const AVATAR_COLORS = ['#1a73e8', '#e8453c', '#34a853', '#8430ce', '#f29900', '#00796b', '#c62828', '#1565c0']
-
+// One of the theme's eight identity hues per sender, by hash (2026-12-07,
+// consistent-ui theme); the notes email block picks the same way.
 function avatarColor(from?: string): string {
   const value = from || 'unknown'
   let hash = 0
   for (let i = 0; i < value.length; i += 1) hash = (hash * 31 + value.charCodeAt(i)) >>> 0
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]
+  return `var(--identity-${(hash % 8) + 1})`
 }
 
 function latestMessage(thread: GmailThread): GmailThreadMessage | undefined {
@@ -409,6 +412,27 @@ function plainTextToHtml(text: string): string {
     .join('')
 }
 
+// The email renders in its own document, which inherits none of the app's CSS
+// variables: resolve the theme's roles for the appearance the email is drawn
+// in and write them in (2026-12-07, consistent-ui theme). A probe carrying the
+// appearance's class resolves that palette even when the window is the other.
+function emailRoles(appearance: 'light' | 'dark') {
+  const probe = document.createElement('div')
+  probe.className = appearance
+  probe.hidden = true
+  document.body.append(probe)
+  const style = getComputedStyle(probe)
+  const role = (name: string) => style.getPropertyValue(name).trim()
+  const roles = {
+    body: role('--foreground'),
+    link: role('--link'),
+    quoteBorder: role('--border'),
+    quote: role('--ink-secondary'),
+  }
+  probe.remove()
+  return roles
+}
+
 function buildEmailDocument(
   html: string,
   opts: { theme: 'light' | 'dark'; adaptToTheme: boolean },
@@ -418,10 +442,7 @@ function buildEmailDocument(
   // theme — otherwise Chromium paints the canvas dark under emails that
   // assume a white background.
   const colorScheme = useDark ? 'light dark' : 'light'
-  const bodyColor = useDark ? '#d4d4d8' : '#202124'
-  const linkColor = useDark ? '#a78bfa' : '#1a73e8'
-  const quoteBorder = useDark ? '#2e2e35' : '#dadce0'
-  const quoteColor = useDark ? '#71717a' : '#5f6368'
+  const { body: bodyColor, link: linkColor, quoteBorder, quote: quoteColor } = emailRoles(useDark ? 'dark' : 'light')
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
@@ -477,15 +498,16 @@ function PlainTextBody({ message }: { message: GmailThreadMessage }) {
         {quoted && showQuote && <pre className="gmail-message-pre gmail-message-pre-quoted">{quoted}</pre>}
       </div>
       {quoted && (
-        <button
-          type="button"
-          className="gmail-quote-toggle"
+        <Button
+          variant="outline"
+          size="xs"
+          className="mt-2"
           onClick={() => setShowQuote((v) => !v)}
           aria-label={showQuote ? 'Hide quoted text' : 'Show quoted text'}
           aria-expanded={showQuote}
         >
           <span>•••</span>
-        </button>
+        </Button>
       )}
       {message.attachments && message.attachments.length > 0 && (
         <MessageAttachments attachments={message.attachments} />
@@ -584,15 +606,16 @@ function HtmlMessageBody({ message, threadId }: { message: GmailThreadMessage; t
         onLoad={handleLoad}
       />
       {hasQuote && (
-        <button
-          type="button"
-          className="gmail-quote-toggle"
+        <Button
+          variant="outline"
+          size="xs"
+          className="mt-2"
           onClick={toggleQuotes}
           aria-label={showQuotes ? 'Hide quoted text' : 'Show quoted text'}
           aria-expanded={showQuotes}
         >
           <span>•••</span>
-        </button>
+        </Button>
       )}
       {message.attachments && message.attachments.length > 0 && (
         <MessageAttachments attachments={message.attachments} />
@@ -642,17 +665,18 @@ function MessageAttachments({ attachments }: { attachments: NonNullable<GmailThr
       {attachments.map((att) => {
         const size = formatAttachmentSize(att.sizeBytes)
         return (
-          <button
+          <Button
             key={att.savedPath}
-            type="button"
-            className="gmail-attachment"
+            variant="outline"
+            size="sm"
+            className="max-w-80"
             onClick={() => void openAttachment(att)}
-            title={`Open ${att.filename}`}
+            tooltip={`Open ${att.filename}`}
           >
             <Paperclip size={13} />
             <span className="gmail-attachment-name">{att.filename}</span>
             {size && <span className="gmail-attachment-size">{size}</span>}
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -688,22 +712,19 @@ function ComposeToolbarButton({
   children: React.ReactNode
 }) {
   return (
-    <Button
+    <IconButton
       type="button"
-      variant="ghost"
-      size="icon-sm"
-      className={cn('size-7 text-muted-foreground', isActive && 'bg-accent text-foreground')}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         command()
         editor.chain().focus().run()
       }}
-      aria-label={label}
+      label={label}
       aria-pressed={isActive}
-      title={label}
+      tooltip={label}
     >
       {children}
-    </Button>
+    </IconButton>
   )
 }
 
@@ -714,32 +735,26 @@ function ComposeToolbar({ editor, onOpenLink }: { editor: Editor; onOpenLink: ()
   // the buttons if even a full line is too narrow to hold them.
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-l border-border pl-2.5">
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="size-7 text-muted-foreground"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => editor.chain().focus().undo().run()}
         disabled={!editor.can().undo()}
-        aria-label="Undo"
-        title="Undo"
+        label="Undo"
+        tooltip="Undo"
       >
         <Undo2 className="size-3.5" />
-      </Button>
-      <Button
+      </IconButton>
+      <IconButton
         type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="size-7 text-muted-foreground"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => editor.chain().focus().redo().run()}
         disabled={!editor.can().redo()}
-        aria-label="Redo"
-        title="Redo"
+        label="Redo"
+        tooltip="Redo"
       >
         <Redo2 className="size-3.5" />
-      </Button>
+      </IconButton>
       <span className="mx-1.5 h-4 w-px bg-border" />
       <ComposeToolbarButton
         editor={editor}
@@ -791,19 +806,16 @@ function ComposeToolbar({ editor, onOpenLink }: { editor: Editor; onOpenLink: ()
         <Quote className="size-3.5" />
       </ComposeToolbarButton>
       <span className="mx-1.5 h-4 w-px bg-border" />
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
-        size="icon-sm"
-        className={cn('size-7 text-muted-foreground', editor.isActive('link') && 'bg-accent text-foreground')}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onOpenLink}
-        aria-label="Link"
+        label="Link"
         aria-pressed={editor.isActive('link')}
-        title="Link"
+        tooltip="Link"
       >
         <LinkIcon className="size-3.5" />
-      </Button>
+      </IconButton>
     </div>
   )
 }
@@ -817,12 +829,6 @@ function formatContactToken(c: ContactSuggestion): string {
   return c.name ? `${c.name} <${c.email}>` : c.email
 }
 
-// Stable hue per email so the avatar circle keeps a consistent color.
-function contactHue(email: string): number {
-  let h = 0
-  for (let i = 0; i < email.length; i++) h = (h * 31 + email.charCodeAt(i)) >>> 0
-  return h % 360
-}
 
 function contactInitial(c: ContactSuggestion): string {
   const src = (c.name || c.email).trim()
@@ -989,7 +995,7 @@ function RecipientField({
 
   return (
     <div
-      className="flex items-start gap-2 border-b border-border px-3 py-1.5 text-sm"
+      className="flex items-start gap-2 border-b border-border px-3 py-1.5 text-base"
       data-suggestions-open={showSuggestions || undefined}
     >
       <span className="min-w-7 pt-1.5 text-muted-foreground">{label}</span>
@@ -997,24 +1003,24 @@ function RecipientField({
         {value.map((token, index) => (
           <span
             key={`${token}-${index}`}
-            className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 pr-1 text-xs text-foreground"
+            className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 pr-1 text-sm text-foreground"
             title={extractAddress(token)}
           >
             <span className="max-w-[240px] truncate">{recipientLabel(token)}</span>
-            <button
-              type="button"
-              className="inline-flex size-4 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              aria-label={`Remove ${extractAddress(token)}`}
+            <IconButton
+              size="xs"
+              label={`Remove ${extractAddress(token)}`}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onChange(value.filter((_, idx) => idx !== index))}
             >
-              <X className="size-3" />
-            </button>
+              <X />
+            </IconButton>
           </span>
         ))}
-        <input
+        <Input
           ref={inputRef}
-          className="h-6 min-w-[80px] flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          variant="bare"
+          className="min-w-[80px] flex-1 text-base"
           value={draft}
           onChange={(event) => {
             const next = event.target.value
@@ -1041,50 +1047,53 @@ function RecipientField({
           }}
         />
         {showSuggestions && (
-          <ul
-            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
-            role="listbox"
-            ref={listRef}
+          <Card
+            asChild
+            variant="floating"
+            size="none"
+            className="absolute left-0 top-[calc(100%+6px)] z-30 m-0 max-h-[296px] w-max min-w-[280px] max-w-[min(440px,100%)] list-none overflow-y-auto overscroll-contain p-2"
           >
-            {suggestions.map((c, idx) => {
-              const hue = contactHue(c.email)
-              return (
-                <li
-                  key={c.email}
-                  role="option"
-                  aria-selected={idx === activeIndex}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm transition-colors',
-                    idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
-                  )}
-                  onMouseDown={(event) => {
-                    // Prevent input blur before click fires.
-                    event.preventDefault()
-                    pickSuggestion(c)
-                  }}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                >
-                  <span
-                    className="inline-flex size-6 flex-none items-center justify-center rounded-full text-xs font-semibold uppercase text-white"
-                    style={{ background: `hsl(${hue}, 60%, 42%)` }}
-                    aria-hidden="true"
-                  >
-                    {contactInitial(c)}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="truncate font-medium">
-                      <HighlightedText text={c.name || c.email} query={queryShown} />
-                    </span>
-                    {c.name && (
-                      <span className="mt-0.5 truncate text-xs text-muted-foreground">
-                        <HighlightedText text={c.email} query={queryShown} />
-                      </span>
+            {/* Exception (kit/command): a combobox under the To field; the field keeps focus and drives it with the arrow keys. */}
+            <ul role="listbox" ref={listRef}>
+              {suggestions.map((c, idx) => {
+                return (
+                  <li
+                    key={c.email}
+                    role="option"
+                    aria-selected={idx === activeIndex}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-base transition-colors',
+                      idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'
                     )}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+                    onMouseDown={(event) => {
+                      // Prevent input blur before click fires.
+                      event.preventDefault()
+                      pickSuggestion(c)
+                    }}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                  >
+                    <span
+                      className="inline-flex size-6 flex-none items-center justify-center rounded-full text-sm font-semibold uppercase text-on-color"
+                      style={{ background: avatarColor(c.email) }}
+                      aria-hidden="true"
+                    >
+                      {contactInitial(c)}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className="truncate font-medium">
+                        <HighlightedText text={c.name || c.email} query={queryShown} />
+                      </span>
+                      {c.name && (
+                        <span className="mt-0.5 truncate text-sm text-muted-foreground">
+                          <HighlightedText text={c.email} query={queryShown} />
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
         )}
       </div>
       {trailing && <div className="flex-none pt-1.5">{trailing}</div>}
@@ -1792,18 +1801,16 @@ const ComposeBox = memo(function ComposeBox({
         trailing={
           <div className="flex gap-2.5">
             {!showCc && (
-              <button
-                type="button"
-                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              <TextButton className="text-sm"
+                variant="muted"
                 onClick={() => setShowCc(true)}
-              >Cc</button>
+              >Cc</TextButton>
             )}
             {!showBcc && (
-              <button
-                type="button"
-                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              <TextButton className="text-sm"
+                variant="muted"
                 onClick={() => setShowBcc(true)}
-              >Bcc</button>
+              >Bcc</TextButton>
             )}
           </div>
         }
@@ -1812,7 +1819,7 @@ const ComposeBox = memo(function ComposeBox({
       {showBcc && <RecipientField label="Bcc" value={bccList} onChange={setBccList} focusSignal={bccFocusSignal} />}
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Input
-          className="h-8"
+          size="md"
           value={aiPrompt}
           onChange={(event) => setAiPrompt(event.target.value)}
           placeholder={hasGenerated
@@ -1834,9 +1841,9 @@ const ComposeBox = memo(function ComposeBox({
           size="sm"
           onClick={() => { void runAiBar() }}
           disabled={generating}
-          title={hasGenerated ? 'Apply this edit to the draft' : 'Write a draft with AI'}
+          tooltip={hasGenerated ? 'Apply this edit to the draft' : 'Write a draft with AI'}
         >
-          {generating ? <LoaderIcon className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+          {generating ? <Spinner size="md" /> : <Sparkles className="size-4" />}
           {generating
             ? (hasGenerated ? 'Editing…' : 'Writing…')
             : (hasGenerated ? 'Edit' : 'Write')}
@@ -1847,7 +1854,6 @@ const ComposeBox = memo(function ComposeBox({
           type="button"
           variant="outline"
           size="xs"
-          className="rounded-md"
           onClick={() => { void runAi('Improve the clarity, grammar, and flow of this email while preserving its meaning.', 'rewrite') }}
           disabled={generating}
         >Improve</Button>
@@ -1857,17 +1863,17 @@ const ComposeBox = memo(function ComposeBox({
             type="button"
             variant="outline"
             size="xs"
-            className="rounded-md"
             onClick={() => { void runAi(preset.instruction, 'rewrite') }}
             disabled={generating}
           >{preset.label}</Button>
         ))}
       </div>
       {(isModal || mode === 'forward') && (
-        <div className="flex min-h-8 items-center gap-2 border-b border-border px-3 text-sm">
+        <div className="flex min-h-8 items-center gap-2 border-b border-border px-3 text-base">
           <span className="text-muted-foreground">Subject</span>
-          <input
-            className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          <Input
+            variant="bare"
+            className="min-w-0 flex-1 text-base"
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
           />
@@ -1890,21 +1896,22 @@ const ComposeBox = memo(function ComposeBox({
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-3 pt-2">
           {attachments.map((att) => (
-            <div
+            <Card
               key={att.id}
-              className="inline-flex max-w-60 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs text-foreground"
+              variant="soft"
+              size="none"
+              className="inline-flex max-w-60 items-center gap-1.5 px-2 py-1 text-sm text-foreground"
               title={att.filename}
             >
               <Paperclip className="size-3 shrink-0" />
               <span className="truncate">{att.filename}</span>
               <span className="shrink-0 text-muted-foreground">{formatAttachmentSize(att.size)}</span>
-              <button
-                type="button"
-                className="shrink-0 rounded-sm text-muted-foreground transition-colors hover:text-foreground"
+              <IconButton
+                size="xs"
                 onClick={() => removeAttachment(att.id)}
-                aria-label={`Remove ${att.filename}`}
-              ><X className="size-3" /></button>
-            </div>
+                label={`Remove ${att.filename}`}
+              ><X /></IconButton>
+            </Card>
           ))}
         </div>
       )}
@@ -1915,7 +1922,8 @@ const ComposeBox = memo(function ComposeBox({
         >
           <Input
             ref={linkInputRef}
-            className="h-7 flex-1 text-xs"
+            size="sm"
+            className="flex-1"
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
             placeholder="https://example.com"
@@ -1943,9 +1951,9 @@ const ComposeBox = memo(function ComposeBox({
             size="sm"
             onClick={() => { void sendInGmail() }}
             disabled={sending}
-            title={isNew ? 'Send this email' : 'Send this reply'}
+            tooltip={isNew ? 'Send this email' : 'Send this reply'}
           >
-            {sending ? <LoaderIcon className="size-4 animate-spin" /> : <Send className="size-4" />}
+            {sending ? <Spinner size="md" /> : <Send className="size-4" />}
             {sending ? 'Sending…' : 'Send'}
           </Button>
           <Button
@@ -1954,7 +1962,7 @@ const ComposeBox = memo(function ComposeBox({
             size="sm"
             onClick={() => fileInputRef.current?.click()}
             disabled={sending}
-            title="Attach files"
+            tooltip="Attach files"
           >
             <Paperclip className="size-4" />
             Attach
@@ -1965,7 +1973,7 @@ const ComposeBox = memo(function ComposeBox({
               variant="outline"
               size="sm"
               onClick={refineWithCopilot}
-              title="Refine this draft with Copilot"
+              tooltip="Refine this draft with Copilot"
             >
               <Sparkles className="size-4" />
               Refine
@@ -1980,7 +1988,7 @@ const ComposeBox = memo(function ComposeBox({
             a flex-1 zero basis would "fit" forever and squeeze instead. */}
         <div className="flex flex-auto flex-wrap items-center gap-x-3 gap-y-2">
           {editor && <ComposeToolbar editor={editor} onOpenLink={openLink} />}
-          <Button type="button" variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={handleDiscard}>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={handleDiscard}>
             Discard
           </Button>
         </div>
@@ -2010,17 +2018,14 @@ const ComposeBox = memo(function ComposeBox({
           }}
         >
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
-            <DialogTitle className="flex-1 text-sm font-medium text-foreground">{modeLabel}</DialogTitle>
-            <Button
+            <DialogTitle className="flex-1 text-base font-medium text-foreground">{modeLabel}</DialogTitle>
+            <IconButton
               type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7 text-muted-foreground"
               onClick={handleClose}
-              aria-label="Close compose"
+              label="Close compose"
             >
-              <X className="size-4" />
-            </Button>
+              <X />
+            </IconButton>
           </div>
           {inner}
         </DialogContent>
@@ -2034,17 +2039,15 @@ const ComposeBox = memo(function ComposeBox({
       onKeyDown={onComposerKeyDown}
     >
       <div className="flex h-8 items-center justify-between border-b border-border px-3">
-        <span className="text-xs font-medium text-muted-foreground">{modeLabel}</span>
-        <Button
+        <span className="text-sm font-medium text-muted-foreground">{modeLabel}</span>
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
+          size="sm"
           onClick={handleClose}
-          aria-label="Close compose"
+          label="Close compose"
         >
-          <X className="size-3.5" />
-        </Button>
+          <X />
+        </IconButton>
       </div>
       {inner}
     </div>
@@ -2136,10 +2139,10 @@ function ThreadDetail({
   )
   const canReplyAll = replyAllRecipients.cc.length > 0 || replyAllRecipients.to.length > 1
   const replyAllButton = canReplyAll ? (
-    <button type="button" onClick={() => setComposeMode('replyAll')}>
+    <Button variant="outline" size="sm" onClick={() => setComposeMode('replyAll')}>
       <ReplyAll size={16} />
       Reply All
-    </button>
+    </Button>
   ) : null
 
   const toggleExpand = useCallback((index: number) => {
@@ -2198,13 +2201,14 @@ function ThreadDetail({
         {onSetCategory && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="gmail-row-chip gmail-category-chip"
-                title="Correct the category — the classifier learns from this"
+              <Button
+                variant="outline"
+                size="xs"
+                pill
+                tooltip="Correct the category — the classifier learns from this"
               >
                 {thread.category ? labelNameFor(labels, thread.category) : 'Categorize'}
-              </button>
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="font-sans">
               {labels.map((l) => (
@@ -2219,9 +2223,9 @@ function ThreadDetail({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <button type="button" className="gmail-icon-button" onClick={onClose} aria-label="Close thread">
+        <IconButton size="lg" onClick={onClose} label="Close thread">
           <span>×</span>
-        </button>
+        </IconButton>
       </div>
 
       <div className="gmail-thread-body">
@@ -2234,16 +2238,17 @@ function ThreadDetail({
         {peopleNotes.length > 0 && onOpenNote && (
           <div className="gmail-thread-people">
             {peopleNotes.map((person) => (
-              <button
+              <Button
                 key={person.path}
-                type="button"
-                className="gmail-thread-person"
-                title={[person.role, person.organization].filter(Boolean).join(' · ') || 'Open note'}
+                variant="outline"
+                size="xs"
+                pill
+                tooltip={[person.role, person.organization].filter(Boolean).join(' · ') || 'Open note'}
                 onClick={() => onOpenNote(person.path)}
               >
                 <BookUser size={13} />
                 {person.label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -2256,9 +2261,8 @@ function ThreadDetail({
                   {getInitial(message.from)}
                 </div>
                 <div className="gmail-message-main">
-                  <button
-                    type="button"
-                    className="gmail-message-header"
+                  <RowButton
+                    className="block"
                     onClick={() => toggleExpand(index)}
                     aria-expanded={isExpanded}
                   >
@@ -2279,7 +2283,7 @@ function ThreadDetail({
                     ) : (
                       <div className="gmail-message-snippet">{snippet(message.body)}</div>
                     )}
-                  </button>
+                  </RowButton>
                   {isExpanded && (
                     <MessageBody message={message} threadId={thread.threadId} />
                   )}
@@ -2291,14 +2295,14 @@ function ThreadDetail({
 
         <div className="gmail-thread-actions">
           {replyAllButton}
-          <button type="button" onClick={() => setComposeMode('reply')}>
+          <Button variant="outline" size="sm" onClick={() => setComposeMode('reply')}>
             <Reply size={16} />
             Reply
-          </button>
-          <button type="button" onClick={() => setComposeMode('forward')}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setComposeMode('forward')}>
             <Forward size={16} />
             Forward
-          </button>
+          </Button>
         </div>
 
         {composeMode && (
@@ -2400,8 +2404,8 @@ const ThreadRow = memo(function ThreadRow({
           onMouseEnter={() => onHoverIn(thread)}
           onMouseLeave={onHoverOut}
         >
-          <button
-            type="button"
+          {/* Exception (kit/button): the inbox row, whose grid, unread dot, open-thread bar and j/k cursor ring are one design in App.css (.gmail-row). */}
+          <Pressable
             className={cn('gmail-row', isSelected && 'gmail-row-selected', isUnread && 'gmail-row-unread', isFocused && 'gmail-row-focused')}
             onClick={() => onToggle(thread)}
           >
@@ -2414,46 +2418,39 @@ const ThreadRow = memo(function ThreadRow({
               {chip && <span className={cn('gmail-row-chip', chipWaiting ? 'gmail-row-chip-waiting' : 'gmail-row-chip-ready')}>{chip}</span>}
             </span>
             <span className="gmail-row-date">{formatInboxTime(latest?.date || thread.date)}</span>
-          </button>
+          </Pressable>
           <div className="gmail-row-actions" onMouseDown={stop} onClick={stop}>
             {section && (
-              <button
-                type="button"
-                className="gmail-row-action"
-                title={section === 'important' ? 'Not important — teach the classifier' : 'Important — teach the classifier'}
-                aria-label={section === 'important' ? 'Mark as not important' : 'Mark as important'}
+              <IconButton
+                tooltip={section === 'important' ? 'Not important — teach the classifier' : 'Important — teach the classifier'}
+                label={section === 'important' ? 'Mark as not important' : 'Mark as important'}
                 onClick={(e) => { stop(e); void onSetImportance(thread.threadId, section === 'important' ? 'other' : 'important') }}
               >
                 {section === 'important' ? <StarOff size={15} /> : <Star size={15} />}
-              </button>
+              </IconButton>
             )}
-            <button
-              type="button"
-              className="gmail-row-action"
-              title={isUnread ? 'Mark as read' : 'Mark as unread'}
-              aria-label={isUnread ? 'Mark as read' : 'Mark as unread'}
+            <IconButton
+              tooltip={isUnread ? 'Mark as read' : 'Mark as unread'}
+              label={isUnread ? 'Mark as read' : 'Mark as unread'}
               onClick={(e) => { stop(e); void onMarkRead(thread.threadId, isUnread) }}
             >
               {isUnread ? <CheckCheck size={15} /> : <Mail size={15} />}
-            </button>
-            <button
-              type="button"
-              className="gmail-row-action"
-              title="Archive"
-              aria-label="Archive"
+            </IconButton>
+            <IconButton
+              tooltip="Archive"
+              label="Archive"
               onClick={(e) => { stop(e); void onArchive(thread.threadId) }}
             >
               <Archive size={15} />
-            </button>
-            <button
-              type="button"
-              className="gmail-row-action gmail-row-action-danger"
-              title="Delete"
-              aria-label="Delete"
+            </IconButton>
+            <IconButton
+              variant="destructive-ghost"
+              tooltip="Delete"
+              label="Delete"
               onClick={(e) => { stop(e); void onTrash(thread.threadId) }}
             >
               <Trash2 size={15} />
-            </button>
+            </IconButton>
           </div>
         </div>
       </EmailThreadContextMenu>
@@ -2516,8 +2513,8 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="font-sans sm:max-w-[560px]">
-        <DialogTitle className="text-base font-semibold">Email agent instructions</DialogTitle>
-        <p className="text-sm text-muted-foreground">
+        <DialogTitle className="text-lg font-semibold">Email agent instructions</DialogTitle>
+        <p className="text-base text-muted-foreground">
           Standing instructions for how your email is labeled, prioritized, and how draft replies are written.
           The agent follows these over its defaults, on every new email. You can also define your own labels
           here — e.g. “Create a label Clients for emails from active client accounts.”
@@ -2537,7 +2534,7 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
             '- Payment failure alerts are important; other billing emails are receipts.\n' +
             '- Create a label "Customers" for emails from paying customers.'
           }
-          className="min-h-[220px] font-sans text-sm leading-relaxed"
+          className="min-h-[220px]"
         />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -2552,7 +2549,8 @@ function EmailInstructionsDialog({ open, onOpenChange, onSaved }: { open: boolea
 
 function ShortcutKey({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1.5 font-mono text-[11px] font-medium text-foreground">
+    // Exception (kit/badge): a keycap in the shortcuts list.
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-border bg-muted px-1.5 font-mono text-xs font-medium text-foreground">
       {children}
     </kbd>
   )
@@ -2563,12 +2561,12 @@ function ShortcutKey({ children }: { children: React.ReactNode }) {
 function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; label: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1">
-      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-base text-muted-foreground">{label}</span>
       <span className="flex shrink-0 items-center gap-1">
         {combo.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
         {alt && (
           <>
-            <span className="px-0.5 text-xs text-muted-foreground">or</span>
+            <span className="px-0.5 text-sm text-muted-foreground">or</span>
             {alt.map((key) => <ShortcutKey key={key}>{key}</ShortcutKey>)}
           </>
         )}
@@ -2580,7 +2578,7 @@ function ShortcutRow({ combo, alt, label }: { combo: string[]; alt?: string[]; l
 function ShortcutSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 text-[13px] text-muted-foreground">{title}</div>
+      <div className="mb-1.5 text-sm text-muted-foreground">{title}</div>
       {children}
     </div>
   )
@@ -2593,7 +2591,7 @@ function ShortcutsHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="font-sans sm:max-w-[620px]">
-        <DialogTitle className="text-base font-semibold">Keyboard shortcuts</DialogTitle>
+        <DialogTitle className="text-lg font-semibold">Keyboard shortcuts</DialogTitle>
         <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
           <ShortcutSection title="Inbox">
             <ShortcutRow combo={['J']} alt={['↓']} label="Next thread" />
@@ -3725,8 +3723,8 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
     return (
       <div key={rowId} className={cn('gmail-row-group', 'gmail-row-group-cv', isLeaving && 'gmail-row-group-leaving')}>
         <div className="gmail-row-shell" data-thread-id={rowId}>
-          <button
-            type="button"
+          {/* Exception (kit/button): the inbox row, whose grid and j/k cursor ring are one design in App.css (.gmail-row). */}
+          <Pressable
             className={cn('gmail-row', isFocused && 'gmail-row-focused')}
             onClick={() => setEditingDraft(thread)}
           >
@@ -3737,17 +3735,16 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               <span>{snippet(thread.gmail_draft || thread.latest_email)}</span>
             </span>
             <span className="gmail-row-date">{formatInboxTime(thread.date)}</span>
-          </button>
+          </Pressable>
           <div className="gmail-row-actions" onMouseDown={stop} onClick={stop}>
-            <button
-              type="button"
-              className="gmail-row-action gmail-row-action-danger"
-              title="Delete draft"
-              aria-label="Delete draft"
+            <IconButton
+              variant="destructive-ghost"
+              tooltip="Delete draft"
+              label="Delete draft"
               onClick={(e) => { stop(e); void deleteDraftAction(thread) }}
             >
               <Trash2 size={15} />
-            </button>
+            </IconButton>
           </div>
         </div>
       </div>
@@ -3770,56 +3767,35 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
       />
       <div className="gmail-main">
         <div className="gmail-topbar">
-          <div className="gmail-search">
-            <Search size={18} />
-            <input
-              ref={searchInputRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search all mail"
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape') return
-                event.preventDefault()
-                event.stopPropagation()
-                if (query) setQuery('')
-                else event.currentTarget.blur()
-              }}
-            />
-            {query && (
-              <button
-                type="button"
-                className="gmail-search-clear"
-                onClick={() => setQuery('')}
-                title="Clear search"
-                aria-label="Clear search"
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
+          <SearchField
+            ref={searchInputRef}
+            className="max-w-[520px]"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onClear={() => setQuery('')}
+            placeholder="Search all mail"
+          />
           {/* Inbox vs Drafts moved to the filter rail — the topbar keeps only
               the icon actions. */}
           <div className="gmail-topbar-actions">
-            <button
-              type="button"
-              className="gmail-icon-button"
+            <IconButton
+              size="lg"
               onClick={() => setInstructionsOpen(true)}
-              aria-label="Email agent instructions"
-              title="Email agent instructions"
+              label="Email agent instructions"
+              tooltip="Email agent instructions"
             >
               <SlidersHorizontal size={18} />
-            </button>
-            <button
-              type="button"
-              className="gmail-icon-button"
+            </IconButton>
+            <IconButton
+              size="lg"
               onClick={() => { if (view === 'drafts') void loadDrafts(); else void refresh() }}
-              aria-label="Refresh"
+              label="Refresh"
             >
-              {(view === 'drafts' ? draftsLoading : refreshing) ? <LoaderIcon size={18} className="animate-spin" /> : <RefreshCw size={18} />}
-            </button>
-            <button type="button" className="gmail-icon-button" onClick={() => setComposeOpen(true)} aria-label="Compose new email">
+              {(view === 'drafts' ? draftsLoading : refreshing) ? <Spinner /> : <RefreshCw size={18} />}
+            </IconButton>
+            <IconButton size="lg" onClick={() => setComposeOpen(true)} label="Compose new email">
               <SquarePen size={18} />
-            </button>
+            </IconButton>
           </div>
         </div>
 
@@ -3855,9 +3831,9 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
               </section>
             </div>
           ) : (
-            <div className="gmail-empty-state">
-              {draftsLoading ? 'Loading drafts…' : 'No drafts yet.'}
-            </div>
+            draftsLoading
+              ? <div className="gmail-empty-state">Loading drafts…</div>
+              : <div className="gmail-empty-state"><EmptyState align="center" icon={<SquarePen />} title="No drafts yet" /></div>
           )
         ) : error && !hasAny ? (
           <div className="gmail-empty-state">Could not load mail: {error}</div>
@@ -3931,26 +3907,30 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
                 {Object.keys(categoryCounts).length > 0 && (
                   <div className="gmail-category-pills">
                     {orderedCategoryIds(emailLabels, categoryCounts).map((cat) => (
-                      <button
+                      <Button
                         key={cat}
-                        type="button"
-                        className={cn('gmail-category-pill', otherCategory === cat && 'gmail-category-pill-active')}
+                        variant="outline"
+                        size="xs"
+                        pill
+                        aria-pressed={otherCategory === cat}
                         onClick={() => setOtherCategory((prev) => (prev === cat ? null : cat))}
                       >
                         {labelNameFor(emailLabels, cat)} <span className="gmail-category-pill-count">{categoryCounts[cat]}</span>
-                      </button>
+                      </Button>
                     ))}
                     {otherCategory && otherCategory !== 'unclassified' && (
-                      <button
-                        type="button"
-                        className="gmail-category-pill gmail-category-pill-archive"
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        pill
+                        className="ml-auto"
                         disabled={bulkArchiving}
                         onClick={() => void archiveCategoryAction(otherCategory)}
                       >
                         {bulkArchiving
                           ? 'Archiving…'
                           : `Archive all ${categoryCounts[otherCategory] ?? ''} ${labelNameFor(emailLabels, otherCategory).toLowerCase()}`}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -3971,26 +3951,27 @@ export function EmailView({ initialThreadId, threadIdVersion, initialSearchQuery
             )}
           </div>
         ) : needsEmailConnect || needsEmailReconnect ? (
-          <div className="gmail-empty-state flex flex-col items-center gap-3 py-16 text-center">
-            <Mail size={28} className="opacity-50" />
-            <p>
+          <div className="gmail-empty-state">
+            <EmptyState
+              align="center"
+              icon={<Mail />}
+              title={needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
+              action={
+                <Button variant="outline" onClick={() => setSettingsOpen(true)}>
+                  <Mail />
+                  {needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
+                </Button>
+              }
+            >
               {needsEmailReconnect
                 ? 'Reconnect your email to enable sync and actions.'
                 : 'Connect your email to see your inbox here.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              <Mail size={15} />
-              {needsEmailReconnect ? 'Reconnect your email' : 'Connect your email'}
-            </button>
+            </EmptyState>
           </div>
         ) : (
-          <div className="gmail-empty-state">
-            {initialLoading ? 'Loading email threads…' : 'No email threads in your inbox cache yet.'}
-          </div>
+          initialLoading
+            ? <div className="gmail-empty-state">Loading email threads…</div>
+            : <div className="gmail-empty-state"><EmptyState align="center" icon={<Mail />} title="No email threads yet">Your inbox cache is empty.</EmptyState></div>
         )}
       </div>
       {composeOpen && <ComposeBox mode="new" onClose={closeCompose} />}
@@ -4034,7 +4015,7 @@ function SectionSentinel({
 
   return (
     <div ref={sentinelRef} className="gmail-section-sentinel" aria-hidden>
-      {loading ? <LoaderIcon size={14} className="animate-spin" /> : null}
+      {loading ? <Spinner size="sm" /> : null}
     </div>
   )
 }

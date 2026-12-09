@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import { toast } from '@/lib/toast'
 
 export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
@@ -30,7 +30,7 @@ export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-                <AlertDialogAction disabled={removing} className="bg-destructive text-white hover:bg-destructive/90"
+                <AlertDialogAction disabled={removing} className="bg-destructive text-on-color hover:bg-destructive/90"
                     onClick={(event) => { event.preventDefault(); void remove() }}>
                     {removing ? 'Removing…' : 'Remove'}
                 </AlertDialogAction>

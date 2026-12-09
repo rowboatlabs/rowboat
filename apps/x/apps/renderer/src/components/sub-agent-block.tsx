@@ -61,7 +61,7 @@ export function SubAgentBlock({
             // behave identically inside the nested turn.
             <TurnConversation items={transcript.items} />
           ) : (
-            <div className="px-1 text-sm text-muted-foreground">
+            <div className="px-1 text-base text-muted-foreground">
               {item.subAgent
                 ? 'Loading sub-agent transcript…'
                 : running

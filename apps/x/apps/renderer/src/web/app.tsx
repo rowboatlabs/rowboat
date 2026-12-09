@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { SpacesView, type SpaceSelection } from '@/components/spaces-view'
 import { ServerDialogs } from '@/components/spaces/server-dialogs'
-import { SidebarProvider } from '@/components/ui/sidebar'
-import { Toaster } from '@/components/ui/sonner'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { SidebarProvider } from '@/components/kit/sidebar'
+import { Toaster } from '@/components/kit/toast'
+import { TooltipProvider } from '@/components/kit/tooltip'
 import { STREAM_READ_KEY } from '@/hooks/use-space-chat'
 import { getSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces'
 import type { ActivityTarget } from '@/lib/spaces-activity'
@@ -158,7 +158,7 @@ export function WebApp({ signInError }: { signInError: string | null }) {
         rail: frame.threadRootId ? { kind: 'thread', rootMessageId: frame.threadRootId } : { kind: 'general' },
         messageId: frame.messageId,
     }, false)), [land])
-    useTabBadge()
+    useTabBadge(selection?.orgId)
 
     // A huddle's window (huddle-window.ts): it asks this tab what to start from, and to open its threads.
     useEffect(() => serveHuddleWindow((place) => land({ orgId: place.orgId, spaceId: place.spaceId, rail: { kind: 'thread', rootMessageId: place.rootMessageId } }, false)), [land])
@@ -184,7 +184,6 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                                 onOpenBrowse={(id) => go(id, { view: 'browse' })}
                                 onOpenAgents={(id) => go(id, { view: 'agents' })}
                                 onOpenThreads={(id) => go(id, { view: 'threads' })}
-                                onOpenMyTasks={(id) => go(id, { view: 'tasks' })}
                                 onOpenChart={(id) => go(id, { view: 'chart' })}
                             />
                         </div>

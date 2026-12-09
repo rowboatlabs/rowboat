@@ -24,6 +24,7 @@ import { MermaidBlockExtension } from '@/extensions/mermaid-block'
 import { Markdown } from 'tiptap-markdown'
 import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 // Zero-width space used as invisible marker for blank lines
 const BLANK_LINE_MARKER = '\u200B'
@@ -297,8 +298,8 @@ import { useLiveNoteForPath } from '@/hooks/use-live-note-for-path'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { FrontmatterProperties } from './frontmatter-properties'
 import { WikiLink } from '@/extensions/wiki-link'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Command, CommandEmpty, CommandItem, CommandList } from '@/components/ui/command'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
+import { Command, CommandEmpty, CommandItem, CommandList } from '@/components/kit/command'
 import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, wikiLabel } from '@/lib/wiki-links'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
 import { RowboatMentionPopover } from './rowboat-mention-popover'
@@ -399,14 +400,16 @@ function MeetingEventBanner({ frontmatter }: { frontmatter: string | null | unde
 
   return (
     <div className="meeting-event-banner" ref={ref}>
-      <button
-        className="meeting-event-pill"
+      <Button
+        variant="outline"
+        size="sm"
+        pill
         onClick={() => setOpen(!open)}
       >
         <Calendar size={13} />
         {formatEventDate(cal.start)}
         <ChevronDown size={12} className={`meeting-event-chevron ${open ? 'meeting-event-chevron-open' : ''}`} />
-      </button>
+      </Button>
       {open && (
         <div className="meeting-event-dropdown">
           <div className="meeting-event-dropdown-header">
@@ -417,13 +420,15 @@ function MeetingEventBanner({ frontmatter }: { frontmatter: string | null | unde
             </div>
           </div>
           {cal.htmlLink && (
-            <button
-              className="meeting-event-dropdown-link"
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full justify-start"
               onClick={() => window.open(cal.htmlLink, '_blank')}
             >
               <ExternalLink size={14} />
               Open in Google Calendar
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -1739,7 +1744,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                   >
                     <div className="flex flex-col">
                       <span className="font-medium">{opt.label}</span>
-                      <span className="text-xs text-muted-foreground">{opt.description}</span>
+                      <span className="text-sm text-muted-foreground">{opt.description}</span>
                     </div>
                   </CommandItem>
                 ))}

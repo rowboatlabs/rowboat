@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
-import { CheckCircle2, Loader2 } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { CheckCircle2 } from "lucide-react"
+import { toast } from "@/components/kit/toast"
+import { Button, TextButton } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
+import { Switch } from "@/components/kit/switch"
 import { TYPESAFE_CONFIG_EVENT, setTagSuggestionsEnabled, useTagSuggestionsEnabled } from "@/lib/spaces-auto-route"
+import { Spinner } from '@/components/kit/page'
 
 // Jev (TypeSafe) under Settings > Models > Decision Models (2026-09-23; it
 // began under Connections on 2026-09-22): the bring-your-own-key card behind
@@ -71,7 +72,7 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Jev is TypeSafe's System One model: it answers typed questions rather than chat, so it does not appear in the
         model pickers above. A key adds an Auto toggle beside @rowboat in a space's composer, which lets Jev decide
         whether a message starts something new or replies to an open thread, and a /find command that jumps to the
@@ -87,24 +88,24 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
       </p>
       {configured && !editing ? (
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-sm text-[var(--rowboat-success)]">
+          <div className="flex items-center gap-1.5 text-base text-success">
             <CheckCircle2 className="size-4" />
             API key configured
           </div>
-          <button
-            type="button"
+          <TextButton
+            variant="muted"
             onClick={() => setEditing(true)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm"
           >
             Change
-          </button>
-          <button
-            type="button"
+          </TextButton>
+          <TextButton
+            variant="muted"
             onClick={() => void remove()}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm"
           >
             Remove
-          </button>
+          </TextButton>
         </div>
       ) : (
         <div className="flex gap-2">
@@ -117,7 +118,7 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
             className="flex-1"
           />
           <Button onClick={() => void save()} disabled={!input.trim() || saving} size="sm">
-            {saving ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            {saving ? <Spinner size="md" /> : "Save"}
           </Button>
           {configured && (
             <Button variant="outline" size="sm" onClick={() => { setEditing(false); setInput("") }}>
@@ -128,10 +129,10 @@ export function JevSettings({ dialogOpen }: { dialogOpen: boolean }) {
       )}
       {/* Per install, like the Auto mode; off also skips the questions' tokens. Only with a key, like the pill. */}
       {configured && (
-      <label className="flex items-center justify-between gap-4 pt-2 text-sm">
+      <label className="flex items-center justify-between gap-4 pt-2 text-base">
         <span>
           Suggest people to tag
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-sm text-muted-foreground">
             In Auto previews of a stream message, offer @mentions judged from recent messages here. Nothing is added until you click.
           </span>
         </span>

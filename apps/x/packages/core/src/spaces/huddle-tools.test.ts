@@ -134,6 +134,84 @@ describe('lookups', () => {
     expect(out).toContain('history');
   });
 
+  it('reads an earlier huddle by its thread, and lists the huddles with this agent, newest first', async () => {
+    const listThread = vi.fn(async (_s: string, id: string) => ({ root: msg(id, 1, 'M', 'older summary', { session: { title: 'Huddle with Atlas · Nov 20' } }), messages: [] }));
+    const { run } = setup({ client: {
+      listStream: async () => ({ messages: [
+        msg('h1', 1, 'M', 'older\nsummary', { session: { title: 'Huddle with Atlas · Nov 20' } }),
+        msg('h2', 5, 'M', 'newer summary', { session: { title: 'Huddle with Atlas · Nov 28' } }),
+        msg('x', 6, 'M', 'not a huddle'),
+      ] }),
+      listThread,
+    } });
+    expect(await run('list_huddles')).toBe('- thread h2, 30 min ago (2026-11-30): newer summary\n- thread h1, 30 min ago (2026-11-30): older summary');
+    const out = await run('last_huddle', { thread_id: 'h1' });
+    expect(listThread).toHaveBeenCalledWith('S', 'h1', { limit: 50 });
+    expect(out).toContain('older summary');
+    expect(out).toContain('No tasks were approved.');
+  });
+
+  // Start afresh, fetch what it needs (2026-12-05, Gagan): the briefing carries no messages.
+  it('reads the newest messages oldest first, or those since a date, with who, where and replies', async () => {
+    const listStream = vi.fn(async () => ({ messages: [
+      msg('r3', 3, 'A', 'shipped [@Arjun](#member:M) the fix', { postedAt: '2026-11-30T11:50:00Z', replyCount: 2 }),
+      msg('r1', 1, 'M', 'old one', { postedAt: '2026-11-20T10:00:00Z' }),
+      msg('r2', 2, 'M', '', { postedAt: '2026-11-29T10:00:00Z' }),
+    ] }));
+    const { run, events } = setup({ client: { listStream } });
+    expect(await run('recent_messages', { count: 5 })).toBe('- thread r1, 10 days ago, Arjun: old one\n- thread r3, 10 min ago, You (2 replies): shipped @Arjun the fix');
+    expect(listStream).toHaveBeenLastCalledWith('S', { limit: 5 });
+    expect(await run('recent_messages', { since: '2026-11-25' })).toBe('- thread r3, 10 min ago, You (2 replies): shipped @Arjun the fix');
+    expect(listStream).toHaveBeenLastCalledWith('S', { limit: 100 });
+    expect(await run('recent_messages', { since: '2026-12-01' })).toBe('No messages here since 2026-12-01.');
+    expect(events.map((e) => e.label)).toEqual(['Read the latest messages', 'Read messages since 2026-11-25', 'Read messages since 2026-12-01']);
+  });
+
+  it("lists the Space's open tasks with who has them and why they're blocked, or the finished ones", async () => {
+    const listTasks = vi.fn(async (_s: string, f: { status: string[] }) => ({ refs: [], tasks: f.status.includes('done')
+      ? [{ title: 'Old thing', status: 'done', result: 'PR merged' }]
+      : [{ title: 'Fix login', status: 'in_progress', assignee: 'A', due: '2026-12-01' }, { title: 'Icons', status: 'blocked', assignee: 'M', blocked: 'needs designs' }, { title: 'Docs', status: 'open' }] }));
+    const { run } = setup({ client: { listTasks } });
+    expect(await run('space_tasks')).toBe('- Fix login — in progress, yours; due 2026-12-01\n- Icons — blocked, with Arjun; blocked: needs designs\n- Docs — open, with nobody');
+    expect(listTasks).toHaveBeenLastCalledWith('S', { status: ['open', 'in_progress', 'blocked', 'in_review'] });
+    expect(await run('space_tasks', { done: true })).toBe('- Old thing — done, with nobody; result: PR merged');
+  });
+
+  it('reads the calendar around now, in order', async () => {
+    const listCalendarEntries = vi.fn(async () => ({
+      entries: [{ id: 'e1', title: 'Standup', allDay: false, timeZone: 'Asia/Kolkata' }, { id: 'e2', title: 'Launch', allDay: true, timeZone: 'UTC', description: 'v2 goes out' }],
+      occurrences: [{ entryId: 'e2', start: '2026-12-03' }, { entryId: 'e1', start: '2026-12-01T09:30:00' }],
+    }));
+    const { run } = setup({ client: { listCalendarEntries } });
+    expect(await run('calendar')).toBe('- 2026-12-01 09:30 (Asia/Kolkata): Standup\n- 2026-12-03: Launch — v2 goes out');
+    expect(listCalendarEntries).toHaveBeenCalledWith('S', '2026-11-29T12:00:00.000Z', '2026-12-07T12:00:00.000Z');
+  });
+
+  it('lists the files newest first, and reads one by its path or name', async () => {
+    const files = [
+      { id: 'f1', path: 'docs/plan.md', updatedAt: '2026-11-30T11:00:00Z' },
+      { id: 'f2', path: 'notes.md', updatedAt: '2026-11-30T11:55:00Z' },
+      { id: 'f3', path: 'gone.md', updatedAt: '2026-11-30T11:59:00Z', state: 'deleted' },
+      { id: 'f4', path: 'logo.png', updatedAt: '2026-11-29T11:00:00Z' },
+    ];
+    const readAsset = vi.fn(async (_s: string, id: string) => (id === 'f4' ? { path: 'logo.png', content: '', blob: {} } : { path: 'docs/plan.md', content: '# Plan\nShip it.' }));
+    const { run } = setup({ client: { listAssets: async () => files, readAsset } });
+    expect(await run('list_files')).toBe('- notes.md, changed 5 min ago\n- docs/plan.md, changed 1 h ago\n- logo.png, changed 25 h ago');
+    expect(await run('read_file', { path: 'plan.md' })).toBe('docs/plan.md:\n# Plan\nShip it.');
+    expect(readAsset).toHaveBeenCalledWith('S', 'f1');
+    expect(await run('read_file', { path: 'logo.png' })).toMatch(/isn't text/);
+    expect(await run('read_file', { path: 'gone.md' })).toMatch(/No file gone.md here/);
+  });
+
+  it('says who is here, and which one is the agent itself', async () => {
+    const { run } = setup({ client: { listMembers: async () => [
+      { id: 'M', displayName: 'Arjun', kind: 'human', title: 'Founder' },
+      { id: 'A', displayName: 'Atlas', kind: 'agent' },
+      { id: 'X', displayName: 'Gone', kind: 'human', removedAt: '2026-11-01' },
+    ] } });
+    expect(await run('members')).toBe('- Arjun, person, Founder\n- Atlas (you), agent');
+  });
+
   it('answers in words when the org fails, is slow, or has nothing', async () => {
     vi.useFakeTimers();
     try {

@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { Badge, Count } from '@/components/kit/badge'
+import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { SectionTitle } from '@/components/kit/page'
 import { cn } from '@/lib/utils'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,
@@ -46,7 +49,7 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                     const selected = t.id === active.id
                     return (
                         <Fragment key={t.id}>
-                            <button
+                            <RowButton
                                 type="button"
                                 role="tab"
                                 id={`${prefix}tab-${t.id}`}
@@ -54,17 +57,18 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
                                 aria-controls={`${prefix}panel-${t.id}`}
                                 tabIndex={selected ? 0 : -1}
                                 onClick={() => onChange(t.id)}
+                                selected={selected}
                                 className={cn(
-                                    'flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:w-full',
-                                    selected && 'bg-accent font-semibold text-foreground',
+                                    'flex w-auto shrink-0 items-center gap-2 px-2.5 py-1.5 text-sm font-medium text-muted-foreground sm:w-full',
+                                    selected && 'font-semibold text-foreground',
                                 )}
                             >
                                 <span className="shrink-0 [&>svg]:size-3.5">{t.icon}</span>
                                 <span className="truncate">{t.label}</span>
                                 {t.count !== undefined && (
-                                    <span className={cn('ml-auto rounded-full px-1.5 text-[10px] tabular-nums', selected ? 'bg-background text-foreground' : 'bg-muted text-muted-foreground')}>{t.count}</span>
+                                    <Count value={t.count} variant={selected ? 'solid' : 'muted'} className="ml-auto" />
                                 )}
-                            </button>
+                            </RowButton>
                         </Fragment>
                     )
                 })}
@@ -85,8 +89,8 @@ export function ScreenHeader({ title, note, action }: { title: string; note?: st
     return (
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0 flex-1 basis-56">
-                <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-                {note && <p className="mt-0.5 max-w-[62ch] text-xs leading-snug text-muted-foreground">{note}</p>}
+                <SectionTitle as="h3" size="sm">{title}</SectionTitle>
+                {note && <p className="mt-0.5 max-w-[62ch] text-sm leading-snug text-muted-foreground">{note}</p>}
             </div>
             {action && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{action}</div>}
         </div>
@@ -100,71 +104,66 @@ export function Sections({ children }: { children: ReactNode }) {
 
 /** A small heading inside a screen, for a second group below the first. */
 export function Subhead({ children }: { children: ReactNode }) {
-    return <h4 className="text-xs font-semibold text-foreground">{children}</h4>
+    return <h4 className="text-sm font-semibold text-foreground">{children}</h4>
 }
 
 /** A form for adding something, set off from the list it adds to. */
 export function FormCard({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: ReactNode }) {
     return (
-        <form
-            aria-label={title}
-            className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
-            onSubmit={(e: FormEvent) => {
-                e.preventDefault()
-                onSubmit()
-            }}
-        >
-            <Subhead>{title}</Subhead>
-            {children}
-        </form>
+        <Card asChild variant="soft" size="sm" className="flex flex-col gap-2">
+            <form
+                aria-label={title}
+                onSubmit={(e: FormEvent) => {
+                    e.preventDefault()
+                    onSubmit()
+                }}
+            >
+                <Subhead>{title}</Subhead>
+                {children}
+            </form>
+        </Card>
     )
 }
 
 /** A list of things with their actions at the end of each row. */
 export function Rows({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
     return (
-        <ul aria-label={label} className={cn('flex flex-col divide-y divide-border rounded-lg border border-border bg-background', className)}>
-            {children}
-        </ul>
+        <Card asChild size="none" className={cn('flex flex-col divide-y divide-border', className)}>
+            <ul aria-label={label}>
+                {children}
+            </ul>
+        </Card>
     )
 }
 
 export function Row({ children, className }: { children: ReactNode; className?: string }) {
-    return <li className={cn('flex min-h-9 items-center gap-2.5 px-3 py-1.5 text-xs', className)}>{children}</li>
+    return <li className={cn('flex min-h-9 items-center gap-2.5 px-3 py-1.5 text-sm', className)}>{children}</li>
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-    return <p className="text-xs text-muted-foreground">{children}</p>
+    return <p className="text-sm text-muted-foreground">{children}</p>
 }
 
+const TAG_VARIANT = { muted: 'outline', warn: 'warning', accent: 'info' } as const
+
 export function Tag({ children, tone = 'muted', title }: { children: ReactNode; tone?: 'muted' | 'warn' | 'accent'; title?: string }) {
-    return (
-        <span
-            title={title}
-            className={cn(
-                'shrink-0 rounded border px-1.5 text-[10px] leading-4 whitespace-nowrap',
-                tone === 'muted' && 'border-border text-muted-foreground',
-                tone === 'warn' && 'border-amber-600/50 text-amber-700 dark:text-amber-400',
-                tone === 'accent' && 'border-current text-[var(--rowboat-link)]',
-            )}
-        >
-            {children}
-        </span>
-    )
+    return <Badge variant={TAG_VARIANT[tone]} title={title}>{children}</Badge>
 }
 
 /** A plain text action at the end of a row: Replace, Rename, Open. */
 export function RowAction({ children, onClick, disabled, pressed, className }: { children: ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean; className?: string }) {
     return (
-        <button
+        <Button
             type="button"
+            variant="ghost"
+            size="xs"
             disabled={disabled}
             onClick={onClick}
             {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
-            className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50', pressed && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', className)}
+            className={className}
         >
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -178,7 +177,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
     onConfirm: () => void
     disabled?: boolean
     busy?: boolean
-    /** `outline`: a red outline button; `text`: red text in a row. */
+    /** `outline`: a button at a screen's size; `text`: the smaller one, in a row. */
     look?: 'outline' | 'text'
     className?: string
 }) {
@@ -194,15 +193,10 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, disabled, busy, 
             onConfirm()
         } else setArmed(true)
     }
-    if (look === 'text') {
-        return (
-            <button type="button" disabled={disabled || busy} onClick={click} className={cn('shrink-0 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50', armed && 'bg-destructive/10', className)}>
-                {armed ? confirmLabel : label}
-            </button>
-        )
-    }
+    // Armed, it turns solid red: the second click is the one that acts
+    // (2026-12-08, kit buttons: replaces the red outline and the armed wash).
     return (
-        <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={click} className={cn('border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive', armed && 'bg-destructive/10', className)}>
+        <Button type="button" size={look === 'text' ? 'xs' : 'sm'} variant={armed ? 'destructive' : 'destructive-ghost'} disabled={disabled || busy} onClick={click} className={className}>
             {armed ? confirmLabel : label}
         </Button>
     )

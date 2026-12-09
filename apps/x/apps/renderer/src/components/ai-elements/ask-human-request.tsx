@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Button, RowButton } from "@/components/kit/button";
+import { Textarea } from "@/components/kit/textarea";
 import { ASK_HUMAN_SKIP_ANSWER } from "@/lib/chat-conversation";
 import { cn } from "@/lib/utils";
 import { MessageCircleQuestionMarkIcon } from "lucide-react";
@@ -12,15 +12,15 @@ const letterFor = (index: number): string => String.fromCharCode(65 + index);
 
 // Monochrome panel shared by the pending card and the settled Q&A card.
 const CARD_SHELL_CLASS =
-  "not-prose my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-[13px]";
+  "not-prose my-1.5 w-full rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-sm";
 
 const CHOICE_ROW_CLASS =
-  "-mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-[5px] text-left";
+  "-mx-1.5 flex items-center gap-2.5 px-1.5 py-[5px] text-left";
 
 const LetterChip = ({ char, active, selected }: { char: string; active?: boolean; selected?: boolean }) => (
   <kbd
     className={cn(
-      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border font-mono text-[10.5px] transition-colors",
+      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-sm border font-mono text-xs transition-colors",
       selected
         ? "border-primary bg-primary text-primary-foreground"
         : active
@@ -34,9 +34,10 @@ const LetterChip = ({ char, active, selected }: { char: string; active?: boolean
 
 /** Circled-letter glyph for the answer line (no lucide equivalent). */
 const CircleAGlyph = () => (
+  // Exception (kit/badge): a circled letter drawn in place of an icon, not a label.
   <span
     aria-hidden
-    className="flex size-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 font-mono text-[9px] leading-none text-muted-foreground/70"
+    className="flex size-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground/50 font-mono text-2xs leading-none text-muted-foreground/70"
   >
     A
   </span>
@@ -51,7 +52,7 @@ const QuestionLine = ({ question, counter }: { question: string; counter?: strin
     </p>
     <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
       {counter && (
-        <span className="text-[11px] tabular-nums leading-4 text-muted-foreground/60">{counter}</span>
+        <span className="text-xs tabular-nums leading-4 text-muted-foreground/60">{counter}</span>
       )}
       <MessageCircleQuestionMarkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
     </span>
@@ -78,7 +79,7 @@ export const AskHumanSettled = ({ question, answer, skipped, isError = false }: 
         className={cn(
           "min-w-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground",
           skipped && "italic text-muted-foreground/80",
-          isError && "text-red-600 dark:text-red-500"
+          isError && "text-destructive"
         )}
       >
         {skipped ? "Skipped" : answer}
@@ -311,7 +312,7 @@ export const AskHumanRequest = ({
         counter={progress ? `${progress.current} of ${progress.total}` : undefined}
       />
       {isMulti && (
-        <p className="mt-0.5 text-xs text-muted-foreground/70">Select all that apply</p>
+        <p className="mt-0.5 text-sm text-muted-foreground/70">Select all that apply</p>
       )}
 
       <div className="mt-2 pl-1">
@@ -320,7 +321,7 @@ export const AskHumanRequest = ({
             {choices.map((choice, index) => {
               const isSelected = isMulti ? selectedSet.has(index) : selectedIndex === index;
               return (
-                <button
+                <RowButton
                   key={`${index}-${choice}`}
                   type="button"
                   aria-current={activeIndex === index || undefined}
@@ -328,11 +329,11 @@ export const AskHumanRequest = ({
                   aria-keyshortcuts={`${letterFor(index)} ${index + 1}`}
                   disabled={disabled}
                   onClick={() => selectChoice(index)}
+                  selected={activeIndex === index && !isSelected}
                   className={cn(
                     CHOICE_ROW_CLASS,
-                    "text-foreground/90 hover:bg-muted/60",
-                    "disabled:cursor-not-allowed disabled:opacity-50",
-                    activeIndex === index && !isSelected && "bg-muted/60",
+                    // w-auto (2026-12-08, kit buttons): the row bleeds across -mx-1.5, which RowButton's w-full would cut short.
+                    "w-auto text-foreground/90",
                     isSelected && "text-foreground"
                   )}
                 >
@@ -342,13 +343,13 @@ export const AskHumanRequest = ({
                     selected={isSelected}
                   />
                   <span className="min-w-0 flex-1 break-words leading-relaxed">{choice}</span>
-                </button>
+                </RowButton>
               );
             })}
             <label
               className={cn(
                 CHOICE_ROW_CLASS,
-                "cursor-text",
+                "cursor-text rounded-md",
                 activeIndex === choices.length && "bg-muted/60"
               )}
             >
@@ -359,6 +360,7 @@ export const AskHumanRequest = ({
               />
               <Textarea
                 ref={textareaRef}
+                variant="bare"
                 dir="auto"
                 rows={1}
                 value={draft}
@@ -372,7 +374,7 @@ export const AskHumanRequest = ({
                   setActiveIndex(choices.length);
                 }}
                 onKeyDown={handleTextareaKey}
-                className="min-h-0 flex-1 resize-none rounded-md border-transparent bg-transparent px-1.5 py-0.5 text-[13px] leading-relaxed shadow-none placeholder:text-muted-foreground/60 focus-visible:ring-0 dark:bg-transparent"
+                className="min-h-0 flex-1 resize-none text-sm leading-relaxed"
               />
             </label>
           </div>
@@ -386,7 +388,8 @@ export const AskHumanRequest = ({
             placeholder="Type your answer…"
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleTextareaKey}
-            className="min-h-0 resize-none text-[13px]"
+            size="sm"
+            className="min-h-0 resize-none"
           />
         )}
 
@@ -395,9 +398,9 @@ export const AskHumanRequest = ({
             type="button"
             variant="ghost"
             size="sm"
+            pill
             disabled={disabled}
             onClick={() => respond(ASK_HUMAN_SKIP_ANSWER)}
-            className="h-7 rounded-full px-3 text-xs text-muted-foreground hover:text-foreground"
           >
             Skip
           </Button>
@@ -405,9 +408,9 @@ export const AskHumanRequest = ({
             type="button"
             variant="default"
             size="sm"
+            pill
             disabled={disabled || !stagedAnswer}
             onClick={submitStaged}
-            className="h-7 rounded-full px-3 text-xs"
           >
             Continue
           </Button>

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, Lightbulb, Loader2 } from 'lucide-react'
+import { ArrowRight, Lightbulb } from 'lucide-react'
 import { SuggestedTopicBlockSchema, type SuggestedTopicBlock } from '@x/shared/dist/blocks.js'
+import { Badge } from '@/components/kit/badge'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 const SUGGESTED_TOPICS_PATH = 'suggested-topics.md'
 const LEGACY_SUGGESTED_TOPICS_PATHS = [
@@ -53,19 +57,6 @@ function serializeTopics(topics: SuggestedTopicBlock[]): string {
   return ['# Suggested Topics', ...blocks].join('\n\n') + '\n'
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  Meetings: 'bg-secondary text-foreground',
-  Projects: 'bg-secondary text-foreground',
-  People: 'bg-secondary text-foreground',
-  Organizations: 'bg-secondary text-foreground',
-  Topics: 'bg-secondary text-foreground',
-}
-
-function getCategoryColor(category?: string): string {
-  if (!category) return 'bg-muted text-muted-foreground'
-  return CATEGORY_COLORS[category] ?? 'bg-muted text-muted-foreground'
-}
-
 interface TopicCardProps {
   topic: SuggestedTopicBlock
   onTrack: () => void
@@ -74,31 +65,31 @@ interface TopicCardProps {
 
 function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
   return (
-    <div className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-all">
+    <Card size="lg" className="group flex flex-col gap-3 transition-all">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-semibold leading-snug text-foreground">
+        <SectionTitle as="h3" size="sm">
           {topic.title}
-        </h3>
+        </SectionTitle>
         {topic.category && (
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${getCategoryColor(topic.category)}`}
-          >
+          <Badge pill>
             {topic.category}
-          </span>
+          </Badge>
         )}
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
+      <p className="text-sm leading-relaxed text-muted-foreground">
         {topic.description}
       </p>
-      <button
+      <Button
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={onTrack}
         disabled={isRemoving}
-        className="mt-auto flex w-fit items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-auto w-fit"
       >
         {isRemoving ? (
           <>
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner size="sm" />
             Tracking…
           </>
         ) : (
@@ -107,8 +98,8 @@ function TopicCard({ topic, onTrack, isRemoving }: TopicCardProps) {
             <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
           </>
         )}
-      </button>
-    </div>
+      </Button>
+    </Card>
   )
 }
 
@@ -162,7 +153,7 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
           setTopics(parseTopics(result.data))
         }
       } catch {
-        if (!cancelled) setError('No suggested topics yet. Check back once your knowledge graph has more data.')
+        // No file yet means no topics yet: the empty state below says so, in its title and hint (2026-12-08, kit EmptyState).
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -200,20 +191,17 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        <Spinner size="lg" className="text-muted-foreground" />
       </div>
     )
   }
 
   if (error || topics.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-        <div className="rounded-full bg-muted p-3">
-          <Lightbulb className="size-6 text-muted-foreground" />
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {error ?? 'No suggested topics yet. Check back once your knowledge graph has more data.'}
-        </p>
+      <div className="flex h-full items-center justify-center">
+        <EmptyState align="center" icon={<Lightbulb />} title={error || 'No suggested topics yet'}>
+          {!error && 'Check back once your knowledge graph has more data.'}
+        </EmptyState>
       </div>
     )
   }
@@ -221,13 +209,10 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="shrink-0 border-b border-border px-6 py-5">
-        <div className="flex items-center gap-2">
-          <Lightbulb className="size-5 text-primary" />
-          <h2 className="text-base font-semibold text-foreground">Suggested Topics</h2>
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Suggested notes surfaced from your knowledge graph. Track one to start a tracking note.
-        </p>
+        <PageHeader
+          title="Suggested Topics"
+          description="Suggested notes surfaced from your knowledge graph. Track one to start a tracking note."
+        />
       </div>
       <div className="flex-1 overflow-y-auto p-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

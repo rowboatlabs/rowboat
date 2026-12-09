@@ -7,9 +7,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 
 const GOOGLE_CLIENT_ID_SETUP_GUIDE_URL =
   "https://github.com/rowboatlabs/rowboat/blob/main/google-setup.md"
@@ -53,15 +53,15 @@ export function GoogleClientIdModal({
       <DialogContent className="w-[min(28rem,calc(100%-2rem))] max-w-md p-0 gap-0 overflow-hidden rounded-xl">
         <div className="p-6 pb-0">
           <DialogHeader className="space-y-1.5">
-            <DialogTitle className="text-lg font-semibold">Google OAuth Credentials</DialogTitle>
-            <DialogDescription className="text-sm">
+            <DialogTitle className="text-xl font-semibold">Google OAuth Credentials</DialogTitle>
+            <DialogDescription className="text-base">
               {description ?? "Enter the credentials for your Google OAuth app to connect."}
             </DialogDescription>
           </DialogHeader>
         </div>
         <div className="px-6 py-4 space-y-3">
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1.5 block" htmlFor="google-client-id">
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block" htmlFor="google-client-id">
               Client ID
             </label>
             <Input
@@ -75,12 +75,13 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-xs"
+              size="md"
+              className="font-mono"
               autoFocus
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1.5 block" htmlFor="google-client-secret">
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block" htmlFor="google-client-secret">
               Client Secret
             </label>
             <Input
@@ -95,10 +96,11 @@ export function GoogleClientIdModal({
                   handleSubmit()
                 }
               }}
-              className="font-mono text-xs"
+              size="md"
+              className="font-mono"
             />
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Need help?{" "}
             <a
               className="text-primary underline underline-offset-4 hover:text-primary/80"

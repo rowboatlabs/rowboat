@@ -118,6 +118,8 @@ describe('what is said about agents using a connection', () => {
         expect(agentAccessSummary('off')).toBeUndefined()
         expect(agentAccessSummary('read')).toBe('Agents can read it')
         expect(agentAccessSummary('write')).toBe('Agents can read and, with approval, change it')
+        expect(agentAccessSummary('write', false)).toBe('Agents can read and change it without asking')
+        expect(agentAccessSummary('read', false)).toBe('Agents can read it')
     })
 
     it('reads how a call ended: a call that ran and was refused by the app is a failure, not a success', () => {

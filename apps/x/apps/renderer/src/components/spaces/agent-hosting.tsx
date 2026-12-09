@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FileText, Folder, Loader2, Play, RefreshCw, Square } from 'lucide-react'
+import { FileText, Folder, Play, RefreshCw, Square } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Checkbox, Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
 import { ConfirmButton, Empty, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/kit/search-field'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 // Managing a managed agent's VM from its page (2026-10-27, Harbor spec §8
 // Maritime, the management area). The owner has no login on the platform,
@@ -40,17 +43,17 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
     const awake = machine?.status === 'active' || machine?.status === 'running'
     const button = (action: spaces.HostingPowerAction, label: string) => (
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act(action)}>
-            {busy === action ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {busy === action ? <Spinner size="sm" /> : null}
             {label}
         </Button>
     )
     return (
-        <div role="group" aria-label="Machine" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border p-3">
+        <Card role="group" aria-label="Machine" size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
-                <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-emerald-500 ring-emerald-500/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-amber-500 ring-amber-500/15')} />
+                <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-success ring-success/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-warning ring-warning/15')} />
                 <div className="min-w-0">
-                    <p className="text-sm leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
-                    <p className="text-[11px] text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>
+                    <p className="text-base leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
+                    <p className="text-xs text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>
                 </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -58,7 +61,7 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
                 {button('restart', 'Restart')}
                 {button('reload', 'Reload environment')}
             </div>
-        </div>
+        </Card>
     )
 }
 
@@ -103,43 +106,43 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
         }
     }
     return (
-        <div role="group" aria-label="Size" className="flex flex-col gap-2 rounded-lg border border-border p-3">
+        <Card role="group" aria-label="Size" size="sm" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
-                <p className="text-sm font-semibold text-foreground">Size</p>
-                <p className="text-[11px] text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
+                <p className="text-base font-semibold text-foreground">Size</p>
+                <p className="text-xs text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
             </div>
             <div role="radiogroup" aria-label="Memory" className="flex flex-wrap gap-1.5">
                 {size.memOptions.map((o) => (
-                    <button
+                    <RowButton
                         key={o.memMb}
-                        type="button"
                         role="radio"
                         aria-checked={memMb === o.memMb}
+                        selected={memMb === o.memMb}
                         disabled={!size.resizable || busy}
                         onClick={() => setMemMb(o.memMb)}
-                        className={cn('flex min-w-20 flex-col items-start rounded-md border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-60', memMb === o.memMb ? 'border-foreground bg-muted' : 'border-border')}
+                        className="flex w-auto min-w-20 flex-col items-start px-2.5 py-1.5"
                     >
-                        <span className="text-xs font-medium text-foreground">{gb(o.memMb)}</span>
-                        {o.centsPerMonth !== undefined && <span className="text-[11px] text-muted-foreground">{perMonth(o.centsPerMonth)}</span>}
-                    </button>
+                        <span className="text-sm font-medium text-foreground">{gb(o.memMb)}</span>
+                        {o.centsPerMonth !== undefined && <span className="text-xs text-muted-foreground">{perMonth(o.centsPerMonth)}</span>}
+                    </RowButton>
                 ))}
             </div>
-            <label className="flex items-center gap-2 text-xs text-foreground">
+            <label className="flex items-center gap-2 text-sm text-foreground">
                 Disk
-                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" className="h-8 w-20 text-xs" />
+                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" size="md" className="w-20" />
                 <span className="text-muted-foreground">GB{size.maxDiskGb !== undefined ? ` (up to ${size.maxDiskGb})` : ''}</span>
             </label>
             {size.resizable ? (
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
+                    <p className="text-xs text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
                     <Button size="sm" disabled={!changed || !diskOk || busy} onClick={() => void apply()}>
-                        {busy && <Loader2 className="size-3.5 animate-spin" />}
+                        {busy && <Spinner size="sm" />}
                         Apply and restart
                     </Button>
                 </div>
             ) : (
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted-foreground">{size.reason}</p>
+                    <p className="text-xs text-muted-foreground">{size.reason}</p>
                     {size.upgradeUrl && (
                         <Button size="sm" variant="outline" onClick={() => window.open(size.upgradeUrl)}>
                             Upgrade
@@ -147,7 +150,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                     )}
                 </div>
             )}
-        </div>
+        </Card>
     )
 }
 
@@ -206,20 +209,20 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                 note="Variables on the VM. A secret is kept by Maritime and never shown again. A change applies after Reload environment, or a restart."
                 action={
                     <Button size="sm" variant="outline" disabled={reloading} onClick={() => void reload()}>
-                        {reloading && <Loader2 className="size-3.5 animate-spin" />}
+                        {reloading && <Spinner size="sm" />}
                         Reload environment
                     </Button>
                 }
             />
             <FormCard title={replacing ? `Replace ${key}` : 'Add a variable'} onSubmit={() => void save()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" className="h-8 w-40 font-mono text-xs" />
-                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" className="h-8 min-w-0 flex-1 basis-40 font-mono text-xs" autoComplete="off" />
-                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
+                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" size="md" className="w-40 font-mono" />
+                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" size="md" className="min-w-0 flex-1 basis-40 font-mono" autoComplete="off" />
+                    <label className="flex items-center gap-1 text-sm text-muted-foreground">
+                        <Checkbox checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
                     </label>
                     <Button type="submit" size="sm" disabled={!valid || busy}>
-                        {busy && <Loader2 className="size-3.5 animate-spin" />}
+                        {busy && <Spinner size="sm" />}
                         {replacing ? 'Replace variable' : 'Add variable'}
                     </Button>
                 </div>
@@ -227,7 +230,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             {env === null ? (
                 <Empty>Loading…</Empty>
             ) : env.length === 0 ? (
-                <Empty>No environment variables.</Empty>
+                <EmptyState title="No environment variables" />
             ) : (
                 <Rows label="Environment variables">
                     {env.map((v) => (
@@ -308,14 +311,14 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                     void run()
                 }}
             >
-                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" className="h-9 min-w-0 flex-1 font-mono text-xs" spellCheck={false} disabled={running} />
+                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" size="lg" className="min-w-0 flex-1 font-mono" spellCheck={false} disabled={running} />
                 {running ? (
                     <Button type="button" variant="outline" onClick={() => void stop()}>
                         <Square className="size-3" /> Stop
                     </Button>
                 ) : (
                     <Button type="submit" disabled={!command.trim() || busy}>
-                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3" />} Run
+                        {busy ? <Spinner size="sm" /> : <Play className="size-3" />} Run
                     </Button>
                 )}
             </form>
@@ -323,15 +326,16 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2">
                         <Tag tone={running ? 'accent' : execution.exitCode === 0 ? 'muted' : 'warn'}>{running ? 'running' : execution.status === 'cancelled' ? 'stopped' : `exit ${execution.exitCode ?? '?'}`}</Tag>
-                        <p role="status" className="text-[11px] text-muted-foreground">{outcome}</p>
+                        <p role="status" className="text-xs text-muted-foreground">{outcome}</p>
                         {!running && (
                             <RowAction className="ml-auto" onClick={() => setExecution(null)}>
                                 Clear
                             </RowAction>
                         )}
                     </div>
+                    {/* Exception (kit/card): the command's output, a code block. */}
                     {(execution.stdout || execution.stderr) && (
-                        <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-xs whitespace-pre-wrap">
+                        <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-sm whitespace-pre-wrap">
                             {execution.stdout}
                             {execution.stderr && <span className="text-destructive">{execution.stderr}</span>}
                         </pre>
@@ -386,24 +390,25 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             />
             <div role="group" aria-label="Level" className="inline-flex self-start overflow-hidden rounded-md border border-border">
                 {LEVELS.map((l) => (
-                    <button
+                    <Button
                         key={l.label}
-                        type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-pressed={l.level === level}
                         disabled={busy}
                         onClick={() => setLevel(l.level)}
-                        className={cn('h-7 border-l border-border px-2.5 text-xs font-medium first:border-l-0', l.level === level ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
                     >
                         {l.label}
-                    </button>
+                    </Button>
                 ))}
             </div>
             {logs === null ? (
                 <Empty>Loading…</Empty>
             ) : logs.length === 0 ? (
-                <Empty>No log lines.</Empty>
+                <EmptyState title="No log lines" />
             ) : (
-                <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-xs">
+                // Exception (kit/card): the machine's log lines, a code block.
+                <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
                     {logs.map((l) => {
                         const bad = /warn|error/i.test(l.level)
                         return (
@@ -513,7 +518,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     void list(path)
                 }}
             >
-                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" className="h-8 min-w-0 flex-1 font-mono text-xs" spellCheck={false} />
+                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" size="md" className="min-w-0 flex-1 font-mono" spellCheck={false} />
                 <Button type="submit" size="sm" variant="outline" disabled={busy}>Go</Button>
                 {path !== '/' && (
                     <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void list(parent)}>
@@ -524,7 +529,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
             {folder !== null && (
                 <FormCard title={`New folder in ${dir || '/'}`} onSubmit={() => folder.trim() && void act(() => window.ipc.invoke('spaces:makeHostingDir', { orgId, agentId, path: `${dir}/${folder.trim()}` }), 'Could not make the folder')}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" className="h-8 w-56 font-mono text-xs" autoFocus />
+                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" size="md" className="w-56 font-mono" autoFocus />
                         <Button type="submit" size="sm" disabled={!folder.trim() || busy}>Create folder</Button>
                         <Button type="button" size="sm" variant="ghost" onClick={() => setFolder(null)}>Cancel</Button>
                     </div>
@@ -537,11 +542,11 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     {entries.length === 0 && <Row className="text-muted-foreground">Empty.</Row>}
                     {entries.map((e) => (
                         <Row key={e.path} className="font-mono">
-                            <button type="button" disabled={busy} onClick={() => (e.kind === 'dir' ? void list(e.path) : void read(e.path))} className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-foreground">
+                            <RowButton disabled={busy} onClick={() => (e.kind === 'dir' ? void list(e.path) : void read(e.path))} className="flex min-w-0 flex-1 items-center gap-2">
                                 {e.kind === 'dir' ? <Folder className="size-3.5 shrink-0 text-muted-foreground" /> : <FileText className="size-3.5 shrink-0 text-muted-foreground" />}
                                 <span className="truncate">{e.name}{e.kind === 'dir' ? '/' : ''}</span>
                                 {e.size !== undefined && <span className="ml-auto shrink-0 text-muted-foreground">{e.size} B</span>}
-                            </button>
+                            </RowButton>
                             {renaming?.from === e.path ? (
                                 <form
                                     className="flex items-center gap-1"
@@ -550,7 +555,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                         void act(() => window.ipc.invoke('spaces:moveHostingFile', { orgId, agentId, from: renaming.from, to: renaming.to }), 'Could not move it')
                                     }}
                                 >
-                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" className="h-7 w-56 font-mono text-xs" autoFocus />
+                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" size="sm" className="w-56 font-mono" autoFocus />
                                     <Button type="submit" size="xs" disabled={busy}>Move</Button>
                                     <Button type="button" size="xs" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button>
                                 </form>
@@ -571,7 +576,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
             {open && (
                 <div className="overflow-hidden rounded-lg border border-border">
                     <div className="flex items-center gap-2 border-b border-border bg-muted/40 py-1.5 pr-1.5 pl-3">
-                        <span className="min-w-0 truncate font-mono text-xs font-medium text-foreground">{open.path}</span>
+                        <span className="min-w-0 truncate font-mono text-sm font-medium text-foreground">{open.path}</span>
                         {open.truncated && <Tag tone="warn">cut at 1 MB</Tag>}
                         {draft !== open.content && <Tag tone="accent">edited</Tag>}
                         <div className="ml-auto flex gap-1">
@@ -579,7 +584,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                             <Button size="xs" variant="ghost" onClick={() => setOpen(null)}>Close</Button>
                         </div>
                     </div>
-                    <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 rounded-none border-0 font-mono text-xs focus-visible:ring-0" spellCheck={false} />
+                    <Textarea variant="inline" size="sm" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 font-mono" spellCheck={false} />
                 </div>
             )}
         </>
@@ -638,7 +643,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
                 {skills === null ? (
                     <Empty>Loading…</Empty>
                 ) : skills.length === 0 ? (
-                    <Empty>No skills on the VM.</Empty>
+                    <EmptyState title="No skills on the VM" />
                 ) : (
                     <Rows label="Installed skills">
                         {skills.map((s) => (
@@ -654,7 +659,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
             </div>
             <FormCard title="Add from the catalog" onSubmit={() => void search()}>
                 <div className="flex items-center gap-1.5">
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="h-8 min-w-0 flex-1 text-xs" />
+                    <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="flex-1" />
                     <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>Search</Button>
                 </div>
                 {found && (
@@ -722,15 +727,15 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
             <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the space. Times are UTC." />
             <FormCard title="New automation" onSubmit={() => void add()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" className="h-8 w-36 font-mono text-xs" />
-                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" className="h-8 min-w-0 flex-1 basis-48 text-xs" />
+                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" size="md" className="w-36 font-mono" />
+                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" size="md" className="min-w-0 flex-1 basis-48" />
                     <Button type="submit" size="sm" disabled={!schedule.trim() || !prompt.trim() || busy}>Add automation</Button>
                 </div>
             </FormCard>
             {triggers === null ? (
                 <Empty>Loading…</Empty>
             ) : triggers.length === 0 ? (
-                <Empty>No automations yet.</Empty>
+                <EmptyState title="No automations yet." />
             ) : (
                 <Rows label="Automations">
                     {triggers.map((t) => (

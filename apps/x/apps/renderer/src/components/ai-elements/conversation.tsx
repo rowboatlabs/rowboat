@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/kit/button";
+import { EmptyState } from "@/components/kit/page";
 import {
   ChatScrollController,
   type ChatScrollMode,
@@ -215,20 +216,14 @@ export const ConversationEmptyState = ({
     {...props}
   >
     {children ?? (
-      <>
-        {icon && <div className="text-muted-foreground">{icon}</div>}
-        <div className="space-y-1">
-          <h3 className="font-medium text-sm">{title}</h3>
-          {description && (
-            <p className="text-muted-foreground text-sm">{description}</p>
-          )}
-        </div>
-      </>
+      <EmptyState align="center" icon={icon} title={title}>
+        {description}
+      </EmptyState>
     )}
   </div>
 );
 
-export type ConversationScrollButtonProps = ComponentProps<typeof Button>;
+export type ConversationScrollButtonProps = Omit<ComponentProps<typeof IconButton>, "label">;
 
 export const ConversationScrollButton = ({
   className,
@@ -242,21 +237,22 @@ export const ConversationScrollButton = ({
 
   return (
     !isAtBottom && (
-      <Button
+      <IconButton
         className={cn(
-          // Floating circle: raised surface, hairline ring folded into
-          // the shadow, 36px.
-          "absolute bottom-6 left-[50%] z-10 h-9 w-9 translate-x-[-50%] rounded-full border-none bg-[var(--rowboat-raised)] text-[var(--rowboat-ink-secondary)] shadow-[var(--rowboat-shadow-soft)] transition hover:bg-[var(--rowboat-raised)] hover:text-foreground",
+          // Floating circle over the transcript.
+          "absolute bottom-6 left-[50%] z-10 translate-x-[-50%]",
           className
         )}
-        aria-label="Scroll to latest message"
+        label="Scroll to latest message"
         onClick={handleScrollToBottom}
         type="button"
-        variant="ghost"
+        variant="overlay"
+        size="xl"
+        round
         {...props}
       >
         <ArrowDownIcon className="size-4.5" strokeWidth={1.5} />
-      </Button>
+      </IconButton>
     )
   );
 };

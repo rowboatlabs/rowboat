@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Github, Loader2, XCircle } from 'lucide-react'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { NativeSelect } from '@/components/kit/input'
+import { Spinner } from '@/components/kit/page'
 
 // Publish dialog (spec §14): device-flow sign-in → confirmation → step
 // progress (§11.2 step names) → success links / typed error (name_taken gets
@@ -107,38 +112,41 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
     published: 'Published',
   }
 
+  // The kit's Dialog (2026-12-08): Escape and a click outside close it, as Close does at any step.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-2xl border-none bg-popover p-5 shadow-[var(--rowboat-shadow)]">
-        <div className="mb-3 flex items-center gap-2 text-base font-semibold">
-          <Github className="size-5" /> Publish {appName}
-        </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Github className="size-5" /> Publish {appName}
+          </DialogTitle>
+          <DialogDescription className="sr-only">Publish this app to GitHub and the app registry.</DialogDescription>
+        </DialogHeader>
 
-        {error && <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        {error && <Card tone="danger" size="sm" className="text-base text-destructive">
           {error}
-          {error.includes('name_taken') && <div className="mt-1 text-xs">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
-        </div>}
+          {error.includes('name_taken') && <div className="mt-1 text-sm">That name is taken — rename the app in <code>rowboat-app.json</code> and retry.</div>}
+        </Card>}
 
         {phase === 'auth' && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             <p className="text-muted-foreground">Publishing creates a public GitHub repo under your account, uploads the app as a release, and lists it in the Rowboat catalog. A generated MIT LICENSE is added if your app has none.</p>
-            <button type="button" onClick={() => void startSignIn()}
-              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+            <Button type="button" size="lg" onClick={() => void startSignIn()} className="w-full">
               Sign in with GitHub
-            </button>
+            </Button>
           </div>
         )}
 
         {phase === 'device' && (
-          <div className="space-y-3 text-center text-sm">
+          <div className="space-y-3 text-center text-base">
             <p className="text-muted-foreground">Enter this code on the GitHub page that just opened:</p>
-            <div className="select-all rounded-lg border border-border bg-muted/40 py-3 font-mono text-2xl font-bold tracking-widest">{userCode}</div>
-            <p className="flex items-center justify-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Waiting for authorization…</p>
+            <Card variant="soft" size="none" className="select-all py-3 font-mono text-3xl font-bold tracking-widest">{userCode}</Card>
+            <p className="flex items-center justify-center gap-2 text-muted-foreground"><Spinner size="md" /> Waiting for authorization…</p>
           </div>
         )}
 
         {phase === 'confirm' && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             <p className="text-muted-foreground">
               Signed in as <span className="font-medium text-foreground">@{login}</span>.{' '}
               {published
@@ -148,39 +156,37 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
             {published && (
               <label className="flex items-center gap-2 text-muted-foreground">
                 Version bump
-                <select value={increment} onChange={(e) => setIncrement(e.target.value as Increment)}
-                  className="rounded-md border border-border bg-background px-2 py-1 text-sm">
+                <NativeSelect size="md" value={increment} onChange={(e) => setIncrement(e.target.value as Increment)}>
                   <option value="patch">patch</option>
                   <option value="minor">minor</option>
                   <option value="major">major</option>
-                </select>
+                </NativeSelect>
               </label>
             )}
-            <button type="button" onClick={() => void publish()}
-              className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+            <Button type="button" size="lg" onClick={() => void publish()} className="w-full">
               {published ? 'Publish update' : 'Publish'}
-            </button>
+            </Button>
           </div>
         )}
 
         {published && (phase === 'publishing' || phase === 'done' || phase === 'error') && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-base">
             {phase === 'publishing' && (
               <p className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Publishing update…
+                <Spinner size="md" /> Publishing update…
               </p>
             )}
             {phase === 'done' && result && (
               <div className="space-y-1">
-                <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-[var(--rowboat-success)]" /> Published v{result.version}</p>
-                <div className="text-xs">Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
+                <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-success" /> Published v{result.version}</p>
+                <div className="text-sm">Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
               </div>
             )}
           </div>
         )}
 
         {!published && (phase === 'publishing' || phase === 'done' || phase === 'error') && (
-          <div className="space-y-1.5 text-sm">
+          <div className="space-y-1.5 text-base">
             {Object.entries(STEP_LABELS).map(([key, label]) => {
               const doneStep = steps.includes(key) || phase === 'done'
               const active = phase === 'publishing' && !doneStep && steps[steps.length - 1] !== key
@@ -188,33 +194,32 @@ export function PublishDialog({ folder, appName, published, onClose, onPublished
               return (
                 <div key={key} className="flex items-center gap-2">
                   {doneStep
-                    ? <CheckCircle2 className="size-4 text-[var(--rowboat-success)]" />
+                    ? <CheckCircle2 className="size-4 text-success" />
                     : phase === 'error'
                       ? <XCircle className="size-4 text-muted-foreground/40" />
-                      : <Loader2 className={`size-4 ${active ? 'text-muted-foreground/40' : 'animate-spin text-muted-foreground'}`} />}
+                      : active ? <Loader2 className="size-4 text-muted-foreground/40" /> : <Spinner size="md" className="text-muted-foreground" />}
                   <span className={doneStep ? '' : 'text-muted-foreground'}>{label}</span>
                 </div>
               )
             })}
             {phase === 'done' && result && (
-              <div className="mt-3 space-y-1 text-xs">
+              <div className="mt-3 space-y-1 text-sm">
                 <div>Repo: <a className="text-primary underline" href={result.repoUrl} target="_blank" rel="noreferrer">{result.repoUrl}</a></div>
                 <div>Release: <a className="text-primary underline" href={result.releaseUrl} target="_blank" rel="noreferrer">{result.releaseUrl}</a></div>
                 {result.status === 'pending' && result.prUrl && (
-                  <div className="text-amber-600 dark:text-amber-400">Registry validation still pending — track it at <a className="underline" href={result.prUrl} target="_blank" rel="noreferrer">the PR</a>.</div>
+                  <div className="text-warning">Registry validation still pending — track it at <a className="underline" href={result.prUrl} target="_blank" rel="noreferrer">the PR</a>.</div>
                 )}
               </div>
             )}
           </div>
         )}
 
-        <div className="mt-4 flex justify-end">
-          <button type="button" onClick={onClose}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-accent">
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
             {phase === 'done' ? 'Done' : 'Close'}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

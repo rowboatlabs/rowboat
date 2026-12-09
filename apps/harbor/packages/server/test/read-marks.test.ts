@@ -144,14 +144,14 @@ describe('read marks', () => {
     ]);
 
     const off = await arjun.post(`/v1/spaces/${main}/threads/${r4.id}/follow`, { following: false });
-    expect(off.body).toEqual({ following: false, readOffset: arjunReply.offset });
+    expect(off.body).toEqual({ following: false, state: 'followed', readOffset: arjunReply.offset });
     expect((await unreadOf(arjun))!.threads).toEqual([]);
     // Ramnique's unfollowed mark advances like any other, and still badges nothing.
     expect((await ramnique.post(`/v1/spaces/${main}/read`, { threadRootId: r4.id, offset: h1.offset })).body).toEqual({ readOffset: h1.offset });
     expect((await unreadOf(ramnique))!.threads).toEqual([]);
 
     const on = await arjun.post(`/v1/spaces/${main}/threads/${r4.id}/follow`, { following: true });
-    expect(on.body).toEqual({ following: true, readOffset: arjunReply.offset });
+    expect(on.body).toEqual({ following: true, state: 'notify', readOffset: arjunReply.offset });
     expect((await unreadOf(arjun))!.threads).toMatchObject([{ rootMessageId: r4.id, unreadReplies: 1 }]);
   });
 
@@ -201,5 +201,42 @@ describe('read marks', () => {
     expect((await arjun.post('/v1/invites/accept', { token: invite.body.token })).status).toBe(200);
     expect((await arjun.get(`/v1/spaces/${main}/stream`)).body.readOffset).toBe(0);
     expect((await arjun.get(`/v1/spaces/${main}/threads/${r4.id}`)).body).toMatchObject({ following: false, readOffset: null });
+  });
+
+  // The snapshot is built across all of a member's spaces at once (2026-12-07):
+  // each space's counts and threads must stay with that space, in the order
+  // the member's spaces list, a space with nothing unread included.
+  it('the snapshot keeps each space its own counts and threads', async () => {
+    const a = (await harsh.post('/v1/spaces', { name: 'Batch A' })).body.space.id as string;
+    const b = (await harsh.post('/v1/spaces', { name: 'Batch B' })).body.space.id as string;
+    const quiet = (await harsh.post('/v1/spaces', { name: 'Batch quiet' })).body.space.id as string;
+    for (const spaceId of [a, b, quiet]) {
+      const invite = await harsh.post('/v1/invites', { spaceId });
+      expect((await ramnique.post('/v1/invites/accept', { token: invite.body.token })).status).toBe(200);
+    }
+    const say = async (spaceId: string, body: string, threadRoot?: string): Promise<Message> =>
+      (await (body.startsWith('me:') ? ramnique : harsh).post(`/v1/spaces/${spaceId}/messages`, {
+        body: body.replace(/^me:/, ''),
+        actingMode: 'direct',
+        ...(threadRoot ? { threadRoot } : {}),
+      })).body.message;
+    const ta = await say(a, 'thread in A');
+    await say(a, 'me:following', ta.id);
+    await say(a, 'reply one', ta.id);
+    await say(a, 'reply two [@Ramnique](#member:ramnique)', ta.id);
+    await say(a, 'root in A [@Ramnique](#member:ramnique)');
+    const tb = await say(b, 'thread in B');
+    await say(b, 'me:following', tb.id);
+    await say(b, 'reply in B', tb.id);
+
+    const spaces = (await ramnique.get('/v1/unread')).body.spaces as Array<{ spaceId: string; unreadRoots: number; unreadMentions: number; threads: Array<{ rootMessageId: string; unreadReplies: number; unreadMentions: number }> }>;
+    const ids = spaces.map((s) => s.spaceId);
+    expect(ids.indexOf(a)).toBeLessThan(ids.indexOf(b));
+    expect(ids.indexOf(b)).toBeLessThan(ids.indexOf(quiet));
+    const of = (id: string) => spaces.find((s) => s.spaceId === id)!;
+    expect(of(a)).toMatchObject({ unreadRoots: 2, unreadMentions: 2, threads: [{ rootMessageId: ta.id, unreadReplies: 2, unreadMentions: 1 }] });
+    expect(of(b)).toMatchObject({ unreadRoots: 1, unreadMentions: 0, threads: [{ rootMessageId: tb.id, unreadReplies: 1, unreadMentions: 0 }] });
+    expect(of(quiet)).toMatchObject({ readOffset: 0, unreadRoots: 0, unreadMentions: 0, threads: [] });
+    expect(Object.keys(of(a).threads[0]!)).not.toContain('spaceId');
   });
 });

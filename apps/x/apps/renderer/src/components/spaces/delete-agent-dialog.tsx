@@ -3,8 +3,8 @@ import type { spaces } from '@x/shared'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/alert-dialog'
+import { Input } from '@/components/kit/input'
 import { refreshOrgRoster } from '@/hooks/use-space-members'
 import { LOCAL_CONNECTION } from '@/lib/agent-kinds'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'

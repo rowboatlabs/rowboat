@@ -1,16 +1,17 @@
-// Deterministic accent/pattern assignment shared by the "My apps" grid and
-// the catalog grid, so both render the same card visual language.
+// Deterministic hue/pattern assignment shared by the "My apps" grid and
+// the catalog grid, so both render the same card visual language. The hues
+// are the theme's eight identity roles, taken in turn (2026-12-07, theme
+// migration), so the cards follow styles/theme.css.
 
-export type CardTheme = { accent: string; glow: string }
+export type CardTheme = { hue: string; hueInk: string; glow: string }
 
-const THEMES: CardTheme[] = [
-  { accent: '#FF4D8D', glow: 'rgba(255,77,141,0.45)' }, // Pink
-  { accent: '#EF4444', glow: 'rgba(239,68,68,0.45)' }, // Red
-  { accent: '#22C55E', glow: 'rgba(34,197,94,0.40)' }, // Emerald
-  { accent: '#F59E0B', glow: 'rgba(245,158,11,0.42)' }, // Amber
-  { accent: '#14B8A6', glow: 'rgba(20,184,166,0.40)' }, // Teal
-  { accent: '#EC4899', glow: 'rgba(236,72,153,0.42)' }, // Rose
-]
+// Ordered so the first five keep roughly the hues the grid had before.
+const HUES = [6, 2, 7, 4, 3, 8, 1, 5]
+const THEMES: CardTheme[] = HUES.map((n) => ({
+  hue: `var(--identity-${n})`,
+  hueInk: `var(--identity-${n}-ink)`,
+  glow: `color-mix(in srgb, var(--identity-${n}) 42%, transparent)`,
+}))
 const PATTERNS = ['dots', 'grid', 'diagonal', 'radial', 'waves', 'mesh', 'cross', 'rings', 'zigzag', 'plus', 'checker', 'beams']
 
 function hash(s: string): number {

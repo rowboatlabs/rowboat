@@ -8,7 +8,8 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+} from "@/components/kit/context-menu"
+import { Pressable } from "@/components/kit/button"
 
 export type ChatTab = {
   id: string
@@ -83,12 +84,13 @@ export function TabBar<T>({
             )}
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <button
+                {/* Exception (kit/button): a tab in the chat tab strip, whose raised active tab and its underline are one design in App.css (.rowboat-tab). */}
+                <Pressable
                   type="button"
                   onClick={() => onSwitchTab(tabId)}
                   data-busy={busy || undefined}
                   className={cn(
-                    'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-xs transition-colors',
+                    'rowboat-tab titlebar-no-drag group/tab relative flex items-center gap-1.5 px-3 self-stretch text-sm transition-colors',
                     layout === 'scroll' ? 'min-w-[140px] max-w-[240px]' : 'min-w-0 max-w-[220px]',
                     isActive
                       ? 'bg-background text-foreground'
@@ -100,7 +102,7 @@ export function TabBar<T>({
                   {(allowSingleTabClose || tabs.length > 1) && (
                     <span
                       role="button"
-                      className="shrink-0 flex items-center justify-center rounded-sm p-0.5 opacity-0 group-hover/tab:opacity-60 hover:opacity-100! hover:bg-foreground/10 transition-all"
+                      className="shrink-0 flex items-center justify-center rounded-sm p-0.5 opacity-0 group-hover/tab:opacity-60 hover:opacity-100! hover:bg-accent transition-all"
                       onClick={(e) => {
                         e.stopPropagation()
                         onCloseTab(tabId)
@@ -110,7 +112,7 @@ export function TabBar<T>({
                       <X className="size-3" />
                     </span>
                   )}
-                </button>
+                </Pressable>
               </ContextMenuTrigger>
               <ContextMenuContent>
                 <ContextMenuItem

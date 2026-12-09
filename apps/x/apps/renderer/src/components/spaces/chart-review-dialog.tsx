@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Loader2, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
+import { Textarea } from '@/components/kit/textarea'
 import { useSpaceRosters } from '@/hooks/use-space-members'
 import { applyChart } from '@/lib/spaces-chart'
 import { changedIn, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The last look before a draft is sent (2026-12-01, "pods, org charts and
 // tasks"): what the batch will do, in plain words, worked out from the chart
@@ -127,60 +129,64 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
                     {problems.length > 0 && (
-                        <section aria-label="Problems" className="mb-4 rounded-lg border border-[color-mix(in_srgb,var(--stream-alert)_35%,transparent)] bg-[color-mix(in_srgb,var(--stream-alert)_6%,transparent)] px-3.5 py-3">
-                            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</h3>
-                            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-[13px]">
-                                {problems.map((problem, at) => (
-                                    <li key={at}>
-                                        {problem.text}
-                                        {/* A channel that is open is one click away: joining it is the fix. */}
-                                        {problem.join && (
-                                            <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
-                                                {joining === problem.join.spaceId && <Loader2 className="size-3 animate-spin" />}Join #{problem.join.name}
-                                            </Button>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                            <p className="mt-2 text-xs text-muted-foreground">Harbor refuses this as it stands. You can still send it and read its answer.</p>
-                        </section>
+                        <Card asChild tone="danger" size="sm">
+                            <section aria-label="Problems" className="mb-4">
+                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-[var(--stream-alert)]" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</SectionTitle>
+                                <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm">
+                                    {problems.map((problem, at) => (
+                                        <li key={at}>
+                                            {problem.text}
+                                            {/* A channel that is open is one click away: joining it is the fix. */}
+                                            {problem.join && (
+                                                <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
+                                                    {joining === problem.join.spaceId && <Spinner size="xs" />}Join #{problem.join.name}
+                                                </Button>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                                <p className="mt-2 text-sm text-muted-foreground">Harbor refuses this as it stands. You can still send it and read its answer.</p>
+                            </section>
+                        </Card>
                     )}
-                    {sections.length === 0 && <p className="text-sm text-muted-foreground">This draft changes nothing yet.</p>}
+                    {sections.length === 0 && <p className="text-base text-muted-foreground">This draft changes nothing yet.</p>}
                     {sections.map((section) => (
                         <section key={section.title} aria-label={section.title} className="mb-4 last:mb-0">
-                            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{section.title}</h3>
-                            <ul className="mt-1.5 flex flex-col gap-1 text-[13.5px] leading-snug">{section.lines.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
+                            <SectionTitle as="h3" size="label">{section.title}</SectionTitle>
+                            <ul className="mt-1.5 flex flex-col gap-1 text-sm leading-snug">{section.lines.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
                         </section>
                     ))}
 
                     {!canApply && (
-                        <section aria-label="Propose" className="mt-5 rounded-lg border border-border bg-muted/40 px-3.5 py-3">
-                            <h3 className="text-[13px] font-semibold">You can propose this, not apply it</h3>
-                            <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-muted-foreground">{blockers.map((why) => <li key={why}>{why}</li>)}</ul>
-                            <div className="mt-3 flex flex-col gap-2.5">
-                                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                                    Post the proposal in
-                                    <Select value={spaceId} onValueChange={setSpaceId}>
-                                        <SelectTrigger aria-label="Post the proposal in" className="h-9 w-full text-sm font-normal text-foreground"><SelectValue placeholder="Pick a space" /></SelectTrigger>
-                                        <SelectContent>{shareable.map((space) => <SelectItem key={space.id} value={space.id}>#{space.name}</SelectItem>)}</SelectContent>
-                                    </Select>
-                                </label>
-                                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                                    A note for whoever applies it
-                                    <Textarea aria-label="A note for whoever applies it" value={note} maxLength={2000} rows={2} placeholder="Why this change" className="text-sm font-normal text-foreground" onChange={(event) => setNote(event.target.value)} />
-                                </label>
-                            </div>
-                        </section>
+                        <Card asChild variant="soft" size="sm">
+                            <section aria-label="Propose" className="mt-5">
+                                <SectionTitle as="h3" size="sm">You can propose this, not apply it</SectionTitle>
+                                <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">{blockers.map((why) => <li key={why}>{why}</li>)}</ul>
+                                <div className="mt-3 flex flex-col gap-2.5">
+                                    <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
+                                        Post the proposal in
+                                        <Select value={spaceId} onValueChange={setSpaceId}>
+                                            <SelectTrigger aria-label="Post the proposal in" size="lg" className="w-full"><SelectValue placeholder="Pick a space" /></SelectTrigger>
+                                            <SelectContent>{shareable.map((space) => <SelectItem key={space.id} value={space.id}>#{space.name}</SelectItem>)}</SelectContent>
+                                        </Select>
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
+                                        A note for whoever applies it
+                                        <Textarea aria-label="A note for whoever applies it" value={note} maxLength={2000} rows={2} placeholder="Why this change" onChange={(event) => setNote(event.target.value)} />
+                                    </label>
+                                </div>
+                            </section>
+                        </Card>
                     )}
                 </div>
 
                 <div className="shrink-0 border-t border-border px-6 py-4">
-                    {refused && <p role="alert" className="mb-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive [overflow-wrap:anywhere]">{refused}<span className="mt-0.5 block text-xs text-muted-foreground">Nothing was changed. Your draft is as you left it.</span></p>}
+                    {refused && <Card asChild tone="danger" size="sm"><p role="alert" className="mb-3 text-sm text-destructive [overflow-wrap:anywhere]">{refused}<span className="mt-0.5 block text-sm text-muted-foreground">Nothing was changed. Your draft is as you left it.</span></p></Card>}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Back to the draft</Button>
                         {canApply
-                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Apply</Button>
-                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Loader2 className="size-3.5 animate-spin" />}Propose</Button>}
+                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Spinner size="sm" />}Apply</Button>
+                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Spinner size="sm" />}Propose</Button>}
                     </DialogFooter>
                 </div>
             </DialogContent>

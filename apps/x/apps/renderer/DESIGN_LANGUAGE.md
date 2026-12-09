@@ -1,89 +1,186 @@
 # Rowboat Design Language
 
-Rowboat's visual language, specified so it can be applied directly to the existing token
-system (`src/App.css`, Tailwind v4 + shadcn variables). The live styleguide artifact
-renders every token and component in this file.
+Rowboat's visual language: what each surface, ink and hue is for, and the measurements
+and components built from them. The values themselves live in one file, the theme
+(`src/styles/theme.css`); this document never repeats them.
 
-The language in one paragraph: **a quiet, macOS-native surface.** Pure white
-canvas, one warm-less gray rail, near-black ink, generous whitespace, soft 8–24px radii,
-hairline borders instead of shadows (shadows are reserved for floating things), the system
-font everywhere, and exactly one accent — blue — used only for links, focus, and toggles.
-Black is the primary action color, not blue. Density comes from restraint, not compression.
+The language in one paragraph: **a quiet, macOS-native surface.** A warm grey ground
+for the window, white paper where things are read, near-black ink, generous whitespace,
+soft 8–24px radii, hairline borders instead of shadows (shadows are reserved for floating
+things), the system font everywhere, and exactly one accent — blue — used only for links,
+focus, and toggles. Black is the primary action color, not blue. Density comes from
+restraint, not compression.
 
 ---
 
-## 1. Color
+## 1. The theme
 
-All values light theme first, dark theme after the slash. Dark follows the same logic: rail darker than canvas, raised
-surfaces lighter than canvas, ink ramp compressed.
+Every colour, font, size, corner and shadow the renderer draws comes from
+`src/styles/theme.css` (2026-12-07, "consistent-ui" in rowboat). A component names a **role** — `bg-muted`, `text-success`,
+`var(--ground)` — and never a value, so changing the look is an edit to that one file.
+`src/theme.test.ts` fails on a hex value, a colour function, a Tailwind palette class
+(`bg-red-500`, `text-neutral-400`, `bg-white`), a named colour, a faint fill mixed from
+the ink (`bg-foreground/5`), a font stack or a font size written anywhere else, and
+names the file and line.
 
-### 1.1 Backgrounds & surfaces
+### 1.1 How it is built
 
-| Token | Light | Dark | Used for |
-|---|---|---|---|
-| `bg/canvas` | `#FFFFFF` | `#212121` | Main content: chat surface, settings content, right panel |
-| `bg/sidebar` | `#F4F4F4` | `#171717` | App sidebar, settings nav rail |
-| `bg/raised` | `#FFFFFF` | `#2A2A2A` | Popovers, menus, composer, dialogs, settings group cards. Same as canvas in light — separation comes from hairline + shadow; in dark it lifts one step lighter |
-| `bg/inset` | `#EBEBEB` | `#303030` | Recessed fields: search inputs, segmented-control track |
-| `bg/code` | `#F1F1F1` | `#2E2E2E` | Inline code chips, path fragments |
-| `bg/hover` | `rgba(0,0,0,.05)` | `rgba(255,255,255,.06)` | Hover wash on rows, icon buttons, list items |
-| `bg/selected` | `rgba(0,0,0,.06)` | `rgba(255,255,255,.09)` | Selected nav row pill, active segmented chip |
-| `bg/bubble` | `#0D0D0D` | `#303030` | User message bubble (ink-inverse text) |
+It is the standard Tailwind v4 and shadcn setup in one file (2026-12-07, "standardise
+setup" in rowboat): the renderer's only `@import "tailwindcss"` (`App.css` imports the
+theme first), and the CSS file `components.json` names, so `npx shadcn add` writes a new
+component's colours into it. Top to bottom:
 
-Layering rule: canvas is the floor. The sidebar sits *beside* it (not on it), one step
-darker. Anything that floats (popover, composer, scroll-to-bottom button) is `bg/raised`
-with a hairline ring and a soft shadow. Anything recessed (inputs) is `bg/inset` with no
-border. Never stack cards on cards.
+0. **Tailwind.** The import; `dark:` keyed to the app's `.dark` class, not the OS, so the
+   app can be light on a dark Mac; and Tailwind's default palette removed
+   (`--color-*: initial`), so `bg-red-500` builds nothing.
+1. **The palette.** The literal values, one block per appearance: light (`:root`) and
+   dark (`.dark`), exactly as shadcn's CLI finds them. Only here may a value be written.
+   Some entries are steps of others (the fills are mixes of ground into paper), so moving
+   one value moves its family.
+2. **Shared roles.** The names the rest of the app uses — shadcn's (`--card`, `--primary`,
+   `--sidebar`, …) and ours — written in terms of the palette. Declared on `.dark` as well
+   as `:root`, so a subtree can be forced dark (below).
+3. **Tailwind's names.** The type, corner and shadow scales, and each role as a utility
+   (`bg-ground`, `text-ink-secondary`, `border-input`), with opacity modifiers for washes
+   of a hue (`bg-destructive/10`). Streamdown's own markup names a few palette steps
+   (`bg-red-50`, `bg-black/10`); the theme defines just those, as steps of roles.
+4. **Base styles.** The page's background and ink, borders, scrollbars.
 
-### 1.2 Ink
+### 1.2 The roles
 
-| Token | Light | Dark | Used for |
-|---|---|---|---|
-| `ink/primary` | `#0D0D0D` | `#ECECEC` | Body text, row labels, titles |
-| `ink/secondary` | `#5D5D5D` | `#A6A6A6` | Default icon color, "Worked for 43s", active meta |
-| `ink/tertiary` | `#8F8F8F` | `#8A8A8A` | Placeholders, descriptions, section labels ("Projects", "Recents"), timestamps, shortcut hints |
-| `ink/faint` | `#B4B4B4` | `#666666` | Disabled rows ("Commit or push"), disabled text |
-| `ink/inverse` | `#FFFFFF` | `#0D0D0D` | Text on bubble / primary button |
+**Surfaces** — the layers, back to front.
 
-### 1.3 Accent & semantic
+| Role | Used for |
+|---|---|
+| `ground` | The window: rails, the title bar, panels. The sidebar's `sidebar` is this |
+| `ground-soft` | A second rail beside the first (a space's topics, the browser's tabs) |
+| `background` | Paper: where things are read — the chat, a document, the Spaces sheet |
+| `raised` (`card`, `popover`) | What floats: menus, popovers, dialogs, settings cards |
 
-| Token | Light | Dark | Used for |
-|---|---|---|---|
-| `accent/blue` | `#3478F6` | `#5B94FF` | Links, file links, toggles-on, focus ring, "Learn more". **Never buttons** — primary actions are black |
-| `semantic/success` | `#1EA446` | `#3DCB70` | Diff `+N`, success states |
-| `semantic/danger` | `#E5484D` | `#F2555A` | Diff `-N`, destructive actions, attention dots |
-| `semantic/git` | `#8B5CF6` | `#A78BFA` | Branch/agent activity glyphs beside chat rows |
+**Fills** — on paper, steps toward the ground, so they share its warmth.
 
-### 1.4 Borders
+| Role | Used for |
+|---|---|
+| `muted` (`secondary`) | Recessed things: fields, search boxes, the segmented-control track, code chips, a thread's band, secondary buttons |
+| `fill-soft` | A faint fill at rest: the composer before you type |
+| `chip` | The selected option on a `muted` track: a segmented control, a pill filter |
+| `accent` | Hover wash on rows, icon buttons, list items |
+| `selected` (`sidebar-accent`) | Selected row, active chip, pressed state |
+| `scrim` | Dims what's under a modal or a sheet |
+| `scrim-strong` | Behind a photo or a video in a lightbox, which wants the dark |
+| `flash` | The row a jump or a link lands on, for a moment |
+| `content-paper` | Someone else's page shown as it was made (an email's HTML): white in both appearances |
 
-| Token | Light | Dark | Used for |
-|---|---|---|---|
-| `border/hairline` | `rgba(0,0,0,.07)` | `rgba(255,255,255,.08)` | Card outlines, dividers, popover rings, "Worked for" rule |
-| `border/control` | `rgba(0,0,0,.12)` | `rgba(255,255,255,.14)` | Outline buttons, dropdown triggers |
-| `ring/focus` | `#3478F6` @ 3px 25% halo | `#5B94FF` same | Keyboard focus only |
+Hover and selection are translucent ink, so they work on any surface; fills are opaque,
+so a sticky band hides what scrolls under it. Don't invent a grey from the ink
+(`bg-foreground/5`, `color-mix(… var(--foreground) 5% …)`) for a fill: that grey is
+neutral, and on a warm theme it reads cool beside everything else. It is how the Spaces
+header came to mismatch its rail.
+
+**Ink**, strongest first: `foreground` (body text, titles), `ink-secondary` (icons,
+secondary text), `muted-foreground` (placeholders, timestamps, section labels, shortcut
+hints), `ink-faint` (disabled), `primary-foreground` (on a `primary` button). On a solid
+hue fill — a red badge, a coloured avatar — text is `on-color`; on `warning`, whose dark
+value is a light amber, it is `warning-foreground`.
+
+Tertiary ink is small text, so it holds 4.5:1 where it is read: on paper, ground and
+`muted` in the light, on paper and `raised` in the dark. Hover and selected stay a visible
+step apart (2026-12-07, "theme contrast" in rowboat).
+
+**Lines**: `border` (hairlines: card outlines, dividers, popover rings), `input` (control
+borders: outline buttons, dropdown triggers), `ring` (keyboard focus only).
+
+**Hues** — each has one job, and its own light and dark value, so a component never
+writes a `dark:` variant for colour.
+
+| Role | Job |
+|---|---|
+| `link` | Links, file links, toggles-on, focus. **Never buttons** — primary actions are black (`primary`) |
+| `success` | Done, online, added (`+N`) |
+| `destructive` | Errors, removals (`-N`), destructive actions, attention dots |
+| `warning` | Needs attention, needs you |
+| `progress` | An agent or a run at work |
+| `voice` | Live voice: listening, speaking |
+| `pointer` | The assistant's laser pointer drawn over your screen |
+| `identity-1` … `identity-8` | One hue per person or agent, picked by a hash of their id (`avatarIndex`, `lib/spaces-presentation.ts`): avatars, the huddle orb, agent faces. Deep enough for white initials at 4.5:1. As text (a name, a speaker), `identity-N-ink`, which lightens toward the ink in the dark |
+| `chart-1` … `chart-5`, `--graph-*` | Data: chart series, the space graph's kinds of node |
+| `--stream-*` | Spaces' own dialect (§6, Spaces) |
+
+**Elevation** is Tailwind's `shadow-*` names, set in the theme per appearance (§4). A
+shadow of its own shape mixes `--shadow-color`, which stays black in the dark (the ink
+does not). **Bubble**: `--bubble` / `--bubble-foreground`, the user's chat
+message.
+
+### 1.3 Using it
+
+- **Name the role by what the thing is, not by the value you want.** An error message is
+  `text-destructive`, a search field is `bg-muted`, a hover is `hover:bg-accent`.
+- **Always-dark things** (a call's stage, a lightbox over a photo, an overlay on the
+  screen) put `dark` in their root's className. Every role inside then resolves to the
+  dark palette; nothing hand-picks a dark grey. Nothing is forced light: a page that is
+  white in either appearance (a slide, an HTML preview, a QR code) is `bg-content-paper`.
+- **Dark-only styles** use `dark:`, which follows the app's theme, not the OS.
+- **APIs that need a resolved colour** (a canvas, xterm) read the role at runtime:
+  `getComputedStyle(el).getPropertyValue('--role')`. CodeMirror themes and inline styles
+  take `var(--role)` directly.
+- **Not the app's colours** — a third-party logo, a user's document (slides, a
+  spreadsheet's cells), artwork — stay literal. Their file is listed with its reason in
+  `EXEMPT` in `src/theme.test.ts`; a file goes there only if all its remaining colours are
+  of that kind.
+- **No role fits?** Add one to the theme — a palette entry for each appearance, a shared
+  role if it is an alias, a Tailwind line — and a row here. Don't define a local
+  variable with a value in a component's stylesheet.
+
+### 1.4 Changing the look
+
+- **A colour** — edit its palette entry in both appearance blocks. Everything that names
+  the role follows, including the fills and shadcn names built from it.
+- **The warmth of the greys** — `--ground` sets it: the rails take it directly and the
+  fills are mixes of it into paper.
+- **A new appearance** (a high-contrast or a branded theme) — a new block with every
+  palette entry, under a class beside `.dark`, and that class added to the shared-roles
+  selector. Nothing outside the file changes.
+- **A shadcn component** — `npx shadcn add <name>` from `apps/x/apps/renderer`. Colours
+  it brings land in the palette blocks and `@theme inline`; existing values are kept.
+  A name the shared roles already map (such as `--sidebar`) lands as a dead copy, and
+  the test names it so you delete it.
+- **Windows the desktop paints before their page loads** (`apps/main/src/main.ts`,
+  `huddle-window.ts`, `meeting-popup.ts`) can't read CSS; their `backgroundColor` mirrors
+  `--background` by hand.
+- **The phone** has its own theme file, `apps/mobile/src/theme/colors.ts` (React Native
+  can't read CSS); keep its names and values in step with this one.
 
 ---
 
 ## 2. Typography
 
-**The system font is the identity.** Do not load a webfont for UI.
+**The system font is the identity** (SF Pro on macOS). Do not load a webfont for UI.
+The stacks are the theme's: `--font-ui` and `--font-code` (`font-sans` and `font-mono` in
+Tailwind). Nothing else writes a `font-family`, except a document that carries its own
+fonts (slides).
 
-```css
---font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
-           Inter, ui-sans-serif, system-ui, sans-serif;
---font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-```
+**Sizes are one scale, in the theme** (2026-12-07, "fonts" in rowboat). Tailwind's own size
+names are redefined in `src/styles/theme.css`, each to one size and the line height it is
+set on, so `text-sm` means the same thing everywhere and a change to it is one line. CSS
+names a step with `var(--text-sm)`. The test fails on any other size written in px, rem or
+pt; a size relative to its parent (`0.85em`) is free.
 
-| Role | Size/Line | Weight | Tracking | Used for |
-|---|---|---|---|---|
-| Display | 28/34 | 600 | -0.015em | Settings page title ("General") |
-| Title | 20/26 | 600 | -0.01em | Dialog titles |
-| Headline | 15/20 | 600 | 0 | Section subheads ("Permissions"), popover headers ("Environment") |
-| Body | 16/26 | 400 | 0 | Chat prose. 1.6 line-height is load-bearing — it's what makes answers feel calm |
-| UI | 14/20 | 400 (500 emphasized) | 0 | Sidebar rows, buttons, settings row titles, top-bar title |
-| Small | 13/18 | 400 | 0 | Descriptions, timestamps, section labels, keyboard shortcuts |
-| Mono | 13/20 | 400 | 0 | Inline code chips |
-| Mono small | 12/16 | 400 | 0 | Paths in settings rows |
+`text-base` is the main text, and the other steps sit around it:
+
+| Step | Used for |
+|---|---|
+| `text-2xs` | Unread counts, keycaps, the initials in a small avatar |
+| `text-xs` | Small print: timestamps, section labels, metadata, helper lines under a field |
+| `text-sm` | App chrome: rows, menus, buttons, lists. The most common step |
+| `text-base` | The main text: messages, chat, inputs, dialogs |
+| `text-lg` | Long-form reading: a note, a document; a section's title (`SectionTitle`) |
+| `text-xl`, `text-2xl` | Dialog and section titles |
+| `text-3xl` | Page titles (`PageHeader`) |
+| `text-4xl` and up | Big numbers, a huddle's title, a call's avatar |
+
+`2xs` is ours, below Tailwind's smallest. Small print stays a step below the rows it
+describes, so the hierarchy reads. Weights are Tailwind's (`font-medium`,
+`font-semibold`); there is no step between them.
 
 Numerals: `font-variant-numeric: tabular-nums` on diff badges, shortcuts, and any column
 of digits. Section labels are **not** uppercased — sentence case at tertiary ink instead
@@ -97,15 +194,25 @@ Base-4 spacing scale: `2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64`.
 
 ### Radii
 
-| Token | Value | Used for |
-|---|---|---|
-| `r/xs` | 6px | Inline code chips, filetype badges |
-| `r/sm` | 8px | Buttons, nav row selection pill, popover rows |
-| `r/md` | 10px | Inputs, dropdown triggers, secondary chips |
-| `r/lg` | 14px | Settings group cards |
-| `r/xl` | 18px | Popovers, menus |
-| `r/2xl` | 24px | Composer, user bubble |
-| `r/full` | 999px | Send button, avatar, toggle, drag handle, scroll-to-bottom |
+Corners are Tailwind's `rounded-*` names, set in the theme (2026-12-07, "corners and
+shadows" in rowboat): every step a fixed offset from one base, `--radius`, so changing it
+makes the whole app rounder or squarer. CSS names a step with `var(--radius-md)`. The
+test fails on a radius written in px or rem, and on plain `rounded`, which is Tailwind's
+own fixed value: name `rounded-xs`.
+
+| Step | Used for |
+|---|---|
+| `rounded-2xs`, `rounded-xs` | Checkboxes, tiny chips, inline code, keycaps |
+| `rounded-sm` | Small controls, filetype badges |
+| `rounded-md` | Buttons, nav row selection pill, menu rows. The most common step |
+| `rounded-lg` | Inputs, dropdown triggers, cards in a list |
+| `rounded-xl` | Settings group cards, the Spaces sheet |
+| `rounded-2xl` | Popovers, menus, dialogs |
+| `rounded-3xl`, `rounded-4xl` | The composer, the user's bubble |
+| `rounded-full` | Avatars, toggles, pills, the send button |
+
+A corner inside another, inset by a padding, may be `calc(var(--radius-lg) - 4px)` so
+the two curves stay concentric.
 
 ### Key metrics
 
@@ -116,81 +223,206 @@ Base-4 spacing scale: `2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64`.
 - **Composer**: max-width 800px, radius 24, padding `14px 16px 12px`, two rows (input, then controls), send button 36px circle.
 - **Popover**: width ~320px, radius 18, padding 8px, row height 40px, row radius 8, row padding `0 10px`, icon–label gap 10px.
 - **Settings**: content max 720–1000px, page title then 32px, group card radius 14 + hairline border, rows `16px 20px` padding, min-height 64px, title/description gap 4px, hairline between rows optional (padding alone separates within a card).
-- **Buttons**: heights 28 (sm) / 32 (default) / 36 (lg); padding-x 12–14; icon buttons 32×32.
+- **Buttons**: see §6, Buttons.
 - **Toggle**: 40×24, knob 20px, 2px inset.
 
 ---
 
 ## 4. Elevation
 
-Borders do the everyday separating; shadows are reserved for the three floating things.
+Borders do the everyday separating; shadows are reserved for things that lift or float.
+They are Tailwind's `shadow-*` names, set in the theme for each appearance (deeper in the
+dark), and CSS names them the same way, `var(--shadow-lg)`. The test fails on plain
+`shadow`, Tailwind's own fixed value: name `shadow-sm`.
 
-```css
---shadow-popover:  0 0 0 1px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.10), 0 4px 12px rgba(0,0,0,.05);
---shadow-composer: 0 0 0 1px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
---shadow-float:    0 0 0 1px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.12);   /* scroll-to-bottom */
-```
+| Step | Used for |
+|---|---|
+| `shadow-2xs`, `shadow-xs` | A hairline lift: a toggle's knob, a chip on a track |
+| `shadow-sm` | A small lift: a selected tab, a card that can be dragged |
+| `shadow-md` | The composer, soft cards, the scroll-to-bottom button |
+| `shadow-lg` | What floats over the page: popovers, menus, toasts |
+| `shadow-xl`, `shadow-2xl` | Dialogs and sheets |
 
-Dark: same geometry, ring becomes `rgba(255,255,255,.08)`, blur colors deepen to
-`rgba(0,0,0,.4–.5)`. Settings cards and the environment panel's neighbors get **no**
-shadow — hairline only.
+From `md` up each carries a hairline ring, so a floating surface needs no border.
+Settings cards and the environment panel's neighbors get **no** shadow — hairline only.
+Inset rings and focus halos are borders, not elevation; they stay `box-shadow` of their
+own shape.
 
 ---
 
 ## 5. Iconography & details
 
-- **Icons**: Lucide, 1.5px stroke, round caps/joins. 18px in nav and popover rows, 16px for inline message actions, 20px only in the top bar. Default color `ink/secondary`; `ink/primary` when the row is selected.
-- **Message actions** (copy / feedback / share): 16px icons at `ink/tertiary`, hover to `ink/secondary` + `bg/hover` wash, 28px hit area, appear under the last assistant message.
-- **Drag handle**: 36×5px pill, `#D9D9D9` / `#4A4A4A`, centered.
-- **Keyboard shortcuts**: 13px `ink/tertiary`, real macOS symbols (⌘⇧⌥⌃), right-aligned in rows.
+- **Icons**: Lucide, 1.5px stroke, round caps/joins. 18px in nav and popover rows, 16px for inline message actions, 20px only in the top bar. Default color `ink-secondary`; `foreground` when the row is selected.
+- **Message actions** (copy / feedback / share): 16px icons at `muted-foreground`, hover to `ink-secondary` + `accent` wash, 28px hit area, appear under the last assistant message.
+- **Drag handle**: 36×5px pill, `input`, centered.
+- **Keyboard shortcuts**: 13px `muted-foreground`, real macOS symbols (⌘⇧⌥⌃), right-aligned in rows.
 - **Diff badge**: 13px tabular, `+N` success / `-N` danger, 6px gap.
-- **File link**: inline-flex, 6px gap: 14px filetype badge (blue rounded-4 square, 9px 700 white "TS") + `accent/blue` link text. Hover: underline.
-- **Avatar**: 28px circle, `bg/bubble` fill, 11px/600 white initials.
-- **Activity glyph**: 14px git-branch icon in `semantic/git` at the right edge of chat rows with agent activity; `semantic/danger` dot variant for attention.
+- **File link**: inline-flex, 6px gap: 14px filetype badge (blue rounded-4 square, 9px 700 white "TS") + `link` link text. Hover: underline.
+- **Avatar**: 28px circle, `bubble` fill, 11px/600 white initials.
+- **Activity glyph**: 14px git-branch icon in `progress` at the right edge of chat rows with agent activity; `destructive` dot variant for attention.
 
 ---
 
 ## 6. Components
 
+### The kit
+
+App code takes its UI from `src/components/kit/` and nowhere else (2026-12-07,
+"standardised components" in rowboat): `@/components/kit/button`, `…/dialog`, `…/toast`.
+The kit is our names for what the app uses; what sits underneath — shadcn's
+`src/components/ui/`, and Radix, cmdk and sonner under those — is its implementation, so
+it can change in one place, and `npx shadcn add` or an update to it never changes what
+the app sees. `src/kit.test.ts` fails on an import of `components/ui/` or one of those
+libraries anywhere else, and on a kit export nothing uses.
+
+- **A kit module exports only what the app uses.** It starts as a re-export of the shadcn
+  parts in use; when the app needs a variant or a behaviour, the kit component grows it,
+  not the call site.
+- **One piece, one component.** Where the app has built the same thing by hand in several
+  places, the kit gets one, and the copies move onto it. So far (2026-12-08):
+  `SearchField` (`kit/search-field`), every search box in the app, `sm` in toolbars,
+  pickers and headers and `md` on pages and in dialogs; and `Segmented`
+  (`kit/segmented`), every one-of-a-few choice: page filters, view switches, the title
+  bar's Spaces | Local. The test fails on a search box or a segmented track built by
+  hand. A search inside a command menu (the model and branch pickers) is the menu's own
+  input, not a SearchField.
+- **Tests mock the kit**, not the module underneath it, except a library mocked for what
+  it does (sonner's toast).
+
 ### Buttons
 
-| Variant | Recipe |
-|---|---|
-| Primary | `bg/bubble` fill, `ink/inverse` text, 14/500, radius 8, h32, px14. Hover: 85% opacity. The send button is this as a 36px circle |
-| Secondary | `bg/inset` fill (`#F0F0F0` on white), `ink/primary` text 14/500, radius 8, h32, no border. Hover: darken 4%. ("Change", "View") |
-| Outline / dropdown | `bg/raised` fill, `border/control`, radius 10, h32, chevron 16px `ink/tertiary` at right. ("Cursor ⌄", "Auto detect ⌄") |
-| Ghost | Text 14/400 `ink/secondary` + optional icon, transparent, radius 8. Hover: `bg/hover`. ("Share", "Ask for approval") |
-| Icon | 32×32, radius 8, icon 18px `ink/secondary`. Hover: `bg/hover` |
-| Floating circle | 36px, `bg/raised`, `shadow-float`, icon 18px `ink/secondary`. (scroll-to-bottom) |
+Every button in the app is one of five, from `@/components/kit/button` (2026-12-08,
+"standardise button look and feel" in rowboat). A button takes its look from its
+`variant` and `size`; `className` carries layout only (margins, position, width, flex,
+visibility), and `src/kit.test.ts` fails on a raw `<button>` or a restyle through
+`className`. All default to `type="button"`. Sizes below are at a 16px root; the app's
+17px root makes them about 6% larger.
+
+| Component | For | Variants · sizes |
+|---|---|---|
+| `Button` | A text action, with an optional icon | `default` (black, the primary action), `secondary` (filled grey), `outline` (bordered), `ghost` (quiet, `ink-secondary`), `destructive` (red fill), `destructive-ghost` (red text, red wash on hover), `overlay` (floats over content that scrolls under it: "Jump to latest"). `xs` 24 / `sm` 28 / `default` 32 / `lg` 36 at 13 / 13 / 15 / 15px; `xl` 48 at 17px for the one action a screen is for (onboarding's sign-in, starting a huddle). `pill` for chips and filters |
+| `IconButton` | An icon alone | A required `label` (its accessible name). `ghost` (default), `outline`, `secondary`, `default`, `destructive`, `destructive-ghost` (muted, red on hover: a delete ×), `overlay` (on an image or canvas). `xs` 20 / `sm` 24 / `md` 28 / `lg` 32 / `xl` 36 (the composer's send, a floating circle, a call's controls); `round`. A hint in its `tooltip` (the kit's Tooltip), never a native `title` |
+| `TextButton` | Inline text that acts, like a link | `link`, `stream` (Spaces' link ink), `muted`, `destructive`, `inherit`. No height or padding; it may set its own text size and weight |
+| `RowButton` | A clickable row, list item, picker option or card | `selected`. It owns hover, selected, focus and the radius; the row keeps its own layout, text size and ink |
+| `Pressable` | A bespoke surface whose look is its content: a call control, a colour swatch, a calendar cell, a file card | Only the focus ring. Each one says why with an `Exception (kit/button): …` comment just above it |
+
+- **Toggles** say so with `aria-pressed`, radios with `aria-checked`; ghost and outline
+  buttons show the `selected` wash from either, and keep it on hover, as a selected row does. A call's controls instead switch variant
+  with their state (red while muted), and their label changes with it.
+- **A send button** is grey (`secondary`) until there is something to send, then `default`.
+- **Status shows on the icon**, not the button: an amber refresh icon on "Stale —
+  refresh", a green check on "Published", a red square on "Stop recording". The button
+  stays standard.
+- **Focus** is a 2px `ring` at full strength on every button, at least 3:1 against the page in both themes.
 
 ### Inputs
 
-- **Search / text field**: `bg/inset`, radius 10, h32, px10, 14px text, placeholder `ink/tertiary`, leading 16px icon. No border at rest; focus = accent ring.
-- **Toggle**: 40×24 track. Off: `rgba(0,0,0,.16)` / dark `rgba(255,255,255,.2)`. On: `accent/blue`. Knob white 20px, 180ms.
-- **Segmented (text)**: options as 28px-high chips radius 7; selected gets `bg/selected` + `ink/primary` 500; unselected `ink/tertiary` 400. ("Bottom | Right")
-- **Model picker**: ghost text button — name 14/500 `ink/primary` + variant 14/400 `ink/tertiary` + chevron. ("5.6 Terra **Medium** ⌄")
+Every place you type or pick is a kit field, from `@/components/kit/input`,
+`…/textarea` and `…/select` (2026-12-08, "standardised components" in rowboat). A field
+takes its look from its `variant` and `size`; `className` carries layout only, and
+`src/kit.test.ts` fails on a native `<input>`, `<textarea>` or `<select>` (a hidden file
+picker aside, or an `Exception (kit/field): …`) and on a restyle through `className`.
+
+- **The look**: recessed at rest (`muted`, no border), a hairline (`input`) on hover, and
+  paper with a `ring` border while you type; `destructive` border when `aria-invalid`.
+  Input, Textarea, NativeSelect, the Select trigger and the search field all wear it.
+- **Sizes** match the buttons: `xs` 24 / `sm` 28 / `md` 32 (default) / `lg` 36, at 13 /
+  13 / 15 / 15px. A field and a button of a size sit flush.
+- **Variants**: `default`; `inline` for a name or title edited in place (it reads as the
+  text until hovered or focused, and keeps the text's size); `bare` inside a frame that
+  draws the field (the chips of a To line, a composer).
+- **Checkbox, Radio, Slider**: the platform's own controls, 16px, in the `primary` accent,
+  with the focus ring. The theme sets `color-scheme`, so they (and select menus and
+  scrollbars) draw dark in the dark theme.
+- **Search field**: the kit's `SearchField`, the field's look with a leading magnifier;
+  with `onClear`, an × while there is a query, and Escape clears before it blurs.
+- **Toggle**: 40×24 track. Off: `input`. On: `link`. Knob white 20px, 180ms.
+- **Segmented**: the kit's `Segmented`: options as 28px chips on the `muted` track; selected gets `chip` + `foreground` 500; unselected `muted-foreground`. An option may carry an icon or a count.
+- **Model picker**: ghost text button — name 14/500 `foreground` + variant 14/400 `muted-foreground` + chevron. ("5.6 Terra **Medium** ⌄")
+
+### Badges, counts, cards
+
+From `@/components/kit/badge` and `@/components/kit/card` (2026-12-08, "standardised
+components" in rowboat). `className` carries layout only; `src/kit.test.ts` fails on one
+built by hand (unless an `Exception (kit/badge|card): …` says why) and on a restyle.
+
+- **Badge**: a short label. `neutral` (muted fill) by default, `outline` for a quiet
+  status, `info` / `success` / `warning` / `danger` tinted by meaning, `solid` for the one
+  that must be seen, `overlay` (scrim, white ink) on a picture or a video, and `live`
+  (voice) and `alert` (danger), solid, for a signal that must stay loud even over a
+  picture: sharing your screen, muted, on now. `sm` 16px with
+  10px text sits in a line of 13px text; `md` 20px / 11px; `lg` 22px / 13px is a status
+  chip of its own. `pill` rounds it fully; a status dot or an icon may lead.
+- **Count**: a number in a pill, `solid` / `muted` / `alert`, 16 or 20px, `99+` past its max.
+- **Card**: `outline` (the `card` surface and a hairline: paper in the light theme, a step
+  up from the page in the dark, so it never sinks inside a dialog) is the everyday card, `soft` (`fill-soft`) a
+  quieter group or a preview, `floating` a panel over the page (`popover`, `shadow-lg`,
+  `rounded-2xl`, no border), `toolbar` a row of actions that shows on hover (`raised`,
+  `shadow-md`, `rounded-lg`: the hover toolbar below). `sm` / `md` pad 12 / 16 and are `rounded-lg` (cards in a
+  list); `lg` pads 20 and is `rounded-xl` (a settings group); `none` leaves the padding to
+  its rows. `tone` (`info` / `success` / `warning` / `danger`) tints a callout's border and
+  fill. `interactive` gives a card that opens something its hover; `lifted` (`shadow-sm`)
+  marks one you can drag.
+- **Icons** are sized with `size-*`, never `h-* w-*`.
+
+### Pages: headers, titles, empty states, spinners, hints
+
+From `@/components/kit/page` (2026-12-08, "standardised components" in rowboat). Every
+page starts the same way and says "nothing here" and "working" the same way.
+`src/kit.test.ts` fails on a raw `<h1>`/`<h2>`/`<h3>` (unless an `Exception (kit/page): …`
+says why: a huddle's hero title, a heading that is a document's own content), on a
+spinning `Loader` icon, and on a native `title` on a kit button.
+
+- **PageHeader**: the page's title at `text-3xl` semibold, its count beside it, one line
+  on what the page is (`ink-secondary`), and its buttons at the right. `SpacesPage` is the
+  whole page around it: the header, a filter row, the body in one column.
+- **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
+  semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
+- **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
+  to do, an optional button; `start` in a page's column, `center` in a pane. A "No one
+  matches" line inside a picker is not an empty state.
+- **Spinner**: `Loader2` turning, sized `xs` 12 to `2xl` 32; inside a button it takes the
+  button's icon size.
+- **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
+  `title`, so every hint looks and waits the same.
+
+### Overlays: dialogs, menus, pickers
+
+From the kit (2026-12-08, "standardised components" in rowboat), so the keyboard works the
+same everywhere. `src/kit.test.ts` fails on a modal or a menu built by hand, unless an
+`Exception: …` says why.
+
+- **Dialog** (`@/components/kit/dialog`): Escape and a click outside close it (blocked
+  while it is busy, as its Cancel is), focus stays inside, and a screen reader hears a
+  dialog with its title. Its × is the kit's `IconButton`.
+- **DropdownMenu** for a menu of actions; **Command** for a list to pick from with a
+  search field (people, tasks, a model): the arrow keys move, Enter picks, and a
+  multi-pick stays open.
+- Stay hand-built, each saying why: a menu that must not take focus from an editor (the
+  slide toolbar's), a combobox a field drives (the To line's suggestions, the composer's
+  `/` choices), and the app switcher, which the held keys drive.
 
 ### Chat
 
 - **User message**: bubble per §3, no timestamp inline. Day dividers centered, Small/tertiary ("Thu, Jun 25 at 2:38 PM").
-- **Assistant message**: no bubble, Body 16/26 on canvas, full column width. Prose: numbered lists with 8px gap, nested hollow-circle bullets, inline code as chips (`bg/code`, radius 6, mono 13, padding `2px 6px`), links `accent/blue` no underline (underline on hover).
-- **Work disclosure**: "Worked for 43s ›" UI/`ink/secondary` + hairline rule filling the rest of the line, 16px below to content.
+- **Assistant message**: no bubble, Body 16/26 on canvas, full column width. Prose: numbered lists with 8px gap, nested hollow-circle bullets, inline code as chips (`muted`, radius 6, mono 13, padding `2px 6px`), links `link` no underline (underline on hover).
+- **Work disclosure**: "Worked for 43s ›" UI/`ink-secondary` + hairline rule filling the rest of the line, 16px below to content.
 
 ### Popover / menu (Environment, Outputs)
 
-`bg/raised`, radius 18, `shadow-popover`, padding 8. Header row: Headline 15/600 with trailing 18px "+" icon button. Rows: h40 radius 8, 18px icon `ink/secondary`, UI label, trailing value/chevron `ink/tertiary`. Disabled row: everything `ink/faint`. Section split by 8px gap, not rules.
+`raised`, `rounded-2xl`, `shadow-lg`, padding 8. Header row: Headline 15/600 with trailing 18px "+" icon button. Rows: h40 radius 8, 18px icon `ink-secondary`, UI label, trailing value/chevron `muted-foreground`. Disabled row: everything `ink-faint`. Section split by 8px gap, not rules.
 
 ### Panel list (Review / Terminal / Browser…)
 
-Rows h48, icon 18 + UI label + right-aligned shortcut Small/tertiary, radius 8, hover `bg/hover`. No borders.
+Rows h48, icon 18 + UI label + right-aligned shortcut Small/tertiary, radius 8, hover `accent`. No borders.
 
 ### Settings
 
-Page title Display, 32px below. Section subhead Headline with 12px below. Group card: `bg/raised`, radius 14, hairline border, rows inside `16px 20px`. Row: left column title UI/500 + description Small/tertiary (4px gap, max ~60ch); right column the control, vertically centered. Mono-small `ink/tertiary` for paths.
+Page title Display, 32px below. Section subhead Headline with 12px below. Group card: `raised`, radius 14, hairline border, rows inside `16px 20px`. Row: left column title UI/500 + description Small/tertiary (4px gap, max ~60ch); right column the control, vertically centered. Mono-small `muted-foreground` for paths.
 
 ### Sidebar
 
-Rail `bg/sidebar`, no visible border to canvas (the value shift is the border). Traffic lights inset `16px`. App wordmark row: 15/600 + chevron, trailing icon buttons. Nav rows per §3 metrics. Footer row: avatar + name UI/500 + trailing help icon, pinned with 12px padding.
+Rail `ground`, no visible border to canvas (the value shift is the border). Traffic lights inset `16px`. App wordmark row: 15/600 + chevron, trailing icon buttons. Nav rows per §3 metrics. Footer row: avatar + name UI/500 + trailing help icon, pinned with 12px padding.
 
 ### Spaces — the multiplayer stream
 
@@ -201,9 +433,9 @@ loudness (heavy names, saturated tiles, chippy mentions) is what makes a
 multiplayer stream scannable. The dialect is scoped to the stream via
 `--stream-*` tokens:
 
-- `--stream-link`: `#1264A3` / dark `#1D9BD1` — a teal-navy ink for
-  links, mention chips, reply counts. The app-wide blue stays everywhere else.
-- `--stream-mention-wash`: `rgba(29,155,209,.13)` / dark `.2` — mention chips.
+- `--stream-link`: a teal-navy ink for links, mention chips, reply counts. The
+  app-wide `link` blue stays everywhere else.
+- `--stream-mention-wash`: mention chips.
 - `--stream-you-wash` + `--stream-you-ink`: amber wash for `@here`/broadcasts.
 
 Where the two surfaces differ:
@@ -218,7 +450,7 @@ Where the two surfaces differ:
 
 Anatomy rules:
 
-- **Row**: tight 6px vertical padding, **full-bleed edge-to-edge** `bg/hover`
+- **Row**: tight 6px vertical padding, **full-bleed edge-to-edge** `accent`
   band on hover (no rounded inset). Gutter = 36px avatar + 12px gap.
 - **Grouping**: consecutive messages from the same author within 5 min drop
   the avatar/name; the gutter shows the timestamp (11 tertiary, tabular) on
@@ -227,28 +459,28 @@ Anatomy rules:
   radius 4, padding 1px 3px, weight 500. Broadcasts (`@here`) and mentions of
   *you* use the amber wash. Mentions are references, not links — no underline.
 - **Links**: `--stream-link` (not the app-wide blue), no underline, hover underline.
-- **Hover toolbar**: `bg/raised` + ring-in-shadow (`shadow-soft`), radius 10,
-  28px icon buttons, 16px icons at `ink/secondary` — react, reply in thread,
+- **Hover toolbar**: `raised` + ring-in-shadow (`shadow-md`), radius 10,
+  28px icon buttons, 16px icons at `ink-secondary` — react, reply in thread,
   share, more. Appears on row hover, floats at the row's top-right.
-- **Reactions**: bordered pills — white (`bg/canvas`) with a visible `control`
+- **Reactions**: bordered pills — white (`background`) with a visible `input`
   border, radius full, emoji 13 + count 11 tabular. *You reacted* = the
   toggle-on state: `--stream-link` border + mention wash + blue count.
   Trailing ghost add-reaction button appears on row hover.
 - **Thread summary**: mini avatar tiles + "N replies" `--stream-link` bold +
-  meta 13 tertiary. Borderless at rest; hover raises it (`bg/raised` +
+  meta 13 tertiary. Borderless at rest; hover raises it (`raised` +
   hairline, radius 8) — an inversion of the usual card.
 - **Day divider**: hairline rule with a centered bordered date chip —
-  `bg/canvas`, radius full, 12/700. (Streams need a stronger break than the
+  `background`, radius full, 12/700. (Streams need a stronger break than the
   assistant chat's plain centered text.)
-- **Unread marker**: `semantic/danger` hairline + "New" 11/500 in the same
+- **Unread marker**: `destructive` hairline + "New" 11/500 in the same
   red, right-aligned.
 - **States**: edited = "(edited)" 12 tertiary suffix; sending = 60% opacity;
-  failed = danger icon + retry ghost. Presence stays the `semantic/success`
-  dot on the avatar corner; typing = 3-dot pulse at `ink/tertiary`.
+  failed = danger icon + retry ghost. Presence stays the `success`
+  dot on the avatar corner; typing = 3-dot pulse at `muted-foreground`.
 - **Files/images**: hairline card radius 10 — filetype badge (as §5), name
   14/500, meta 13 tertiary. Images clip to radius 10 with a hairline ring.
 - **The agent in the room**: @rowboat keeps the assistant identity — round
-  ink-dark avatar, `semantic/git` activity glyph beside the name while
+  ink-dark avatar, `progress` activity glyph beside the name while
   running. Its prose renders like any member's; no bubble.
 
 ---
@@ -260,137 +492,3 @@ Anatomy rules:
 - Toggle knob: 180ms same curve.
 - Work disclosure expand: 200ms height + fade.
 - Respect `prefers-reduced-motion`: collapse all of the above to opacity-only.
-
----
-
-## 8. Applying to Rowboat (`src/App.css`)
-
-Three changes: (1) replace the `:root` / `.dark` token values, (2) switch the body font
-stack to system, (3) set `--radius` to 10px. Everything downstream (shadcn components,
-`--rowboat-*` extensions) inherits.
-
-```css
-:root {
-  --radius: 0.625rem; /* 10px */
-
-  --background: #ffffff;
-  --foreground: #0d0d0d;
-  --card: #ffffff;
-  --card-foreground: #0d0d0d;
-  --popover: #ffffff;
-  --popover-foreground: #0d0d0d;
-  --primary: #0d0d0d;               /* black actions, per the language */
-  --primary-foreground: #ffffff;
-  --secondary: #f0f0f0;             /* "Change"/"View" chips */
-  --secondary-foreground: #0d0d0d;
-  --muted: #f1f1f1;                 /* code chips, quiet fills */
-  --muted-foreground: #8f8f8f;      /* ink/tertiary */
-  --accent: rgba(0, 0, 0, 0.05);    /* hover wash */
-  --accent-foreground: #0d0d0d;
-  --destructive: #e5484d;
-  --border: rgba(0, 0, 0, 0.07);    /* hairline */
-  --input: rgba(0, 0, 0, 0.12);     /* control borders */
-  --ring: #3478f6;
-
-  --sidebar: #f4f4f4;
-  --sidebar-foreground: #0d0d0d;
-  --sidebar-primary: #0d0d0d;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(0, 0, 0, 0.06);  /* selected pill */
-  --sidebar-accent-foreground: #0d0d0d;
-  --sidebar-border: transparent;          /* value shift is the border */
-  --sidebar-ring: #3478f6;
-
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
-
-  --card-surface: #ffffff;
-  --rowboat-panel: #f4f4f4;
-  --rowboat-raised: #ffffff;
-  --rowboat-wash: #ebebeb;                /* inset fields */
-  --rowboat-hairline: rgba(0, 0, 0, 0.12);
-  --rowboat-command: #0d0d0d;
-  --rowboat-attention: #e5484d;
-  --rowboat-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.10), 0 4px 12px rgba(0,0,0,.05);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
-
-  /* Language extensions */
-  --rowboat-link: #3478f6;
-  --rowboat-success: #1ea446;
-  --rowboat-git: #8b5cf6;
-  --rowboat-bubble: #0d0d0d;
-  --rowboat-bubble-foreground: #ffffff;
-  --rowboat-ink-secondary: #5d5d5d;
-}
-
-.dark {
-  --background: #212121;
-  --foreground: #ececec;
-  --card: #2a2a2a;
-  --card-foreground: #ececec;
-  --popover: #2a2a2a;
-  --popover-foreground: #ececec;
-  --primary: #ececec;
-  --primary-foreground: #0d0d0d;
-  --secondary: #303030;
-  --secondary-foreground: #ececec;
-  --muted: #2e2e2e;
-  --muted-foreground: #8a8a8a;
-  --accent: rgba(255, 255, 255, 0.06);
-  --accent-foreground: #ececec;
-  --destructive: #f2555a;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.14);
-  --ring: #5b94ff;
-
-  --sidebar: #171717;
-  --sidebar-foreground: #ececec;
-  --sidebar-primary: #ececec;
-  --sidebar-primary-foreground: #0d0d0d;
-  --sidebar-accent: rgba(255, 255, 255, 0.09);
-  --sidebar-accent-foreground: #ececec;
-  --sidebar-border: transparent;
-  --sidebar-ring: #5b94ff;
-
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
-
-  --card-surface: #2a2a2a;
-  --rowboat-panel: #171717;
-  --rowboat-raised: #2a2a2a;
-  --rowboat-wash: #303030;
-  --rowboat-hairline: rgba(255, 255, 255, 0.14);
-  --rowboat-command: #ececec;
-  --rowboat-attention: #f2555a;
-  --rowboat-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 12px 32px rgba(0,0,0,.45), 0 4px 12px rgba(0,0,0,.3);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(255,255,255,.08), 0 8px 24px rgba(0,0,0,.35);
-
-  --rowboat-link: #5b94ff;
-  --rowboat-success: #3dcb70;
-  --rowboat-git: #a78bfa;
-  --rowboat-bubble: #303030;
-  --rowboat-bubble-foreground: #ececec;
-  --rowboat-ink-secondary: #a6a6a6;
-}
-```
-
-```css
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
-               Inter, ui-sans-serif, system-ui, sans-serif;
-  /* drop the Inter cv feature-settings — SF Pro doesn't need them */
-}
-```
-
-### Migration checklist
-
-1. Paste the token blocks over the current `:root` / `.dark` in `src/App.css` (lines ~1120–1213). Note the `var(--bg-color, …)` Monkeytype-style theme indirection: either drop it or move these values into the fallbacks.
-2. Swap the body font stack (system first, Inter as fallback).
-3. `--radius: 0.625rem` — shadcn's `radius-xl` (18px) then matches popovers, `radius-2xl`+ (24px) the composer.
-4. Sidebar: remove the right border (`--sidebar-border: transparent`), rely on the `#F4F4F4`/`#FFFFFF` value shift.
-5. Buttons: primary stays black/white (already `--primary`); ensure no blue buttons exist — blue is links/toggles/focus only.
-6. Chat: user bubbles `--rowboat-bubble` at radius 22; assistant messages full-width prose at 16/26; inline code chips on `--muted` radius 6.
-7. Scrollbars: overlay-style thin thumbs on transparent tracks (values above).
-8. Shadows only on: popovers/menus (`--rowboat-shadow`), composer (`--rowboat-shadow-soft`), floating circle buttons. Cards get hairline borders, no shadow.

@@ -1,8 +1,9 @@
-import { Loader2, CheckCircle2 } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
 import { motion } from "motion/react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/kit/button"
 import type { OnboardingState } from "../use-onboarding-state"
 import { useCompletionSpace } from "./completion-space"
+import { Spinner } from '@/components/kit/page'
 
 interface WelcomeStepProps {
   state: OnboardingState
@@ -27,12 +28,13 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         transition={{ delay: 0.2 }}
         className="flex items-center gap-4 mb-4"
       >
-        <h1 className="text-3xl font-bold tracking-tight">
+        {/* Exception (kit/page): onboarding's welcome is a hero title; its text-4xl size is the design. */}
+        <h1 className="text-4xl font-bold tracking-tight">
           Welcome to Rowboat
         </h1>
         {/* Logo with ambient glow */}
         <div className="relative shrink-0">
-          <div className="absolute inset-0 size-12 rounded-2xl bg-primary/10 blur-xl scale-[2.5]" />
+          <div className="absolute inset-0 size-12 rounded-2xl bg-selected blur-xl scale-[2.5]" />
           <img src="/logo-only.png" alt="Rowboat" className="relative size-12" />
         </div>
       </motion.div>
@@ -42,9 +44,9 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15 }}
-        className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3.5 py-1.5 text-xs font-medium text-muted-foreground mb-6"
+        className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3.5 py-1.5 text-sm font-medium text-muted-foreground mb-6"
       >
-        <span className="size-1.5 rounded-full bg-[var(--rowboat-success)] animate-pulse" />
+        <span className="size-1.5 rounded-full bg-success animate-pulse" />
         Your team of AI coworkers
       </motion.div>
 
@@ -54,24 +56,24 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
         transition={{ delay: 0.4 }}
         className="w-full max-w-sm space-y-3"
       >
-        <p className="text-base text-muted-foreground leading-relaxed mb-6">
+        <p className="text-lg text-muted-foreground leading-relaxed mb-6">
           Spin up agents like Hermes, Claude Code and Codex, give them roles, add them to a group chat, and watch them collaborate on your shared goals.
         </p>
         {connected ? (
           <>
-            <p role="status" className="flex items-center justify-center gap-1.5 text-sm font-medium text-[var(--rowboat-success)]">
+            <p role="status" className="flex items-center justify-center gap-1.5 text-base font-medium text-success">
               <CheckCircle2 className="size-4" />
               Signed in to Rowboat
             </p>
-            {space.error && <p role="alert" className="text-sm text-destructive">{space.error}</p>}
+            {space.error && <p role="alert" className="text-base text-destructive">{space.error}</p>}
             <Button
               onClick={() => void space.complete(state.handleComplete)}
               disabled={space.loading || space.busy}
-              size="lg"
+              size="xl"
               aria-label="Continue"
-              className="w-full h-12 text-base font-medium"
+              className="w-full"
             >
-              {space.loading || space.busy ? <Loader2 className="size-5 animate-spin" /> : "Continue"}
+              {space.loading || space.busy ? <Spinner size="lg" /> : "Continue"}
             </Button>
           </>
         ) : (
@@ -79,14 +81,14 @@ export function WelcomeStep({ state }: WelcomeStepProps) {
             <Button
               onClick={() => void state.startConnect("rowboat")}
               disabled={loading || rowboatState.isConnecting}
-              size="lg"
+              size="xl"
               aria-label="Sign in with Rowboat"
-              className="w-full h-12 text-base font-medium"
+              className="w-full"
             >
-              {loading || rowboatState.isConnecting ? <Loader2 className="size-5 animate-spin" /> : "Sign in with Rowboat"}
+              {loading || rowboatState.isConnecting ? <Spinner size="lg" /> : "Sign in with Rowboat"}
             </Button>
             {rowboatState.isConnecting && (
-              <p role="status" className="text-xs text-muted-foreground">Complete sign in in your browser, then return here.</p>
+              <p role="status" className="text-sm text-muted-foreground">Complete sign in in your browser, then return here.</p>
             )}
           </>
         )}

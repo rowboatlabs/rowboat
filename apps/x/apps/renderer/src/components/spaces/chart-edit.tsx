@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import { spaces } from '@x/shared'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import type { ChartDrag, ChartDropTarget, ChartEdit } from '@/components/spaces/chart-canvas'
 import { TeamDialog } from '@/components/spaces/chart-team-dialog'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -51,8 +52,6 @@ export function accepts(drag: ChartDrag | null, target: ChartDropTarget, archive
         case 'run': return drag.kind === 'member' && !archived.has(target.reportsTo)
     }
 }
-
-const MENU_BUTTON = 'flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stream-link)] data-[state=open]:bg-accent'
 
 export interface ChartEditing {
     org: OrgWithSpaces
@@ -159,7 +158,7 @@ export function useChartEditing(o: ChartEditing): {
         return (
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label={`Options for ${position.title}`} className={MENU_BUTTON}><MoreHorizontal className="size-3.5" /></button>
+                    <IconButton type="button" size="xs" label={`Options for ${position.title}`}><MoreHorizontal className="size-3.5" /></IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="min-w-44" onCloseAutoFocus={menuClosed}>
                     <DropdownMenuItem onSelect={() => renameAfterMenu(position.id)}>Rename</DropdownMenuItem>
@@ -170,7 +169,7 @@ export function useChartEditing(o: ChartEditing): {
                             {holders.map((m) => (
                                 <DropdownMenuItem key={m.id} disabled={m.id === position.holder} onSelect={() => act((d) => fillPosition(d, position.id, m.id))}>
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
-                                    {m.kind === 'agent' && <span className="text-xs text-muted-foreground">Agent</span>}
+                                    {m.kind === 'agent' && <span className="text-sm text-muted-foreground">Agent</span>}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>
@@ -184,7 +183,7 @@ export function useChartEditing(o: ChartEditing): {
                             {sorted.filter((p) => p.id !== position.id && !below.has(p.id)).map((p) => (
                                 <DropdownMenuItem key={p.id} disabled={p.id === position.reportsTo} onSelect={() => act((d) => movePosition(d, position.id, p.id))}>
                                     <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                                    <span className="text-xs text-muted-foreground">{holderName(p)}</span>
+                                    <span className="text-sm text-muted-foreground">{holderName(p)}</span>
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>

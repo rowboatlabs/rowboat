@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileText, Loader2, RefreshCw } from 'lucide-react'
+import { FileText, RefreshCw } from 'lucide-react'
 
 import {
   Dialog,
@@ -7,9 +7,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+} from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 type GoogleDocPickerDialogProps = {
   open: boolean
@@ -92,20 +94,20 @@ export function GoogleDocPickerDialog({
         <div className="flex min-h-0 flex-1 flex-col">
           {signedIn === null && error ? (
             <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-              <div className="max-w-sm text-sm text-destructive">{error}</div>
+              <div className="max-w-sm text-base text-destructive">{error}</div>
               <Button variant="outline" onClick={() => void loadStatus()}>
                 <RefreshCw className="size-4" />
                 Retry
               </Button>
             </div>
           ) : signedIn === null ? (
-            <div className="flex min-h-[280px] flex-1 items-center justify-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" />
+            <div className="flex min-h-[280px] flex-1 items-center justify-center text-base text-muted-foreground">
+              <Spinner size="md" className="mr-2" />
               Checking your Rowboat sign-in…
             </div>
           ) : !signedIn ? (
             <div className="flex min-h-[300px] flex-1 flex-col items-center justify-center gap-4 px-8 py-8 text-center">
-              <div className="max-w-sm text-sm text-muted-foreground">
+              <div className="max-w-sm text-base text-muted-foreground">
                 Sign in to Rowboat to add Google Docs from Drive. The picker uses your
                 Rowboat account — no Google credentials or API key needed.
               </div>
@@ -116,21 +118,21 @@ export function GoogleDocPickerDialog({
             </div>
           ) : (
             <div className="flex min-h-[300px] flex-1 flex-col items-center justify-center gap-4 px-8 py-8 text-center">
-              <div className="max-w-sm text-sm text-muted-foreground">
+              <div className="max-w-sm text-base text-muted-foreground">
                 Pick a Google Doc or Word file from your Drive. It imports as an editable
                 <code> .docx</code> and stays linked for two-way sync.
               </div>
-              <p className="max-w-sm text-xs text-muted-foreground">
+              <p className="max-w-sm text-sm text-muted-foreground">
                 You&apos;ll continue in your browser to grant access and choose a document — no
                 API key or setup needed.
               </p>
               {error && (
-                <div className="w-full max-w-sm rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <Card tone="danger" size="sm" className="w-full max-w-sm text-base text-destructive">
                   {error}
-                </div>
+                </Card>
               )}
               <Button onClick={() => void handleChoose()} disabled={opening}>
-                {opening ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+                {opening ? <Spinner size="md" /> : <FileText className="size-4" />}
                 Choose from Google Drive
               </Button>
             </div>

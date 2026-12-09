@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { GitMerge, Trash2 } from 'lucide-react'
 import type { CodeSession } from '@x/shared/src/code-sessions.js'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { toast } from '@/components/kit/toast'
+import { Button } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import { refreshCodeSessions } from './use-code-sessions'
 
 // Workspace lifecycle remains available even when this session has coding off.
@@ -34,7 +34,7 @@ export function WorktreeActions({ session }: { session: CodeSession }) {
   }
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-muted-foreground" disabled={busy}><GitMerge className="size-3.5" />Worktree</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" disabled={busy}><GitMerge />Worktree</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => void merge()}><GitMerge className="size-4" />Merge back into repo</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setCleanup(false)}><Trash2 className="size-4" />Remove worktree (keep branch)</DropdownMenuItem>

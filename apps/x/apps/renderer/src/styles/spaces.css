@@ -3,13 +3,12 @@
   --spaces-unit: 4px;
   --spaces-gutter: 20px;
   --spaces-avatar: 36px;
-  --spaces-control: 32px;
   --spaces-reaction: 28px;
   /* The app-wide section header height (App.css); Spaces set the standard. */
   --spaces-header: var(--rowboat-header);
   --spaces-pane-header: 48px;
   --spaces-radius: 8px;
-  --spaces-hover: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --spaces-hover: var(--accent);
   background: var(--background);
 }
 
@@ -23,11 +22,6 @@
   padding-inline: 16px;
 }
 
-.spaces-pane-header > button,
-.spaces-header > button {
-  min-height: var(--spaces-control);
-}
-
 /* The invite link's head: everything but the tail (--tail, set inline), cut
    with an ellipsis. Rounded DOWN to whole characters so the ellipsis lands
    flush against the tail — text-overflow stops at the last glyph that fits
@@ -38,10 +32,8 @@
   max-width: calc(round(down, calc(100% - var(--tail)), 1ch) + 0.5px);
 }
 
-.spaces-navigation { background: var(--rowboat-panel-soft); }
+.spaces-navigation { background: var(--ground-soft); }
 
-.spaces-collection-filter { padding: 4px 8px; border-radius: 4px; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
-.spaces-collection-filter[aria-pressed="true"], .spaces-collection-filter:hover { color: var(--foreground); background: var(--accent); }
 .spaces-files-view { --spaces-pane-header: 40px; }
 .spaces-message-list { scroll-padding-block: 24px; }
 .spaces-message {
@@ -70,13 +62,15 @@
   transform: none;
   transition-delay: 0s;
 }
-.spaces-message-actions svg { width: 18px; height: 18px; }
-.spaces-reaction {
+/* The reaction chips (Pressables). "Add reaction" carries the class too, for
+   the chips' reveal, press and touch height, but is a kit IconButton that
+   takes its size from the kit (2026-12-08, kit buttons). :where keeps this at
+   one class's weight, so the touch height below still wins. */
+.spaces-reaction:where(:not(.spaces-reaction-add)) {
   min-height: var(--spaces-reaction);
   min-width: 40px;
   padding: 3px 8px;
 }
-.spaces-reaction-add { min-width: var(--spaces-reaction); padding-inline: 5px; }
 .spaces-reply-link { min-height: 28px; }
 .spaces-day-divider { padding: 16px var(--spaces-gutter) 8px; }
 .spaces-membership-line { padding-inline: var(--spaces-gutter); }
@@ -87,7 +81,7 @@
    on focus with a faint ring; the asking state is in the Composer block below. */
 .spaces-composer-frame {
   border-color: color-mix(in srgb, var(--foreground) 14%, var(--background));
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   transition: border-color 180ms ease, box-shadow 220ms ease;
 }
 .spaces-composer-frame:focus-within {
@@ -95,9 +89,10 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 .spaces-formatting { gap: 2px; padding: 6px 8px 0; }
-.spaces-formatting button { min-width: 28px; min-height: 28px; }
 .spaces-compose-actions { min-height: 40px; }
-.spaces-surface :is(button, [role="button"]):focus-visible {
+/* Buttons wear the kit's focus ring (2026-12-08, kit buttons); this is for the
+   few elements that act as one without being one. */
+.spaces-surface [role="button"]:focus-visible {
   outline: 2px solid var(--stream-link);
   outline-offset: 2px;
 }
@@ -125,7 +120,7 @@
 /* Messages & motion — spaces redesign 2026-10-21 */
 /* The hover bar floats as a card: a soft shadow lifts it off the row. */
 .spaces-message-actions {
-  box-shadow: 0 6px 18px color-mix(in srgb, #000 22%, transparent), 0 1px 2px color-mix(in srgb, #000 10%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-color) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 .spaces-message { transition: background-color 120ms ease; }
 
@@ -141,16 +136,14 @@
 .spaces-message:focus-within .spaces-reaction-add,
 .spaces-reaction-add[data-state="open"] { opacity: 1; }
 
-/* The reply line is the way into a thread: a rounded hit area, a chevron that
-   slides in on hover, and a persistent tint while its thread is open. */
+/* The reply line is the way into a thread: a kit RowButton, whose hover and
+   selected (its thread open) looks are the kit's (2026-12-08, kit buttons).
+   The padding is the row's own layout, pulled left so the icon lines up with
+   the text above; a chevron slides in on hover. */
 .spaces-reply-link {
   padding: 4px 10px 4px 4px;
   margin-left: -4px;
-  border-radius: 8px;
-  transition: background-color 140ms ease, color 140ms ease;
 }
-.spaces-reply-link:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
-.spaces-reply-link[data-open] { background: color-mix(in srgb, var(--stream-link) 12%, transparent); }
 .spaces-reply-link-go {
   opacity: 0;
   transform: translateX(-4px);
@@ -183,7 +176,6 @@
   .spaces-message-actions { transform: none; }
   .spaces-message,
   .spaces-reaction,
-  .spaces-reply-link,
   .spaces-reply-link-go { transition: none; }
   .spaces-reaction:active:not(:disabled),
   .spaces-reply-link-go { transform: none; }
@@ -214,49 +206,16 @@
   align-items: center;
   gap: 8px;
   padding: 10px 14px 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--stream-link);
-}
-
-.spaces-ask-chip {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 14px;
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease;
-}
-.spaces-ask-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 24%, transparent); }
-.spaces-ask-chip:active { transform: scale(.96); }
-/* --background as the ink: white on the light theme's deep link blue, near-black
-   on the dark theme's bright one — readable in both without a new token. */
-.spaces-ask-chip.is-on,
-.spaces-ask-chip.is-on:hover {
-  background: var(--stream-link);
-  border-color: var(--stream-link);
-  color: var(--background);
 }
 
 .spaces-plus svg { transition: transform 200ms cubic-bezier(.2, .8, .2, 1); }
 .spaces-plus[data-state="open"] svg { transform: rotate(45deg); }
 
-.spaces-send {
-  transition: background-color 180ms ease, color 180ms ease, transform 220ms cubic-bezier(.3, 1.6, .5, 1);
-}
-.spaces-send:not(:disabled):active { transform: scale(.9); }
-
 @media (prefers-reduced-motion: reduce) {
   .spaces-collapse,
-  .spaces-ask-chip,
-  .spaces-plus svg,
-  .spaces-send { transition: none; }
-  .spaces-ask-chip:active,
-  .spaces-send:not(:disabled):active { transform: none; }
+  .spaces-plus svg { transition: none; }
 }
 
 /* Sidebar — spaces redesign 2026-10-21 */
@@ -270,6 +229,7 @@
   opacity: 0;
   transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
+.spaces-sec-add[data-always],
 .spaces-sec:hover .spaces-sec-add,
 .spaces-sec:focus-within .spaces-sec-add,
 .spaces-row:hover .spaces-row-more,
@@ -297,34 +257,16 @@
   .spaces-collapse { transition: none; }
 }
 
-/* The space graph (2026-11-12, harbor spec §8 Space graph). Six kinds of node
-   need six colours that stay apart in both themes, which the product palette
-   (black, one blue) does not have; they are scoped here and used nowhere else. */
+/* The space graph (2026-11-12, harbor spec §8 Space graph). Its six node
+   colours are the theme's data palette (--graph-*, styles/theme.css); the
+   edges and the halo behind a label are ink and paper. */
 .space-graph {
-  --graph-person: #d9480f;
-  --graph-agent: #d9930d;
-  --graph-topic: #2f6fde;
-  --graph-reference: #2b9a66;
-  --graph-code: #8e5bd0;
-  --graph-thread: #8d887e;
-  --graph-floor: #c2255c;
-  --graph-edge: rgba(0, 0, 0, 0.16);
-  --graph-edge-faint: rgba(0, 0, 0, 0.04);
+  --graph-edge: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --graph-edge-faint: color-mix(in srgb, var(--foreground) 4%, transparent);
   --graph-halo: color-mix(in srgb, var(--background) 82%, transparent);
 }
-.dark .space-graph {
-  --graph-person: #ff7a45;
-  --graph-agent: #f0b75a;
-  --graph-topic: #6ea0ff;
-  --graph-reference: #4cc38a;
-  --graph-code: #b08cf0;
-  --graph-thread: #8b877f;
-  --graph-floor: #f06595;
-  --graph-edge: rgba(255, 255, 255, 0.14);
-  --graph-edge-faint: rgba(255, 255, 255, 0.035);
-}
 .space-graph-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
-.space-graph-dot[data-type='thread'] { border-radius: 2px; }
+.space-graph-dot[data-type='thread'] { border-radius: var(--radius-2xs); }
 
 /* The Calendar tab (2026-11-28). The grid is FullCalendar's "classic" theme,
    which draws from a palette of custom properties. This is that palette in
@@ -339,29 +281,29 @@
   --fc-classic-button-strong-border: var(--foreground);
   --fc-classic-button-outline: var(--border);
   --fc-classic-button-foreground: var(--background);
-  --fc-classic-primary: var(--stream-link, #1264a3);
-  --fc-classic-primary-foreground: #fff;
-  --fc-classic-event: color-mix(in srgb, var(--stream-link, #1264a3) 16%, var(--background));
+  --fc-classic-primary: var(--stream-link);
+  --fc-classic-primary-foreground: var(--on-color);
+  --fc-classic-event: color-mix(in srgb, var(--stream-link) 16%, var(--background));
   --fc-classic-event-contrast: var(--foreground);
-  --fc-classic-background-event: var(--stream-link, #1264a3);
+  --fc-classic-background-event: var(--stream-link);
   --fc-classic-background-event-opacity: 12%;
   --fc-classic-background-event-foreground-opacity: 50%;
-  --fc-classic-highlight: color-mix(in srgb, var(--stream-link, #1264a3) 12%, transparent);
-  --fc-classic-today: color-mix(in srgb, var(--stream-link, #1264a3) 6%, transparent);
-  --fc-classic-now: #e5484d;
+  --fc-classic-highlight: color-mix(in srgb, var(--stream-link) 12%, transparent);
+  --fc-classic-today: color-mix(in srgb, var(--stream-link) 6%, transparent);
+  --fc-classic-now: var(--destructive);
   --fc-classic-small-dot-width: 8px;
   --fc-classic-large-dot-width: 10px;
   --fc-classic-background: var(--background);
-  --fc-classic-faint: color-mix(in srgb, var(--foreground) 3%, transparent);
-  --fc-classic-muted: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --fc-classic-strong: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --fc-classic-faint: var(--fill-soft);
+  --fc-classic-muted: var(--muted);
+  --fc-classic-strong: var(--selected);
   --fc-classic-foreground: var(--foreground);
   --fc-classic-faint-foreground: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
   --fc-classic-muted-foreground: var(--muted-foreground);
   --fc-classic-border: var(--border);
   --fc-classic-strong-border: color-mix(in srgb, var(--foreground) 24%, transparent);
 }
-.space-calendar { font-size: 13px; }
+.space-calendar { font-size: var(--text-sm); }
 .space-calendar-event {
   display: flex;
   align-items: center;
@@ -369,14 +311,14 @@
   min-width: 0;
   width: 100%;
   padding: 1px 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--foreground);
   overflow: hidden;
 }
 .space-calendar-event-time { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .space-calendar-event-title { min-width: 0; flex: 1 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space-calendar-event-more { flex: none; font-size: 10px; color: var(--muted-foreground); }
+.space-calendar-event-more { flex: none; font-size: var(--text-2xs); color: var(--muted-foreground); }
 /* In the month, the library leads a timed event with a dot. The owner's face is already there.
    Only the leading one: the empty element after the content is the handle an event is stretched
    by, and hiding every empty child (as this did until 2026-11-30) took resizing away. */
@@ -386,34 +328,143 @@
    height so it can be read and clicked. */
 .space-calendar-block.is-start-only {
   background: var(--background) !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 55%, transparent), inset 3px 0 0 0 var(--stream-link, #1264a3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link) 55%, transparent), inset 3px 0 0 0 var(--stream-link);
 }
 .space-calendar-block { cursor: pointer; }
 .space-calendar-block.is-past { opacity: 0.62; }
 
 /* The Spaces rail floats the same way when docked (2026-11-13): the same
    16px corners, hairline ring and soft shadow as the main sidebar (sidebar.css). */
-.rowboat-floating-rail {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
-    0 4px 16px rgb(0 0 0 / .08);
-}
+.rowboat-floating-rail { box-shadow: var(--shadow-md); }
 
 /* Tasks (2026-12-01, "pods, org charts and tasks"). A status is a dot and a
    word: the colours are the stream's own (link, alert, the "you" amber, success)
    and the dot never stands alone, so no status is told by colour only. */
 .space-task-dot { flex: none; width: 7px; height: 7px; border-radius: 9999px; background: var(--muted-foreground); }
 .space-task-dot[data-status='open'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
-.space-task-dot[data-status='in_progress'] { background: var(--stream-link, #1264a3); }
-.space-task-dot[data-status='blocked'] { background: var(--stream-alert, #e01e5a); }
-.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink, #97620f); }
-.space-task-dot[data-status='done'] { background: var(--rowboat-success, #2e7d32); }
+.space-task-dot[data-status='in_progress'] { background: var(--stream-link); }
+.space-task-dot[data-status='blocked'] { background: var(--stream-alert); }
+.space-task-dot[data-status='in_review'] { background: var(--stream-you-ink); }
+.space-task-dot[data-status='done'] { background: var(--success); }
 /* A column lights while a card is dragged over it, so the drop has a target before it lands. */
-.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link, #1264a3) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link, #1264a3) 35%, transparent); }
+.space-task-column[data-drop='true'] { background: color-mix(in srgb, var(--stream-link) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stream-link) 35%, transparent); }
 .space-task-tile:hover { border-color: color-mix(in srgb, var(--foreground) 22%, transparent); }
 .space-task-tile:has(.space-task-open:focus-visible) { outline: 2px solid var(--stream-link); outline-offset: 1px; }
 /* A task's description or result where only a few lines fit: its Markdown, cut
    off after --task-excerpt-lines. The clamp gives the ellipsis; the height is the
    limit that holds when the Markdown is not plain lines (a code block, a list). */
-.spaces-message-prose.space-task-excerpt { font-size: 13px; line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
+.spaces-message-prose.space-task-excerpt { font-size: var(--text-sm); line-height: 1.55; max-height: calc(1.55em * var(--task-excerpt-lines, 3)); overflow: hidden; }
 .space-task-excerpt .space-markdown-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--task-excerpt-lines, 3); overflow: hidden; }
+
+/* Inline runs (2026-12-05, "zulip-style inline view" in rowboat; flat since
+   2026-12-07, "more flat, less boxy" and "shaded title" in rowboat): each run
+   of one conversation is a group on the sheet, not a box. Its title sits on a
+   shaded band, the one strong mark, with more room above a run than between
+   its messages; the messages themselves have no frame. */
+/* The canvas and the sheet (2026-12-07, "warm grey" in rowboat): the rail sits
+   flat on the warm canvas, and the conversation is one white sheet inset on it. */
+.spaces-canvas { background: var(--ground); --rowboat-floating-bg: var(--ground); }
+.spaces-canvas .rowboat-floating-rail { box-shadow: none; }
+.spaces-canvas .spaces-navigation { background: transparent; }
+.spaces-sheet {
+  margin: 8px;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
+}
+.spaces-inline-card {
+  margin: 18px var(--spaces-gutter) 0;
+  --spaces-card-inset: 12px;
+}
+.spaces-inline-card .spaces-message { padding-inline: var(--spaces-card-inset); border-radius: var(--radius-lg); }
+/* The agents at work in a thread, at its end where the reply will land (2026-12-07): aligned with the messages. */
+.spaces-agent-activity { padding: 2px var(--spaces-gutter) 6px; }
+.spaces-inline-card .spaces-agent-activity { padding-inline: var(--spaces-card-inset); }
+/* A status line, not a message (2026-12-07): a light sweeps across the words while the agent works, as a spinner turns beside them. */
+.spaces-agent-spinner {
+  width: 12px; height: 12px; flex-shrink: 0; border-radius: 9999px;
+  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: var(--stream-link);
+  animation: spaces-agent-spin 900ms linear infinite;
+}
+.spaces-agent-shimmer {
+  /* Not currentColor: the text itself is transparent so the gradient shows through it. */
+  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: spaces-agent-shimmer 2.2s linear infinite;
+}
+@keyframes spaces-agent-spin { to { transform: rotate(360deg); } }
+@keyframes spaces-agent-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .spaces-agent-spinner, .spaces-agent-shimmer { animation: none; }
+  .spaces-agent-shimmer { background: none; color: inherit; }
+}
+.spaces-inline-card .spaces-message-actions { right: 56px; }
+/* The hover bar rises 16px above its row, which on a run's first row (or a
+   row scrolled under the sticky band) put it beneath the band (2026-12-05,
+   "the reply menu seems clipped" in rowboat): it sits above the band, and on
+   the row right under the band it drops inside the row instead. */
+@media (pointer: fine) {
+  .spaces-inline-card .spaces-message-actions { z-index: 12; }
+  .spaces-inline-card-header + .spaces-message .spaces-message-actions,
+  .spaces-inline-card-day + .spaces-message .spaces-message-actions { top: 4px; }
+}
+.spaces-inline-card > :last-child { padding-bottom: 4px; }
+.spaces-inline-card > .spaces-inline-card-foot { padding: 4px var(--spaces-card-inset) 4px calc(var(--spaces-card-inset) + 48px); }
+/* Sticky, as Zulip's recipient bar: scrolled into a long run, the reader
+   still sees whose conversation it is. The background-coloured spread above
+   it hides the rows scrolling under its rounded corners. */
+.spaces-inline-card-header {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  margin-bottom: 4px;
+  padding: 6px var(--spaces-card-inset);
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  box-shadow: 0 -6px 0 6px var(--background);
+}
+.spaces-inline-card-day { padding: 10px var(--spaces-card-inset) 2px; }
+/* The box and its thread share one mark (2026-12-07, "how do we show what it is
+   linking to?" in rowboat): while the box replies in a thread, that thread's
+   bands in the stream and the box's own band are tinted blue with a left edge. */
+.spaces-surface { --spaces-reply-tint: color-mix(in srgb, var(--stream-link) 10%, var(--background)); }
+.spaces-inline-card[data-replying] > .spaces-inline-card-header {
+  background: var(--spaces-reply-tint);
+  box-shadow: inset 3px 0 0 var(--stream-link), 0 -6px 0 6px var(--background);
+}
+/* The inline view's reply target (2026-12-05; flat 2026-12-07): the band the
+   conversation's run wears in the stream, above the box. */
+.spaces-reply-header {
+  margin: 10px 16px 6px;
+  padding: 6px 10px 6px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--spaces-reply-tint);
+  box-shadow: inset 3px 0 0 var(--stream-link);
+}
+.spaces-reply-header + .spaces-composer-dock { padding-top: 0; }
+@media (max-width: 640px) {
+  .spaces-reply-header { margin: 8px 8px 6px; }
+}
+/* A soft box (2026-12-07, "more flat, less boxy" in rowboat): a faint fill at
+   rest, white with its outline while you type. Asking Rowboat keeps its own ring. */
+.spaces-surface .spaces-composer-frame:not(.is-asking) {
+  border-color: transparent;
+  background: var(--fill-soft);
+}
+.spaces-surface .spaces-composer-frame:not(.is-asking):focus-within {
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--background));
+  background: var(--background);
+}
+
+/* The open space's threads under its row (2026-12-07): a hairline guide, as Zulip's topic list. */
+.spaces-thread-tree button[data-unfollowed] { opacity: .55; }
+.spaces-thread-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 1px 0 4px 18px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+}

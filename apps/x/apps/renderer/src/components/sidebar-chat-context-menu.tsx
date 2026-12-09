@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { MessageSquare, Pencil, Pin, Trash2 } from 'lucide-react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
 export function SidebarChatContextMenu({ children, pinned, onOpen, onTogglePin, onRename, onRequestDelete }: {
   children: ReactElement

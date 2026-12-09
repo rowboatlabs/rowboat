@@ -9,16 +9,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
-import {
-  CopyIcon,
-  ExternalLinkIcon,
-  Loader2Icon,
-  PlusIcon,
-  PresentationIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-} from 'lucide-react'
-import { toast } from 'sonner'
+import { CopyIcon, ExternalLinkIcon, PlusIcon, PresentationIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
+import { toast } from '@/components/kit/toast'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +21,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
 import { disposeDeck, parseAddedSlide, parsePptx } from '@x/shared/dist/pptx/parse.js'
 import { upgradeGeneratedDeck, DECK_PALETTES } from '@x/shared/dist/pptx/new-deck.js'
 import { buildThemeXml, resolveThemePath } from '@x/shared/dist/pptx/restyle.js'
@@ -101,6 +94,7 @@ import {
   typefacesInShapes,
   type TextOverlayHandle,
 } from '@/components/pptx/text-dom'
+import { Spinner } from '@/components/kit/page'
 
 interface PptxEditorProps {
   path: string
@@ -1477,8 +1471,8 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
   if (loadState === 'loading' || !deck) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
-        <p className="text-sm">Opening presentation…</p>
+        <Spinner size="xl" />
+        <p className="text-base">Opening presentation…</p>
       </div>
     )
   }
@@ -1487,8 +1481,8 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <PresentationIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">{baseName(path)}</p>
-        <p className="max-w-md text-xs">This presentation has no slides.</p>
+        <p className="text-base font-medium text-foreground">{baseName(path)}</p>
+        <p className="max-w-md text-sm">This presentation has no slides.</p>
       </div>
     )
   }
@@ -1496,10 +1490,10 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
   if (source.readOnly) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-center justify-center gap-3 border-b border-border p-2 text-xs">
-          <button type="button" disabled={currentIndex === 0} onClick={() => setActiveIndex(currentIndex - 1)}>Previous slide</button>
+        <div className="flex items-center justify-center gap-3 border-b border-border p-2 text-sm">
+          <Button type="button" variant="ghost" size="sm" disabled={currentIndex === 0} onClick={() => setActiveIndex(currentIndex - 1)}>Previous slide</Button>
           <span>{currentIndex + 1} of {deck.slides.length}</span>
-          <button type="button" disabled={currentIndex === deck.slides.length - 1} onClick={() => setActiveIndex(currentIndex + 1)}>Next slide</button>
+          <Button type="button" variant="ghost" size="sm" disabled={currentIndex === deck.slides.length - 1} onClick={() => setActiveIndex(currentIndex + 1)}>Next slide</Button>
         </div>
         {slide && <div className="min-h-0 flex-1 overflow-auto p-4"><SlideThumbnail slide={slide} sizeEmu={deck.slideSizeEmu} widthPx={800} /></div>}
       </div>
@@ -1562,47 +1556,50 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
         {externalConflict === 'changed' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file was changed by the assistant.
             </span>
             <div className="ml-auto flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => void resolveConflictReload()}
-                className="rounded-md border border-border bg-background px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-accent"
               >
                 Reload (discard your unsaved changes)
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={resolveConflictKeepMine}
-                className="rounded-md border border-border bg-background px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-accent"
               >
                 Keep mine (your next save overwrites)
-              </button>
+              </Button>
             </div>
           </div>
         )}
         {externalConflict === 'missing' && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm"
           >
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
             <span className="font-medium text-foreground">
               This file no longer exists on disk — it was deleted or moved.
             </span>
             <div className="ml-auto flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={resolveConflictKeepMine}
-                className="rounded-md border border-border bg-background px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-accent"
               >
                 Recreate it from your edits
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -1613,18 +1610,18 @@ export function PptxEditor({ path, onSlideChange }: PptxEditorProps) {
             className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
-              <span className="text-[11px] font-medium text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 Slides · {deck.slides.length}
               </span>
-              <button
+              <IconButton
                 type="button"
-                aria-label="Add slide"
-                title="Add slide"
+                label="Add slide"
+                tooltip="Add slide"
                 onClick={() => void addSlide()}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                size="xs"
               >
                 <PlusIcon className="size-3.5" />
-              </button>
+              </IconButton>
             </div>
             <div
               className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2"
@@ -1794,25 +1791,22 @@ function SlideCard({
       {(dropBefore || dropAfter) && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-[var(--ring)] ${
+          className={`pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-ring ${
             dropBefore ? '-top-1' : '-bottom-1'
           }`}
         />
       )}
-      <button
+      <RowButton
         type="button"
         onClick={onSelect}
         aria-current={active ? 'true' : undefined}
         aria-label={`Slide ${index + 1}${title ? `: ${title}` : ''}`}
-        className={`flex w-full shrink-0 items-center gap-1.5 rounded-md p-1.5 transition-all ${
-          active
-            ? 'bg-accent/60 shadow-sm ring-2 ring-ring'
-            : 'ring-1 ring-border/60 hover:bg-accent/40 hover:ring-border'
-        }`}
+        selected={active}
+        className="flex shrink-0 items-center gap-1.5 p-1.5"
       >
         {/* Outside the thumbnail on purpose — overlaid, it sat on the slide's own title. */}
         <span
-          className={`w-5 shrink-0 rounded py-px text-center text-[10px] font-medium leading-none tabular-nums ${
+          className={`w-5 shrink-0 rounded-xs py-px text-center text-2xs font-medium leading-none tabular-nums ${
             active ? 'bg-background text-foreground' : 'text-muted-foreground'
           }`}
         >
@@ -1821,33 +1815,35 @@ function SlideCard({
         <span className="mx-auto block shrink-0 overflow-hidden rounded-sm">
           <SlideThumbnail slide={slide} sizeEmu={sizeEmu} widthPx={THUMB_WIDTH_PX} />
         </span>
-      </button>
+      </RowButton>
       {active && (
         <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1">
-          <button
+          <IconButton
             type="button"
-            aria-label={`Duplicate slide ${index + 1}`}
-            title="Duplicate slide (⌘D)"
+            label={`Duplicate slide ${index + 1}`}
+            tooltip="Duplicate slide (⌘D)"
             onClick={(e) => {
               e.stopPropagation()
               onDuplicate()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-foreground"
+            variant="overlay"
+            size="xs"
           >
-            <CopyIcon className="size-3" />
-          </button>
-          <button
+            <CopyIcon />
+          </IconButton>
+          <IconButton
             type="button"
-            aria-label={`Delete slide ${index + 1}`}
-            title="Delete slide (⌘⌫)"
+            label={`Delete slide ${index + 1}`}
+            tooltip="Delete slide (⌘⌫)"
             onClick={(e) => {
               e.stopPropagation()
               onDelete()
             }}
-            className="inline-flex size-5 items-center justify-center rounded bg-background/90 text-muted-foreground shadow-sm ring-1 ring-border transition-colors hover:text-destructive"
+            variant="overlay"
+            size="xs"
           >
-            <Trash2Icon className="size-3" />
-          </button>
+            <Trash2Icon />
+          </IconButton>
         </div>
       )}
     </div>
@@ -1860,21 +1856,22 @@ function FailurePanel({ path, onOpen }: { path: string; onOpen: () => void }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
       <PresentationIcon className="size-6" />
-      <p className="max-w-md truncate text-sm font-medium text-foreground" title={path}>
+      <p className="max-w-md truncate text-base font-medium text-foreground" title={path}>
         {baseName(path)}
       </p>
-      <p className="max-w-md text-xs">
+      <p className="max-w-md text-sm">
         Cannot open this presentation. The file may be corrupted or not a valid PowerPoint
         document.
       </p>
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         onClick={onOpen}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
       >
-        <ExternalLinkIcon className="size-3.5" />
+        <ExternalLinkIcon />
         Open in system
-      </button>
+      </Button>
     </div>
   )
 }

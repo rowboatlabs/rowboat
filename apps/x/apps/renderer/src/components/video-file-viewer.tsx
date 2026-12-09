@@ -1,6 +1,7 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useState } from 'react'
 import { ExternalLinkIcon, FileVideoIcon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
 
 interface VideoFileViewerProps {
   path: string
@@ -22,26 +23,27 @@ export function VideoFileViewer({ path }: VideoFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileVideoIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot play this video</p>
-        <p className="max-w-md text-xs">
+        <p className="text-base font-medium text-foreground">Cannot play this video</p>
+        <p className="max-w-md text-sm">
           The codec or container format isn&apos;t supported by Chromium (e.g. WMV, AVI, or some MKV files).
         </p>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
 
   return (
-    <div className="flex h-full w-full items-center justify-center bg-black">
+    // The letterbox around a video stays dark in either appearance, as a player's does (2026-12-07, consistent-ui theme).
+    <div className="dark flex h-full w-full items-center justify-center bg-ground">
       <video
         key={path}
         src={src}

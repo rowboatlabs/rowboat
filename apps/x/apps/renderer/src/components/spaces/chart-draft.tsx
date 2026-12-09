@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { ChartCanvas, type ChartFilter, type ChartViewportHandle } from '@/components/spaces/chart-canvas'
 import { useChartEditing } from '@/components/spaces/chart-edit'
 import { ChartPalette } from '@/components/spaces/chart-palette'
@@ -130,7 +131,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                     onAddRoot={addRoot}
                     onTemplate={loadTemplate} onOpenAgents={onOpenAgents} />
                 {draft.positions.length === 0 ? (
-                    <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground"
+                    <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-base text-muted-foreground"
                         onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                         onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
                         <p className="font-medium text-foreground">An empty chart</p>
@@ -151,14 +152,14 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             </div>
 
             <footer aria-label="Draft" role="region" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-background px-4 py-2.5">
-                <span className="rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--stream-you-ink)]">Draft</span>
-                <span data-draft-count className="text-sm font-medium">{ops.length === 0 ? 'No changes yet' : count}</span>
-                {session.proposal && <span className="text-xs text-muted-foreground">from {members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : 'a member'}’s proposal</span>}
-                {problems.length > 0 && <button type="button" data-draft-problems onClick={() => setReviewing(true)} className="text-xs font-medium text-[var(--stream-alert)] hover:underline">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</button>}
-                <span className="text-xs text-muted-foreground">Nothing is sent until you {canApply ? 'apply' : 'propose'} it.</span>
+                <Badge variant="info" size="md">Draft</Badge>
+                <span data-draft-count className="text-base font-medium">{ops.length === 0 ? 'No changes yet' : count}</span>
+                {session.proposal && <span className="text-sm text-muted-foreground">from {members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : 'a member'}’s proposal</span>}
+                {problems.length > 0 && <TextButton type="button" variant="destructive" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</TextButton>}
+                <span className="text-sm text-muted-foreground">Nothing is sent until you {canApply ? 'apply' : 'propose'} it.</span>
                 <span className="min-w-0 flex-1" />
-                <Button variant="ghost" size="icon-sm" aria-label="Undo" title="Undo" disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></Button>
-                <Button variant="ghost" size="icon-sm" aria-label="Redo" title="Redo" disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></Button>
+                <IconButton size="lg" label="Undo" tooltip="Undo" disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></IconButton>
+                <IconButton size="lg" label="Redo" tooltip="Redo" disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></IconButton>
                 <Button variant="outline" size="sm" onClick={() => (ops.length === 0 && !session.proposal ? endDraft(org.id) : setDiscarding(true))}>Discard</Button>
                 <Button size="sm" disabled={ops.length === 0} onClick={() => setReviewing(true)}>{canApply ? 'Review and apply' : 'Review and propose'}</Button>
             </footer>

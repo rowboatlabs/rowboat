@@ -78,29 +78,29 @@ export function getAttachmentIconKind(attachment: AttachmentLike): AttachmentIco
 export function getAttachmentToneClass(typeLabel: string): string {
   switch (typeLabel) {
     case 'PDF':
-      return 'bg-red-500 text-white'
+      return 'bg-file-pdf text-on-color'
     case 'CSV':
     case 'XLS':
     case 'XLSX':
     case 'TSV':
-      return 'bg-emerald-500 text-white'
+      return 'bg-file-sheet text-on-color'
     case 'ZIP':
     case 'RAR':
     case '7Z':
     case 'TAR':
     case 'GZ':
-      return 'bg-amber-500 text-white'
+      return 'bg-file-archive text-on-color'
     case 'MP3':
     case 'WAV':
     case 'M4A':
     case 'FLAC':
     case 'AAC':
-      return 'bg-fuchsia-500 text-white'
+      return 'bg-file-audio text-on-color'
     case 'MP4':
     case 'MOV':
     case 'AVI':
     case 'WEBM':
-      return 'bg-violet-500 text-white'
+      return 'bg-file-video text-on-color'
     default:
       return 'bg-primary/85 text-primary-foreground'
   }

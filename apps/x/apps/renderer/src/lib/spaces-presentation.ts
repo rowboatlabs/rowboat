@@ -25,16 +25,16 @@ export function orgMonogram(org: { name: string; address: string }): string {
     return initials(org.name.replace(/\(.*?\)/g, ''))
 }
 
-/** Tailwind classes for the avatar palette (design: blue / orange / teal / amber / indigo …). */
+/** Tailwind classes for the avatar palette: the theme's identity hues, in order (styles/theme.css). */
 const AVATAR_PALETTE = [
-    'bg-sky-600 text-white',
-    'bg-orange-600 text-white',
-    'bg-teal-600 text-white',
-    'bg-amber-500 text-white',
-    'bg-indigo-600 text-white',
-    'bg-rose-600 text-white',
-    'bg-emerald-600 text-white',
-    'bg-violet-600 text-white',
+    'bg-identity-1 text-on-color',
+    'bg-identity-2 text-on-color',
+    'bg-identity-3 text-on-color',
+    'bg-identity-4 text-on-color',
+    'bg-identity-5 text-on-color',
+    'bg-identity-6 text-on-color',
+    'bg-identity-7 text-on-color',
+    'bg-identity-8 text-on-color',
 ] as const
 
 /** Which of the palette's colours is this member's; the huddle's orb shares it (lib/huddle-orb.ts). */
@@ -72,6 +72,12 @@ export function attributionLabel(a: Attribution, members: Map<string, string>): 
 const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 const DAY_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const feedTimeCache = new Map<string, string>()
+
+/** The clock alone, for rows whose day is drawn above them (inline cards, 2026-12-05). */
+export function formatClock(iso: string): string {
+    const date = new Date(iso)
+    return Number.isNaN(date.getTime()) ? '' : CLOCK_FORMAT.format(date)
+}
 
 export function formatFeedTime(iso: string, now: Date = new Date()): string {
     const nowDay = now.toDateString()

@@ -4,7 +4,8 @@ import type { spaces } from '@x/shared'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
+import { Button } from '@/components/kit/button'
 import { refreshMembers, refreshOrgRoster } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -89,27 +90,26 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
             setBusy(false)
         }
     }
-    const row = 'flex items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-accent hover:text-foreground disabled:opacity-50'
     return (
-        <div className="flex flex-col gap-1 border-t border-border p-2 text-xs text-muted-foreground">
+        <div className="flex flex-col gap-1 border-t border-border p-2 text-sm text-muted-foreground">
             {canSetRole && (member.role === 'admin' ? (
-                <button type="button" disabled={busy} className={row} onClick={() => void setRole('member')}>
-                    <ShieldOff className="size-3 shrink-0" /> {self ? 'Step down as admin' : 'Remove admin'}
-                </button>
+                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setRole('member')}>
+                    <ShieldOff /> {self ? 'Step down as admin' : 'Remove admin'}
+                </Button>
             ) : (
-                <button type="button" disabled={busy} className={row} onClick={() => void setRole('admin')}>
-                    <ShieldCheck className="size-3 shrink-0" /> Make admin
-                </button>
+                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setRole('admin')}>
+                    <ShieldCheck /> Make admin
+                </Button>
             ))}
             {canRemoveFromSpace && (
-                <button type="button" className={row} onClick={() => { onAct(); admin.removeFromSpace(member) }}>
-                    <UserMinus className="size-3 shrink-0" /> Remove from {admin.space!.name}
-                </button>
+                <Button variant="ghost" size="xs" className="justify-start" onClick={() => { onAct(); admin.removeFromSpace(member) }}>
+                    <UserMinus /> Remove from {admin.space!.name}
+                </Button>
             )}
             {canRemoveFromOrg && (
-                <button type="button" className={`${row} text-destructive hover:text-destructive`} onClick={() => { onAct(); admin.removeFromOrg(member) }}>
-                    <UserX className="size-3 shrink-0" /> Remove from {admin.orgName}
-                </button>
+                <Button variant="destructive-ghost" size="xs" className="justify-start" onClick={() => { onAct(); admin.removeFromOrg(member) }}>
+                    <UserX /> Remove from {admin.orgName}
+                </Button>
             )}
         </div>
     )

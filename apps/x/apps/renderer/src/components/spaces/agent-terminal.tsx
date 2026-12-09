@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { fail } from '@/components/spaces/agent-hosting-state'
 import { ScreenHeader, Tag } from '@/components/spaces/agent-tabs'
 import { useTheme } from '@/contexts/theme-context'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The VM's shell, live (2026-10-30). Harbor mints a short-lived console token for
 // the agent's own end user on Maritime, and the browser opens Maritime's terminal
@@ -18,14 +19,21 @@ import { toast } from '@/lib/toast'
 // Nothing of the session passes through Harbor, so the org's edge never sees
 // what is typed, and a dropped socket is reopened with a new token.
 //
-// A Codex's owner signs in to their ChatGPT plan here (2026-10-30), which
+// A Codex's owner can sign in to their ChatGPT plan here (2026-10-30; Overview's
+// Sign in with ChatGPT does it in one click since 2026-12-05), which
 // Harbor cannot see happen: given `signIn`, the page's own check, the screen
 // runs it once a connected session ends, and on its button.
 
 type Link = 'connecting' | 'connected' | 'disconnected'
 
-const DARK_THEME = { background: '#000000', foreground: '#d4d4d8', cursor: '#d4d4d8', selectionBackground: 'rgba(120, 140, 255, 0.3)' }
-const LIGHT_THEME = { background: '#ffffff', foreground: '#27272a', cursor: '#27272a', selectionBackground: 'rgba(60, 90, 220, 0.2)' }
+// xterm takes resolved strings, not CSS variables (2026-12-07, "consistent-ui"
+// in rowboat): the theme's roles as the terminal's box sees them, read again
+// when the theme changes. xterm draws an opaque selection colour at 30%.
+const role = (element: HTMLElement, name: string): string => getComputedStyle(element).getPropertyValue(name).trim()
+function terminalTheme(element: HTMLElement): ITheme {
+    const ink = role(element, '--foreground')
+    return { background: role(element, '--background'), foreground: ink, cursor: ink, selectionBackground: role(element, '--link') }
+}
 
 const encoder = new TextEncoder()
 
@@ -63,7 +71,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         setChecking(true)
         signIn()
             .then((found) => {
-                if (!found) toast(`No ChatGPT sign-in on ${agentName}'s VM yet. Run codex login --device-auth here first.`, 'error')
+                if (!found) toast(`No ChatGPT sign-in on ${agentName}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.`, 'error')
             })
             .catch((err: unknown) => fail(err, 'Could not check the sign-in'))
             .finally(() => setChecking(false))
@@ -74,11 +82,11 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         const container = containerRef.current
         if (!container) return
         const term = new Terminal({
-            fontSize: 12,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: parseFloat(role(container, '--text-sm')),
+            fontFamily: role(container, '--font-code'),
             cursorBlink: true,
             scrollback: 5000,
-            theme: resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME,
+            theme: terminalTheme(container),
         })
         const fit = new FitAddon()
         term.loadAddon(fit)
@@ -108,12 +116,12 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
             fitRef.current = null
         }
         // The theme is applied live below; it must not rebuild the terminal.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
         const term = termRef.current
-        if (term) term.options.theme = resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME
+        const container = containerRef.current
+        if (term && container) term.options.theme = terminalTheme(container)
     }, [resolvedTheme])
 
     // One session per token: Harbor mints it, the browser opens the platform's socket with it.
@@ -196,13 +204,13 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
             />
             <div className="flex items-center gap-2">
                 <Tag tone={link === 'connected' ? 'accent' : link === 'connecting' ? 'muted' : 'warn'}>{link}</Tag>
-                <p role="status" className="text-[11px] text-muted-foreground">
+                <p role="status" className="text-xs text-muted-foreground">
                     {status}
                 </p>
                 <div className="ml-auto flex items-center gap-1.5">
                     {signIn && (
                         <Button type="button" variant="outline" size="sm" disabled={checking} onClick={checkSignIn}>
-                            {checking && <Loader2 className="size-3 animate-spin" />} Check sign-in
+                            {checking && <Spinner size="xs" />} Check sign-in
                         </Button>
                     )}
                     {link === 'disconnected' && (
@@ -212,12 +220,12 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
                     )}
                 </div>
             </div>
+            {/* Exception (kit/card): the terminal's frame, where xterm mounts and fits itself; not a card. */}
             <div
                 ref={containerRef}
                 role="application"
                 aria-label="Terminal"
-                className="h-80 min-h-0 overflow-hidden rounded-lg border border-border p-1.5 [&_.xterm]:h-full"
-                style={{ background: resolvedTheme === 'dark' ? DARK_THEME.background : LIGHT_THEME.background }}
+                className="h-80 min-h-0 overflow-hidden rounded-lg border border-border bg-background p-1.5 [&_.xterm]:h-full"
             />
         </>
     )

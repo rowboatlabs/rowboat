@@ -9,17 +9,18 @@ import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
 import { TodoListView } from './todo-list-view'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, Loader2, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ArrowLeft, Check, Clock, Copy, Download, Eye, FileText, Folder, FolderOpen, History, Image as ImageIcon, Link as LinkIcon, ListTodo, MoreHorizontal, Pencil, PenTool, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { MemberText } from '@/components/spaces/member-text'
@@ -35,6 +36,7 @@ import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/spac
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
+import { EmptyState, Spinner } from '@/components/kit/page'
 
 // Files: the tree (README first) and the file column — rendered file
 // with one-tap checkboxes, Edit → draft→apply (merged / conflict handled),
@@ -154,20 +156,18 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                     <div className="group/dirrow relative" {...dirDragProps(node.path)}>
                         <ContextMenu>
                             <ContextMenuTrigger asChild>
-                                <button
+                                <RowButton
                                     type="button"
                                     style={pad}
                                     onClick={() => toggle(node.path)}
-                                    className={cn(
-                                        'flex h-9 w-full items-center gap-2 rounded-lg pr-9 text-sm text-foreground/90 transition-colors hover:bg-accent/60',
-                                        dropTarget === node.path && 'bg-accent ring-1 ring-inset ring-foreground/40',
-                                    )}
+                                    selected={dropTarget === node.path}
+                                    className="flex h-9 items-center gap-2 pr-9 text-base text-foreground/90"
                                 >
                                     {open
                                         ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
                                         : <Folder className="size-4 shrink-0 text-muted-foreground" />}
                                     <ClippedText text={node.name} />
-                                </button>
+                                </RowButton>
                             </ContextMenuTrigger>
                             <ContextMenuContent>
                                 <ContextMenuItem disabled={!writable} onSelect={() => onStartCreate?.(`${node.path}/`)}>
@@ -185,13 +185,14 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         </ContextMenu>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button
+                                <IconButton
                                     type="button"
-                                    aria-label="Folder actions"
-                                    className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
+                                    label="Folder actions"
+                                    size="sm"
+                                    className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/dirrow:opacity-100 data-[state=open]:opacity-100"
                                 >
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem disabled={!writable} onClick={() => onStartCreate?.(`${node.path}/`)}>
@@ -215,7 +216,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             <span aria-hidden className="pointer-events-none absolute bottom-1 top-0 border-l border-dotted border-foreground/25" style={{ left: `${10 + depth * 18 + 8}px` }} />
                             {node.children.map((child) => renderNode(child, depth + 1))}
                             {empty && (
-                                <div style={{ paddingLeft: `${10 + (depth + 1) * 18}px` }} className="py-1 pr-2 text-xs italic text-muted-foreground/70">
+                                <div style={{ paddingLeft: `${10 + (depth + 1) * 18}px` }} className="py-1 pr-2 text-sm italic text-muted-foreground/70">
                                     empty — files added here keep it
                                 </div>
                             )}
@@ -239,7 +240,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
         if (renaming?.assetId === entry.id) {
             return (
                 <div key={entry.id} style={pad} className="py-0.5 pr-2">
-                    <input
+                    <Input
+                        variant="inline"
+                        size="xs"
                         autoFocus
                         value={renaming.value}
                         onChange={(e) => setRenaming({ assetId: entry.id, value: e.target.value })}
@@ -249,7 +252,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                         }}
                         onBlur={() => setRenaming(null)}
                         placeholder="path/to/file.md"
-                        className="w-full rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 font-mono text-xs outline-none"
+                        className="font-mono"
                     />
                 </div>
             )
@@ -258,7 +261,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
             <div key={entry.id} className="group/filerow relative">
                 <ContextMenu>
                     <ContextMenuTrigger asChild>
-                        <button
+                        <RowButton
                             type="button"
                             style={pad}
                             draggable={writable}
@@ -268,9 +271,10 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             }}
                             onDragEnd={() => setDropTarget(null)}
                             onClick={() => onOpenFile(entry.id)}
+                            selected={active}
                             className={cn(
-                                'flex h-9 w-full items-center gap-2 rounded-lg pr-9 text-sm text-left transition-colors',
-                                active ? 'bg-accent font-medium text-foreground' : 'text-foreground/90 hover:bg-accent/60',
+                                'flex h-9 items-center gap-2 pr-9 text-base',
+                                active ? 'font-medium text-foreground' : 'text-foreground/90',
                             )}
                         >
                             <span className="w-4 shrink-0" />
@@ -285,7 +289,7 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                                 className="flex-1"
                             />
                             {unread && !active && <span className="size-1.5 rounded-full bg-foreground shrink-0" aria-label="updated since you last read" />}
-                        </button>
+                        </RowButton>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
                         <ContextMenuItem onSelect={() => onOpenFile(entry.id)}>
@@ -311,13 +315,14 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 </ContextMenu>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <button
+                        <IconButton
                             type="button"
-                            aria-label="File actions"
-                            className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
+                            label="File actions"
+                            size="sm"
+                            className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/filerow:opacity-100 data-[state=open]:opacity-100"
                         >
-                            <MoreHorizontal className="size-3.5" />
-                        </button>
+                            <MoreHorizontal />
+                        </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => void downloadSpaceFile(fileRef)}>
@@ -356,14 +361,14 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                 />
             )}
             {tree.map((node) => renderNode(node, 0))}
-            {tree.length === 0 && !creating && !creatingFolder && <div className="px-3 py-10 text-sm text-muted-foreground">No files yet. Use New, or drop files here.</div>}
+            {tree.length === 0 && !creating && !creatingFolder && <EmptyState title="No files yet">Use New, or drop files here.</EmptyState>}
             {creating && (
                 <div className="flex items-center gap-1 px-1 pt-1">
                     <Input
                         autoFocus
+                        size="sm"
                         value={newPath}
                         placeholder="path/to/file.md"
-                        className="h-7 text-xs"
                         onChange={(e) => setNewPath(e.target.value)}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && newPath.trim()) {
@@ -373,18 +378,18 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             if (e.key === 'Escape') onCancelCreate()
                         }}
                     />
-                    <Button size="icon" variant="ghost" className="size-7" onClick={onCancelCreate}>
+                    <IconButton label="Cancel" onClick={onCancelCreate}>
                         <X className="size-3.5" />
-                    </Button>
+                    </IconButton>
                 </div>
             )}
             {creatingFolder && (
                 <div className="flex items-center gap-1 px-1 pt-1">
                     <Input
                         autoFocus
+                        size="sm"
                         value={newFolder}
                         placeholder="folder or folder/subfolder"
-                        className="h-7 text-xs"
                         onChange={(e) => setNewFolder(e.target.value)}
                         onKeyDown={(e) => {
                             const cleaned = newFolder.trim().replace(/^\/+|\/+$/g, '')
@@ -395,9 +400,9 @@ export function FileTree({ orgId, orgAddress, spaceId, entries, draftFolders = [
                             if (e.key === 'Escape') onCancelCreateFolder?.()
                         }}
                     />
-                    <Button size="icon" variant="ghost" className="size-7" onClick={onCancelCreateFolder}>
+                    <IconButton label="Cancel" onClick={onCancelCreateFolder}>
                         <X className="size-3.5" />
-                    </Button>
+                    </IconButton>
                 </div>
             )}
         </div>
@@ -699,9 +704,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
     if (missing && !draft) {
         return (
             <section className="flex-1 min-w-0 flex flex-col">
-                <div className="p-8 text-sm text-muted-foreground">
-                    <p className="mb-3">{path ? <><code className="font-mono text-xs">{path}</code> is not in this space&apos;s files any more.</> : 'This file is not in this space’s files any more.'}</p>
-                    <p className="text-xs">If it was deleted, it can be restored from Trash.</p>
+                <div className="p-8 text-base text-muted-foreground">
+                    <p className="mb-3">{path ? <><code className="font-mono text-sm">{path}</code> is not in this space&apos;s files any more.</> : 'This file is not in this space’s files any more.'}</p>
+                    <p className="text-sm">If it was deleted, it can be restored from Trash.</p>
                 </div>
             </section>
         )
@@ -709,19 +714,23 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
 
     return (
         <section className="flex-1 min-w-0 min-h-0 flex flex-col border-r border-border">
-            <div className="flex items-center gap-2 px-5 h-9 shrink-0 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 px-5 h-9 shrink-0 text-sm text-muted-foreground">
                 {crumb && (
-                    <button
+                    <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={crumb.onBack}
-                        title="Back to the topic (Esc)"
-                        className="inline-flex max-w-[16rem] shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-foreground/80 hover:bg-accent hover:text-foreground"
+                        tooltip="Back to the topic (Esc)"
+                        className="max-w-[16rem] shrink-0"
                     >
-                        <ArrowLeft className="size-3 shrink-0" /> <span className="truncate">{crumb.label}</span>
-                    </button>
+                        <ArrowLeft /> <span className="truncate">{crumb.label}</span>
+                    </Button>
                 )}
                 {editingPath !== null ? (
-                    <input
+                    <Input
+                        variant="inline"
+                        size="xs"
                         autoFocus
                         value={editingPath}
                         onChange={(e) => setEditingPath(e.target.value)}
@@ -731,10 +740,10 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                         }}
                         onBlur={() => setEditingPath(null)}
                         placeholder="path/to/file.md"
-                        className="w-72 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 font-mono text-[11.5px] outline-none"
+                        className="w-72 font-mono"
                     />
                 ) : (
-                    <code className="font-mono text-[11.5px] text-foreground/80 truncate" title={path}>{fileName}</code>
+                    <code className="font-mono text-sm text-foreground/80 truncate" title={path}>{fileName}</code>
                 )}
                 {blob && <span className="shrink-0">· {blob.mime} · {formatBytes(blob.size)}</span>}
                 {!draft && last && (
@@ -758,35 +767,38 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                         e.target.value = ''
                                     }}
                                 />
-                                <button type="button" className="hover:text-foreground flex items-center gap-1" onClick={() => void download()}>
-                                    <Download className="size-3" /> Download
-                                </button>
-                                <button
+                                <Button type="button" variant="ghost" size="xs" onClick={() => void download()}>
+                                    <Download /> Download
+                                </Button>
+                                <Button
                                     type="button"
-                                    className="hover:text-foreground flex items-center gap-1"
+                                    variant="ghost"
+                                    size="xs"
                                     disabled={!writable || replacing}
                                     onClick={() => replaceInputRef.current?.click()}
                                 >
-                                    {replacing ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />} Replace
-                                </button>
+                                    {replacing ? <Spinner size="xs" /> : <Upload />} Replace
+                                </Button>
                             </>
                         ) : (
-                            <button type="button" className="hover:text-foreground flex items-center gap-1" disabled={!writable} onClick={beginEdit}>
-                                <Pencil className="size-3" /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
-                            </button>
+                            <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={beginEdit}>
+                                <Pencil /> {isTodoListPath(path) ? 'Edit as text' : 'Edit'}
+                            </Button>
                         )}
-                        <button
+                        <Button
                             type="button"
-                            className={cn('hover:text-foreground flex items-center gap-1', historyOpen && 'text-foreground')}
+                            variant="ghost"
+                            size="xs"
+                            aria-pressed={historyOpen}
                             onClick={() => setHistoryOpen((v) => !v)}
                         >
-                            <History className="size-3" /> History
-                        </button>
+                            <History /> History
+                        </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button type="button" aria-label="File actions" className="hover:text-foreground flex items-center">
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton type="button" label="File actions" size="sm">
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => void download()}>
@@ -826,29 +838,31 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                 {draft && (
                     <>
                         <Input
+                            size="xs"
                             value={draft.reason}
                             placeholder="Why? (optional — shows in history forever)"
-                            className="h-6 text-xs w-72"
+                            className="w-72"
                             onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
                         />
-                        <Button size="sm" className="h-6 text-xs" disabled={applying} onClick={() => void apply()}>
-                            {applying ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Check className="size-3 mr-1" />}
+                        <Button size="xs" disabled={applying} onClick={() => void apply()}>
+                            {applying ? <Spinner size="xs" className="mr-1" /> : <Check className="size-3 mr-1" />}
                             Apply{draft.conflict ? ` against v${draft.conflict.currentVersion}` : ''}
                         </Button>
-                        <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setDraft(null)}>
+                        <Button variant="ghost" size="xs" onClick={() => setDraft(null)}>
                             <X className="size-3 mr-1" /> Discard
                         </Button>
                     </>
                 )}
                 {onDismiss && !draft && (
-                    <button
+                    <IconButton
                         type="button"
-                        title="Close the file — the chat takes the width"
+                        label="Close the file — the chat takes the width"
+                        tooltip="Close the file — the chat takes the width"
+                        size="xs"
                         onClick={onDismiss}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
                     >
                         <X className="size-3.5" />
-                    </button>
+                    </IconButton>
                 )}
             </div>
             <div className="mx-5 border-t border-border" />
@@ -893,12 +907,16 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             }}
                         />
                     ) : draft ? (
-                        <Textarea
-                            value={draft.text}
-                            spellCheck={false}
-                            className="w-full h-full min-h-full rounded-none border-0 font-mono text-sm resize-none focus-visible:ring-0 px-5 py-4"
-                            onChange={(e) => setDraft({ ...draft, text: e.target.value, conflict: null })}
-                        />
+                        // The pane draws the field and keeps its text off the edges; a label, so a click there still lands in it (2026-12-08, kit fields).
+                        <label className="block h-full px-5 py-4">
+                            <Textarea
+                                variant="bare"
+                                value={draft.text}
+                                spellCheck={false}
+                                className="h-full font-mono text-base resize-none"
+                                onChange={(e) => setDraft({ ...draft, text: e.target.value, conflict: null })}
+                            />
+                        </label>
                     ) : asset && !blob && isTodoListPath(path) ? (
                         <TodoListView
                             key={`${org.id}:${space.id}:${assetId}`}
@@ -937,17 +955,17 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                                     className={cn('max-w-full rounded-lg border border-border', blob.width && blob.height && 'bg-muted')}
                                 />
                             ) : (
-                                <button
+                                <RowButton
                                     type="button"
                                     onClick={() => void download()}
-                                    className="flex w-full max-w-sm items-center gap-3 rounded-xl border border-border bg-background p-4 text-left hover:border-foreground/30"
+                                    className="flex max-w-sm items-center gap-3 p-4"
                                 >
                                     <FileText className="size-8 shrink-0 text-muted-foreground" />
                                     <span className="min-w-0">
-                                        <span className="block truncate text-sm font-medium">{fileName}</span>
-                                        <span className="block text-xs text-muted-foreground">{blob.mime} · {formatBytes(blob.size)} · click to download</span>
+                                        <span className="block truncate text-base font-medium">{fileName}</span>
+                                        <span className="block text-sm text-muted-foreground">{blob.mime} · {formatBytes(blob.size)} · click to download</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             )}
                         </div>
                     ) : asset ? (
@@ -959,7 +977,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             />
                         </div>
                     ) : (
-                        <div className="p-5 text-sm text-muted-foreground">Loading…</div>
+                        <div className="p-5 text-base text-muted-foreground">Loading…</div>
                     )}
                 </div>
                 {historyOpen && asset && !draft && (
@@ -979,9 +997,9 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
                 <DialogContent className="max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle className="font-mono text-sm">{diffView?.title}</DialogTitle>
+                        <DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle>
                     </DialogHeader>
-                    <pre className="max-h-[60vh] overflow-auto text-xs bg-muted/50 rounded p-3 whitespace-pre-wrap">
+                    <pre className="max-h-[60vh] overflow-auto text-sm bg-muted/50 rounded-xs p-3 whitespace-pre-wrap">
                         {diffView?.unified}
                     </pre>
                     {/* Inspecting a diff is usually how someone decides to go back,
@@ -991,7 +1009,6 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 text-xs"
                                 onClick={() => {
                                     setRestoreTarget(diffView.restorable)
                                     setDiffView(null)
@@ -1030,7 +1047,7 @@ function ConflictNotice({ conflict, memberNames, onUseCurrent, onRebase }: {
 }) {
     const lastWriter = conflict.recentHistory[0]
     return (
-        <div className="border-b border-border bg-muted/40 px-5 py-2 text-xs space-y-1">
+        <div className="border-b border-border bg-muted/40 px-5 py-2 text-sm space-y-1">
             <div className="font-medium">
                 Nothing was saved — {lastWriter ? attributionLabel(lastWriter.attribution, memberNames) : 'someone'} changed
                 {' '}the same {conflict.regions.length === 1 ? 'region' : `${conflict.regions.length} regions`} while you were drafting (now v{conflict.currentVersion}).
@@ -1047,10 +1064,10 @@ function ConflictNotice({ conflict, memberNames, onUseCurrent, onRebase }: {
                 </div>
             ))}
             <div className="flex gap-2 pt-1">
-                <Button size="sm" variant="outline" className="h-6 text-xs" onClick={onRebase}>
+                <Button size="xs" variant="outline" onClick={onRebase}>
                     Keep my draft, I&apos;ve folded theirs in
                 </Button>
-                <Button size="sm" variant="outline" className="h-6 text-xs" onClick={onUseCurrent}>
+                <Button size="xs" variant="outline" onClick={onUseCurrent}>
                     Start over from v{conflict.currentVersion}
                 </Button>
             </div>
@@ -1088,46 +1105,48 @@ function HistoryPanel({ org, space, assetId, memberNames, refreshTick, currentVe
     return (
         <aside className="w-72 shrink-0 border-l border-border flex flex-col min-h-0">
             <div className="flex items-center justify-between pl-3 pr-1.5 h-9 shrink-0">
-                <span className="text-[13px] text-muted-foreground flex items-center gap-1">
+                <span className="text-sm text-muted-foreground flex items-center gap-1">
                     History
                 </span>
-                <Button variant="ghost" size="icon" className="size-6" onClick={onClose}><X className="size-3.5" /></Button>
+                <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
             </div>
             <div className="flex-1 overflow-y-auto">
                 {changeSets.map((cs) => (
                     <div key={cs.id} className="group/histrow relative border-b border-border/50">
-                        <button
-                            className="w-full text-left px-3 py-2 hover:bg-accent/40"
+                        <RowButton
+                            className="px-3 py-2"
                             onClick={() => onShowDiff(cs.baseVersion, cs.resultVersion, isRestorableChangeSet(cs, currentVersion) ? cs.resultVersion : null)}
                         >
                             <div className="flex items-center gap-2 pr-14">
                                 <MemberAvatar id={cs.attribution.memberId} name={memberNames.get(cs.attribution.memberId) ?? cs.attribution.memberId} size="sm" />
-                                <div className="text-xs font-medium truncate">{attributionLabel(cs.attribution, memberNames)}</div>
+                                <div className="text-sm font-medium truncate">{attributionLabel(cs.attribution, memberNames)}</div>
                             </div>
                             {cs.op && (
-                                <div className="mt-1 pl-7 text-[12px] text-muted-foreground">
+                                <div className="mt-1 pl-7 text-sm text-muted-foreground">
                                     {cs.op === 'move' ? `moved from ${cs.movedFrom ?? '…'}` : cs.op === 'delete' ? 'deleted' : 'restored'}
                                 </div>
                             )}
-                            {cs.reason && <div className="text-xs text-muted-foreground mt-1 pl-7">&ldquo;<MemberText text={cs.reason} />&rdquo;</div>}
-                            <div className="text-[10.5px] text-muted-foreground mt-1 pl-7 flex items-center gap-1">
+                            {cs.reason && <div className="text-sm text-muted-foreground mt-1 pl-7">&ldquo;<MemberText text={cs.reason} />&rdquo;</div>}
+                            <div className="text-xs text-muted-foreground mt-1 pl-7 flex items-center gap-1">
                                 <Clock className="size-2.5" /> {formatFeedTime(cs.committedAt)} · v{cs.resultVersion}
                             </div>
-                        </button>
+                        </RowButton>
                         {writable && isRestorableChangeSet(cs, currentVersion) && (
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="xs"
                                 aria-label={`Restore to v${cs.resultVersion}`}
-                                title={`Bring this file back to v${cs.resultVersion}`}
+                                tooltip={`Bring this file back to v${cs.resultVersion}`}
                                 onClick={() => onRestore(cs.resultVersion)}
-                                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/histrow:opacity-100"
+                                className="absolute right-1.5 top-1.5 opacity-0 focus-visible:opacity-100 group-hover/histrow:opacity-100"
                             >
                                 <RotateCcw className="size-2.5" /> Restore
-                            </button>
+                            </Button>
                         )}
                     </div>
                 ))}
-                {changeSets.length === 0 && <div className="px-3 py-2 text-xs text-muted-foreground">No history yet.</div>}
+                {changeSets.length === 0 && <EmptyState title="No history yet" />}
             </div>
         </aside>
     )
@@ -1203,17 +1222,17 @@ export function RestoreVersionDialog({ orgId, spaceId, assetId, path, version, c
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle className="break-words text-sm">Restore “{fileName}” to v{version}?</DialogTitle>
+                    <DialogTitle className="break-words text-base">Restore “{fileName}” to v{version}?</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-3">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         This saves v{version}&rsquo;s content as v{head + 1} for everyone in the space. Nothing is lost -
                         v{head} stays in history, so you can come back to it the same way.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={onClose}>Cancel</Button>
-                        <Button size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void confirm()}>
-                            {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button size="sm" disabled={busy} onClick={() => void confirm()}>
+                            {busy ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                             Restore v{version}
                         </Button>
                     </div>
@@ -1259,16 +1278,16 @@ export function DeleteAssetDialog({ orgId, spaceId, entry, onClose, onDeleted }:
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle className="break-words text-sm">Move “{entry.path}” to Trash?</DialogTitle>
+                    <DialogTitle className="break-words text-base">Move “{entry.path}” to Trash?</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-3">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         This removes the file from Space files for everyone. You can restore it from Trash.
                     </p>
                     <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={busy} onClick={onClose}>Cancel</Button>
-                        <Button variant="destructive" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => void confirm()}>
-                            {busy ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button variant="destructive" size="sm" disabled={busy} onClick={() => void confirm()}>
+                            {busy ? <Spinner size="xs" className="mr-1" /> : <Trash2 className="size-3 mr-1" />} Move to Trash
                         </Button>
                     </div>
                 </div>
@@ -1319,31 +1338,31 @@ export function TrashDialog({ org, space, onClose }: {
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="text-sm flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
+                    <DialogTitle className="text-base flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
                 </DialogHeader>
                 <div className="max-h-72 space-y-1 overflow-y-auto">
-                    {entries === null && <div className="py-2 text-xs text-muted-foreground">Loading…</div>}
-                    {entries?.length === 0 && <div className="py-2 text-xs text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
+                    {entries === null && <div className="py-2 text-sm text-muted-foreground">Loading…</div>}
+                    {entries?.length === 0 && <div className="py-2 text-sm text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
                     {entries?.map((e) => (
-                        <div key={e.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs">
+                        <Card key={e.id} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
                             {e.blob && isImageMime(e.blob.mime)
                                 ? <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
                                 : <FileText className="size-3.5 shrink-0 text-muted-foreground" />}
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate font-mono">{e.path}</span>
-                                <span className="block text-[10.5px] text-muted-foreground">deleted {formatFeedTime(e.updatedAt)}{e.blob ? ` · ${formatBytes(e.blob.size)}` : ''}</span>
+                                <span className="block text-xs text-muted-foreground">deleted {formatFeedTime(e.updatedAt)}{e.blob ? ` · ${formatBytes(e.blob.size)}` : ''}</span>
                             </span>
                             <Button
-                                size="sm"
+                                size="xs"
                                 variant="outline"
-                                className="h-6 shrink-0 text-xs"
+                                className="shrink-0"
                                 disabled={restoring !== null}
                                 onClick={() => void restore(e)}
                             >
-                                {restoring === e.id ? <Loader2 className="size-3 mr-1 animate-spin" /> : <RotateCcw className="size-3 mr-1" />}
+                                {restoring === e.id ? <Spinner size="xs" className="mr-1" /> : <RotateCcw className="size-3 mr-1" />}
                                 Restore
                             </Button>
-                        </div>
+                        </Card>
                     ))}
                 </div>
             </DialogContent>
@@ -1426,17 +1445,17 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
         <Dialog open onOpenChange={(open) => !open && !running && onClose()}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="text-sm">Upload to {space.name}</DialogTitle>
+                    <DialogTitle className="text-base">Upload to {space.name}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                         <span>Upload to: {cleanFolder || 'Space files'}</span>
-                        <button type="button" disabled={running || rows.some((row) => row.status === 'done')} onClick={() => setChoosingFolder((value) => !value)} className="shrink-0 underline">Change folder</button>
+                        <TextButton type="button" variant="inherit" disabled={running || rows.some((row) => row.status === 'done')} onClick={() => setChoosingFolder((value) => !value)} className="shrink-0">Change folder</TextButton>
                     </div>
                     {choosingFolder && (
-                        <label className="block text-xs text-muted-foreground">
+                        <label className="block text-sm text-muted-foreground">
                             Folder (optional)
-                            <Input value={folder} placeholder="Leave blank for Space files" className="mt-1 h-7 text-xs" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
+                            <Input size="sm" value={folder} placeholder="Leave blank for Space files" className="mt-1" disabled={running || rows.some((row) => row.status === 'done')} onChange={(e) => setFolder(e.target.value)} list="space-upload-folders" />
                             <datalist id="space-upload-folders">
                                 {[...new Set(entries.flatMap((entry) => {
                                     const parts = entry.path.split('/')
@@ -1448,29 +1467,29 @@ export function UploadFilesDialog({ org, space, files, entries, defaultFolder, o
                     )}
                     <div className="max-h-56 space-y-1 overflow-y-auto">
                         {rows.map((row, i) => (
-                            <div key={i} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs">
+                            <Card key={i} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">
                                 {row.status === 'uploading' ? (
-                                    <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                                    <Spinner size="sm" className="shrink-0 text-muted-foreground" />
                                 ) : row.status === 'done' ? (
-                                    <Check className="size-3.5 shrink-0 text-[var(--rowboat-success)]" />
+                                    <Check className="size-3.5 shrink-0 text-success" />
                                 ) : row.status === 'error' ? (
-                                    <X className="size-3.5 shrink-0 text-red-500" />
+                                    <X className="size-3.5 shrink-0 text-destructive" />
                                 ) : (
                                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                                 )}
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate font-mono">{row.savedPath ?? destFor(row.name)}{row.status === 'cancelled' ? ' — cancelled' : ''}</span>
-                                    {row.error && <span role="alert" className="block break-words text-red-500">{row.error}</span>}
+                                    {row.error && <span role="alert" className="block break-words text-destructive">{row.error}</span>}
                                 </span>
                                 <span className="shrink-0 text-muted-foreground">{formatBytes(row.file.size)}</span>
-                            </div>
+                            </Card>
                         ))}
                     </div>
                     {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                     {!fileSave.conflict && <div className="flex justify-end gap-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={running} onClick={onClose}>Cancel</Button>
-                        <Button size="sm" className="h-7 text-xs" disabled={running || rows.length === 0} onClick={() => void upload()}>
-                            {running ? <Loader2 className="size-3 mr-1 animate-spin" /> : <Upload className="size-3 mr-1" />}
+                        <Button variant="ghost" size="sm" disabled={running} onClick={onClose}>Cancel</Button>
+                        <Button size="sm" disabled={running || rows.length === 0} onClick={() => void upload()}>
+                            {running ? <Spinner size="xs" className="mr-1" /> : <Upload className="size-3 mr-1" />}
                             Upload {rows.length === 1 ? '' : `${rows.length} files`}
                         </Button>
                     </div>}

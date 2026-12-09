@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Briefcase, LayoutTemplate, Plus } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button, Pressable, RowButton } from '@/components/kit/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { SectionTitle } from '@/components/kit/page'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import type { ChartDrag } from '@/components/spaces/chart-canvas'
 import { canHoldPosition } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
+import { SearchField } from '@/components/kit/search-field'
 
 // What the chart is built from (2026-12-01, "pods, org charts and tasks"; on
 // the chart itself as well as in a draft since 2026-12-02): the Position
@@ -31,7 +32,7 @@ function MemberTile({ orgId, member, onDragStart, onDragEnd }: { orgId: string; 
     return (
         <li draggable data-palette-member={member.id} title={`Drag ${name} onto a position to fill it, or under one for a new report`}
             onDragStart={(event) => onDragStart({ kind: 'member', id: member.id }, event)} onDragEnd={onDragEnd}
-            className="space-chart-tile flex min-h-8 items-center gap-2 px-2 py-1 text-[13px]">
+            className="space-chart-tile flex min-h-8 items-center gap-2 px-2 py-1 text-sm">
             <MemberAvatar orgId={orgId} avatarUrl={member.avatarUrl} id={member.id} name={name} size="sm" agent={member.kind === 'agent'} agentKind={member.agentKind} />
             <span className="min-w-0 truncate">{name}</span>
         </li>
@@ -58,52 +59,52 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
     }, [members, query])
     const people = holders.filter((m) => m.kind !== 'agent')
     const agents = holders.filter((m) => m.kind === 'agent')
-    const heading = 'mb-1.5 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground'
 
     return (
-        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-[var(--rowboat-panel-soft)] p-3">
+        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
             <section aria-label="Blocks">
-                <h2 className={heading}>Blocks</h2>
-                <button type="button" draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
+                <SectionTitle size="label" className="mb-1.5">Blocks</SectionTitle>
+                {/* Exception (kit/button): a drag source, drawn as the same tile as the people and agents below it. */}
+                <Pressable draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
                     onDragStart={(event) => onDragStart({ kind: 'new-position' }, event)} onDragEnd={onDragEnd} onClick={onAddRoot}
-                    className="space-chart-tile flex w-full items-center justify-center gap-1.5 px-2 py-2.5 text-[13px] font-medium">
+                    className="space-chart-tile flex w-full items-center justify-center gap-1.5 px-2 py-2.5 text-sm font-medium">
                     <Briefcase aria-hidden="true" className="size-4 text-muted-foreground" />Position
-                </button>
-                <p className="mt-2 text-xs leading-snug text-muted-foreground">Drag a person or an agent onto a position to fill it, or under one for a new report. Drag a position onto another to move it there. Name a team from a position’s menu.</p>
+                </Pressable>
+                <p className="mt-2 text-sm leading-snug text-muted-foreground">Drag a person or an agent onto a position to fill it, or under one for a new report. Drag a position onto another to move it there. Name a team from a position’s menu.</p>
                 {onTemplate && <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start gap-2 text-[13px] font-normal"><LayoutTemplate className="size-3.5" />Start from a template</Button>
+                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start"><LayoutTemplate />Start from a template</Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-72 rounded-xl p-1.5">
                         {spaces.CHART_TEMPLATES.map((template) => (
-                            <button key={template.id} type="button" onClick={() => { setTemplatesOpen(false); onTemplate(template.id) }}
-                                className="flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-accent/60">
-                                <span className="text-sm font-medium">{template.name}</span>
-                                <span className="text-xs leading-snug text-muted-foreground">{template.description}</span>
-                            </button>
+                            <RowButton key={template.id} onClick={() => { setTemplatesOpen(false); onTemplate(template.id) }}
+                                className="flex flex-col gap-0.5 px-2.5 py-2">
+                                <span className="text-base font-medium">{template.name}</span>
+                                <span className="text-sm leading-snug text-muted-foreground">{template.description}</span>
+                            </RowButton>
                         ))}
                     </PopoverContent>
                 </Popover>}
             </section>
 
-            <Input value={query} placeholder="Search people and agents" aria-label="Search people and agents" className="h-8 shrink-0 text-[13px]" onChange={(event) => setQuery(event.target.value)} />
+            <SearchField size="sm" value={query} placeholder="Search people and agents" className="shrink-0" onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
 
             <section aria-label="People">
-                <h2 className={heading}>People<span className="font-normal tabular-nums">{people.length}</span></h2>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">People<span className="font-normal tabular-nums">{people.length}</span></SectionTitle>
                 {people.length === 0
-                    ? <p className="text-xs text-muted-foreground">No one matches.</p>
+                    ? <p className="text-sm text-muted-foreground">No one matches.</p>
                     : <ul className="flex flex-col gap-1">{people.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
             </section>
 
             <section aria-label="Agents">
-                <h2 className={heading}>Agents<span className="font-normal tabular-nums">{agents.length}</span></h2>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">Agents<span className="font-normal tabular-nums">{agents.length}</span></SectionTitle>
                 {agents.length === 0
-                    ? <p className="text-xs text-muted-foreground">{query.trim() ? 'No agent matches.' : 'No team agents yet. A personal agent works for its owner and holds no position.'}</p>
+                    ? <p className="text-sm text-muted-foreground">{query.trim() ? 'No agent matches.' : 'No team agents yet. A personal agent works for its owner and holds no position.'}</p>
                     : <ul className="flex flex-col gap-1">{agents.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
                 {onOpenAgents && (
-                    <button type="button" onClick={onOpenAgents} className="mt-2 inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-[var(--stream-link)] hover:underline">
-                        <Plus aria-hidden="true" className="size-3.5" />New agent
-                    </button>
+                    <Button variant="ghost" size="sm" onClick={onOpenAgents} className="mt-2">
+                        <Plus aria-hidden="true" />New agent
+                    </Button>
                 )}
             </section>
         </aside>

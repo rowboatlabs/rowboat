@@ -1,0 +1,357 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+// The kit boundary (2026-12-07, "standardised components" in rowboat): app
+// code takes its UI from components/kit, our own names for what the app
+// uses, and never from what sits underneath it: shadcn's components/ui, or
+// the libraries those are built on. So an implementation can change in one
+// place. DESIGN_LANGUAGE.md, "The kit".
+
+const SRC = __dirname
+const UNDERNEATH = ['components/ui/', 'components/kit/']
+const FORBIDDEN: Array<{ name: string, pattern: RegExp }> = [
+    { name: 'shadcn component (import it from @/components/kit/…)', pattern: /(['"])(?:@\/components\/ui|(?:\.\.?\/)+(?:components\/)?ui)\/[\w-]+\1/g },
+    { name: 'UI library (import it from @/components/kit/…)', pattern: /from\s+(['"])(?:@radix-ui\/[\w-]+|radix-ui|cmdk|sonner|vaul)\1/g },
+]
+
+// The attributes of the JSX tag opening at `start`, up to its closing `>`:
+// braces nest to any depth, and strings, template literals and comments are skipped.
+function tagAttrs(text: string, start: number): string {
+    let depth = 0
+    for (let i = start + 1; i < text.length; i++) {
+        const c = text[i]
+        if (depth > 0 && c === '/' && (text[i + 1] === '/' || text[i + 1] === '*')) {
+            const close = text[i + 1] === '/' ? text.indexOf('\n', i) : text.indexOf('*/', i + 2) + 1
+            if (close <= 0) break
+            i = close
+        } else if ((c === '"' || c === "'" || c === '`') && opensString(text, i)) {
+            const close = text.indexOf(c, i + 1)
+            if (close < 0) break
+            i = close
+        } else if (c === '{') depth++
+        else if (c === '}') depth--
+        else if (c === '>' && depth === 0 && text[i - 1] !== '=') return text.slice(start, i)
+    }
+    return text.slice(start)
+}
+
+// A quote opens a string unless it follows a letter or a digit: that is an
+// apostrophe in JSX text ("don't"), which would otherwise throw the brace count.
+function opensString(text: string, i: number): boolean {
+    return !/[A-Za-z0-9]/.test(text[i - 1] ?? '')
+}
+
+// A tag's own className, not one inside a JSX prop (the icon in an `action={<Button>…}`):
+// the first className= at brace depth 0, with its quotes or braces.
+function ownClassName(attrs: string): string {
+    let depth = 0
+    for (let i = 0; i < attrs.length; i++) {
+        const c = attrs[i]
+        if ((c === '"' || c === "'" || c === '`') && opensString(attrs, i)) {
+            const close = attrs.indexOf(c, i + 1)
+            if (close < 0) break
+            i = close
+        } else if (c === '{') depth++
+        else if (c === '}') depth--
+        else if (depth === 0 && attrs.startsWith('className=', i) && /\s/.test(attrs[i - 1] ?? '')) {
+            const start = i + 'className='.length
+            if (attrs[start] === '"') return attrs.slice(start, attrs.indexOf('"', start + 1) + 1)
+            let d = 0
+            for (let j = start; j < attrs.length; j++) {
+                const ch = attrs[j]
+                if ((ch === '"' || ch === "'" || ch === '`') && d > 0 && opensString(attrs, j)) {
+                    const close = attrs.indexOf(ch, j + 1)
+                    if (close < 0) return ''
+                    j = close
+                } else if (ch === '{') d++
+                else if (ch === '}' && --d === 0) return attrs.slice(start, j + 1)
+            }
+            return ''
+        }
+    }
+    return ''
+}
+
+function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name)
+        if (statSync(path).isDirectory()) return sources(path)
+        return /\.tsx?$/.test(name) ? [path] : []
+    })
+}
+
+describe('the kit', () => {
+    it('is where app code takes its UI from', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => readFileSync(join(SRC, file), 'utf8').split('\n').flatMap((line, i) =>
+                FORBIDDEN.flatMap((rule) => [...line.matchAll(rule.pattern)].map((m) => `${file}:${i + 1}  ${rule.name}: ${m[0]}`))))
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One piece, one component (2026-12-08, "standardised components" in
+    // rowboat): a search box or a segmented control built by hand is how the
+    // app came to have nine of one and four styles of the other.
+    it('has the one search field and the one segmented control', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const line = (index: number) => text.slice(0, index).split('\n').length
+                const search = [...text.matchAll(/placeholder=\{?\s*['"`](?:Search|Find)/g)]
+                    .filter((m) => /^(?:input|Input)$/.test([...text.slice(0, m.index).matchAll(/<([A-Za-z][\w.]*)/g)].pop()?.[1] ?? ''))
+                    .map((m) => `${file}:${line(m.index!)}  a search field built by hand (use SearchField from @/components/kit/search-field)`)
+                const segmented = [...text.matchAll(/rounded-(?:md|lg) bg-muted p-0\.5/g)]
+                    .map((m) => `${file}:${line(m.index!)}  a segmented track built by hand (use Segmented from @/components/kit/segmented)`)
+                return [...search, ...segmented]
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One button family (2026-12-08, "standardise button look and feel" in
+    // rowboat): a button takes its look from its variant and size, and
+    // className carries layout only. Pressable is the exception, and each one
+    // says why in a comment just above it.
+    it('draws every button from the kit, and lets className carry layout only', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|size-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black)|hover:|focus)/
+        const ROW_LAYOUT = /^(?:h-|p[xytrbl]?-|font-|text-(?:2xs|xs|sm|base|lg|xl|foreground|muted-foreground|ink-secondary))/
+        const TEXT_INLINE = /^(?:font-|text-(?:2xs|xs|sm|base|lg|xl))/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, (prefixes) => /(?:^|:)hover:/.test(prefixes) ? 'hover:' : '')
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const out: string[] = []
+                for (const m of text.matchAll(/<button[\s>]/g)) out.push(`${file}:${at(m.index!)}  a raw <button> (use Button, IconButton, TextButton, RowButton or Pressable from @/components/kit/button)`)
+                for (const m of text.matchAll(/<(Button|IconButton|TextButton|RowButton|Pressable)\b/g)) {
+                    const kind = m[1]!
+                    const attrs = tagAttrs(text, m.index!)
+                    const line = at(m.index!)
+                    if (kind === 'Pressable') {
+                        if (!lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) out.push(`${file}:${line}  a Pressable without an "Exception: why" comment just above it`)
+                        continue
+                    }
+                    const cls = ownClassName(attrs!)
+                    const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
+                    for (const c of literals.split(/\s+/).filter(Boolean)) {
+                        const u = utility(c)
+                        if (kind === 'RowButton' && ROW_LAYOUT.test(u)) continue
+                        if (kind === 'TextButton' && TEXT_INLINE.test(u)) continue
+                        if (LOOK.test(u)) out.push(`${file}:${line}  ${kind} restyled through className: ${c} (choose a variant or size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One field family (2026-12-08, "standardised components" in rowboat):
+    // every place you type or pick is a kit field, which takes its look from
+    // its variant and size. A file picker stays a hidden native input; any
+    // other native input says why in an "Exception" comment just above it.
+    it('draws every field from the kit, and lets className carry layout only', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|min-h-|max-h-|size-|p[xytrbl]?-|font-(?!mono)|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black)|hover:|focus|placeholder:|accent-)/
+        const TEXT = /^(?:font-|text-(?:2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted-foreground|ink-secondary))/
+        const HEIGHT = /^(?:h-|min-h-|max-h-)/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, (prefixes) => /(?:^|:)hover:/.test(prefixes) ? 'hover:' : /(?:^|:)focus[\w-]*:/.test(prefixes) ? 'focus:' : '')
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const out: string[] = []
+                for (const m of text.matchAll(/<(input|textarea|select)\b/g)) {
+                    const line = at(m.index!)
+                    if (m[1] === 'input' && /\btype=["{']*(?:file|hidden)\b/.test(tagAttrs(text, m.index!))) continue
+                    if (lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))) continue
+                    out.push(`${file}:${line}  a native <${m[1]}> (use Input, Textarea, NativeSelect, Checkbox, Radio or Slider from @/components/kit/input)`)
+                }
+                // Only the kit's own fields: lucide has a Radio icon, too.
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<(Input|Textarea|NativeSelect|SelectTrigger|Checkbox|Radio|Slider)\b/g)) {
+                    const kind = m[1]!
+                    if (!fromKit.has(kind)) continue
+                    const attrs = tagAttrs(text, m.index!)
+                    const line = at(m.index!)
+                    const textFree = /\bvariant=["{']*(?:inline|bare)\b/.test(attrs!)
+                    const cls = ownClassName(attrs!)
+                    const literals = [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].map((l) => l[2]!).join(' ')
+                    for (const c of literals.split(/\s+/).filter(Boolean)) {
+                        const u = utility(c)
+                        if (kind === 'Textarea' && HEIGHT.test(u)) continue
+                        if (textFree && TEXT.test(u)) continue
+                        if (LOOK.test(u)) out.push(`${file}:${line}  ${kind} restyled through className: ${c} (choose a variant or size)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // One badge, one count, one card (2026-12-08, "standardised components" in
+    // rowboat): a label, a number or a framed group takes its look from the
+    // kit's Badge, Count or Card, and an icon is sized with size-*. One built
+    // by hand that has to stay says why in an "Exception" comment above it.
+    it('draws badges, counts and cards from the kit, and sizes icons with size-*', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none)|h-|min-h-|size-|min-w-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent|white|black|background))/
+        const CARD_LOOK = /^(?:bg-|rounded|border|shadow|ring|outline-(?!none))/
+        const PADDING = /^p[xytrbl]?-/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, '')
+        const classes = (attrs: string) => {
+            const cls = ownClassName(attrs)
+            return [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].flatMap((l) => l[2]!.split(/\s+/)).filter(Boolean).map(utility)
+        }
+        const has = (list: string[], re: RegExp) => list.some((c) => re.test(c))
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                const icons = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]lucide-react['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<([a-z][\w]*|[A-Z][\w]*)\b/g)) {
+                    const tag = m[1]!
+                    const line = at(m.index!)
+                    const list = classes(tagAttrs(text, m.index!))
+                    if (icons.has(tag)) {
+                        const hw = list.map((c) => /^h-([\d.]+)$/.exec(c)?.[1]).find((n) => n && list.includes(`w-${n}`))
+                        if (hw) out.push(`${file}:${line}  ${tag} sized h-${hw} w-${hw} (use size-${hw})`)
+                        continue
+                    }
+                    if ((tag === 'Badge' || tag === 'Count' || tag === 'Card') && fromKit.has(tag)) {
+                        const attrs = tagAttrs(text, m.index!)
+                        const padFree = tag === 'Card' && /\bsize=["{']*none\b/.test(attrs)
+                        for (const c of list) {
+                            if (tag === 'Card' ? (CARD_LOOK.test(c) || (!padFree && PADDING.test(c))) : LOOK.test(c)) out.push(`${file}:${line}  ${tag} restyled through className: ${c} (choose a variant, size or tone)`)
+                        }
+                        continue
+                    }
+                    if (!/^[a-z]/.test(tag) || excused(line)) continue
+                    const badge = has(list, /^rounded-(?:full|2xs|xs|sm|md)$/) && has(list, /^text-(?:2xs|xs)$/) && has(list, /^(?:bg-|border$)/) && has(list, /^(?:p[xy]?-|size-|min-w-)/)
+                    const card = has(list, /^rounded-(?:md|lg|xl|2xl)$/) && ((list.includes('border') && !list.includes('border-0') && !list.includes('border-none') && has(list, /^p[xy]?-[\d.]+$/)) || (has(list, /^shadow-(?:md|lg|xl|2xl)$/) && has(list, /^bg-(?:popover|background|raised|card)/)))
+                    if (badge) out.push(`${file}:${line}  a badge built by hand (use Badge or Count from @/components/kit/badge)`)
+                    else if (card) out.push(`${file}:${line}  a card built by hand (use Card from @/components/kit/card)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // How a page is put together (2026-12-08, "standardised components" in
+    // rowboat): a heading is the kit's PageHeader or SectionTitle, work in
+    // progress the kit's Spinner, and a button's hint its tooltip, never the
+    // browser's title. A heading that is the content (a huddle's title, a
+    // document's own headings) says why in an "Exception" comment above it.
+    it('builds pages from the kit: headings, spinners and hints', () => {
+        const LOOK = /^(?:bg-|rounded|border|shadow|ring|h-|size-|p[xytrbl]?-|font-|text-(?:\[|2xs|xs|sm|base|lg|xl|[2-9]xl|foreground|muted|ink|primary|secondary|destructive|success|warning|link|on-color|accent)|tracking-|leading-)/
+        const SPINNER_LOOK = /^(?:size-|h-|w-|animate-)/
+        const utility = (cls: string) => cls.replace(/^(?:[\w-]+(?:-\[[^\]]*\])?:)*/, '')
+        const classes = (attrs: string) => {
+            const cls = ownClassName(attrs)
+            return [...cls.matchAll(/(['"`])((?:(?!\1).)*)\1/g)].flatMap((l) => l[2]!.split(/\s+/)).filter(Boolean).map(utility)
+        }
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                const fromKit = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().split(/\s+as\s+/).pop()!)))
+                const icons = new Set([...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+['"]lucide-react['"]/g)]
+                    .flatMap((i) => i[1]!.split(',').map((n) => n.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()!)))
+                for (const m of text.matchAll(/<(h[123]|[A-Z]\w*)\b/g)) {
+                    const tag = m[1]!
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/^h[123]$/.test(tag)) {
+                        if (!excused(line)) out.push(`${file}:${line}  a <${tag}> written by hand (use PageHeader or SectionTitle from @/components/kit/page)`)
+                    } else if (icons.has(tag) && /^Loader/.test(tag) && classes(attrs).includes('animate-spin')) {
+                        out.push(`${file}:${line}  a spinning ${tag} (use Spinner from @/components/kit/page)`)
+                    } else if (fromKit.has(tag) && /^(?:Button|IconButton|TextButton)$/.test(tag) && /(?:^|\s)title=/.test(attrs)) {
+                        out.push(`${file}:${line}  ${tag} with a native title (use its tooltip prop)`)
+                    } else if (fromKit.has(tag) && /^(?:PageHeader|SectionTitle|EmptyState|Spinner)$/.test(tag)) {
+                        for (const c of classes(attrs)) {
+                            if (tag === 'Spinner' ? SPINNER_LOOK.test(c) : LOOK.test(c)) out.push(`${file}:${line}  ${tag} restyled through className: ${c} (choose a size or variant)`)
+                        }
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Overlays from the kit (2026-12-08, "standardised components" in rowboat):
+    // a dialog is the kit's Dialog (Escape, focus kept inside, a dialog to a
+    // screen reader), and a menu or a picker the kit's DropdownMenu or Command
+    // (the arrow keys). One built by hand that has to stay (a menu that must
+    // not take focus from an editor, a combobox under a field) says why in an
+    // "Exception" comment above it.
+    it('draws dialogs, menus and pickers from the kit', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/<([a-zA-Z]\w*)\b/g)) {
+                    const line = at(m.index!)
+                    const attrs = tagAttrs(text, m.index!)
+                    const cls = ownClassName(attrs)
+                    if (/\bfixed\b/.test(cls) && /\binset-0\b/.test(cls) && /\bbg-scrim\b/.test(cls) && !excused(line)) {
+                        out.push(`${file}:${line}  a modal built by hand (use Dialog from @/components/kit/dialog)`)
+                    } else if (/(?:^|\s)role=["']?(?:menu|listbox)["']/.test(attrs) && !excused(line)) {
+                        out.push(`${file}:${line}  a ${/role=["']?menu/.test(attrs) ? 'menu' : 'list to pick from'} built by hand (use DropdownMenu or Command from @/components/kit)`)
+                    }
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    it('exports only what the app imports from it', () => {
+        const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
+        const used = new Set<string>()
+        for (const file of app) {
+            const text = readFileSync(join(SRC, file), 'utf8')
+            for (const m of text.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]@\/components\/kit\/[\w-]+['"]/g)) {
+                for (const name of m[1]!.split(',')) {
+                    const clean = name.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!.trim()
+                    if (clean) used.add(clean)
+                }
+            }
+        }
+        const unused = sources(join(SRC, 'components/kit')).flatMap((path) => {
+            const text = readFileSync(path, 'utf8')
+            const names = [
+                ...[...text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap((m) => m[1]!.split(','))
+                    .map((n) => n.trim().split(/\s+as\s+/).pop()!.trim()),
+                // A component the kit implements itself.
+                ...[...text.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1]!),
+            ].filter(Boolean)
+            return names.filter((n) => !used.has(n)).map((n) => `${relative(SRC, path)}: ${n}`)
+        })
+        expect(unused, `Nothing imports these; drop them from the kit:\n${unused.join('\n')}`).toEqual([])
+    })
+})

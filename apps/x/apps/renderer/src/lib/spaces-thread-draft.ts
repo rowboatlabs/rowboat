@@ -28,15 +28,18 @@ export function draftStorageKey(draftKey: string): string {
 
 // The model and options picked in a composer (2026-11-07), kept per draft key
 // beside the draft: the thread pane remounts per thread, so in-memory picks
-// fell back to the defaults on every return to a thread. Unlike the draft,
-// sending does not clear them — they hold for the thread's later turns.
+// fell back to the defaults on every return to a thread. @rowboat's model
+// holds for the thread's later turns. An agent member's picks belong to the
+// unsent message since 2026-12-05 and sending clears them: Harbor runs a
+// message with none on what the thread last used (spec §8). They were
+// `members` and sticky before, and that record is no longer read.
 const PICKS_PREFIX = 'spaces:picks:'
 
 export interface ComposerPicks {
     /** @rowboat's model (and effort). */
     model?: ModelSelection
-    /** Options picked per agent member id, as the agent options strip holds them. */
-    members?: Record<string, Record<string, string | boolean>>
+    /** The unsent message's picks per agent member id (agent-chip.tsx). */
+    agents?: Record<string, Record<string, string | boolean>>
 }
 
 export function readComposerPicks(draftKey: string): ComposerPicks {
@@ -45,8 +48,8 @@ export function readComposerPicks(draftKey: string): ComposerPicks {
         if (!raw) return {}
         const parsed = JSON.parse(raw) as ComposerPicks
         const model = parsed.model && typeof parsed.model.provider === 'string' && typeof parsed.model.model === 'string' ? parsed.model : undefined
-        const members = parsed.members && typeof parsed.members === 'object' && !Array.isArray(parsed.members) ? parsed.members : undefined
-        return { ...(model ? { model } : {}), ...(members ? { members } : {}) }
+        const agents = parsed.agents && typeof parsed.agents === 'object' && !Array.isArray(parsed.agents) ? parsed.agents : undefined
+        return { ...(model ? { model } : {}), ...(agents ? { agents } : {}) }
     } catch {
         return {}
     }
@@ -54,7 +57,7 @@ export function readComposerPicks(draftKey: string): ComposerPicks {
 
 export function writeComposerPicks(draftKey: string, picks: ComposerPicks): void {
     try {
-        if (picks.model || (picks.members && Object.keys(picks.members).length > 0)) window.localStorage.setItem(PICKS_PREFIX + draftKey, JSON.stringify(picks))
+        if (picks.model || (picks.agents && Object.keys(picks.agents).length > 0)) window.localStorage.setItem(PICKS_PREFIX + draftKey, JSON.stringify(picks))
         else window.localStorage.removeItem(PICKS_PREFIX + draftKey)
     } catch {
         // Quota/private mode: the picks hold for this mount only.

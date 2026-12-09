@@ -1,26 +1,29 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronRight, Loader2, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@x/shared/dist/spaces.js'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
+} from '@/components/kit/alert-dialog'
+import { Badge } from '@/components/kit/badge'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Checkbox, Input, NativeSelect, Radio } from '@/components/kit/input'
+import { Switch } from '@/components/kit/switch'
 import { refreshMembers } from '@/hooks/use-space-members'
 import { loadSpaceConnections, useSpaceConnections } from '@/hooks/use-space-connections'
 import {
-    AGENT_ACCESS_OPTIONS, agentAccessConsequence, agentAccessLabel, agentAccessSummary, appOffers, callState,
+    AGENT_ACCESS_OPTIONS, agentAccessConsequence, agentAccessLabel, agentAccessSummary, appOffers, callState, isBrowserConnection,
     configFields, configFromValues, configProblems, connectionStatusLabel, initialValues, refusalText,
     type CallState, type ConfigField, type ConfigValues,
 } from '@/lib/spaces-connections'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 import { ConnectionLogo } from './connection-logo'
+import { SearchField } from '@/components/kit/search-field'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -131,21 +134,21 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
         <section className="py-7" aria-labelledby="space-connections-heading">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
-                    <h2 id="space-connections-heading" className="text-base font-medium">Connections</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
+                    <SectionTitle id="space-connections-heading">Connections</SectionTitle>
+                    <p className="mt-1 text-base text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
                 </div>
                 {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
             </div>
 
-            {!listed && !loadError && <p role="status" className="py-10 text-center text-sm text-muted-foreground">Loading connections…</p>}
+            {!listed && !loadError && <p role="status" className="py-10 text-center text-base text-muted-foreground">Loading connections…</p>}
             {loadError && (
-                <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
-                    <div className="min-w-0 text-sm"><p className="font-medium">Could not load connections</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
+                <Card role="alert" size="sm" className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 text-base"><p className="font-medium">Could not load connections</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
                     <Button variant="outline" size="sm" onClick={() => void reload()}>Try again</Button>
-                </div>
+                </Card>
             )}
-            {listed && !listed.available && <p role="status" className="mt-6 rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground">This server connects no apps to spaces.</p>}
-            {listed?.available && listed.connections.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No apps are connected to this space.</p>}
+            {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
+            {listed?.available && listed.connections.length === 0 && <EmptyState align="center" title="No apps are connected to this space." />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -245,12 +248,18 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
         onAuthorise(authorizeUrl)
     }, `Could not open ${app}’s authorisation page`)
 
+    // The browser's live view (2026-12-07): asked for, not authorised again, so the connection stays active while someone signs in.
+    const openBrowser = () => act(async () => {
+        const { url } = await window.ipc.invoke('spaces:openConnectionBrowser', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
+        openAuthorisation(url)
+    }, 'Could not open the browser')
+
     const posts = [...new Set(connection.triggers.map((t) => t.name))]
     // An app that sends no events is connected for agents to use (tools, 2026-12-01): its row says nothing of posts, counts or pausing.
     const eventless = connection.triggers.length === 0 && events?.types?.length === 0
     // Until the catalogue answers, a connection with nothing chosen is not yet known to be one that could post.
     const postsLine = posts.length > 0 ? `Posts: ${posts.join(', ')}` : eventless || !events ? undefined : 'Posts nothing yet'
-    const does = [postsLine, agentAccessSummary(connection.agentAccess) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
+    const does = [postsLine, agentAccessSummary(connection.agentAccess, connection.askBeforeChanges) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
     const id = useId()
     const [skippedOpen, setSkippedOpen] = useState(false)
     const [activityOpen, setActivityOpen] = useState(false)
@@ -260,16 +269,13 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                 <ConnectionLogo app={connection.app} />
                 <div className="min-w-0 flex-1 basis-56">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-medium">{connection.name}</span>
-                        <span className={cn(
-                            'shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium leading-none',
-                            connection.status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground',
-                        )}>{connectionStatusLabel(connection)}</span>
+                        <span className="truncate text-base font-medium">{connection.name}</span>
+                        <Badge variant={connection.status === 'failed' ? 'danger' : 'neutral'} size="md">{connectionStatusLabel(connection)}</Badge>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
-                    {does && <p className="mt-1 text-xs text-muted-foreground">{does}</p>}
+                    <p className="mt-1 text-sm text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
+                    {does && <p className="mt-1 text-sm text-muted-foreground">{does}</p>}
                     {!eventless && (
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="mt-1 text-sm text-muted-foreground">
                             {connection.posted} posted, {connection.skipped} skipped this week
                             {' · '}
                             {connection.lastEventAt
@@ -283,32 +289,36 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                     {connection.status === 'active' && (!eventless || connection.paused) && (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => void setPaused(!connection.paused)}>{connection.paused ? 'Resume' : 'Pause'}</Button>
                     )}
+                    {/* The browser's sign-in is a live browser on its profile: opened again to log in to more sites, earlier logins kept (2026-12-07). */}
+                    {connection.status === 'active' && isBrowserConnection(connection) && (
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>Open browser to log in</Button>
+                    )}
                     <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
-                    <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
+                    <Button variant="destructive-ghost" size="sm" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
                 </div>
             </div>
 
             {connection.status === 'pending' && (
-                <div role="status" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">
-                    <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                <div role="status" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2 text-base">
+                    <Spinner size="sm" className="text-muted-foreground" />
                     <span>Waiting for you to authorise {app}…</span>
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Open the authorisation page again</Button>
-                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-xs text-[var(--rowboat-link)] hover:underline">The page did not open? Use this link.</a>}
+                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-sm text-link hover:underline">The page did not open? Use this link.</a>}
                 </div>
             )}
             {connection.status === 'failed' && (
-                <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 px-3 py-2 text-sm">
+                <Card role="alert" tone="danger" size="sm" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-base">
                     <span className="min-w-0">{connection.problem ?? `${app} needs to be authorised again.`}</span>
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Reconnect</Button>
-                </div>
+                </Card>
             )}
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
-                <p className="mt-3 text-sm text-muted-foreground sm:ml-12">
-                    {app} is authorised. <button type="button" className="text-[var(--rowboat-link)] hover:underline" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</button>
+                <p className="mt-3 text-base text-muted-foreground sm:ml-12">
+                    {app} is authorised. <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</TextButton>
                 </p>
             )}
-            {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="mt-3 text-base text-destructive">{error}</p>}
 
             {editing && (
                 <ConnectionEditor
@@ -448,108 +458,138 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
         }
     }
     const access = accessing ?? connection.agentAccess
+    // Whether changes wait on a card (2026-12-07): only meaningful once agents may change the app.
+    const [asking, setAsking] = useState(false)
+    const setAsk = async (askBeforeChanges: boolean) => {
+        if (asking || askBeforeChanges === connection.askBeforeChanges) return
+        setAsking(true)
+        setAccessError(null)
+        try {
+            await window.ipc.invoke('spaces:updateSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id, askBeforeChanges })
+        } catch (err) {
+            setAccessError(refusalText(err, 'Could not change whether agents ask first'))
+        } finally {
+            await onChanged()
+            setAsking(false)
+        }
+    }
 
     return (
-        <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5 rounded-lg border border-border p-4">
-            <div>
-                <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
-                <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                <p className="mt-1 text-xs text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
-                {attempted && !name.trim() && <p role="alert" className="mt-1 text-xs text-destructive">A connection needs a name</p>}
-            </div>
+        <Card asChild>
+            <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5">
+                <div>
+                    <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
+                    <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
+                    <p className="mt-1 text-sm text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
+                    {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">A connection needs a name</p>}
+                </div>
 
-            {filterAvailable && !eventless && (
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-                    <div className="max-w-xl">
-                        <h3 id={`${id}-filter`} className="text-sm font-medium">Only post what matters to this space</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
+                {filterAvailable && !eventless && (
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
+                        <div className="max-w-xl">
+                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>Only post what matters to this space</SectionTitle>
+                            <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
+                        </div>
+                        <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
                     </div>
-                    <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
-                </div>
-            )}
+                )}
 
-            <div className="border-t border-border pt-5">
-                <h3 id={`${id}-agents`} className="text-sm font-medium">Agents in this space</h3>
-                <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-xs text-muted-foreground">
-                    Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
-                </p>
-                <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
-                    {AGENT_ACCESS_OPTIONS.map((option) => {
-                        const optionId = `${id}-agents-${option}`
-                        return (
-                            <div key={option} className="flex items-start gap-2">
-                                {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
-                                <input id={optionId} type="radio" name={`${id}-agents`} className="mt-0.5 size-4 accent-primary" checked={access === option}
-                                    disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
-                                <div className="min-w-0 max-w-xl">
-                                    <label htmlFor={optionId} className="text-sm font-medium">{agentAccessLabel(option)}</label>
-                                    <p id={`${optionId}-about`} className="text-xs text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-                {!active && <p className="mt-3 text-xs text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
-                {accessError && <p role="alert" className="mt-3 text-xs text-destructive">{accessError}</p>}
-            </div>
-
-            {eventless ? (
-                <p className="border-t border-border pt-5 text-xs text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
-            ) : (
-            <div className="border-t border-border pt-5">
-                <h3 className="text-sm font-medium">What it posts</h3>
-                {!active && <p className="mt-1 text-xs text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
-                {active && !types && !typesError && <p role="status" className="mt-2 text-xs text-muted-foreground">Loading what {app} can post…</p>}
-                {active && typesError && <p role="alert" className="mt-2 text-xs text-destructive">{typesError}</p>}
-                {active && types && types.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{app} has no events a space can receive.</p>}
-                {active && types && types.length > 0 && (
-                    <ul className="mt-3 space-y-4">
-                        {types.map((type) => {
-                            const mine = drafts.filter((d) => d.slug === type.slug)
-                            const checkId = `${id}-${type.slug}`
+                <div className="border-t border-border pt-5">
+                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>Agents in this space</SectionTitle>
+                    <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
+                        Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
+                    </p>
+                    <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
+                        {AGENT_ACCESS_OPTIONS.map((option) => {
+                            const optionId = `${id}-agents-${option}`
                             return (
-                                <li key={type.slug}>
-                                    <div className="flex items-start gap-2">
-                                        <input id={checkId} type="checkbox" className="mt-0.5 size-4 accent-primary" checked={mine.length > 0} disabled={saving}
-                                            aria-describedby={type.description ? `${checkId}-about` : undefined} onChange={(e) => toggle(type, e.target.checked)} />
-                                        <div className="min-w-0">
-                                            <label htmlFor={checkId} className="text-sm font-medium">{type.name}</label>
-                                            {type.description && <p id={`${checkId}-about`} className="text-xs text-muted-foreground">{type.description}</p>}
-                                            {/* A polled event is not pushed by the app, so it arrives late (connection.ts `delivery`). */}
-                                            {type.delivery === 'poll' && <p className="text-xs text-muted-foreground">{app} is checked for these on a timer, so they arrive with a delay.</p>}
-                                        </div>
+                                <div key={option} className="flex items-start gap-2">
+                                    {/* Harbor refuses turning it on before the app is authorised; turning it off is always allowed. */}
+                                    <Radio id={optionId} name={`${id}-agents`} className="mt-0.5" checked={access === option}
+                                        disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
+                                    <div className="min-w-0 max-w-xl">
+                                        <label htmlFor={optionId} className="text-base font-medium">{agentAccessLabel(option)}</label>
+                                        <p id={`${optionId}-about`} className="text-sm text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
                                     </div>
-                                    {/* The same event for two teams is two triggers (Harbor tells them apart by config), so one made elsewhere shows as a second form here. */}
-                                    {mine.map((draft) => (
-                                        <ConfigForm
-                                            key={draft.id}
-                                            id={`${checkId}-${draft.id}`}
-                                            legend={`${type.name} settings`}
-                                            fields={fieldsOf.get(type.slug) ?? []}
-                                            values={draft.values}
-                                            problems={attempted ? problemsOf(draft) : {}}
-                                            disabled={saving}
-                                            onChange={(key, value) => setValue(draft.id, key, value)}
-                                        />
-                                    ))}
-                                </li>
+                                </div>
                             )
                         })}
-                    </ul>
-                )}
-                {withdrawn.length > 0 && (
-                    <p className="mt-3 text-xs text-muted-foreground">{app} no longer offers {withdrawn.map((t) => t.name).join(', ')}. Saving removes {withdrawn.length === 1 ? 'it' : 'them'}.</p>
-                )}
-                {tooMany && <p role="alert" className="mt-3 text-xs text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
-            </div>
-            )}
+                    </div>
+                    {access === 'write' && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
+                            <div className="max-w-xl">
+                                <SectionTitle as="h4" size="sm" id={`${id}-ask`}>Ask before each change</SectionTitle>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    {connection.askBeforeChanges
+                                        ? 'Each change waits on a card until someone here allows it.'
+                                        : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
+                                </p>
+                            </div>
+                            <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
+                        </div>
+                    )}
+                    {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
+                    {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
+                </div>
 
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex gap-2">
-                <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? 'Saving…' : 'Save'}</Button>
-                <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
-            </div>
-        </form>
+                {eventless ? (
+                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
+                ) : (
+                <div className="border-t border-border pt-5">
+                    <SectionTitle as="h3" size="sm">What it posts</SectionTitle>
+                    {!active && <p className="mt-1 text-sm text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
+                    {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading what {app} can post…</p>}
+                    {active && typesError && <p role="alert" className="mt-2 text-sm text-destructive">{typesError}</p>}
+                    {active && types && types.length === 0 && <p className="mt-2 text-sm text-muted-foreground">{app} has no events a space can receive.</p>}
+                    {active && types && types.length > 0 && (
+                        <ul className="mt-3 space-y-4">
+                            {types.map((type) => {
+                                const mine = drafts.filter((d) => d.slug === type.slug)
+                                const checkId = `${id}-${type.slug}`
+                                return (
+                                    <li key={type.slug}>
+                                        <div className="flex items-start gap-2">
+                                            <Checkbox id={checkId} className="mt-0.5" checked={mine.length > 0} disabled={saving}
+                                                aria-describedby={type.description ? `${checkId}-about` : undefined} onChange={(e) => toggle(type, e.target.checked)} />
+                                            <div className="min-w-0">
+                                                <label htmlFor={checkId} className="text-base font-medium">{type.name}</label>
+                                                {type.description && <p id={`${checkId}-about`} className="text-sm text-muted-foreground">{type.description}</p>}
+                                                {/* A polled event is not pushed by the app, so it arrives late (connection.ts `delivery`). */}
+                                                {type.delivery === 'poll' && <p className="text-sm text-muted-foreground">{app} is checked for these on a timer, so they arrive with a delay.</p>}
+                                            </div>
+                                        </div>
+                                        {/* The same event for two teams is two triggers (Harbor tells them apart by config), so one made elsewhere shows as a second form here. */}
+                                        {mine.map((draft) => (
+                                            <ConfigForm
+                                                key={draft.id}
+                                                id={`${checkId}-${draft.id}`}
+                                                legend={`${type.name} settings`}
+                                                fields={fieldsOf.get(type.slug) ?? []}
+                                                values={draft.values}
+                                                problems={attempted ? problemsOf(draft) : {}}
+                                                disabled={saving}
+                                                onChange={(key, value) => setValue(draft.id, key, value)}
+                                            />
+                                        ))}
+                                    </li>
+                                )
+                            })}
+                        </ul>
+                    )}
+                    {withdrawn.length > 0 && (
+                        <p className="mt-3 text-sm text-muted-foreground">{app} no longer offers {withdrawn.map((t) => t.name).join(', ')}. Saving removes {withdrawn.length === 1 ? 'it' : 'them'}.</p>
+                    )}
+                    {tooMany && <p role="alert" className="mt-3 text-sm text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
+                </div>
+                )}
+
+                {error && <p role="alert" className="text-base text-destructive">{error}</p>}
+                <div className="flex gap-2">
+                    <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? 'Saving…' : 'Save'}</Button>
+                    <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
+                </div>
+            </form>
+        </Card>
     )
 }
 
@@ -576,20 +616,20 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                 return (
                     <div key={field.key} className="min-w-0">
                         {field.kind === 'boolean' ? (
-                            <label htmlFor={inputId} className="flex items-center gap-2 text-xs font-medium">
-                                <input id={inputId} type="checkbox" className="size-4 accent-primary" checked={value === true} disabled={disabled} aria-describedby={described} onChange={(e) => onChange(field.key, e.target.checked)} />
+                            <label htmlFor={inputId} className="flex items-center gap-2 text-sm font-medium">
+                                <Checkbox id={inputId} checked={value === true} disabled={disabled} aria-describedby={described} onChange={(e) => onChange(field.key, e.target.checked)} />
                                 {field.label}
                             </label>
                         ) : (
                             <>
                                 {/* "required" is the input's own state for a screen reader; the words are for the eye. */}
-                                <label htmlFor={inputId} className="mb-1 block text-xs font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
+                                <label htmlFor={inputId} className="mb-1 block text-sm font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
                                 {field.kind === 'enum' ? (
-                                    <select id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
-                                        className="h-8 w-full rounded-[10px] border border-transparent bg-[var(--rowboat-wash)] px-2 text-sm disabled:opacity-50 aria-invalid:border-destructive" onChange={(e) => onChange(field.key, e.target.value)}>
+                                    <NativeSelect id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
+                                        size="md" className="w-full" onChange={(e) => onChange(field.key, e.target.value)}>
                                         <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
                                         {(field.options ?? []).map((option, index) => <option key={index} value={String(index)}>{typeof option === 'string' ? option : JSON.stringify(option)}</option>)}
-                                    </select>
+                                    </NativeSelect>
                                 ) : (
                                     // A number is typed as text and checked here: a number input would hide what was typed wrong, and with it the reason Save is blocked.
                                     <Input id={inputId} value={text} inputMode={field.kind === 'number' ? 'decimal' : undefined} disabled={disabled} aria-required={field.required || undefined}
@@ -597,8 +637,8 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                                 )}
                             </>
                         )}
-                        {field.description && <p id={`${inputId}-about`} className="mt-1 text-xs text-muted-foreground">{field.description}</p>}
-                        {problem && <p id={`${inputId}-problem`} role="alert" className="mt-1 text-xs text-destructive">{problem}</p>}
+                        {field.description && <p id={`${inputId}-about`} className="mt-1 text-sm text-muted-foreground">{field.description}</p>}
+                        {problem && <p id={`${inputId}-problem`} role="alert" className="mt-1 text-sm text-destructive">{problem}</p>}
                     </div>
                 )
             })}
@@ -609,10 +649,10 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
 /** The toggle of a row's disclosure: its list is read when it opens. */
 function DisclosureButton({ open, controls, onToggle, children }: { open: boolean; controls: string; onToggle: () => void; children: string }) {
     return (
-        <button type="button" aria-expanded={open} aria-controls={controls} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={onToggle}>
-            {open ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronRight aria-hidden className="size-3.5" />}
+        <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+            {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
             {children}
-        </button>
+        </Button>
     )
 }
 
@@ -639,9 +679,9 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
     const triggerNames = new Map(connection.triggers.map((t) => [t.slug, t.name]))
     return (
         <div id={id} className="mt-2 sm:ml-16">
-            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-            {!events && !error && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
-            {events && events.length === 0 && <p className="text-xs text-muted-foreground">Nothing was skipped.</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {!events && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {events && events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was skipped.</p>}
             {events && events.length > 0 && (
                 <ul aria-label="Skipped events" className="divide-y divide-border">
                     {events.map((event) => {
@@ -649,14 +689,14 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
                         // The address is whatever the app sent: only a web address becomes a link.
                         const href = event.url && /^https?:\/\//i.test(event.url) ? event.url : undefined
                         return (
-                            <li key={event.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-xs">
-                                <span className="min-w-0 flex-1 basis-48 truncate text-sm">{event.title ?? trigger}</span>
+                            <li key={event.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm">
+                                <span className="min-w-0 flex-1 basis-48 truncate text-base">{event.title ?? trigger}</span>
                                 {event.title && <span className="text-muted-foreground">{trigger}</span>}
                                 <span className="text-muted-foreground" title={formatFullTimestamp(event.receivedAt)}>{formatFeedTime(event.receivedAt)}</span>
                                 {showScore && event.score !== undefined && (
                                     <span className="tabular-nums text-muted-foreground" title="Jev’s estimate that this was worth a post">{Math.round(event.score * 100)}% likely to matter</span>
                                 )}
-                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-[var(--rowboat-link)] hover:underline">Open in {connection.app.name}</a>}
+                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">Open in {connection.app.name}</a>}
                             </li>
                         )
                     })}
@@ -694,16 +734,16 @@ function AgentActivity({ id, org, space, connection, names }: {
     const name = (memberId: string) => names.get(memberId) ?? 'a former member'
     return (
         <div id={id} className="mt-2 sm:ml-16">
-            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-            {!calls && !error && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
-            {calls && calls.length === 0 && <p className="text-xs text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {!calls && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {calls && calls.length === 0 && <p className="text-sm text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
             {calls && calls.length > 0 && (
                 <ul aria-label="Agent activity" className="divide-y divide-border">
                     {calls.map((call) => {
                         const state = callState(call)
                         return (
-                            <li key={call.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-xs">
-                                <span className="min-w-0 flex-1 basis-48 truncate text-sm">{call.toolName ?? call.tool}</span>
+                            <li key={call.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm">
+                                <span className="min-w-0 flex-1 basis-48 truncate text-base">{call.toolName ?? call.tool}</span>
                                 <span className="text-muted-foreground">{call.readOnly ? 'Read' : 'Change'}</span>
                                 <span className="text-muted-foreground">
                                     {name(call.calledBy)}
@@ -789,40 +829,39 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                 </DialogHeader>
                 {!picked ? (
                     <>
-                        <div className="relative px-5 pb-3">
-                            <Search aria-hidden className="pointer-events-none absolute left-8 top-2.5 size-4 text-muted-foreground" />
-                            <Input aria-label="Search apps" placeholder="Search apps…" className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+                        <div className="px-5 pb-3">
+                            <SearchField aria-label="Search apps" placeholder="Search apps…" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                         </div>
                         <div className="max-h-80 overflow-y-auto border-t border-border p-1.5">
-                            {error && <p role="alert" className="px-3 py-6 text-center text-xs text-destructive">{error}</p>}
-                            {!apps && !error && <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">Loading apps…</p>}
-                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">This server connects no apps to spaces.</p>}
-                            {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{search ? 'No apps match.' : 'No apps can be connected yet.'}</p>}
+                            {error && <p role="alert" className="px-3 py-6 text-center text-sm text-destructive">{error}</p>}
+                            {!apps && !error && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">Loading apps…</p>}
+                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">This server connects no apps to spaces.</p>}
+                            {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? 'No apps match.' : 'No apps can be connected yet.'}</p>}
                             {apps?.map((app) => (
-                                <button key={app.slug} type="button" className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent" onClick={() => pick(app)}>
+                                <RowButton key={app.slug} type="button" className="flex items-center gap-3 px-3 py-2" onClick={() => pick(app)}>
                                     <ConnectionLogo app={app} className="size-8" />
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-sm font-medium">{app.name}</span>
-                                        <span className="block truncate text-xs text-muted-foreground">{appOffers(app)}{app.description ? ` · ${app.description}` : ''}</span>
+                                        <span className="block truncate text-base font-medium">{app.name}</span>
+                                        <span className="block truncate text-sm text-muted-foreground">{appOffers(app)}{app.description ? ` · ${app.description}` : ''}</span>
                                     </span>
-                                </button>
+                                </RowButton>
                             ))}
-                            {apps && truncated && <p className="px-3 py-2 text-center text-xs text-muted-foreground">Showing the first {apps.length}. Search to narrow it down.</p>}
+                            {apps && truncated && <p className="px-3 py-2 text-center text-sm text-muted-foreground">Showing the first {apps.length}. Search to narrow it down.</p>}
                         </div>
                     </>
                 ) : (
                     <form onSubmit={(e) => void connect(e)} className="space-y-4 border-t border-border px-5 py-4">
                         <div className="flex items-center gap-3">
                             <ConnectionLogo app={picked} className="size-8" />
-                            <span className="min-w-0"><span className="block truncate text-sm font-medium">{picked.name}</span><span className="block text-xs text-muted-foreground">{appOffers(picked)}</span></span>
+                            <span className="min-w-0"><span className="block truncate text-base font-medium">{picked.name}</span><span className="block text-sm text-muted-foreground">{appOffers(picked)}</span></span>
                         </div>
                         <div>
-                            <label htmlFor={`${id}-name`} className="mb-2 block text-sm">Name</label>
+                            <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
                             <Input id={`${id}-name`} value={name} maxLength={CONNECTION_NAME_MAX} placeholder={picked.name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                            <p className="mt-1 text-xs text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
                         </div>
-                        <p className="text-xs text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
-                        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                        <p className="text-sm text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
+                        {error && <p role="alert" className="text-base text-destructive">{error}</p>}
                         <div className="flex justify-end gap-2">
                             <Button type="button" variant="outline" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>Back</Button>
                             <Button type="submit" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</Button>

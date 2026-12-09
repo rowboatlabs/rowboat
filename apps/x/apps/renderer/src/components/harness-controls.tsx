@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { HarnessSettings } from '@x/shared/src/code-mode'
 import type { CodeAgentModelOptions } from '@x/shared/src/code-sessions'
-import { Button } from './ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './ui/dropdown-menu'
-import { DropdownMenuTrigger } from './ui/dropdown-menu'
+import { Button } from '@/components/kit/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/kit/dropdown-menu'
+import { DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { fetchCodeAgentOptions, withDefault } from './code/code-agent-options'
 import { AGENT_LABEL, fetchCodeAgentsStatus, isAgentReady, type CodeAgentsStatus } from './code/code-agent-status'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 
 export function HarnessControls({ value, onChange }: { value: HarnessSettings; onChange: (value: HarnessSettings) => void | Promise<void> }) {
   const [options, setOptions] = useState<CodeAgentModelOptions>({ models: [], efforts: [] })
@@ -27,9 +27,9 @@ export function HarnessControls({ value, onChange }: { value: HarnessSettings; o
     void Promise.resolve(onChange({ ...value, ...patch })).catch((error) => toast.error(error instanceof Error ? error.message : 'Could not update Harness'))
   }
   return <div className="flex shrink-0 items-center gap-1.5">
-    <Button type="button" variant={value.enabled ? 'secondary' : 'ghost'} size="sm" className="h-7 rounded-full text-xs" aria-pressed={value.enabled} onClick={() => update({ enabled: !value.enabled })}>Harness</Button>
+    <Button type="button" variant={value.enabled ? 'secondary' : 'ghost'} size="sm" pill aria-pressed={value.enabled} onClick={() => update({ enabled: !value.enabled })}>Harness</Button>
     {value.enabled && <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" aria-label="Harness agent settings">{AGENT_LABEL[value.agent]}<ChevronDown className="size-3" /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="sm" aria-label="Harness agent settings">{AGENT_LABEL[value.agent]}<ChevronDown className="size-3" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-96 w-64 overflow-y-auto">
         <DropdownMenuLabel>Harness agent</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value.agent} onValueChange={(agent) => update({ agent: agent as HarnessSettings['agent'], model: undefined, effort: undefined })}>

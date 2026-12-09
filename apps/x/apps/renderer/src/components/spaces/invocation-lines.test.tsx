@@ -6,10 +6,18 @@ import type { spaces } from '@x/shared'
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-models', () => ({ useModels: () => ({ groups: [], reasoningByKey: {}, defaultModel: null, catalogByProvider: {}, refresh: vi.fn() }) }))
 
-import { InvocationLines, SpaceInvocationsProvider } from './invocation-lines'
-import { AgentOptionsStrip } from './agent-options-strip'
+import { AgentActivity, CancelRequestItems, InvocationLines, SpaceInvocationsProvider } from './invocation-lines'
+import { plainActivity } from '@/hooks/use-message-invocations'
+import { DropdownMenu, DropdownMenuContent } from '@/components/kit/dropdown-menu'
+import { AgentOptionsCaret } from './agent-chip'
+import { AgentPicksContext, type AgentPicks } from './agent-picks'
+import { FollowUpLine } from './follow-up-line'
+import { composerExtensions, composerMarkdown } from './composer-editor'
+import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import { useEffect, type ReactNode } from 'react'
 import { SpaceMembersProvider, SpaceProfilesProvider } from './member-text'
 import { SpaceRefsProvider } from './space-nav'
+import { byHint, queryByHint } from '@/test/hint'
 
 afterEach(cleanup)
 
@@ -66,30 +74,23 @@ beforeEach(() => {
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
-const names = new Map([['echo', 'Echo'], ['harsh', 'Harsh']])
-function lines(list: spaces.Invocation[], viewer: { selfId: string; isAdmin?: boolean; member?: boolean }, orgId = `org-${Math.random()}`) {
+const names = new Map([['echo', 'Echo'], ['harsh', 'Harsh'], ['claude', 'Claude']])
+function lines(list: spaces.Invocation[], viewer: { selfId: string; isAdmin?: boolean; member?: boolean }, orgId = `org-${Math.random()}`, node: ReactNode = <InvocationLines messageId="m1" />) {
     return render(
         <SpaceAccessContext.Provider value={{ member: viewer.member ?? true, writable: viewer.member ?? true, archived: false, join: () => {}, joining: false }}>
         <SpaceMembersProvider members={names}>
             <SpaceInvocationsProvider byMessage={new Map([['m1', list]])} orgId={orgId} selfId={viewer.selfId} isAdmin={viewer.isAdmin ?? false}>
-                <InvocationLines messageId="m1" />
+                {node}
             </SpaceInvocationsProvider>
         </SpaceMembersProvider>
         </SpaceAccessContext.Provider>,
     )
 }
+const atEnd = <AgentActivity threadRootId="m1" />
 
-// The line under a message that invoked an agent (Harbor spec §8, 2026-09-30).
+// Under a message, only what needs a person or went wrong (2026-12-07; the whole status before).
 describe('InvocationLines', () => {
-    it('keeps invocation status visible without mutation controls in a preview', async () => {
-        lines([invocation('q', 'queued'), invocation('w', 'working')], { selfId: 'harsh', isAdmin: true, member: false })
-        expect(screen.getByText('Echo will get to this next')).toBeInTheDocument()
-        await screen.findByText('Echo is typing…')
-        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
-        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
-    })
-
-    it('says what the agent is doing, and nothing once it is done', () => {
+    it('says only that an agent waits, couldn’t finish, or didn’t take it', () => {
         const { container } = lines(
             [
                 invocation('a', 'working', { activity: 'Running tests' }),
@@ -97,125 +98,177 @@ describe('InvocationLines', () => {
                 invocation('c', 'refused', { refusal: { reason: 'hop_limit', message: 'Too many agent hand-offs.' } }),
                 invocation('d', 'queued'),
                 invocation('e', 'done'),
+                invocation('f', 'failed', { error: 'out of credit' }),
+                invocation('g', 'cancelled'),
+                invocation('h', 'working', { steers: 'a', foldedAt: NOW }),
             ],
             { selfId: 'gagan' },
         )
-        expect(screen.getByText('Echo is working · Running tests')).toBeInTheDocument()
         expect(screen.getByText('Echo is waiting: Approve the migration?')).toBeInTheDocument()
         expect(screen.getByText('Echo didn’t take this: Too many agent hand-offs.')).toBeInTheDocument()
-        expect(screen.getByText('Echo will get to this next')).toBeInTheDocument()
-        expect(container.querySelector('[data-invocation="done"]')).toBeNull()
-        // Not the invoker, not an admin: no Cancel, no Stop.
-        expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
-        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+        expect(screen.getByText('Echo couldn’t finish: out of credit')).toBeInTheDocument()
+        expect(container.querySelectorAll('[data-invocation]')).toHaveLength(3)
+        expect(screen.queryByText(/folded|will get to this|Running tests/)).toBeNull()
     })
 
-    it('lets the invoker cancel what is queued', async () => {
-        lines([invocation('q', 'queued')], { selfId: 'harsh' })
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:cancelInvocation', expect.objectContaining({ invocationId: 'q' })))
-    })
-
-    it('offers Stop to an admin only when the agent can stop', async () => {
-        stop = true
-        lines([invocation('w', 'working')], { selfId: 'ramnique', isAdmin: true })
-        fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:cancelInvocation', expect.objectContaining({ invocationId: 'w' })))
-        cleanup()
-        stop = false
-        lines([invocation('w2', 'working')], { selfId: 'harsh' })
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getAgentCapabilities', expect.anything()))
-        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
-    })
-
-    // A message folded into the running turn (steers, 2026-11-05): says so, cancellable until taken, never stopped on its own.
-    it('says a steer is being added, then folded in, with Cancel while pending and no Stop of its own', async () => {
-        stop = true
-        lines([invocation('s1', 'pending', { steers: 'turn' }), invocation('s2', 'working', { steers: 'turn', foldedAt: new Date().toISOString() })], { selfId: 'harsh' })
-        expect(screen.getByText('Adding this to what Echo is doing')).toBeInTheDocument()
-        expect(screen.getByText('Echo folded this into its current turn')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getAgentCapabilities', expect.anything()))
+    it('keeps the waiting line visible without controls in a preview', () => {
+        lines([invocation('w', 'waiting', { activity: 'Which env?' })], { selfId: 'harsh', isAdmin: true, member: false })
+        expect(screen.getByText('Echo is waiting: Which env?')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     })
 })
 
-describe('AgentOptionsStrip', () => {
-    it('offers a mentioned agent’s declared options and reports the pick', async () => {
+// At the end of the thread, one row per agent at work in it (2026-12-07).
+describe('AgentActivity', () => {
+    it('shows each agent at work once, in plain words, and folded follow-ups add nothing', () => {
+        const { container } = lines(
+            [
+                invocation('a', 'working', { activity: 'is running `cd /home/user/x && git show origin/main:src/a.tsx`' }),
+                invocation('b', 'queued'),
+                invocation('s', 'working', { steers: 'a', foldedAt: NOW }),
+                invocation('c', 'pending', { agentId: 'claude' }),
+                invocation('d', 'waiting', { agentId: 'harsh-bot' }),
+                invocation('e', 'working', { id: 'other', conversation: { spaceId: 'S', threadRootId: 'm9' } }),
+            ],
+            { selfId: 'gagan' },
+            undefined,
+            atEnd,
+        )
+        const rows = container.querySelectorAll('[data-agent-at-work]')
+        expect(rows).toHaveLength(2)
+        expect(rows[0]!.textContent).toBe('Echo is running a command')
+        expect(rows[0]!.textContent).not.toContain('git show')
+        expect(rows[1]!.textContent).toBe('Claude is starting')
+    })
+
+    it('offers Stop to an admin only when the agent can stop', async () => {
+        stop = true
+        lines([invocation('w', 'working')], { selfId: 'ramnique', isAdmin: true }, undefined, atEnd)
+        fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:cancelInvocation', expect.objectContaining({ invocationId: 'w' })))
+        cleanup()
+        stop = false
+        lines([invocation('w2', 'working')], { selfId: 'harsh' }, undefined, atEnd)
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getAgentCapabilities', expect.anything()))
+        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    })
+
+    it('lets the invoker cancel a request the agent hasn’t picked up, from the message’s menu', async () => {
+        const menu = <DropdownMenu open><DropdownMenuContent><CancelRequestItems messageId="m1" /></DropdownMenuContent></DropdownMenu>
+        lines([invocation('q', 'queued'), invocation('s', 'pending', { steers: 'turn' }), invocation('w', 'working')], { selfId: 'harsh' }, undefined, menu)
+        const items = await screen.findAllByRole('menuitem', { name: 'Cancel request to Echo' })
+        expect(items).toHaveLength(2)
+        fireEvent.click(items[0]!)
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:cancelInvocation', expect.objectContaining({ invocationId: 'q' })))
+    })
+})
+
+describe('plainActivity', () => {
+    it('reads a command as running one, a path as its file, and nothing as working', () => {
+        expect(plainActivity('is running `npm test`')).toBe('Running a command')
+        expect(plainActivity('is reading /home/user/workspaces/rowboat/src/invocation-lines.tsx')).toBe('Reading invocation-lines.tsx')
+        expect(plainActivity('is editing src/thread-pane.tsx')).toBe('Editing thread-pane.tsx')
+        expect(plainActivity('Starting a workspace')).toBe('Starting a workspace')
+        expect(plainActivity(undefined)).toBe('Working')
+    })
+})
+
+// An agent's options on the caret beside its name (2026-12-05; the strip under the box before).
+describe('AgentOptionsCaret', () => {
+    const agent = (id: string, displayName: string) => ({ id, displayName, role: 'member', kind: 'agent' }) as spaces.Member
+    function caret(member: spaces.Member, picks: Partial<AgentPicks> = {}, node = <AgentOptionsCaret agentId={member.id} />) {
         const onChange = vi.fn()
-        const echo = { id: 'echo', displayName: 'Echo', role: 'member', kind: 'agent' } as spaces.Member
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+        Element.prototype.scrollIntoView ??= () => {}
         render(
-            <SpaceRefsProvider refs={{ orgId: 'org-strip', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={names}>
-                    <SpaceProfilesProvider members={[echo]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Echo](#member:echo) fix it" values={{}} onChange={onChange} />
+            <SpaceRefsProvider refs={{ orgId: `org-caret-${Math.random()}`, orgAddress: 'x', spaceId: 'S' }}>
+                <SpaceMembersProvider members={new Map([[member.id, member.displayName]])}>
+                    <SpaceProfilesProvider members={[member]} here={new Set()} selfId="harsh">
+                        <AgentPicksContext.Provider value={{ values: {}, onChange, lastUsed: () => ({}), ...picks }}>{node}</AgentPicksContext.Provider>
                     </SpaceProfilesProvider>
                 </SpaceMembersProvider>
             </SpaceRefsProvider>,
         )
-        // The chat's model picker over the declared choices: open it, pick one.
-        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
-        Element.prototype.scrollIntoView ??= () => {}
-        fireEvent.click(await screen.findByTitle('Echo Env'))
+        return onChange
+    }
+
+    it('opens an agent’s declared options and reports the pick for this message', async () => {
+        const onChange = caret(agent('echo', 'Echo'))
+        fireEvent.click(await screen.findByRole('button', { name: "Echo's options" }))
+        fireEvent.click(await waitFor(() => byHint('Echo Env')))
         fireEvent.click(await screen.findByRole('option', { name: /payments-api/ }))
         expect(onChange).toHaveBeenCalledWith({ echo: { environment: 'api' } })
     })
 
-    it('offers the options of the agent a thread reply follows up with, though the draft mentions no one (2026-10-29)', async () => {
-        const echo = { id: 'echo', displayName: 'Echo', role: 'member', kind: 'agent' } as spaces.Member
+    it('shows nothing outside a composer', async () => {
         render(
-            <SpaceRefsProvider refs={{ orgId: 'org-strip-follow', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={names}>
-                    <SpaceProfilesProvider members={[echo]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="and the tests?" values={{}} onChange={vi.fn()} followUpAgentId="echo" />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
+            <SpaceRefsProvider refs={{ orgId: 'org-caret-none', orgAddress: 'x', spaceId: 'S' }}>
+                <SpaceProfilesProvider members={[agent('echo', 'Echo')]} here={new Set()} selfId="harsh">
+                    <AgentOptionsCaret agentId="echo" />
+                </SpaceProfilesProvider>
             </SpaceRefsProvider>,
         )
-        expect(await screen.findByTitle('Echo Env')).toBeInTheDocument()
+        expect(screen.queryByRole('button')).toBeNull()
+        expect(invoke).not.toHaveBeenCalled()
     })
 
-    it('shows the owner’s defaults preselected, and sends an explicit off for a toggle that defaults on', async () => {
-        const onChange = vi.fn()
-        const coder = { id: 'coder', displayName: 'Coder', role: 'member', kind: 'agent' } as spaces.Member
-        render(
-            <SpaceRefsProvider refs={{ orgId: 'org-defaults', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={new Map([['coder', 'Coder']])}>
-                    <SpaceProfilesProvider members={[coder]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Coder](#member:coder) fix it" values={{}} onChange={onChange} />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
-            </SpaceRefsProvider>,
-        )
-        expect(await screen.findByTitle('Coder Env')).toHaveTextContent('Env: payments-api')
+    it('shows the usual settings, the thread’s last over the owner’s defaults, and a pick equal to them is no pick', async () => {
+        const onChange = caret(agent('coder', 'Coder'), { lastUsed: () => ({ environment: 'web' }) })
+        fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
+        expect(await waitFor(() => byHint('Coder Env'))).toHaveTextContent('Env: web-app')
         const plan = screen.getByRole('button', { name: 'Plan first' })
         expect(plan).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(plan)
-        expect(onChange).toHaveBeenCalledWith({ coder: { plan_first: false } })
+        expect(onChange).toHaveBeenLastCalledWith({ coder: { plan_first: false } })
+        fireEvent.click(byHint('Coder Env'))
+        fireEvent.click(await screen.findByRole('option', { name: /^web-app/ }))
+        expect(onChange).toHaveBeenLastCalledWith({})
+    })
+
+    it('marks picks made for this message, and goes back to the usual settings', async () => {
+        const onChange = caret(agent('coder', 'Coder'), { values: { coder: { plan_first: false } } })
+        const button = await screen.findByRole('button', { name: "Coder's options" })
+        expect(button).toHaveAttribute('data-changed')
+        expect(button).toHaveAttribute('title', 'Coder: Plan first off')
+        fireEvent.click(button)
+        expect(await screen.findByRole('button', { name: 'Plan first' })).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(screen.getByRole('button', { name: 'Back to the usual settings' }))
+        expect(onChange).toHaveBeenCalledWith({})
     })
 
     it('shows Model and Effort as one picker: the model on the pill, its effort on hover', async () => {
-        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
-        Element.prototype.scrollIntoView ??= () => {}
-        const onChange = vi.fn()
-        const claude = { id: 'claude', displayName: 'Claude', role: 'member', kind: 'agent' } as spaces.Member
-        render(
-            <SpaceRefsProvider refs={{ orgId: 'org-model', orgAddress: 'x', spaceId: 'S' }}>
-                <SpaceMembersProvider members={new Map([['claude', 'Claude']])}>
-                    <SpaceProfilesProvider members={[claude]} here={new Set()} selfId="harsh">
-                        <AgentOptionsStrip draft="[@Claude](#member:claude) fix it" values={{}} onChange={onChange} />
-                    </SpaceProfilesProvider>
-                </SpaceMembersProvider>
-            </SpaceRefsProvider>,
-        )
-        const pill = await screen.findByTitle('Claude Model')
+        const onChange = caret(agent('claude', 'Claude'))
+        fireEvent.click(await screen.findByRole('button', { name: "Claude's options" }))
+        const pill = await waitFor(() => byHint('Claude Model'))
         expect(pill).toHaveTextContent('Model: default')
-        expect(screen.queryByTitle('Claude Effort')).toBeNull() // no separate effort pill
+        expect(queryByHint('Claude Effort')).toBeNull() // no separate effort pill
         expect(screen.getByRole('button', { name: 'Fast mode' })).toBeInTheDocument()
         fireEvent.click(pill)
         fireEvent.mouseEnter(await screen.findByRole('option', { name: /Haiku 4.5/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Max' }))
         expect(onChange).toHaveBeenCalledWith({ claude: { model: 'haiku-4-5', effort: 'max' } })
+    })
+
+    it('sits on an agent’s mention in the composer, which still writes the mention as its token', async () => {
+        const box: { editor: Editor | null } = { editor: null }
+        function Box() {
+            const editor = useEditor({ extensions: composerExtensions(() => ''), content: '[@Coder](#member:coder) and [@Harsh](#member:harsh) fix it' })
+            useEffect(() => {
+                box.editor = editor
+            })
+            return <EditorContent editor={editor} />
+        }
+        const onChange = caret(agent('coder', 'Coder'), {}, <Box />)
+        fireEvent.click(await screen.findByRole('button', { name: "Coder's options" }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Plan first' }))
+        expect(onChange).toHaveBeenCalledWith({ coder: { plan_first: false } })
+        expect(screen.getAllByRole('button', { name: /options/ })).toHaveLength(1) // a person's pill has none
+        expect(composerMarkdown(box.editor!)).toBe('[@Coder](#member:coder) and [@Harsh](#member:harsh) fix it')
+    })
+
+    it('sits on the follow-up line, for the agent a reply that mentions no one goes to', async () => {
+        caret(agent('echo', 'Echo'), {}, <FollowUpLine agentId="echo" agentName="Echo" peopleOnly={false} onPeopleOnly={vi.fn()} />)
+        expect(await screen.findByRole('button', { name: "Echo's options" })).toBeInTheDocument()
     })
 })
 
@@ -227,7 +280,7 @@ describe('activity popover', () => {
     function tree(count: number, state: spaces.InvocationState = 'working') {
         return <SpaceMembersProvider members={names}>
             <SpaceInvocationsProvider byMessage={new Map([['m1', [invocation('turn-history', state, { activity: `is running step ${count}`, activityHistory: history(count) })]]])} orgId="popover-org" selfId="harsh" isAdmin={false}>
-                <InvocationLines messageId="m1" />
+                <AgentActivity threadRootId="m1" />
             </SpaceInvocationsProvider>
         </SpaceMembersProvider>
     }
@@ -237,8 +290,8 @@ describe('activity popover', () => {
         const trigger = screen.getByRole('button', { name: 'Echo activity for this turn' })
         fireEvent.focus(trigger)
         const region = await screen.findByRole('region', { name: 'Echo activity history' })
-        expect(region.textContent).toContain('Echo is running step 1')
-        expect(region.textContent).toContain('Echo is running step 3')
+        expect(region.textContent).toContain('Running step 1')
+        expect(region.textContent).toContain('Running step 3')
         fireEvent.keyDown(trigger, { key: 'Escape' })
         await waitFor(() => expect(screen.queryByRole('region', { name: 'Echo activity history' })).toBeNull())
     })

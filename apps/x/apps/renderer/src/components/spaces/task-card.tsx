@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { CalendarClock, CircleCheck, CircleSlash, ExternalLink, Hourglass, Link2, ListTodo, OctagonAlert } from 'lucide-react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button, Pressable, TextButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
+import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
@@ -23,12 +25,15 @@ import { cn } from '@/lib/utils'
 type Task = spaces.Task
 
 /** Where a task stands, as a dot and a word. */
-export function TaskStatusPill({ status, className }: { status: spaces.TaskStatus; className?: string }) {
+/** A task's status as a chip; `md` in a dense row, and `plain` (the dot and the word, no frame) inside a picker. */
+export function TaskStatusPill({ status, size = 'lg', plain = false, className }: { status: spaces.TaskStatus; size?: 'md' | 'lg'; plain?: boolean; className?: string }) {
+    const dot = <span aria-hidden="true" className="space-task-dot" data-status={status} />
+    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{dot}{TASK_STATUS_LABEL[status]}</span>
     return (
-        <span data-task-status={status} className={cn('inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium text-foreground/90', className)}>
-            <span aria-hidden="true" className="space-task-dot" data-status={status} />
+        <Badge variant="outline" size={size} pill data-task-status={status} className={className}>
+            {dot}
             {TASK_STATUS_LABEL[status]}
-        </span>
+        </Badge>
     )
 }
 
@@ -91,7 +96,7 @@ export function TaskHolds({ task, refs, className }: { task: Task; refs: readonl
     const blocked = task.status === 'blocked' ? task.blocked : undefined
     if (!waits && !blocked) return null
     return (
-        <div className={cn('flex flex-col gap-1 text-xs leading-snug', className)}>
+        <div className={cn('flex flex-col gap-1 text-sm leading-snug', className)}>
             {waits && (
                 <p data-task-waits className="flex items-start gap-1.5 text-muted-foreground">
                     <Hourglass aria-hidden="true" className="mt-px size-3 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{waits}</span>
@@ -111,7 +116,7 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
     const due = dueLabel(task)
     if (!due && task.outputs.length === 0) return null
     return (
-        <span className={cn('inline-flex shrink-0 items-center gap-2.5 text-xs tabular-nums text-muted-foreground', className)}>
+        <span className={cn('inline-flex shrink-0 items-center gap-2.5 text-sm tabular-nums text-muted-foreground', className)}>
             {due && (
                 <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-[var(--stream-alert)]')} title={due.overdue ? 'Past its due date' : undefined}>
                     <CalendarClock aria-hidden="true" className="size-3" />{due.text}
@@ -142,24 +147,27 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, drag }: {
 }) {
     const over = !spaces.taskIsLive(task.status)
     return (
-        <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
-            className={cn('space-task-tile relative flex flex-col gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-[13px] shadow-[0_1px_1px_rgb(0_0_0/0.03)] transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
-            <button type="button" onClick={onOpen}
-                className={cn('space-task-open text-left text-[13.5px] font-medium leading-snug outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
-                {task.title}
-            </button>
-            <TaskHolds task={task} refs={refs} />
-            {task.status === 'cancelled' && <span className="text-xs text-muted-foreground">Cancelled</span>}
-            <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="flex min-w-0 items-center gap-2">
-                    <TaskAssignee memberId={task.assignee} className="text-xs" />
-                    {onTake && !task.assignee && (
-                        <Button type="button" variant="outline" size="xs" className="relative z-10 h-6 px-2 text-xs" disabled={taking} onClick={onTake}>Take</Button>
-                    )}
-                </span>
-                <TaskFigures task={task} />
-            </div>
-        </article>
+        <Card asChild size="sm" lifted>
+            <article data-task={task.id} draggable={drag !== undefined} {...(drag ?? {})}
+                className={cn('space-task-tile relative flex flex-col gap-2 text-sm transition-colors', drag && 'cursor-grab active:cursor-grabbing')}>
+                {/* Exception (kit/button): the title stretched over the whole tile (after:inset-0); the tile draws hover and focus. */}
+                <Pressable type="button" onClick={onOpen}
+                    className={cn('space-task-open text-left text-sm font-medium leading-snug outline-none focus-visible:ring-0 [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-lg', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                    {task.title}
+                </Pressable>
+                <TaskHolds task={task} refs={refs} />
+                {task.status === 'cancelled' && <span className="text-sm text-muted-foreground">Cancelled</span>}
+                <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                        <TaskAssignee memberId={task.assignee} className="text-sm" />
+                        {onTake && !task.assignee && (
+                            <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+                        )}
+                    </span>
+                    <TaskFigures task={task} />
+                </div>
+            </article>
+        </Card>
     )
 }
 
@@ -174,15 +182,16 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
 }) {
     const over = !spaces.taskIsLive(task.status)
     return (
-        <li data-task={task.id} className="space-task-tile relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2.5 text-[13px] last:border-b-0 hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
+        <li data-task={task.id} className="space-task-tile relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2.5 text-sm last:border-b-0 hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem]">
             <div className="min-w-0">
                 {/* `lead` sits with the title (2026-12-01, the UI pass): beside the status pill the two were wider than their column, and "To review" broke onto two lines. */}
                 <div className="flex min-w-0 items-center gap-2">
                     {lead}
-                    <button type="button" onClick={onOpen}
-                        className={cn('space-task-open block min-w-0 truncate text-left text-sm font-medium outline-none after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
+                    {/* Exception (kit/button): the title stretched over the whole row (after:inset-0); the row draws hover and focus. */}
+                    <Pressable type="button" onClick={onOpen}
+                        className={cn('space-task-open block min-w-0 truncate text-left text-base font-medium outline-none focus-visible:ring-0 after:absolute after:inset-0', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>
                         {task.title}
-                    </button>
+                    </Pressable>
                 </div>
                 <TaskHolds task={task} refs={refs} className="mt-1" />
             </div>
@@ -190,7 +199,7 @@ export function TaskRow({ task, refs, onOpen, onTake, taking = false, lead }: {
             <span className="col-span-1 flex min-w-0 items-center gap-2">
                 <TaskAssignee memberId={task.assignee} />
                 {onTake && !task.assignee && (
-                    <Button type="button" variant="outline" size="xs" className="relative z-10 h-6 px-2 text-xs" disabled={taking} onClick={onTake}>Take</Button>
+                    <Button type="button" variant="outline" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
                 )}
             </span>
             <TaskFigures task={task} className="min-w-16 justify-self-end" />
@@ -220,14 +229,14 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
     const at = new Date(finishedStamp(task))
     const finisher = task.finishedBy ?? task.updatedBy
     return (
-        <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-[13px] last:border-b-0">
+        <li data-task={task.id} className="flex gap-3 border-b border-border px-3.5 py-3 text-sm last:border-b-0">
             {cancelled
                 ? <CircleSlash aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--rowboat-success)]" />}
+                : <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />}
             <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-3">
-                    <button type="button" onClick={onOpen} className={cn('min-w-0 text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline', cancelled && 'text-muted-foreground line-through')}>{task.title}</button>
-                    <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    <span className="min-w-0 text-base font-medium [overflow-wrap:anywhere]"><TextButton type="button" variant={cancelled ? 'muted' : 'inherit'} onClick={onOpen} className={cn(cancelled && 'line-through')}>{task.title}</TextButton></span>
+                    <time dateTime={finishedStamp(task)} title={at.toLocaleString()} className="shrink-0 text-sm tabular-nums text-muted-foreground">
                         {cancelled ? 'Cancelled' : 'Finished'} {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                     </time>
                 </div>
@@ -244,7 +253,7 @@ export function TaskDoneEntry({ task, onOpen }: { task: Task; onOpen: () => void
                         ))}
                     </ul>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     <TaskAssignee memberId={task.assignee} className="text-foreground" />
                     {task.reviewer && !cancelled && <span>Approved by {names.get(task.reviewer) ?? task.reviewer}</span>}
                     {finisher && (cancelled || !task.reviewer) && <span>{cancelled ? 'Cancelled' : 'Marked done'} by {names.get(finisher.memberId) ?? finisher.memberId}</span>}
@@ -273,32 +282,32 @@ export function TaskCard({ task: posted }: { task: Task }) {
     const over = !spaces.taskIsLive(task.status)
     const open = nav?.onOpenTask
     return (
-        <div data-task-card={task.id} className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card variant="soft" size="sm" data-task-card={task.id} className="mt-1 w-full max-w-md">
             <div className="flex items-start justify-between gap-3">
-                <div className={cn('min-w-0 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>{task.title}</div>
+                <div className={cn('min-w-0 text-base font-semibold leading-snug [overflow-wrap:anywhere]', over && 'text-muted-foreground', task.status === 'cancelled' && 'line-through')}>{task.title}</div>
                 <TaskStatusPill status={task.status} />
             </div>
             {task.description && spaces.taskIsLive(task.status) && <TaskExcerpt body={task.description} className="mt-1.5" />}
             {task.status === 'done' && task.result && <TaskExcerpt body={task.result} className="mt-1.5" />}
             <TaskHolds task={covered ? task : { ...task, waitsOn: [] }} refs={known} className="mt-2" />
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                 <TaskAssignee memberId={task.assignee} />
                 {writable && !task.assignee && spaces.taskIsLive(task.status) && (
-                    <Button type="button" variant="outline" size="xs" className="h-6 px-2 text-xs" disabled={taking === task.id} onClick={() => void take(task)}>Take</Button>
+                    <Button type="button" variant="outline" size="xs" disabled={taking === task.id} onClick={() => void take(task)}>Take</Button>
                 )}
-                {task.reviewer && <span className="truncate text-xs text-muted-foreground">Reviewer: {names.get(task.reviewer) ?? task.reviewer}</span>}
+                {task.reviewer && <span className="truncate text-sm text-muted-foreground">Reviewer: {names.get(task.reviewer) ?? task.reviewer}</span>}
                 <TaskFigures task={task} />
             </div>
             {open && (
-                <button type="button" onClick={() => {
+                <TextButton type="button" variant="stream" onClick={() => {
                     // The task view draws this task at once: it has to know it before it has asked for it.
                     if (refs?.orgId) noteTasks(refs.orgId, [task])
                     open(task.id)
                 }}
-                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-[var(--stream-link)] hover:underline">
+                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium">
                     <ListTodo aria-hidden="true" className="size-3.5" />Open task
-                </button>
+                </TextButton>
             )}
-        </div>
+        </Card>
     )
 }

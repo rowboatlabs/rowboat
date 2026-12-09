@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CodeSession } from '@x/shared/src/code-sessions.js'
 import { CodeSessionControls, CodeSessionHeader } from './code-session-header'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/kit/tooltip'
 
 const { invoke, refresh } = vi.hoisted(() => ({ invoke: vi.fn(), refresh: vi.fn() }))
 vi.mock('./use-code-sessions', () => ({ refreshCodeSessions: refresh }))

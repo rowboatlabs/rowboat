@@ -6,7 +6,7 @@ export function TurnActivityIndicator({ isReasoning }: { isReasoning: boolean })
   }
 
   return (
-    <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+    <div role="status" className="flex items-center gap-2 text-base text-muted-foreground">
       <span className="relative flex size-2" aria-hidden="true">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-40" />
         <span className="relative inline-flex size-2 rounded-full bg-current" />

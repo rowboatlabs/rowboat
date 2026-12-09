@@ -28,16 +28,18 @@ import { Streamdown } from '@/components/streamdown'
 // calls useTheme(), which throws outside ThemeProvider — and this window
 // deliberately has no ThemeProvider. A render crash here paints the whole
 // transparent frame as a giant white sheet.
-import { Toaster as SonnerToaster } from 'sonner'
+import { StandaloneToaster as SonnerToaster } from '@/components/kit/toast'
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, Pressable } from '@/components/kit/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { COMMAND_CENTER_CHAT_SENTINEL } from '@x/shared/src/home-threads.js'
 import { reduceTurn } from '@x/shared/src/turns.js'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
@@ -116,28 +118,9 @@ type PopoutAction =
   | 'end-call'
   | 'expand'
 
-// The card's chip recipe, in both skins: a translucent tint of the OPPOSITE
-// ink over a translucent card. Tokens can't say that — `bg-accent` is a flat
-// colour, and flattening these would cost the card the frosted look it is
-// built on — so the pairs are spelled out, once, here.
-//
-// Surface and resting ink are separate because the labelled destination chip
-// rests a shade darker than the icon-only buttons beside it. Only that
-// resting shade differs, so the hover and dark inks stay with the surface.
-// The ring WIDTH (`ring-1 ring-inset`) stays at each call site — those
-// controls differ in shape, not in colour.
-const CHIP_SURFACE =
-  'active:scale-95 bg-black/[0.04] ring-black/10 hover:bg-black/[0.08] hover:text-neutral-900' +
-  ' dark:bg-white/[0.06] dark:ring-white/10 dark:hover:bg-white/[0.12] dark:hover:text-neutral-100'
-const CHIP_INK = 'text-neutral-500 dark:text-neutral-400'
-const CHIP_INK_LABELLED = 'text-neutral-600 dark:text-neutral-400'
-const CHIP_IDLE = `${CHIP_SURFACE} ${CHIP_INK}`
-const CHIP_ACTIVE =
-  'active:scale-95 bg-black/[0.08] text-neutral-900 ring-black/15' +
-  ' dark:bg-white/[0.12] dark:text-neutral-100 dark:ring-white/20'
-const CHIP_DISABLED =
-  'cursor-default bg-black/[0.04] text-neutral-300 ring-black/5' +
-  ' dark:bg-white/[0.04] dark:text-neutral-600 dark:ring-white/5'
+// The card's controls are kit buttons (2026-12-08, kit buttons): outline for
+// a control at rest, secondary for one that is on, so a toggle whose label
+// already names its state still shows it.
 
 /**
  * Content of the companion window (global ⌥⇧Space — see main's quick-ask.ts).
@@ -665,16 +648,16 @@ export function QuickAskBar() {
         data-qa-passthrough
         className={`relative min-w-0 flex-1 ${card.exiting ? 'qa-card-out pointer-events-none' : 'qa-card-in'}`}
       >
-      {/* Near-white card with a hairline dark border in light; near-black
-          with a hairline light one in dark. #810 introduced the light skin as
-          the only skin — it follows the app's theme setting now (see
-          useWindowTheme above). The window's native shadow is off (it would
-          outline the whole transparent frame) — the card draws its own, and
-          draws it heavier in dark, where a soft grey haze would just vanish
-          into whatever is behind the window. */}
-      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-[26px] border border-black/10 bg-white/[0.97] text-neutral-900 shadow-[0_12px_32px_rgba(0,0,0,0.18),0_2px_10px_rgba(0,0,0,0.10)] dark:border-white/15 dark:bg-neutral-900/[0.97] dark:text-neutral-100 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)]">
+      {/* A paper card edged by the theme's floating shadow, whose 1px ring is
+          the hairline (2026-12-07, theme migration). #810 introduced the
+          light skin as the only skin — it follows the app's theme setting now
+          (see useWindowTheme above). The window's native shadow is off (it
+          would outline the whole transparent frame) — the card draws its
+          own, which the theme makes heavier in dark, where a soft grey haze
+          would just vanish into whatever is behind the window. */}
+      <div ref={cardRef} style={dragRegion} className="qa-card relative w-full cursor-grab overflow-hidden rounded-4xl bg-background/[0.97] text-foreground shadow-lg">
         {/* The card is a drag handle, like the mascot: every bit of bare
-            surface — the border, the gutters around the action strip, the
+            surface — the edge, the gutters around the action strip, the
             frame around the composer — picks the Skipper up. The CONTROLS
             punch holes in it (noDragRegion below): Electron makes children
             draggable unless they opt out, so each chip, the response panel
@@ -686,19 +669,17 @@ export function QuickAskBar() {
             utilities layer — layered !important outranks any override we
             write, and with the variable undefined it computed to transparent
             (the washed-out grey). Supplying the variable lets THEIR rule
-            paint the charcoal. */}
+            paint the charcoal. The markdown is scoped `.dark` (PANEL_PROSE),
+            so these roles are the dark palette's in either skin: the block is
+            the dark muted fill, edged from the light side because a dark
+            hairline on a dark card is an invisible one. */}
         <style>{`
           .qa-card [data-streamdown="code-block-body"] {
-            --shiki-dark-bg: #202124;
-            background-color: #202124;
+            --shiki-dark-bg: var(--muted);
+            background-color: var(--muted);
           }
           .qa-card [data-streamdown="code-block"] {
-            border-color: rgba(0, 0, 0, 0.3) !important;
-          }
-          /* Same charcoal block, but a dark hairline on a dark card is an
-             invisible one — the edge has to come from the light side. */
-          .dark .qa-card [data-streamdown="code-block"] {
-            border-color: rgba(255, 255, 255, 0.15) !important;
+            border-color: var(--input) !important;
           }
         `}</style>
         {/* Action strip: the logo (the thinking beacon — it glows while a
@@ -706,7 +687,7 @@ export function QuickAskBar() {
             the answer will land); window actions, the device controls
             (share, talk/stop) and the small ✕ dismiss on the right. */}
         <div className="flex items-center gap-2 px-4 pt-3">
-          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-[11px] text-neutral-700 dark:text-neutral-200 ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
+          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-lg text-foreground ${callState.status === 'thinking' ? 'qa-logo-glow' : ''}`}>
             <MascotFaceIcon size={24} />
           </span>
           {/* Destination chip: WHICH chat this session is continuing — click
@@ -716,15 +697,18 @@ export function QuickAskBar() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
+                    pill
                     style={noDragRegion}
-                    className={`flex min-w-0 items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-[11px] font-medium ring-1 ring-inset transition ${CHIP_SURFACE} ${CHIP_INK_LABELLED}`}
+                    className="min-w-0"
                   >
-                    <MessageCircle className="h-3 w-3 shrink-0" />
+                    <MessageCircle className="size-3 shrink-0" />
                     <span className="max-w-[220px] truncate">{chatContext?.activeTitle ?? 'New chat'}</span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
-                  </button>
+                    <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                  </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
               <TooltipContent side="top">
@@ -736,10 +720,10 @@ export function QuickAskBar() {
                   every utterance operates Home — to-dos, dispatch, status —
                   with no "this is about my command center" preamble. */}
               <DropdownMenuItem onSelect={() => selectChat(COMMAND_CENTER_CHAT_SENTINEL)}>
-                <Anchor className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <Anchor className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-medium">Command Center</span>
                 {chatContext?.activeTitle === 'Command Center' && (
-                  <span className="shrink-0 text-[10px] text-muted-foreground">current</span>
+                  <span className="shrink-0 text-2xs text-muted-foreground">current</span>
                 )}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -749,7 +733,7 @@ export function QuickAskBar() {
                     {r.title}
                   </span>
                   {r.id === chatContext?.activeRunId && (
-                    <span className="shrink-0 text-[10px] text-muted-foreground">current</span>
+                    <span className="shrink-0 text-2xs text-muted-foreground">current</span>
                   )}
                 </DropdownMenuItem>
               ))}
@@ -761,15 +745,16 @@ export function QuickAskBar() {
               in the fresh chat. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={newChat}
-                aria-label="New chat"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${CHIP_IDLE}`}
+                label="New chat"
+                variant="outline"
+                round
               >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+                <Plus className="size-3.5" />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">New chat</TooltipContent>
           </Tooltip>
@@ -779,22 +764,18 @@ export function QuickAskBar() {
               only on click). */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={activeRunId ? toggleHistory : undefined}
-                aria-label={showHistory ? 'Hide history' : 'Peek at recent history'}
+                label={showHistory ? 'Hide history' : 'Peek at recent history'}
                 aria-disabled={!activeRunId}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${
-                  showHistory
-                    ? CHIP_ACTIVE
-                    : activeRunId
-                      ? CHIP_IDLE
-                      : CHIP_DISABLED
-                }`}
+                variant={showHistory ? 'secondary' : 'outline'}
+                round
+                className={!showHistory && !activeRunId ? 'cursor-default opacity-50' : undefined}
               >
-                {showHistory ? <ChevronsDown className="h-3.5 w-3.5" /> : <ChevronsUp className="h-3.5 w-3.5" />}
-              </button>
+                {showHistory ? <ChevronsDown className="size-3.5" /> : <ChevronsUp className="size-3.5" />}
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {showHistory
@@ -808,19 +789,16 @@ export function QuickAskBar() {
               exists while the text panel does (folding auto-unmutes). */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={() => sendAction('toggle-speaker')}
-                aria-label={callState.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${
-                  callState.speakerMuted
-                    ? CHIP_IDLE
-                    : 'bg-sky-500/15 text-sky-700 ring-sky-500/30 dark:bg-sky-400/20 dark:text-sky-300 dark:ring-sky-400/30'
-                }`}
+                label={callState.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
+                variant={callState.speakerMuted ? 'outline' : 'secondary'}
+                round
               >
-                {callState.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              </button>
+                {callState.speakerMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {callState.speakerMuted
@@ -833,34 +811,37 @@ export function QuickAskBar() {
               side pane. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={openInApp}
-                aria-label="Open in Rowboat"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition ${CHIP_IDLE}`}
+                label="Open in Rowboat"
+                variant="outline"
+                round
               >
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+                <ArrowUpRight className="size-3.5" />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">Open this chat in Rowboat's side pane</TooltipContent>
           </Tooltip>
           {/* Device controls — the call owns them. The lit share button IS
               the consent badge (sky + pulsing dot while broadcasting). */}
-          <ShareButton state={callState} sendAction={sendAction} className="h-7 w-7" />
-          <TalkButton state={callState} sendAction={sendAction} className="h-7 w-7" />
+          <ShareButton state={callState} sendAction={sendAction} />
+          <TalkButton state={callState} sendAction={sendAction} size="md" />
           {/* End & close, as a small window-dismiss ✕ in the corner. */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 style={noDragRegion}
                 onClick={() => sendAction('end-call')}
-                aria-label="End the voice session and close"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-neutral-400 transition hover:bg-red-500/10 hover:text-red-600 active:scale-95 dark:text-neutral-500 dark:hover:bg-red-400/10 dark:hover:text-red-400"
+                label="End the voice session and close"
+                variant="destructive-ghost"
+                size="sm"
+                round
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <X className="size-3.5" />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
           </Tooltip>
@@ -870,10 +851,10 @@ export function QuickAskBar() {
           <div
             ref={panelScrollRef}
             style={noDragRegion}
-            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-sm leading-relaxed text-neutral-800 dark:text-neutral-200"
+            className="qa-rise max-h-[280px] cursor-text select-text overflow-y-auto px-6 pb-3 pt-2 text-base leading-relaxed text-foreground"
           >
             {showHistory && historyData === null && (
-              <div className="mb-2 animate-pulse text-xs text-neutral-400">Loading history…</div>
+              <div className="mb-2 animate-pulse text-sm text-muted-foreground">Loading history…</div>
             )}
             {/* Peeked history and the live exchange are the SAME two turn
                 shapes in the same order — the only thing between them is the
@@ -884,7 +865,7 @@ export function QuickAskBar() {
             {showHistory && earlierItems !== null && (
               <div className="mb-1">
                 {earlierItems.length === 0 ? (
-                  <div className="mb-2 text-xs text-neutral-400">No earlier messages in this chat.</div>
+                  <div className="mb-2 text-sm text-muted-foreground">No earlier messages in this chat.</div>
                 ) : (
                   earlierItems.map((m, i) =>
                     m.role === 'user' ? (
@@ -908,7 +889,7 @@ export function QuickAskBar() {
                    footer status lane is gone): the running activity as
                    shimmer text behind a slow spinner. */
                 <span className="flex items-center gap-2">
-                  <Loader className="qa-spin h-3.5 w-3.5 flex-none text-sky-500 dark:text-sky-400" />
+                  <Loader className="qa-spin size-3.5 flex-none text-voice" />
                   <span className="qa-shimmer font-medium">{panelStatusText}</span>
                 </span>
               )
@@ -981,14 +962,17 @@ export function QuickAskBar() {
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <IconButton
               type="button"
               onClick={() => requestCollapsed(true)}
-              aria-label="Tuck the text away"
-              className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-white text-neutral-500 shadow-[0_2px_8px_rgba(0,0,0,0.15)] transition hover:translate-x-0.5 hover:bg-neutral-50 hover:text-neutral-900 active:scale-90 dark:border-white/15 dark:bg-neutral-800 dark:text-neutral-400 dark:shadow-[0_2px_8px_rgba(0,0,0,0.5)] dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
+              label="Tuck the text away"
+              variant="overlay"
+              size="sm"
+              round
+              className="pointer-events-auto"
             >
-              <ChevronsRight className="h-3.5 w-3.5" />
-            </button>
+              <ChevronsRight className="size-3.5" />
+            </IconButton>
           </TooltipTrigger>
           <TooltipContent side="top">Tuck the text away — the session keeps going</TooltipContent>
         </Tooltip>
@@ -1014,10 +998,10 @@ export function QuickAskBar() {
 }
 
 const STATUS_DISPLAY: Record<NonNullable<CallState['status']>, { label: string; dotClass: string }> = {
-  idle: { label: `Hold ${PTT_LABEL} to talk`, dotClass: 'bg-neutral-500' },
-  listening: { label: 'Listening', dotClass: 'bg-[var(--rowboat-success)] animate-pulse' },
-  thinking: { label: 'Thinking…', dotClass: 'bg-amber-400' },
-  speaking: { label: 'Speaking', dotClass: 'bg-sky-400 animate-pulse' },
+  idle: { label: `Hold ${PTT_LABEL} to talk`, dotClass: 'bg-muted-foreground' },
+  listening: { label: 'Listening', dotClass: 'bg-success animate-pulse' },
+  thinking: { label: 'Thinking…', dotClass: 'bg-progress' },
+  speaking: { label: 'Speaking', dotClass: 'bg-voice animate-pulse' },
 }
 
 /**
@@ -1216,8 +1200,8 @@ const COMPANION_MOTION_CSS = `
     100% { background-position: -200% 0; }
   }
   @keyframes qa-glow {
-    0%, 100% { box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16), 0 0 12px rgba(14, 165, 233, 0.28); }
-    50% { box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.30), 0 0 22px rgba(14, 165, 233, 0.52); }
+    0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--voice) 16%, transparent), 0 0 12px color-mix(in srgb, var(--voice) 28%, transparent); }
+    50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--voice) 30%, transparent), 0 0 22px color-mix(in srgb, var(--voice) 52%, transparent); }
   }
   @keyframes qa-spin-slow {
     to { transform: rotate(360deg); }
@@ -1245,42 +1229,38 @@ const COMPANION_MOTION_CSS = `
   .qa-wave-bar { animation: qa-wave 1.05s ease-in-out infinite; }
   .qa-speak-bar { animation: qa-speak 1.2s ease-in-out infinite; }
   .qa-shimmer {
-    background-image: linear-gradient(90deg, #9ca3af 25%, #303030 50%, #9ca3af 75%);
+    background-image: linear-gradient(90deg, var(--muted-foreground) 25%, var(--foreground) 50%, var(--muted-foreground) 75%);
     background-size: 200% 100%;
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: qa-shim 1.6s linear infinite;
   }
-  html.dark .qa-shimmer {
-    background-image: linear-gradient(90deg, #6b7280 25%, #e5e5e5 50%, #6b7280 75%);
-  }
   .qa-spin { animation: qa-spin-slow 2.4s linear infinite; }
   .qa-logo-glow { animation: qa-glow 1.8s ease-in-out infinite; }
   /* Animate only the halo: the icon and its clickable bounds stay still. */
-  .qa-dock-logo { position: relative; --qa-halo-rgb: 23 23 23; }
-  html.dark .qa-dock-logo { --qa-halo-rgb: 229 229 229; }
+  .qa-dock-logo { position: relative; }
   .qa-dock-logo::after {
     content: ''; position: absolute; inset: 0; border-radius: 50%;
     pointer-events: none; border: 1.5px solid transparent;
   }
   .qa-dock-logo[data-status="listening"]::after {
-    border: 2px solid rgb(var(--qa-halo-rgb));
-    box-shadow: 0 0 6px rgb(var(--qa-halo-rgb) / 30%);
+    border: 2px solid var(--foreground);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--foreground) 30%, transparent);
     animation: qa-dock-listening 1.4s ease-in-out infinite;
   }
   .qa-dock-logo[data-status="listening"]::before {
     content: ''; position: absolute; inset: 0; border-radius: 50%;
-    pointer-events: none; border: 1px solid rgb(var(--qa-halo-rgb));
+    pointer-events: none; border: 1px solid var(--foreground);
     animation: qa-dock-listening-ripple 1.4s ease-out infinite;
   }
   .qa-dock-logo[data-status="thinking"]::after {
-    border-top-color: rgb(var(--qa-halo-rgb)); border-right-color: rgb(var(--qa-halo-rgb));
+    border-top-color: var(--foreground); border-right-color: var(--foreground);
     animation: qa-spin-slow 2.4s linear infinite;
   }
   .qa-speech-crests {
     position: absolute; inset: -5px; width: 44px; height: 44px;
-    pointer-events: none; color: rgb(var(--qa-halo-rgb));
+    pointer-events: none; color: var(--foreground);
   }
   .qa-speech-crest {
     transform-box: fill-box; transform-origin: center;
@@ -1293,11 +1273,11 @@ const COMPANION_MOTION_CSS = `
   @keyframes qa-dock-listening {
     0%, 100% {
       opacity: 0.45; transform: scale(0.9);
-      box-shadow: 0 0 3px rgb(var(--qa-halo-rgb) / 15%);
+      box-shadow: 0 0 3px color-mix(in srgb, var(--foreground) 15%, transparent);
     }
     50% {
       opacity: 1; transform: scale(1.12);
-      box-shadow: 0 0 0 2px rgb(var(--qa-halo-rgb) / 18%), 0 0 14px rgb(var(--qa-halo-rgb) / 65%);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 18%, transparent), 0 0 14px color-mix(in srgb, var(--foreground) 65%, transparent);
     }
   }
   @keyframes qa-dock-listening-ripple {
@@ -1354,17 +1334,17 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
  * `.dark` is scoped to the markdown only: shiki's token colors key off a
  * .dark ancestor, so this flips code to its dark palette (matching the
  * charcoal block bg) whichever skin the card is wearing — the code block is
- * charcoal in both. It does NOT darken the surrounding panel: the prose
- * classes are explicit, and Tailwind's `dark:` needs a .dark ANCESTOR, so
- * the class sitting on this very element doesn't trigger the dark half of
- * the pairs in it.
+ * charcoal in both. It does NOT darken the surrounding panel: text
+ * inherits the panel's ink. But every theme role inside resolves to the
+ * dark palette in both skins, so the inline-code chip can't name one
+ * (bg-muted would be charcoal on the light card); it tints the inherited
+ * ink instead, which comes from outside the scope (2026-12-07, theme
+ * migration).
  */
 const PANEL_PROSE =
   'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
-  ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-[11px] [&_code]:text-[11px]' +
-  ' [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-black/[0.06] [&_:not(pre)>code]:px-1' +
-  ' [&_:not(pre)>code]:text-neutral-800 dark:[&_:not(pre)>code]:bg-white/[0.10]' +
-  ' dark:[&_:not(pre)>code]:text-neutral-200'
+  ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-xs [&_code]:text-xs' +
+  ' [&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 
 function AssistantTurn({ children }: { children: string }) {
   return <Streamdown className={PANEL_PROSE}>{children}</Streamdown>
@@ -1378,7 +1358,7 @@ function AssistantTurn({ children }: { children: string }) {
 function UserTurn({ children }: { children: string }) {
   return (
     <div className="mt-3 mb-2 flex justify-end first:mt-0">
-      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-black/[0.06] px-2.5 py-1.5 text-left text-sm text-neutral-700 dark:bg-white/[0.10] dark:text-neutral-200">
+      <span className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-muted px-2.5 py-1.5 text-left text-base text-foreground">
         {children}
       </span>
     </div>
@@ -1388,10 +1368,10 @@ function UserTurn({ children }: { children: string }) {
 /** Hairline rule with a word in it — where the peeked past stops. */
 function TurnDivider({ children }: { children: React.ReactNode }) {
   return (
-    <div className="my-2 flex items-center gap-2 text-[10px] uppercase tracking-wider text-neutral-400">
-      <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+    <div className="my-2 flex items-center gap-2 text-2xs uppercase tracking-wider text-muted-foreground">
+      <span className="h-px flex-1 bg-border" />
       {children}
-      <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+      <span className="h-px flex-1 bg-border" />
     </div>
   )
 }
@@ -1467,12 +1447,12 @@ function PinnedPill({
 
   return (
     <div
-      className="dark relative flex h-screen w-screen select-none flex-col gap-1.5 overflow-hidden rounded-2xl bg-neutral-900 p-1.5 text-white ring-1 ring-inset ring-white/10"
+      className="dark relative flex h-screen w-screen select-none flex-col gap-1.5 overflow-hidden rounded-2xl bg-ground p-1.5 text-foreground ring-1 ring-inset ring-border"
       style={dragRegion}
     >
       <div className="flex min-h-0 flex-1 gap-1.5">
         {!voiceOnly && (
-        <div className="relative flex-1 overflow-hidden rounded-lg bg-neutral-800">
+        <div className="relative flex-1 overflow-hidden rounded-lg bg-background">
           {state.cameraOn ? (
             <video
               ref={videoRef}
@@ -1483,32 +1463,32 @@ function PinnedPill({
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-700 text-neutral-400">
-                <User className="h-6 w-6" />
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <User className="size-6" />
               </span>
             </div>
           )}
-          <span className="absolute bottom-1 left-1.5 rounded bg-black/50 px-1 py-px text-[10px] text-white">
+          <Badge variant="overlay" className="absolute bottom-1 left-1.5">
             You
-          </span>
+          </Badge>
           {/* Persistent consent badge — the user must always be able to see
               at a glance that their screen is going out. Muted pauses frame
               capture while keeping the share stream open, so say so. */}
           {state.screenSharing && (
-            <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
-              <span className={`block h-1.5 w-1.5 rounded-full bg-white ${state.micMuted ? '' : 'animate-pulse'}`} />
+            <Badge variant={state.micMuted ? 'overlay' : 'live'} pill className="absolute left-1.5 top-1.5">
+              <span className={`block size-1.5 rounded-full ${state.micMuted ? 'bg-voice' : 'animate-pulse bg-on-color'}`} />
               {state.micMuted ? 'Sharing paused' : 'Sharing screen'}
-            </span>
+            </Badge>
           )}
           {state.micMuted && (
-            <span className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-red-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
-              <MicOff className="h-2.5 w-2.5" />
+            <Badge variant="alert" className="absolute bottom-1 right-1.5">
+              <MicOff className="size-2.5" />
               Muted
-            </span>
+            </Badge>
           )}
         </div>
         )}
-        <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-neutral-800">
+        <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-background">
           <style>{`
             @keyframes listen-ring {
               0% { transform: scale(0.72); opacity: 0.9; }
@@ -1521,11 +1501,11 @@ function PinnedPill({
           {!state.micMuted && (state.status === 'listening' || state.pttLocked) && (
             <>
               <span
-                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-[var(--rowboat-success)]/90"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-success/90"
                 style={{ width: 88, height: 88, marginLeft: -44, marginTop: -44, animation: 'listen-ring 1.5s cubic-bezier(0, 0, 0.2, 1) infinite' }}
               />
               <span
-                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-[var(--rowboat-success)]/90"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-10 rounded-full border-[3px] border-success/90"
                 style={{ width: 88, height: 88, marginLeft: -44, marginTop: -44, animation: 'listen-ring 1.5s cubic-bezier(0, 0, 0.2, 1) 0.5s infinite' }}
               />
             </>
@@ -1538,21 +1518,21 @@ function PinnedPill({
             size={voiceOnly ? 96 : 84}
             hat="cowboy"
           />
-          <span className="absolute bottom-1 left-1.5 rounded bg-black/50 px-1 py-px text-[10px] text-white">
+          <Badge variant="overlay" className="absolute bottom-1 left-1.5">
             Rowboat
-          </span>
+          </Badge>
           {statusDisplay && (
-            <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <Badge variant="overlay" pill className="absolute right-1.5 top-1.5">
               {/* Muted overrides the listening/PTT states — the green pulse
                   (or the "hold to talk" invite) would be a lie. */}
               {state.micMuted && (state.status === 'listening' || state.status === 'idle') ? (
                 <>
-                  <span className="block h-1.5 w-1.5 rounded-full bg-red-500" />
+                  <span className="block h-1.5 w-1.5 rounded-full bg-destructive" />
                   Muted
                 </>
               ) : state.pttLocked ? (
                 <>
-                  <span className="block h-1.5 w-1.5 rounded-full bg-[var(--rowboat-success)] animate-pulse" />
+                  <span className="block h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
                   Hands-free
                 </>
               ) : (
@@ -1561,20 +1541,22 @@ function PinnedPill({
                   {state.status === 'thinking' && activity ? activity : statusDisplay.label}
                 </>
               )}
-            </span>
+            </Badge>
           )}
           {(state.status === 'speaking' || state.status === 'thinking') && (
-            <button
+            <Button
               type="button"
+              variant="destructive"
+              size="xs"
               onClick={() => sendAction('stop-speaking')}
-              className="absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-red-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-red-500"
+              className="absolute bottom-1 right-1.5"
               style={noDragRegion}
               aria-label="Stop the assistant"
-              title={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
+              tooltip={state.status === 'speaking' ? 'Stop speaking' : 'Stop responding'}
             >
-              <Square className="h-2.5 w-2.5 fill-current" />
+              <Square className="size-2.5 fill-current" />
               Stop
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -1584,8 +1566,11 @@ function PinnedPill({
         {/* Push-to-talk: hold to talk, quick tap to lock hands-free —
             mirrors the talk key. Pointer capture keeps the release edge
             even if the cursor slides off mid-hold. */}
-        <button
+        <Button
           type="button"
+          variant={state.status === 'listening' || state.pttLocked ? 'default' : 'secondary'}
+          size="xs"
+          pill
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             sendAction('ptt-down')
@@ -1593,96 +1578,90 @@ function PinnedPill({
           onPointerUp={() => sendAction('ptt-up')}
           onPointerCancel={() => sendAction('ptt-up')}
           disabled={state.micMuted}
-          className={`flex h-6 select-none items-center gap-1 rounded-full px-2 text-[10px] font-medium transition-colors ${
-            state.status === 'listening' || state.pttLocked
-              ? 'bg-[var(--rowboat-success)] text-white hover:bg-[var(--rowboat-success)]/85'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-          } ${state.micMuted ? 'opacity-50' : ''}`}
+          className="select-none"
           aria-label={`Hold to talk — or hold the ${PTT_LABEL} key from any app`}
-          title={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
+          tooltip={`Hold to talk (tap to go hands-free) — or hold the ${PTT_LABEL} key from any app`}
         >
-          <Mic className="h-3 w-3" />
+          <Mic className="size-3" />
           {state.pttLocked ? 'Tap to send' : state.status === 'listening' ? 'Release to send' : 'Hold to talk'}
-        </button>
-        <button
+        </Button>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-mic')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.micMuted
-              ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-          }`}
-          aria-label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
-          title={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
+          variant={state.micMuted ? 'destructive' : 'secondary'}
+          size="sm"
+          round
+          label={state.micMuted ? 'Unmute' : 'Mute (pauses mic and frame capture)'}
+          tooltip={state.micMuted ? 'Unmute' : 'Mute — pauses your mic and all frame capture'}
         >
-          {state.micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-        </button>
-        <button
+          {state.micMuted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-speaker')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.speakerMuted
-              ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-          }`}
-          aria-label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
-          title={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
+          variant={state.speakerMuted ? 'destructive' : 'secondary'}
+          size="sm"
+          round
+          label={state.speakerMuted ? 'Unmute spoken replies' : 'Mute spoken replies'}
+          tooltip={state.speakerMuted ? 'Replies muted — click to speak them' : 'Spoken replies on — click to mute'}
         >
-          {state.speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-        </button>
-        <button
+          {state.speakerMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-camera')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.cameraOn
-              ? 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-              : 'bg-red-600 text-white hover:bg-red-500'
-          }`}
-          aria-label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
-          title={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
+          variant={state.cameraOn ? 'secondary' : 'destructive'}
+          size="sm"
+          round
+          label={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
+          tooltip={state.cameraOn ? 'Turn off camera' : 'Turn on camera'}
         >
-          {state.cameraOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
-        </button>
-        <button
+          {state.cameraOn ? <Video className="size-3.5" /> : <VideoOff className="size-3.5" />}
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('toggle-share')}
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
-            state.screenSharing
-              ? 'bg-sky-600 text-white hover:bg-sky-500'
-              : 'bg-neutral-700 text-white/90 hover:bg-neutral-600'
-          }`}
-          aria-label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
-          title={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
+          variant={state.screenSharing ? 'default' : 'secondary'}
+          size="sm"
+          round
+          label={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
+          tooltip={state.screenSharing ? 'Stop sharing screen' : 'Share your screen'}
         >
-          <MonitorUp className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <MonitorUp className="size-3.5" />
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('end-call')}
-          className="flex h-6 w-8 items-center justify-center rounded-full bg-red-600 text-white transition-colors hover:bg-red-500"
-          aria-label="End call"
-          title="End call"
+          variant="destructive"
+          size="sm"
+          round
+          label="End call"
+          tooltip="End call"
         >
-          <PhoneOff className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <PhoneOff className="size-3.5" />
+        </IconButton>
+        <IconButton
           type="button"
           onClick={() => sendAction('expand')}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-700 text-white/90 transition-colors hover:bg-neutral-600"
-          aria-label="Expand to full screen (stops screen sharing)"
-          title="Expand to full screen (stops sharing)"
+          variant="secondary"
+          size="sm"
+          round
+          label="Expand to full screen (stops screen sharing)"
+          tooltip="Expand to full screen (stops sharing)"
         >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <Maximize2 className="size-3.5" />
+        </IconButton>
+        <IconButton
           type="button"
           onClick={onCollapse}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-700 text-white/90 transition-colors hover:bg-neutral-600"
-          aria-label="Tuck down to just the mascot"
-          title="Tuck down to just the mascot — the call keeps going"
+          variant="secondary"
+          size="sm"
+          round
+          label="Tuck down to just the mascot"
+          tooltip="Tuck down to just the mascot — the call keeps going"
         >
-          <ChevronsRight className="h-3.5 w-3.5" />
-        </button>
+          <ChevronsRight className="size-3.5" />
+        </IconButton>
       </div>
 
       {/* The real composer as the pill's typed input — messages land in the
@@ -1721,7 +1700,7 @@ function RowboatMark({ className }: { className?: string }) {
 function LogoTile({ size = 36, glow = false }: { size?: number; glow?: boolean }) {
   return (
     <span
-      className={`flex flex-none items-center justify-center rounded-[11px] bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 ${glow ? 'qa-logo-glow' : ''}`}
+      className={`flex flex-none items-center justify-center rounded-lg bg-primary text-primary-foreground ${glow ? 'qa-logo-glow' : ''}`}
       style={{ width: size, height: size }}
     >
       <RowboatMark className="h-[62%] w-[62%]" />
@@ -1760,7 +1739,7 @@ function WaveLane({ bars, className = '' }: { bars: number; className?: string }
       {heights.map((h, i) => (
         <span
           key={i}
-          className="qa-wave-bar w-[3px] flex-none rounded-full bg-sky-500 dark:bg-sky-400"
+          className="qa-wave-bar w-[3px] flex-none rounded-full bg-voice"
           style={{ height: h, animationDelay: `${-((i * 137) % 900)}ms` }}
         />
       ))}
@@ -1781,7 +1760,7 @@ function SpeakLane({ bars, className = '' }: { bars: number; className?: string 
       {Array.from({ length: bars }, (_, i) => (
         <span
           key={i}
-          className="qa-speak-bar w-[3px] flex-none rounded-full bg-sky-400 dark:bg-sky-300"
+          className="qa-speak-bar w-[3px] flex-none rounded-full bg-voice"
           style={{ height: 16, animationDelay: `${-((i * 90) % 1200)}ms` }}
         />
       ))}
@@ -1819,13 +1798,13 @@ function StatusLane({
         <SpeakLane bars={bars} className="w-full" />
       ) : kind === 'thinking' ? (
         <span className="flex min-w-0 items-center gap-2">
-          <Loader className="qa-spin h-3.5 w-3.5 flex-none text-sky-500 dark:text-sky-400" />
-          <span className="qa-shimmer min-w-0 truncate text-[12.5px] font-medium">
+          <Loader className="qa-spin size-3.5 flex-none text-voice" />
+          <span className="qa-shimmer min-w-0 truncate text-sm font-medium">
             {activity ?? 'Thinking…'}
           </span>
         </span>
       ) : (
-        <span className="truncate whitespace-nowrap text-[12px] text-neutral-400 dark:text-neutral-500">
+        <span className="truncate whitespace-nowrap text-sm text-muted-foreground">
           Hold {PTT_LABEL}
         </span>
       )}
@@ -1842,33 +1821,29 @@ function StatusLane({
 function ShareButton({
   state,
   sendAction,
-  className,
   tooltipDelay,
 }: {
   state: CallState
   sendAction: (action: PopoutAction) => void
-  className: string
   tooltipDelay?: number
 }) {
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => sendAction('toggle-share')}
-          aria-label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
-          className={`relative flex flex-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
-            state.screenSharing
-              ? 'bg-sky-500/15 text-sky-600 ring-sky-500/30 hover:bg-sky-500/25 dark:bg-sky-400/20 dark:text-sky-300 dark:ring-sky-400/30'
-              : CHIP_IDLE
-          } ${className}`}
+          label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
+          variant={state.screenSharing ? 'secondary' : 'outline'}
+          round
+          className="relative flex-none"
         >
-          <MonitorUp className="h-4 w-4" />
+          <MonitorUp className="size-4" />
           {state.screenSharing && (
-            <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-sky-500 ring-2 ring-white dark:bg-sky-400 dark:ring-neutral-900" />
+            <span className="absolute -right-0.5 -top-0.5 block h-2 w-2 animate-pulse rounded-full bg-voice ring-2 ring-background" />
           )}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">
         {state.screenSharing
@@ -1893,34 +1868,32 @@ function ShareButton({
 function TalkButton({
   state,
   sendAction,
-  className,
+  size,
   tooltipDelay,
-  monochrome = false,
 }: {
   state: CallState
   sendAction: (action: PopoutAction) => void
-  className: string
+  size: 'md' | 'lg'
   tooltipDelay?: number
-  monochrome?: boolean
 }) {
-  const activeStyle = monochrome
-    ? 'bg-neutral-900 text-white ring-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:ring-neutral-100 dark:hover:bg-white'
-    : 'bg-sky-500 text-white ring-sky-500 hover:bg-sky-400'
   const busy = state.status === 'thinking' || state.status === 'speaking'
   const micOpen = !state.micMuted && (state.status === 'listening' || state.pttLocked)
   if (busy) {
     return (
       <Tooltip delayDuration={tooltipDelay}>
         <TooltipTrigger asChild>
-          <button
+          <IconButton
             type="button"
             style={noDragRegion}
             onClick={() => sendAction('stop-speaking')}
-            aria-label="Stop the assistant"
-            className={`flex flex-none items-center justify-center rounded-full transition active:scale-95 ${activeStyle} ${className}`}
+            label="Stop the assistant"
+            variant="default"
+            size={size}
+            round
+            className="flex-none"
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
-          </button>
+            <Square className="size-3.5 fill-current" />
+          </IconButton>
         </TooltipTrigger>
         <TooltipContent side="top">Stop — cut the reply short (the session keeps going)</TooltipContent>
       </Tooltip>
@@ -1929,7 +1902,7 @@ function TalkButton({
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => {
@@ -1949,25 +1922,22 @@ function TalkButton({
             sendAction('ptt-down')
             sendAction('ptt-up')
           }}
-          aria-label={
+          label={
             micOpen ? 'Send voice input' : state.micMuted ? 'Unmute the mic' : 'Voice input'
           }
-          className={`flex flex-none select-none items-center justify-center rounded-full ring-1 ring-inset transition active:scale-95 ${
-            micOpen
-              ? (monochrome ? activeStyle : 'bg-sky-500 text-white ring-sky-500')
-              : state.micMuted
-                ? 'bg-red-500/10 text-red-500 ring-red-500/30 hover:bg-red-500/20'
-                : CHIP_IDLE
-          } ${className}`}
+          variant={micOpen ? 'default' : state.micMuted ? 'destructive' : 'outline'}
+          size={size}
+          round
+          className="flex-none select-none"
         >
           {micOpen ? (
-            <Square className="h-3.5 w-3.5 fill-current" />
+            <Square className="size-3.5 fill-current" />
           ) : state.micMuted ? (
-            <MicOff className="h-4 w-4" />
+            <MicOff className="size-4" />
           ) : (
-            <Mic className="h-4 w-4" />
+            <Mic className="size-4" />
           )}
-        </button>
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">
         {micOpen
@@ -1983,25 +1953,25 @@ function TalkButton({
 /** End & close — a live session can't be hidden while it keeps listening. */
 function EndButton({
   sendAction,
-  className,
   tooltipDelay,
 }: {
   sendAction: (action: PopoutAction) => void
-  className: string
   tooltipDelay?: number
 }) {
   return (
     <Tooltip delayDuration={tooltipDelay}>
       <TooltipTrigger asChild>
-        <button
+        <IconButton
           type="button"
           style={noDragRegion}
           onClick={() => sendAction('end-call')}
-          aria-label="End the voice session and close"
-          className={`flex flex-none items-center justify-center rounded-full text-neutral-400 ring-1 ring-inset ring-black/10 transition hover:bg-red-500/10 hover:text-red-600 active:scale-95 dark:text-neutral-500 dark:ring-white/10 dark:hover:bg-red-400/10 dark:hover:text-red-400 ${className}`}
+          label="End the voice session and close"
+          variant="destructive-ghost"
+          round
+          className="flex-none"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <X className="size-4" />
+        </IconButton>
       </TooltipTrigger>
       <TooltipContent side="top">End & close (a live session can't be hidden while it keeps listening)</TooltipContent>
     </Tooltip>
@@ -2047,20 +2017,21 @@ function TuckedDock({
       <div className="relative">
         <div
           style={dragRegion}
-          className={`flex cursor-grab items-center gap-2.5 border border-black/10 bg-white/[0.97] shadow-[0_12px_32px_rgba(0,0,0,0.18),0_2px_10px_rgba(0,0,0,0.10)] dark:border-white/15 dark:bg-neutral-900/[0.97] dark:shadow-[0_12px_32px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.4)] ${vertical ? 'w-12 flex-col rounded-l-2xl border-r-0 px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
+          className={`flex cursor-grab items-center gap-2.5 bg-background/[0.97] shadow-lg ${vertical ? 'w-12 flex-col rounded-l-2xl px-1 py-2' : 'rounded-full p-2 pr-2.5'}`}
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
-              <button
+              {/* Exception (kit/button): the mascot, its face and status animation are the content. */}
+              <Pressable
                 type="button"
                 style={noDragRegion}
                 onClick={onExpand}
                 aria-label={vertical ? `${statusLabel} · Open text panel` : 'Bring the text back'}
                 aria-expanded={false}
-                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-[11px] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-white/10' : ''}`}
+                className={`flex-none transition active:scale-95 ${vertical ? 'cursor-pointer rounded-lg hover:bg-accent' : ''}`}
               >
                 {vertical ? (
-                  <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-neutral-700 dark:text-neutral-200">
+                  <span data-status={statusKind} className="qa-dock-logo flex h-[34px] w-[34px] items-center justify-center text-foreground">
                     <MascotFaceIcon size={24} />
                     {statusKind === 'speaking' && (
                       <svg className="qa-speech-crests" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
@@ -2072,16 +2043,16 @@ function TuckedDock({
                     )}
                   </span>
                 ) : <LogoTile size={34} glow={state.status === 'thinking'} />}
-              </button>
+              </Pressable>
             </TooltipTrigger>
             <TooltipContent side={vertical ? 'left' : 'top'}>{logoTip}</TooltipContent>
           </Tooltip>
           {vertical ? (
             <span role="status" className="sr-only">{statusLabel}</span>
           ) : <StatusLane state={state} activity={activity} bars={20} className="w-[112px]" />}
-          <ShareButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} className="h-7 w-7" />
-          <TalkButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} monochrome={vertical} className={vertical ? 'h-7 w-7' : 'h-8 w-8'} />
-          {!vertical && <EndButton tooltipDelay={tooltipDelay} sendAction={sendAction} className="h-7 w-7" />}
+          <ShareButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} />
+          <TalkButton tooltipDelay={tooltipDelay} state={state} sendAction={sendAction} size={vertical ? 'md' : 'lg'} />
+          {!vertical && <EndButton tooltipDelay={tooltipDelay} sendAction={sendAction} />}
         </div>
         {/* The vertical dock expands through its Assistant icon. Keep the
             camera pill's existing external handle. */}
@@ -2091,14 +2062,17 @@ function TuckedDock({
         >
           <Tooltip delayDuration={tooltipDelay}>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 onClick={onExpand}
-                aria-label="Bring the text back"
-                className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full border border-black/10 bg-white text-neutral-500 shadow-[0_2px_8px_rgba(0,0,0,0.15)] transition hover:-translate-x-0.5 hover:bg-neutral-50 hover:text-neutral-900 active:scale-90 dark:border-white/15 dark:bg-neutral-800 dark:text-neutral-400 dark:shadow-[0_2px_8px_rgba(0,0,0,0.5)] dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
+                label="Bring the text back"
+                variant="overlay"
+                size="sm"
+                round
+                className="pointer-events-auto"
               >
-                <ChevronsLeft className="h-3.5 w-3.5" />
-              </button>
+                <ChevronsLeft className="size-3.5" />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">{expandTip}</TooltipContent>
           </Tooltip>

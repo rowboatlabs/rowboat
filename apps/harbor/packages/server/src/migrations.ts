@@ -1944,6 +1944,29 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat): a thread
+    // a member unfollowed is out of their world. `following` stays the bell;
+    // `unfollowed` rides the same row, so the follow and the bell change in one
+    // write and an unfollowed thread is never also belled (the core keeps it so).
+    id: '075-thread-unfollowed',
+    statements: [
+      `alter table thread_read_marks add column if not exists unfollowed boolean not null default false`,
+      `create index if not exists thread_read_marks_unfollowed on thread_read_marks (member_id, space_id) where unfollowed`,
+    ],
+  },
+  {
+    // Whether a connection's writes wait on a person's OK (spec §8 Space
+    // connections, 2026-12-07): true, as every connection behaved before.
+    id: '076-connection-ask-before-changes',
+    statements: [`alter table space_connections add column ask_before_changes boolean not null default true`],
+  },
+  {
+    // The space's browser asking someone to sign in (2026-12-07): the card's
+    // static facts ride the message row, as a chart proposal's do.
+    id: '077-message-browser-login',
+    statements: [`alter table messages add column if not exists browser_login jsonb`],
+  },
+  {
     // The space agent's wake-ups (2026-12-05, "space agent schedule" in
     // rowboat; rebuilt 2026-12-07 on the job rules of the old web app,
     // apps/rowboat PR #199, Ramnique: "the underlying machinery should have
@@ -1953,7 +1976,7 @@ export const MIGRATIONS: Migration[] = [
     // run, one row per start that came due, which is what is carried out,
     // retried and shown. A run is unique per entry and start, so a start is
     // never run twice however many workers see it.
-    id: '075-space-agent-wake-ups',
+    id: '078-space-agent-wake-ups',
     statements: [
       `create table if not exists space_agent_wake_ups (
         org_id text not null,

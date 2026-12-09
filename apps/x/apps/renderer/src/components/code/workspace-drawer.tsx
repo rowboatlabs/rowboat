@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { CodeSession } from '@x/shared/src/code-sessions.js'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/kit/button'
 import { TerminalPane } from './terminal-pane'
 import type { CodePanel } from './code-panels'
 
@@ -74,12 +74,12 @@ export function CodeWorkspaceDrawer({ session, onClose, placement = 'right', cla
   }, [width, maxAllowedWidth])
 
   return <div ref={rootRef} data-code-drawer className={cn('relative flex shrink-0 flex-col overflow-hidden bg-background', placement === 'middle' ? 'border-r border-border' : 'border-l border-border', className)} style={{ width, flex: '0 0 auto' }}>
-    <div onMouseDown={handleResizeStart} className={cn('absolute inset-y-0 left-0 z-20 w-4 -translate-x-1/2 cursor-col-resize', isResizing && 'bg-primary/10')} />
+    <div onMouseDown={handleResizeStart} className={cn('absolute inset-y-0 left-0 z-20 w-4 -translate-x-1/2 cursor-col-resize', isResizing && 'bg-selected')} />
     <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
-      <span className="text-xs font-medium">Terminal</span>
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={session.cwd}>{session.cwd}</span>
-      <Button variant="ghost" size="icon" className="size-7" onClick={onClose} aria-label="Close terminal"><X className="size-4" /></Button>
+      <span className="text-sm font-medium">Terminal</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={session.cwd}>{session.cwd}</span>
+      <IconButton onClick={onClose} label="Close terminal"><X /></IconButton>
     </div>
-    <div className="min-h-0 flex-1 pb-2 dark:bg-black"><TerminalPane key={session.id} terminalId={session.id} cwd={session.cwd} /></div>
+    <div className="min-h-0 flex-1 pb-2"><TerminalPane key={session.id} terminalId={session.id} cwd={session.cwd} /></div>
   </div>
 }

@@ -1,7 +1,8 @@
 import { startTransition, useMemo, useState, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-data'
+import { SearchField } from '@/components/kit/search-field'
+import { Pressable } from '@/components/kit/button'
 
 // The full emoji picker — search + a frequently-used row over the curated
 // set. Replaces the fixed 12-emoji palette everywhere reactions are picked;
@@ -15,14 +16,15 @@ import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-da
 
 function EmojiButton({ emoji, title, onPick }: { emoji: string; title?: string; onPick: (emoji: string) => void }) {
     return (
-        <button
+        // Exception (kit/button): an emoji cell in a grid, the emoji is the content.
+        <Pressable
             type="button"
             title={title}
             onClick={() => onPick(emoji)}
-            className="inline-flex size-8 items-center justify-center rounded-md text-lg transition-transform duration-100 hover:bg-accent hover:scale-125 active:scale-95"
+            className="inline-flex size-8 items-center justify-center rounded-md text-xl transition-transform duration-100 hover:bg-accent hover:scale-125 active:scale-95"
         >
             {emoji}
-        </button>
+        </Pressable>
     )
 }
 
@@ -59,23 +61,22 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
         <Popover open={open} onOpenChange={setBoth}>
             <PopoverTrigger asChild>{children}</PopoverTrigger>
             <PopoverContent align="end" className="w-72 p-2">
-                <label className="mb-1.5 flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs text-muted-foreground focus-within:border-foreground/30">
-                    <Search className="size-3" />
-                    <input
-                        autoFocus
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search emoji"
-                        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault()
-                                const first = results?.[0]
-                                if (first) pick(first.e)
-                            }
-                        }}
-                    />
-                </label>
+                <SearchField
+                    size="sm"
+                    className="mb-1.5"
+                    autoFocus
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onClear={() => setQuery('')}
+                    placeholder="Search emoji"
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const first = results?.[0]
+                            if (first) pick(first.e)
+                        }
+                    }}
+                />
                 <div className="max-h-64 overflow-y-auto">
                     {results ? (
                         results.length > 0 ? (
@@ -85,11 +86,11 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
                                 ))}
                             </div>
                         ) : (
-                            <div className="px-1 py-3 text-xs text-muted-foreground">No emoji match.</div>
+                            <div className="px-1 py-3 text-sm text-muted-foreground">No emoji match.</div>
                         )
                     ) : (
                         <>
-                            <div className="px-1 pb-0.5 pt-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            <div className="px-1 pb-0.5 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                 Frequently used
                             </div>
                             <div className="grid grid-cols-8 gap-0.5">
@@ -97,7 +98,7 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
                                     <EmojiButton key={e} emoji={e} onPick={pick} />
                                 ))}
                             </div>
-                            <div className="px-1 pb-0.5 pt-2 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">All</div>
+                            <div className="px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">All</div>
                             {gridReady ? (
                                 <div className="grid grid-cols-8 gap-0.5">
                                     {EMOJI.map((entry) => (

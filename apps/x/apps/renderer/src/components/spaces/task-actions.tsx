@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { memberLabel } from '@/lib/spaces-direct'
 import { changeTask, reopenedStatus, type TaskChange } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // The changes to a task that need words (2026-12-01, "pods, org charts and
 // tasks"; harbor spec §7 Tasks). Harbor will not block a task without the
@@ -95,25 +96,25 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     <DialogDescription>{copy.about}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-                    <p className="truncate rounded-md bg-muted/60 px-2.5 py-1.5 text-[13px] font-medium">{task.title}</p>
+                    <p className="truncate rounded-md bg-muted/60 px-2.5 py-1.5 text-sm font-medium">{task.title}</p>
                     {picksMember && (
                         <div className="flex flex-col gap-1">
-                            <span className="text-xs font-medium text-muted-foreground">{kind === 'hand_on' ? 'Hand on to' : 'Reviewer'}</span>
+                            <span className="text-sm font-medium text-muted-foreground">{kind === 'hand_on' ? 'Hand on to' : 'Reviewer'}</span>
                             <MemberPicker orgId={orgId} members={members} value={member} onChange={(id) => { setMember(id); setError(null) }}
                                 label={kind === 'hand_on' ? 'Hand on to' : 'Reviewer'} placeholder="Pick a member" clearLabel={null}
                                 {...(kind === 'hand_on' && task.assignee ? { exclude: task.assignee } : {})} className="w-full" />
                         </div>
                     )}
                     <div className="flex flex-col gap-1">
-                        <label htmlFor="task-action-text" className="text-xs font-medium text-muted-foreground">{copy.field}</label>
-                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder} className="text-sm"
+                        <label htmlFor="task-action-text" className="text-sm font-medium text-muted-foreground">{copy.field}</label>
+                        <Textarea id="task-action-text" autoFocus={!picksMember} value={text} rows={3} maxLength={kind === 'block' ? 1000 : 4000} placeholder={copy.placeholder}
                             onChange={(e) => { setText(e.target.value); setError(null) }} />
                     </div>
-                    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+                    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kind === 'cancel' ? 'Keep task' : 'Cancel'}</Button>
                         <Button type="submit" size="sm" variant={kind === 'cancel' ? 'destructive' : 'default'} disabled={!ready}>
-                            {busy && <Loader2 className="size-3.5 animate-spin" />}{copy.confirm}
+                            {busy && <Spinner size="sm" />}{copy.confirm}
                         </Button>
                     </DialogFooter>
                 </form>

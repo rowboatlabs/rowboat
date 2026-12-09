@@ -1,16 +1,19 @@
 import { useState } from 'react'
-import { Bot, ChevronDown, ChevronRight, FileText, Loader2, PanelRightClose } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, FileText, PanelRightClose } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+} from '@/components/kit/dropdown-menu'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
 import { MemberText } from '@/components/spaces/member-text'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Files changed here — output only: the change-sets made from a topic, grouped
 // by file with their version span. The rail holds the list + a diff preview;
@@ -36,22 +39,23 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     disabled={busy}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-[11.5px] text-foreground/90 hover:bg-accent disabled:opacity-50"
-                    title="Ask your Rowboat to fold this topic’s decision into a file"
+                    tooltip="Ask your Rowboat to fold this topic’s decision into a file"
                 >
-                    {busy ? <Loader2 className="size-3 animate-spin" /> : <Bot className="size-3" />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
-                </button>
+                    {busy ? <Spinner size="xs" /> : <Bot />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
+                </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
-                <DropdownMenuLabel className="text-[13px] text-muted-foreground">Fold this topic into</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-sm text-muted-foreground">Fold this topic into</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
                 {entries.map((e) => (
                     <DropdownMenuItem key={e.id} onClick={() => onPick({ assetId: e.id, path: e.path })}>
-                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-xs">{e.path}</code>
+                        <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
@@ -91,52 +95,55 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
     return (
         <aside className="w-80 shrink-0 flex flex-col min-h-0 border-l border-border">
             <div className="flex items-center gap-2 pl-3.5 pr-1.5 h-9 shrink-0 border-b border-border">
-                <span className="whitespace-nowrap text-[13px] text-muted-foreground">Files changed here</span>
-                <span className="text-xs text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
+                <span className="whitespace-nowrap text-sm text-muted-foreground">Files changed here</span>
+                <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
                 <span className="flex-1" />
                 <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />
-                <button type="button" title="Hide" onClick={onCollapse} className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <PanelRightClose className="size-3.5" />
-                </button>
+                <IconButton type="button" size="sm" label="Hide" tooltip="Hide" onClick={onCollapse}>
+                    <PanelRightClose />
+                </IconButton>
             </div>
             <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
+                {/* Exception (kit/card): the empty state, a dashed placeholder where files will appear. */}
                 {groups.length === 0 && !working && (
-                    <div className="rounded-lg border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
                         Nothing changed from this topic yet. Ask @rowboat to fold a decision into a file, or pick one above.
                     </div>
                 )}
                 {groups.map((g) => (
-                    <div key={g.assetId} className="group/row flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 hover:border-foreground/20">
-                        <button type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2 text-left" title="Open the file">
+                    <Card key={g.assetId} size="none" interactive className="group/row flex items-center gap-2 px-2.5 py-2">
+                        <RowButton type="button" onClick={() => onOpenFile(g.assetId)} className="flex min-w-0 flex-1 items-center gap-2" title="Open the file">
                             <FileTile />
                             <div className="min-w-0 flex-1">
-                                <div className="text-[12.5px]"><code className="text-xs">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
-                                <div className="truncate text-[11px] text-muted-foreground">
+                                <div className="text-sm"><code className="text-sm">{g.assetPath}</code> <span className="text-muted-foreground">{versionLabel(g)}</span></div>
+                                <div className="truncate text-xs text-muted-foreground">
                                     {attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
                                     {g.latest.reason && stripThreadRef(g.latest.reason) ? <> · “<MemberText text={stripThreadRef(g.latest.reason)} />”</> : ''}
                                 </div>
                             </div>
-                        </button>
+                        </RowButton>
                         {g.fromVersion > 0 && (
-                            <button
+                            <Button
                                 type="button"
-                                title="What this topic changed"
+                                variant="ghost"
+                                size="xs"
+                                tooltip="What this topic changed"
                                 onClick={() => void openDiff(g)}
-                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                className="shrink-0"
                             >
-                                {diffBusy === g.assetId ? <Loader2 className="size-3 animate-spin" /> : 'diff'}
-                            </button>
+                                {diffBusy === g.assetId ? <Spinner size="xs" /> : 'diff'}
+                            </Button>
                         )}
-                    </div>
+                    </Card>
                 ))}
                 {working && (
-                    <div className="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> A Rowboat is working in this topic…</div>
+                    <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground"><Spinner size="xs" /> A Rowboat is working in this topic…</div>
                 )}
             </div>
             <Dialog open={diffView !== null} onOpenChange={(open) => !open && setDiffView(null)}>
                 <DialogContent className="max-w-3xl">
-                    <DialogHeader><DialogTitle className="font-mono text-sm">{diffView?.title}</DialogTitle></DialogHeader>
-                    <div className="max-h-[60vh] overflow-auto rounded border border-border">
+                    <DialogHeader><DialogTitle className="font-mono text-base">{diffView?.title}</DialogTitle></DialogHeader>
+                    <div className="max-h-[60vh] overflow-auto rounded-xs border border-border">
                         <UnifiedDiff unified={diffView?.unified ?? ''} />
                     </div>
                 </DialogContent>
@@ -157,11 +164,14 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
 }) {
     return (
         <div className="mt-1.5 flex items-center gap-2 px-1">
-            <button
+            <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={onToggleRail}
-                title={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-pressed={railOpen}
+                tooltip={railOpen ? 'Hide the files changed here' : 'Show the files changed here'}
+                className="min-w-0"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
@@ -172,9 +182,9 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}
-                {working && <Loader2 className="size-3 shrink-0 animate-spin" />}
+                {working && <Spinner size="xs" className="shrink-0" />}
                 {railOpen ? <ChevronRight className="size-3 shrink-0 rotate-180" /> : <ChevronRight className="size-3 shrink-0" />}
-            </button>
+            </Button>
             {groups.length === 0 && <FoldIntoFileButton entries={entries} onPick={onFold} busy={folding} />}
         </div>
     )
@@ -183,7 +193,7 @@ export function ArtifactsSummary({ groups, working, railOpen, onToggleRail, entr
 export function UnifiedDiff({ unified }: { unified: string }) {
     const lines = unified.split('\n')
     return (
-        <pre className="m-0 whitespace-pre-wrap break-words p-0 font-mono text-[11.5px] leading-relaxed">
+        <pre className="m-0 whitespace-pre-wrap break-words p-0 font-mono text-sm leading-relaxed">
             {lines.map((line, i) => {
                 const kind = line.startsWith('+++') || line.startsWith('---') || line.startsWith('===') ? 'meta'
                     : line.startsWith('@@') ? 'hunk'
@@ -197,8 +207,8 @@ export function UnifiedDiff({ unified }: { unified: string }) {
                             'px-2.5',
                             kind === 'meta' && 'text-muted-foreground/70',
                             kind === 'hunk' && 'bg-muted/60 text-muted-foreground',
-                            kind === 'add' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-                            kind === 'del' && 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+                            kind === 'add' && 'bg-success/10 text-success',
+                            kind === 'del' && 'bg-destructive/10 text-destructive',
                             kind === 'ctx' && 'text-foreground/80',
                         )}
                     >

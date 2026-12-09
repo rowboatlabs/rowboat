@@ -3,10 +3,10 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import {
     BoldIcon, CodeIcon, CodeSquareIcon, ItalicIcon, LinkIcon, ListIcon, ListOrderedIcon, QuoteIcon, RemoveFormattingIcon, StrikethroughIcon,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
 import { isMac } from '@/lib/shortcut'
 import { clearFormatting } from '@/components/spaces/composer-editor'
@@ -107,18 +107,15 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
     const button = (t: ToolDef) => (
         <Tooltip key={t.key} delayDuration={400}>
             <TooltipTrigger asChild>
-                <Button
+                <IconButton
                     type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.title}
-                    className="size-7 text-muted-foreground hover:text-foreground"
+                    label={t.title}
                     // Keep the textarea focused (and its selection alive) through the click.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => apply(t.run)}
                 >
-                    <t.icon className="size-4" />
-                </Button>
+                    <t.icon />
+                </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">{t.title}</TooltipContent>
         </Tooltip>
@@ -132,17 +129,14 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
             {separator}
             <Popover open={linkOpen} onOpenChange={setLinkOpen}>
                 <PopoverTrigger asChild>
-                    <Button
+                    <IconButton
                         type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Link"
-                        className="size-7 text-muted-foreground hover:text-foreground"
+                        label="Link"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={openLink}
                     >
-                        <LinkIcon className="size-4" />
-                    </Button>
+                        <LinkIcon />
+                    </IconButton>
                 </PopoverTrigger>
                 <PopoverContent align="start" sideOffset={6} className="w-72 p-2.5">
                     <div className="flex flex-col gap-2">
@@ -150,7 +144,7 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
                             placeholder="Text"
                             value={linkCtx.text}
                             onChange={(e) => setLinkCtx((c) => ({ ...c, text: e.target.value }))}
-                            className="h-8 text-sm"
+                            size="md"
                         />
                         <Input
                             autoFocus
@@ -163,13 +157,13 @@ export function FormattingToolbar({ textareaRef, value, onChange, onCaret, class
                                     submitLink()
                                 }
                             }}
-                            className="h-8 text-sm"
+                            size="md"
                         />
                         <div className="flex justify-end gap-1.5">
-                            <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setLinkOpen(false)}>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
                                 Cancel
                             </Button>
-                            <Button type="button" size="sm" className="h-7" disabled={!linkCtx.url.trim()} onClick={submitLink}>
+                            <Button type="button" size="sm" disabled={!linkCtx.url.trim()} onClick={submitLink}>
                                 Add
                             </Button>
                         </div>
@@ -286,19 +280,16 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
         return (
         <Tooltip key={t.key} delayDuration={400}>
             <TooltipTrigger asChild>
-                <Button
+                <IconButton
                     type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t.title}
+                    label={t.title}
                     aria-pressed={pressed}
-                    className={cn('size-7 text-muted-foreground hover:text-foreground', pressed && 'bg-accent text-foreground')}
                     // Keep the editor focused (and its selection alive) through the click.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => t.run(editor)}
                 >
-                    <t.icon className="size-4" />
-                </Button>
+                    <t.icon />
+                </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">{t.title}</TooltipContent>
         </Tooltip>
@@ -313,18 +304,15 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
             {separator}
             <Popover open={linkOpen} onOpenChange={setLinkOpen}>
                 <PopoverTrigger asChild>
-                    <Button
+                    <IconButton
                         type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Link"
+                        label="Link"
                         aria-pressed={active?.link ?? false}
-                        className={cn('size-7 text-muted-foreground hover:text-foreground', active?.link && 'bg-accent text-foreground')}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={openLink}
                     >
-                        <LinkIcon className="size-4" />
-                    </Button>
+                        <LinkIcon />
+                    </IconButton>
                 </PopoverTrigger>
                 <PopoverContent align="start" sideOffset={6} className="w-72 p-2.5">
                     <div className="flex flex-col gap-2">
@@ -332,7 +320,7 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                             placeholder="Text"
                             value={linkText}
                             onChange={(e) => setLinkText(e.target.value)}
-                            className="h-8 text-sm"
+                            size="md"
                         />
                         <Input
                             autoFocus
@@ -345,18 +333,18 @@ export function RichFormattingToolbar({ editor, className }: { editor: Editor | 
                                     submitLink()
                                 }
                             }}
-                            className="h-8 text-sm"
+                            size="md"
                         />
                         <div className="flex justify-end gap-1.5">
                             {active?.link ? (
-                                <Button type="button" variant="ghost" size="sm" className="mr-auto h-7" onClick={removeLink}>
+                                <Button type="button" variant="ghost" size="sm" className="mr-auto" onClick={removeLink}>
                                     Unlink
                                 </Button>
                             ) : null}
-                            <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setLinkOpen(false)}>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
                                 Cancel
                             </Button>
-                            <Button type="button" size="sm" className="h-7" disabled={!linkUrl.trim()} onClick={submitLink}>
+                            <Button type="button" size="sm" disabled={!linkUrl.trim()} onClick={submitLink}>
                                 {active?.link ? 'Save' : 'Add'}
                             </Button>
                         </div>

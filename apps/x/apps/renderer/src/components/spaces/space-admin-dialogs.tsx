@@ -3,8 +3,8 @@ import type { spaces } from '@x/shared'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
     AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Input } from '@/components/ui/input'
+} from '@/components/kit/alert-dialog'
+import { Input } from '@/components/kit/input'
 import { refreshSpacesOrgs } from '@/hooks/use-spaces'
 import { toast } from '@/lib/toast'
 

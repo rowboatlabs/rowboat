@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { LIVE_MODEL } from '@x/spaces-client/dist/huddle-live.js';
-import { LIVE_VOICES, VOICE_NOTES, DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall, type GatewayCall, type GatewayEnd } from '@x/spaces-client/dist/huddle-live-gateway.js';
+import { LIVE_VOICES, VOICE_NOTES, DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall, type GatewayCall, type GatewayEnd, type GatewayStart } from '@x/spaces-client/dist/huddle-live-gateway.js';
 import { isSignedIn } from '../account/account.js';
 import { getAccessToken } from '../auth/tokens.js';
 import { WorkDir } from '../config/config.js';
@@ -134,27 +134,87 @@ export function endLiveSession(sessionId: string): void {
     call?.close();
 }
 
+// A gateway socket opened when Start is pressed, before the window has its offer (2026-12-05,
+// fix/huddle-connect-latency): its TLS, sign-in and billing checks then run while the window gets
+// the mic and makes the offer, instead of after. The gateway waits 15 s for a start, so one not
+// used sooner is let go; nothing is started or billed on it until the start is sent.
+const PREPARED_MS = 10_000;
+type Prepared = {
+    give: (start: GatewayStart) => void;
+    drop: () => void;
+    call: Promise<GatewayCall>;
+    sessionId: { current: string };
+};
+let prepared: Prepared | null = null;
+
+function openGatewayCall(websocketApiUrl: string, token: string, start: GatewayStart | Promise<GatewayStart>, sessionId: { current: string }): Promise<GatewayCall> {
+    return startGatewayCall({
+        websocketApiUrl,
+        token,
+        start,
+        onEnd: (end) => {
+            if (end.final) gatewayCalls.delete(sessionId.current);
+            for (const listener of gatewayListeners) listener({ ...end, sessionId: sessionId.current });
+        },
+    });
+}
+
+function dropPrepared(): void {
+    prepared?.drop();
+    prepared = null;
+}
+
+/** Opens the gateway's socket for the call about to start; a no-op where the gateway doesn't run calls. */
+export async function prepareLiveSession(): Promise<void> {
+    dropPrepared();
+    const websocketApiUrl = await gateway();
+    if (!websocketApiUrl) return;
+    const token = await getAccessToken();
+    let give: (start: GatewayStart) => void = () => {};
+    let refuse: (err: Error) => void = () => {};
+    const start = new Promise<GatewayStart>((resolve, reject) => { give = resolve; refuse = reject; });
+    const sessionId = { current: '' };
+    // Another Start may have prepared one while this waited.
+    dropPrepared();
+    const call = openGatewayCall(websocketApiUrl, token, start, sessionId);
+    // Never used, or refused before it was: whoever takes it hears the refusal; no one else must.
+    call.catch(() => {});
+    const timer = setTimeout(() => { if (prepared === entry) dropPrepared(); }, PREPARED_MS);
+    const entry: Prepared = {
+        give: (s) => { clearTimeout(timer); give(s); },
+        drop: () => { clearTimeout(timer); refuse(new Error('The prepared call was not used')); },
+        call,
+        sessionId,
+    };
+    prepared = entry;
+}
+
 /** Hangs up every call the gateway runs: the huddle window closed, so none of them has anyone on it. */
 export function endAllLiveSessions(): void {
+    dropPrepared();
     for (const sessionId of [...gatewayCalls.keys()]) endLiveSession(sessionId);
 }
 
 async function viaGateway(websocketApiUrl: string, input: StartInput): Promise<Started> {
     // The gateway takes only OpenAI's nine; a voice made with the person's own key is theirs alone.
     const voice = isBuiltInVoice(input.voice) ? input.voice : DEFAULT_VOICE;
-    let sessionId = '';
-    const call = await startGatewayCall({
-        websocketApiUrl,
-        token: await getAccessToken(),
-        start: { sdp: input.sdp, instructions: input.instructions, voice, ...(input.history && input.history.length > 0 ? { history: [...input.history] } : {}) },
-        onEnd: (end) => {
-            if (end.final) gatewayCalls.delete(sessionId);
-            for (const listener of gatewayListeners) listener({ ...end, sessionId });
-        },
-    });
-    sessionId = call.sessionId;
-    gatewayCalls.set(sessionId, call);
-    return { sessionId, sdp: call.sdp, model: LIVE_MODEL, voice, via: 'rowboat' };
+    const start: GatewayStart = { sdp: input.sdp, instructions: input.instructions, voice, ...(input.history && input.history.length > 0 ? { history: [...input.history] } : {}) };
+    // The socket opened on Start, when there is one; a reconnect opens its own.
+    const ready = prepared;
+    prepared = null;
+    let call: GatewayCall;
+    let sessionId: { current: string };
+    if (ready) {
+        ready.give(start);
+        call = await ready.call;
+        sessionId = ready.sessionId;
+    } else {
+        sessionId = { current: '' };
+        call = await openGatewayCall(websocketApiUrl, await getAccessToken(), start, sessionId);
+    }
+    sessionId.current = call.sessionId;
+    gatewayCalls.set(call.sessionId, call);
+    return { sessionId: call.sessionId, sdp: call.sdp, model: LIVE_MODEL, voice, via: 'rowboat' };
 }
 
 async function viaOwnKey(config: LiveConfig, input: StartInput): Promise<Started> {

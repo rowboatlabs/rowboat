@@ -304,7 +304,8 @@ export const updateConnection = tool({
   description:
     'Change a space connection (org admins only): its name, the triggers it listens for (`triggers` replaces the ' +
     'whole set and needs the connection active), `filter` (only post what matters to the space, judged by Jev) and ' +
-    '`paused`. A field left out is left alone.',
+    '`paused`, `agentAccess`, and `askBeforeChanges` (false: with `write` access, changes run without an approval ' +
+    'card; only when your person asked for it). A field left out is left alone.',
   input: z.object({
     spaceId: SpaceId,
     connectionId: ConnectionId,
@@ -313,6 +314,7 @@ export const updateConnection = tool({
     filter: z.boolean().optional(),
     paused: z.boolean().optional(),
     agentAccess: ConnectionAgentAccess.optional(),
+    askBeforeChanges: z.boolean().optional(),
   }),
   output: z.object({ connection: SpaceConnection }),
 });
@@ -322,7 +324,8 @@ export const listConnectionTools = tool({
   description:
     'The actions you can run on an app connected to a space (see list_connections: its `agentAccess` must be `read` or ' +
     '`write`). Pass `search` with a few words on what you want to do. Each tool has its slug, the JSON Schema of its ' +
-    'arguments, and `readOnly`: read-only tools run at once, any other needs a person\'s approval.',
+    'arguments, and `readOnly`: read-only tools run at once, any other needs a person\'s approval unless the ' +
+    'connection\'s `askBeforeChanges` is false.',
   input: z.object({ spaceId: SpaceId, connectionId: ConnectionId, search: z.string().max(200).optional(), limit: z.number().int().positive().max(25).optional() }),
   output: z.object({ tools: z.array(ConnectionTool) }),
 });
@@ -333,7 +336,8 @@ export const callConnectionTool = tool({
     'Run an action on an app connected to a space, as the space\'s connected account (not yours, and not your ' +
     'person\'s). Get the tool\'s slug and argument schema from list_connection_tools first. A read-only tool answers ' +
     '`done` with the app\'s `data`. Any other tool changes the app: pass `threadRootId` (the thread you are working ' +
-    'in) and a `reason`, and it answers `pending` with an approval card posted in that thread; say you asked and end ' +
+    'in) and a `reason`. On a connection whose `askBeforeChanges` is false it runs at once and answers `done`. ' +
+    'Otherwise it answers `pending` with an approval card posted in that thread; say you asked and end ' +
     'your turn. When a person allows it, Harbor runs it and you are asked to carry on: call again with only ' +
     '`approvalId` to read the result. Say which connection you used when you answer. Each run bills to whoever ' +
     'connected the app.',

@@ -47,7 +47,7 @@ export function useSessionChat(
   return useMemo(
     () => ({
       ...snapshot,
-      ...(snapshot.sessionId !== sessionId ? { sessionId, chatState: null, queued: [], error: null, loading: Boolean(sessionId) } : {}),
+      ...(snapshot.sessionId !== sessionId ? { sessionId, chatState: null, queued: [], error: null, missing: false, loading: Boolean(sessionId) } : {}),
       sendMessage: store.sendMessage,
       sendOrQueueMessage: store.sendOrQueueMessage,
       editQueued: store.editQueued,

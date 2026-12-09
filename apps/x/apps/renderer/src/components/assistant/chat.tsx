@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDownRight, ArrowUpLeft, ArrowRightToLine } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { ChatHeader } from '@/components/chat-header'
 import { ChatSessionPane, ChatSessionComposer, queuedMessageText, type ChatSessionComposerProps } from '@/components/chat-session'
 import { FileCardProvider } from '@/contexts/file-card-context'
@@ -18,6 +18,8 @@ export interface ChatServices extends ChatSidebarProps {
   voiceOwner: string | null
   callChatId: string | null
   onStartCallForTab: (id: string, ...args: Parameters<NonNullable<ChatSessionComposerProps['onStartCall']>>) => void
+  /** A tab's session is gone (deleted on disk): unbind it so the next send starts a new one. */
+  onSessionMissing?: (sessionId: string) => void
 }
 
 const destinations = [
@@ -39,6 +41,10 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
   headerHost?: HTMLElement | null
 }) {
   const session = useSessionChat(tab.runId)
+  const { onSessionMissing } = p
+  useEffect(() => {
+    if (session.missing && tab.runId) onSessionMissing?.(tab.runId)
+  }, [session.missing, tab.runId, onSessionMissing])
   const title = useSessionTitle(tab.runId) ?? p.getChatTabTitle(tab)
   const [emptyState] = useState(createEmptyChatTabViewState)
   const [preset, setPreset] = useState<string>()
@@ -67,7 +73,7 @@ export function Chat({ tab, location, visible, focused, services: p, onMove, onN
       ? createPortal(<div data-chat-header className="flex min-w-0 flex-1 items-center">{headerContent}</div>, headerHost)
       : <header data-chat-header className="rowboat-header titlebar-no-drag flex shrink-0 items-center border-b border-border px-1">{headerContent}</header>}
     <FileCardProvider onOpenKnowledgeFile={p.onOpenKnowledgeFile ?? (() => {})} onOpenFile={p.onOpenFile}>
-      {session.error && <div role="alert" className="px-4 py-2 text-sm text-destructive">{session.error}</div>}
+      {session.error && <div role="alert" className="px-4 py-2 text-base text-destructive">{session.error}</div>}
       <div className="relative min-h-0 flex-1">
         <ChatSessionPane tab={tab} isActive={visible} tabState={state} viewportAnchor={p.viewportAnchors?.[tab.id]}
           onPickPrompt={setPreset} isToolOpenForTab={(id, tool) => p.isToolOpenForTab?.(id, tool)}

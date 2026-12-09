@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { Check, Copy, Gift, UserPlus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/kit/badge"
+import { Button } from "@/components/kit/button"
 import { CREDIT_ACTIVITY_ICONS, useCreditsState } from "@/hooks/use-credits-state"
 import { InviteCodeClaim } from "@/components/invite-code-claim"
 import { formatCreditsAsDollars } from "@x/shared/dist/credits.js"
@@ -51,18 +53,18 @@ export function CreditRewards({ store }: CreditRewardsProps) {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <Gift className="size-4 text-muted-foreground" />
-        <h4 className="text-sm font-medium">Earn credits</h4>
+        <h4 className="text-base font-medium">Earn credits</h4>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Try these for the first time and we&apos;ll add bonus credits to your account.
       </p>
       <div className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-2.5">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {earnedCount} of {totalCount} earned
           </p>
           {store && (
-            <p className="text-xs font-medium tabular-nums">
+            <p className="text-sm font-medium tabular-nums">
               {formatCreditsAsDollars(store.availableCredits)} bonus credits available
             </p>
           )}
@@ -75,33 +77,26 @@ export function CreditRewards({ store }: CreditRewardsProps) {
                 <div
                   className={cn(
                     "flex size-8 shrink-0 items-center justify-center rounded-full",
-                    activity.claimed ? "bg-[var(--rowboat-success)]/15" : "bg-muted",
+                    activity.claimed ? "bg-success/15" : "bg-muted",
                   )}
                 >
                   {activity.claimed ? (
-                    <Check className="size-4 text-[var(--rowboat-success)]" />
+                    <Check className="size-4 text-success" />
                   ) : (
                     <Icon className="size-4 text-muted-foreground" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className={cn("text-sm font-medium", activity.claimed && "text-muted-foreground")}>
+                  <p className={cn("text-base font-medium", activity.claimed && "text-muted-foreground")}>
                     {activity.title}
                   </p>
                   {activity.description && (
-                    <p className="text-xs text-muted-foreground">{activity.description}</p>
+                    <p className="text-sm text-muted-foreground">{activity.description}</p>
                   )}
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
-                    activity.claimed
-                      ? "bg-[var(--rowboat-success)]/15 text-[var(--rowboat-success)]"
-                      : "bg-primary/10 text-primary",
-                  )}
-                >
+                <Badge variant={activity.claimed ? "success" : "neutral"} size="md" pill className="tabular-nums">
                   {activity.claimed ? "Earned" : `+${formatCreditsAsDollars(activity.credits)}`}
-                </span>
+                </Badge>
               </div>
             )
           })}
@@ -110,52 +105,46 @@ export function CreditRewards({ store }: CreditRewardsProps) {
               <div
                 className={cn(
                   "flex size-8 shrink-0 items-center justify-center rounded-full",
-                  inviteSlotsLeft === 0 ? "bg-[var(--rowboat-success)]/15" : "bg-muted",
+                  inviteSlotsLeft === 0 ? "bg-success/15" : "bg-muted",
                 )}
               >
                 {inviteSlotsLeft === 0 ? (
-                  <Check className="size-4 text-[var(--rowboat-success)]" />
+                  <Check className="size-4 text-success" />
                 ) : (
                   <UserPlus className="size-4 text-muted-foreground" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className={cn("text-sm font-medium", inviteSlotsLeft === 0 && "text-muted-foreground")}>
+                <p className={cn("text-base font-medium", inviteSlotsLeft === 0 && "text-muted-foreground")}>
                   Invite friends
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {inviteSlotsLeft === 0
                     ? `All ${referral.maxClaims} invites used`
                     : `You each get ${formatCreditsAsDollars(referral.referrerCredits)} when a friend signs up with your code · ${referral.claimsUsed} of ${referral.maxClaims} joined`}
                 </p>
                 {inviteSlotsLeft > 0 && (
                   <div className="mt-1.5 flex items-center gap-2">
-                    <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs tracking-wider">
+                    <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm tracking-wider">
                       {referral.code}
                     </code>
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={copyInviteCode}
-                      className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                      {copied ? <Check className="size-3 text-[var(--rowboat-success)]" /> : <Copy className="size-3" />}
+                      {copied ? <Check className="size-3 text-success" /> : <Copy />}
                       {copied ? "Copied" : "Copy"}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
-              <span
-                className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
-                  inviteSlotsLeft === 0
-                    ? "bg-[var(--rowboat-success)]/15 text-[var(--rowboat-success)]"
-                    : "bg-primary/10 text-primary",
-                )}
-              >
+              <Badge variant={inviteSlotsLeft === 0 ? "success" : "neutral"} size="md" pill className="tabular-nums">
                 {inviteSlotsLeft === 0
                   ? "Earned"
                   : `+${formatCreditsAsDollars(referral.referrerCredits)} each`}
-              </span>
+              </Badge>
             </div>
           )}
         </div>

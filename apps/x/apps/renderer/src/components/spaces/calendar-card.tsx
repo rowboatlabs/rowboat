@@ -1,5 +1,7 @@
 import { CalendarDays, Repeat } from 'lucide-react'
 import { spaces } from '@x/shared'
+import { TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
@@ -30,8 +32,8 @@ function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
     const day = firstDay(entry)
     return (
         <div aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-background', muted && 'opacity-60')}>
-            <span className="text-[10px] font-semibold uppercase leading-none tracking-wide text-[var(--stream-link)]">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
-            <span className="mt-0.5 text-[17px] font-semibold leading-none tabular-nums">{day.getDate()}</span>
+            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-[var(--stream-link)]">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className="mt-0.5 text-lg font-semibold leading-none tabular-nums">{day.getDate()}</span>
         </div>
     )
 }
@@ -51,21 +53,21 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
         <div className="flex min-w-0 gap-3">
             <DayTile entry={entry} muted={cancelled} />
             <div className="min-w-0 flex-1">
-                <div className={cn('text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{entry.title}</div>
-                <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                <div className={cn('text-base font-semibold leading-snug [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{entry.title}</div>
+                <div className="mt-0.5 text-sm leading-snug text-muted-foreground">
                     {cancelled ? <span className="font-medium text-foreground/80">Cancelled · </span> : null}
                     {eventWhen(entry)}
                 </div>
                 {repeats && !cancelled && (
-                    <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />Repeats {repeats}</div>
+                    <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />Repeats {repeats}</div>
                 )}
                 {entry.description && !cancelled && (
-                    <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{entry.description}</p>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">{entry.description}</p>
                 )}
                 {entry.attendees.length > 0 && (
                     <ul aria-label="For" className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         {entry.attendees.map((id) => (
-                            <li key={id} className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                            <li key={id} className="flex min-w-0 items-center gap-1.5 text-sm">
                                 <MemberAvatar id={id} name={names.get(id) ?? id} size="sm" />
                                 <span className="truncate">{names.get(id) ?? id}</span>
                             </li>
@@ -84,18 +86,18 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
     // The entry as it stands: a card posted last week shows today's time.
     const entry = useCalendarEntry(refs?.orgId, posted)
     return (
-        <div data-calendar-card className="mt-1 w-full max-w-md rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+        <Card data-calendar-card variant="soft" size="sm" className="mt-1 w-full max-w-md">
             <EventSummary entry={entry} />
             {nav?.onOpenCalendar && !entry.deletedAt && (
-                <button type="button" onClick={() => {
+                <TextButton type="button" variant="stream" onClick={() => {
                     // The calendar opens on this event's day: it has to know the event before it has asked for any range.
                     if (refs?.orgId) noteCalendarEntries(refs.orgId, entry.spaceId, [entry])
                     nav.onOpenCalendar?.(entry.id)
                 }}
-                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-[var(--stream-link)] hover:underline">
+                    className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium">
                     <CalendarDays aria-hidden="true" className="size-3.5" />Open in calendar
-                </button>
+                </TextButton>
             )}
-        </div>
+        </Card>
     )
 }

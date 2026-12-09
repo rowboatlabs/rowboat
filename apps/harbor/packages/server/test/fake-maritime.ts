@@ -63,6 +63,9 @@ export class FakeMaritime {
   readonly spend = new Map<string, { limit: number | null; spent: number; reached: boolean }>();
   /** Agents whose Codex holds a ChatGPT sign-in (2026-10-30): what `codex login status` answers; `codex logout` takes it away. */
   readonly signIns = new Set<string>();
+  /** Device logins started on a VM, and what Codex prints for one (2026-12-05). */
+  deviceLogins = 0;
+  deviceLoginOutput = '\x1b[1mWelcome to Codex\x1b[0m\n1. Open this link in your browser and sign in to your account\n   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n2. Enter this one-time code (expires in 15 minutes)\n   \x1b[94mABCD-12EFG\x1b[0m\n';
   /** End users by external id, with what was last put and whether a policy was set. */
   readonly endUsers = new Map<string, { body: Record<string, unknown>; policy?: Record<string, unknown>; agentId?: string }>();
   /** What each end user's agents cost (2026-11-04, `GET /api/v1/usage`), by external id; every read is kept. */
@@ -480,6 +483,11 @@ export class FakeMaritime {
           // Codex's own words on its sign-in (2026-10-30).
           const signedIn = this.signIns.has(agentId!);
           Object.assign(execution, { status: 'completed', exitCode: signedIn ? 0 : 1, stdout: signedIn ? 'Logged in using ChatGPT\n' : 'Not logged in\n', stderr: '' });
+        } else if (/codex login --device-auth/.test(script)) {
+          // Codex's device login (2026-12-05): its page and code in the log Harbor reads, then it waits for the owner.
+          this.deviceLogins++;
+          this.files.set('/data/rowboat/codex-login.log', this.deviceLoginOutput);
+          Object.assign(execution, { status: 'running', exitCode: null, stdout: '', stderr: '' });
         } else if (/codex logout/.test(script)) {
           this.signIns.delete(agentId!);
           Object.assign(execution, { status: 'completed', exitCode: 0, stdout: 'Successfully logged out\n', stderr: '' });

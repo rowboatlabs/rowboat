@@ -9,8 +9,8 @@ import {
   PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-
-const CHART_COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#0088fe', '#00c49f']
+import { CHART_SERIES } from '@/lib/chart-series'
+import { IconButton } from '@/components/kit/button'
 
 function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const raw = node.attrs.data as string
@@ -75,7 +75,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Tooltip />
             <Legend />
             {series.map((key, index) => (
-              <Line key={key} type="monotone" dataKey={key} stroke={CHART_COLORS[index % CHART_COLORS.length]} />
+              <Line key={key} type="monotone" dataKey={key} stroke={CHART_SERIES[index % CHART_SERIES.length]} />
             ))}
           </LineChart>
         ) : config!.chart === 'bar' ? (
@@ -86,7 +86,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Tooltip />
             <Legend />
             {series.map((key, index) => (
-              <Bar key={key} dataKey={key} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+              <Bar key={key} dataKey={key} fill={CHART_SERIES[index % CHART_SERIES.length]} />
             ))}
           </BarChart>
         ) : (
@@ -95,7 +95,7 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
             <Legend />
             <Pie data={data} dataKey={series[0]} nameKey={config!.x} cx="50%" cy="50%" outerRadius={80} label>
               {data.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                <Cell key={`cell-${index}`} fill={CHART_SERIES[index % CHART_SERIES.length]} />
               ))}
             </Pie>
           </PieChart>
@@ -106,14 +106,16 @@ function ChartBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
 
   return (
     <NodeViewWrapper className="chart-block-wrapper" data-type="chart-block">
-      <div className="chart-block-card">
-        <button
-          className="chart-block-delete"
+      <div className="chart-block-card group/block">
+        <IconButton
+          variant="destructive-ghost"
+          size="sm"
+          className="absolute top-1.5 right-1.5 z-[1] opacity-0 group-hover/block:opacity-100 [.rich-markdown-viewer_&]:hidden"
           onClick={deleteNode}
-          aria-label="Delete chart block"
+          label="Delete chart block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {config.title && <div className="chart-block-title">{config.title}</div>}
         {renderChart()}
       </div>

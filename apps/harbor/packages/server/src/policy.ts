@@ -146,6 +146,16 @@ export function canUseConnectionTool(access: 'off' | 'read' | 'write', tool: { r
 }
 
 /**
+ * The live view of a space's browser (2026-12-07): any person in the space,
+ * never an agent, since whoever holds it drives the logged-in browser with no
+ * card. A person's own assistant acting for them counts as an agent here.
+ */
+export function canOpenConnectionBrowser(member: { kind: string } | undefined, ctx: { agent?: boolean }): Decision {
+  if (!member || member.kind !== 'human' || ctx.agent) return { code: 'forbidden', message: 'only a person in the space can open its browser' };
+  return null;
+}
+
+/**
  * A connection's member leaves its space when the app is disconnected, never
  * by removal: removed, the connection would keep receiving events it could
  * no longer post (spec §8 Space connections, 2026-11-28).

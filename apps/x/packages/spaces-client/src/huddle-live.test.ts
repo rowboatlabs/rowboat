@@ -56,10 +56,19 @@ describe('liveHistory', () => {
         expect(text).toContain("it doesn't send, book or change anything during the call");
         expect(text).not.toContain('coding agent');
     });
+    // Start afresh, fetch what it needs (2026-12-05, Gagan): the voice knows every lookup the backend has.
+    it('hands over for anything in the Space, since the briefing carries none of it', () => {
+        const text = liveInstructions('Atlas', '');
+        expect(text).toContain('the latest messages here (or those since a date)');
+        expect(text).toContain("The Space's own tasks, its calendar, its files, and who is in it.");
+        expect(text).toContain('The briefing has none of it, so look it up rather than guess.');
+        expect(text).not.toContain('use the briefing');
+    });
     // "let it be normal greet and treat, tell about the last one after 1 or 2 convo" (2026-12-03).
     it('opens with a plain hello, and brings up the last huddle a turn or two later, only when there was one', () => {
         expect(liveOpener()).toMatch(/Say hi .* nothing about work yet/);
-        expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nYour last huddle (2026-12-02):\nShipped the login fix.')).toContain('Your last huddle: once the hellos are done, after a turn or two of chat');
+        expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nLast huddle: 3 days ago (2026-12-02), with 4 new messages here since.')).toContain('Your last huddle: once the hellos are done, after a turn or two of chat, hand over to look up what came of it');
+        expect(liveInstructions('Atlas', 'Who you are: Atlas.\n\nLast huddle: none in the recent messages here.')).not.toContain('once the hellos are done');
         expect(liveInstructions('Atlas', 'Who you are: Atlas.')).not.toContain('once the hellos are done');
     });
 

@@ -18,9 +18,31 @@ export function threadLabelOf(rootBody: string, max = 80): string {
         .map((l) => l.trim())
         .find((l) => l.length > 0)
     if (!firstLine) return 'Thread'
-    const stripped = firstLine.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
+    // Plain text (2026-12-07, "thread titles … show raw text" in rowboat): a
+    // label drops the Markdown it was written in: emphasis, code ticks, a
+    // link's address. Mention and space tokens stay for resolveMentions.
+    const stripped = firstLine
+        .replace(/^#{1,6}\s+/, '').replace(/^(?:[-*+]|\d+[.)]|>)\s+/, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\((?!#(?:member|space):|#here\)|#rowboat\))[^)]*\)/g, '$1')
+        .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
+        .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+        .replace(/(^|[\s(])([*_])(?=\S)(.+?)(?<=\S)\2(?=[\s).,!?:;]|$)/g, '$1$3')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\*\*|~~/g, '')
+        .trim()
     const label = stripped.length > 0 ? stripped : 'Thread'
     return label.length > max ? `${label.slice(0, max - 1)}…` : label
+}
+
+/**
+ * A thread's name everywhere it is shown: its topic's title, else its
+ * session's title, else its root's first line (2026-12-08, "topic names in
+ * sidebar" in rowboat: surfaces that skipped the session title showed a
+ * renamed session by its first line).
+ */
+export function threadTitleOf(topic: { title: string } | null | undefined, root: Pick<spaces.Message, 'body' | 'session'> | null | undefined): string {
+    return topic?.title ?? root?.session?.title ?? threadLabelOf(root?.body ?? '')
 }
 
 /** A root with its plain-thread archive flag set or cleared (harbor archiveThread, 2026-11-03). */

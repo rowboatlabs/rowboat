@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Loader2, Plus, X as XIcon } from 'lucide-react'
+import { Check, Plus, X as XIcon } from 'lucide-react'
 import type { HuddleExtract, HuddleTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { HuddleTitleBar, KindPill } from '@/components/spaces/huddle-parts'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import { thingsToDo } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The huddle's review (2026-11-24, docs/huddles.md; its own screen in the
 // huddle window since 2026-11-25; redrawn 2026-12-01): what came of the call
@@ -50,19 +53,20 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
 
     const head = (
         <header>
-            <p className={cn('text-muted-foreground', wide ? 'text-sm' : 'text-[13px]')}>
+            <p className={cn('text-muted-foreground', wide ? 'text-base' : 'text-sm')}>
                 Huddle with {agentName} · {minutes} {minutes === 1 ? 'minute' : 'minutes'}
             </p>
-            <h1 className={cn('font-semibold', wide ? 'mt-2 text-5xl leading-[52px] tracking-[-0.04em]' : 'mt-1 text-[30px] leading-9 tracking-[-0.03em]')}>{thingsToDo(approved.length)}</h1>
+            {/* Exception (kit/page): the huddle's hero title, 36–60px by design, not a page header. */}
+            <h1 className={cn('font-semibold', wide ? 'mt-2 text-6xl leading-[52px] tracking-[-0.04em]' : 'mt-1 text-4xl leading-9 tracking-[-0.03em]')}>{thingsToDo(approved.length)}</h1>
             {reading === 'reading' && (
-                <div role="status" className={cn(wide ? 'mt-8 text-[17px]' : 'mt-3 text-sm')}>
+                <div role="status" className={cn(wide ? 'mt-8 text-lg' : 'mt-3 text-base')}>
                     <Shimmer duration={1.6}>Writing the summary and looking for anything missed…</Shimmer>
                 </div>
             )}
             {reading === 'failed' && (
-                <div role="alert" className="mt-4 flex items-center justify-between gap-4 text-sm text-muted-foreground">
+                <div role="alert" className="mt-4 flex items-center justify-between gap-4 text-base text-muted-foreground">
                     {drafts.length > 0 ? 'Couldn’t write the summary. Your tasks are here, and can be approved without it.' : 'Couldn’t pick out the tasks. Nothing is lost; try again, or add them here.'}
-                    <button type="button" onClick={onRetry} disabled={posting} className="h-9 shrink-0 rounded-full bg-muted px-4 font-medium text-foreground transition-colors hover:bg-[var(--huddle-pill)]">Try again</button>
+                    <Button variant="secondary" size="lg" pill onClick={onRetry} disabled={posting}>Try again</Button>
                 </div>
             )}
             <SummaryView summary={summary} wide={wide} />
@@ -71,7 +75,7 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
 
     const tasks = (
         <section aria-label="Tasks" className="flex min-w-0 flex-col">
-            <div className={cn('bg-card', wide ? 'rounded-3xl px-6' : 'rounded-[20px] px-[18px]')}>
+            <div className={cn('bg-card', wide ? 'rounded-3xl px-6' : 'rounded-3xl px-[18px]')}>
                 <AnimatePresence initial={false}>
                     {listed.map((d, i) => (
                         <motion.div
@@ -84,78 +88,81 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                             data-testid="huddle-task"
                             className={cn('group flex items-start border-b', wide ? 'gap-4 py-[18px]' : 'gap-3.5 py-4')}
                         >
-                            <button
-                                type="button"
+                            <IconButton
+                                variant={d.approved ? 'default' : 'outline'}
+                                size="sm"
+                                round
                                 role="checkbox"
                                 aria-checked={d.approved}
-                                aria-label={`Approve task ${i + 1}`}
+                                label={`Approve task ${i + 1}`}
                                 onClick={() => update(d.key, { approved: !d.approved })}
-                                className={cn(
-                                    'grid shrink-0 place-items-center rounded-full transition-colors active:scale-95', wide ? 'size-6' : 'size-[22px]',
-                                    d.approved ? 'bg-[var(--huddle-accent)] text-[var(--huddle-accent-ink)]' : 'border-[1.5px] border-muted-foreground/60 hover:border-foreground',
-                                )}
                             >
-                                {d.approved && <Check className="size-3.5" strokeWidth={3.2} />}
-                            </button>
+                                {d.approved && <Check strokeWidth={3.2} />}
+                            </IconButton>
                             <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 transition-opacity', !d.approved && 'opacity-50')}>
-                                <textarea
+                                <Textarea
+                                    variant="inline"
+                                    size="xs"
                                     value={d.title}
                                     rows={1}
                                     onChange={(e) => update(d.key, { title: e.target.value.replace(/\n/g, ' ') })}
                                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
                                     aria-label={`Task ${i + 1} title`}
-                                    className={cn('field-sizing-content w-full resize-none rounded-sm bg-transparent font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40', wide ? 'text-[17px] leading-6' : 'text-[15px] leading-[21px]')}
+                                    className={cn('field-sizing-content -mx-1.5 w-[calc(100%+0.75rem)] resize-none font-medium', wide ? 'text-lg leading-6' : 'text-base leading-[21px]')}
                                 />
-                                <textarea
+                                <Textarea
+                                    variant="inline"
+                                    size="xs"
                                     value={d.detail}
                                     rows={1}
                                     onChange={(e) => update(d.key, { detail: e.target.value })}
                                     aria-label={`Task ${i + 1} detail`}
                                     placeholder="Add a note"
-                                    className={cn('field-sizing-content w-full resize-none rounded-sm bg-transparent text-muted-foreground outline-none', !d.detail && 'hidden group-focus-within:block', 'placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/40', wide ? 'text-sm leading-5' : 'text-[13px] leading-[18px]')}
+                                    className={cn('field-sizing-content -mx-1.5 w-[calc(100%+0.75rem)] resize-none text-muted-foreground', !d.detail && 'hidden group-focus-within:block', wide ? 'text-base leading-5' : 'text-sm leading-[18px]')}
                                 />
                                 {(d.quote || d.suggested) && (
-                                    <p className={cn('text-muted-foreground', wide ? 'text-sm leading-5' : 'text-[13px] leading-[18px]')}>
+                                    <p className={cn('text-muted-foreground', wide ? 'text-base leading-5' : 'text-sm leading-[18px]')}>
                                         {d.quote && `“${d.quote}”`}{d.quote && d.suggested && ' · '}{d.suggested && 'Suggested, not agreed in the call'}
                                     </p>
                                 )}
                             </div>
                             <div className="flex shrink-0 items-center">
                                 <KindPill n={i + 1} kind={d.kind} onChange={(kind) => update(d.key, { kind })} />
-                                <button
-                                    type="button"
+                                <IconButton
+                                    round
                                     onClick={() => remove(d.key)}
-                                    aria-label={`Remove task ${i + 1}`}
-                                    title="Remove"
-                                    className="-mr-2 grid h-[26px] w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+                                    label={`Remove task ${i + 1}`}
+                                    tooltip="Remove"
+                                    className="-mr-2"
                                 >
                                     <XIcon className="size-3.5" />
-                                </button>
+                                </IconButton>
                             </div>
                         </motion.div>
                     ))}
                 </AnimatePresence>
                 <label className={cn('flex cursor-text items-center text-muted-foreground', wide ? 'h-[60px] gap-[19px] pl-[3px]' : 'h-[52px] gap-4 pl-[3px]')}>
                     <Plus className="size-4 shrink-0" strokeWidth={2.2} />
-                    <input
+                    <Input
+                        variant="bare"
                         value={newTask}
                         onChange={(e) => setNewTask(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addTask() } }}
                         placeholder="Add a task"
                         aria-label="Add a task"
-                        className={cn('min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground', wide ? 'text-[17px]' : 'text-[15px]')}
+                        className={cn('min-w-0 flex-1', wide ? 'text-lg' : 'text-base')}
                     />
                 </label>
             </div>
             {offered.length > 0 && (
                 <div className={cn('mt-5', wide ? 'px-6' : 'px-[18px]')} role="group" aria-label="You may also want">
-                    <p className={cn('text-muted-foreground', wide ? 'text-sm' : 'text-[13px]')}>You may also want</p>
+                    <p className={cn('text-muted-foreground', wide ? 'text-base' : 'text-sm')}>You may also want</p>
                     {offered.map((d) => (
                         <div key={d.key} data-testid="huddle-suggestion" className="flex items-center gap-3">
-                            <span className={cn('min-w-0 flex-1 truncate', wide ? 'text-[17px]' : 'text-[15px]')} title={d.quote ? `“${d.quote}”` : d.detail}>{d.title}</span>
-                            <button type="button" onClick={() => update(d.key, { approved: true })} aria-label={`Add: ${d.title}`} className={cn('h-11 shrink-0 px-2 font-medium text-[var(--huddle-accent)] transition-opacity hover:opacity-75', wide ? 'text-[15px]' : 'text-sm')}>
+                            <span className={cn('min-w-0 flex-1 truncate', wide ? 'text-lg' : 'text-base')} title={d.quote ? `“${d.quote}”` : d.detail}>{d.title}</span>
+                            <Button variant="ghost" onClick={() => update(d.key, { approved: true })} aria-label={`Add: ${d.title}`}>
                                 Add
-                            </button>
+                            </Button>
                         </div>
                     ))}
                 </div>
@@ -180,15 +187,16 @@ export function HuddleReview({ agentName, spaceName, minutes, summary, drafts, r
                 )}
             </div>
             <footer className={cn('flex shrink-0 items-center gap-2', wide ? 'mx-auto w-full max-w-[1200px] px-10 pb-9 pt-4' : 'px-7 pb-7 pt-3')}>
-                <Button variant="ghost" onClick={onDiscard} disabled={posting} className={cn('mr-auto h-12 rounded-full px-3 text-muted-foreground', wide && '-ml-3 text-[15px]')}>Discard</Button>
-                <Button variant="ghost" onClick={() => onPost(false)} disabled={posting || reading !== null} className={cn('h-12 rounded-full px-4', wide && 'text-[15px]')}>Post summary only</Button>
+                <Button variant="ghost" size="xl" pill onClick={onDiscard} disabled={posting} className={cn('mr-auto', wide && '-ml-3')}>Discard</Button>
+                <Button variant="ghost" size="xl" pill onClick={() => onPost(false)} disabled={posting || reading !== null}>Post summary only</Button>
                 <Button
+                    size="xl"
+                    pill
                     onClick={() => onPost(true)}
                     disabled={posting || reading === 'reading' || approved.length === 0}
-                    title={`Posts to ${spaceName} and hands them to ${agentName}`}
-                    className={cn('h-12 rounded-full px-6 text-[15px] font-semibold tracking-[-0.01em]', wide && 'h-[52px] px-8 text-base')}
+                    tooltip={`Posts to ${spaceName} and hands them to ${agentName}`}
                 >
-                    {posting && <Loader2 className="size-4 animate-spin" />}
+                    {posting && <Spinner size="md" />}
                     Approve {approved.length} {approved.length === 1 ? 'task' : 'tasks'}
                 </Button>
             </footer>
@@ -203,9 +211,9 @@ function SummaryView({ summary, wide }: { summary: HuddleExtract['summary']; wid
     return (
         <motion.section aria-label="Summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} className={cn('flex flex-col', wide ? 'mt-9 gap-6' : 'mt-4 gap-2.5')}>
             {shown.map(([title, lines]) => (
-                <div key={title} className={cn(!wide && 'grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 text-sm leading-[21px]')}>
-                    <h2 className={cn('text-muted-foreground', wide && 'text-sm font-medium')}>{title}</h2>
-                    <ul className={cn('flex flex-col', wide ? 'mt-1 gap-1 text-[17px] leading-[25px]' : 'gap-0.5')}>
+                <div key={title} className={cn(!wide && 'grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 text-base leading-[21px]')}>
+                    <SectionTitle size="sm">{title}</SectionTitle>
+                    <ul className={cn('flex flex-col', wide ? 'mt-1 gap-1 text-lg leading-[25px]' : 'gap-0.5')}>
                         {lines.map((l, i) => <li key={i}>{l}</li>)}
                     </ul>
                 </div>

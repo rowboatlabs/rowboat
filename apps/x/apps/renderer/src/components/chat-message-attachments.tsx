@@ -9,7 +9,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
-import { ImageLightbox } from '@/components/image-lightbox'
+import { Pressable } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { ImageLightbox } from '@/components/kit/image-lightbox'
 import type { MessageAttachment } from '@/lib/chat-conversation'
 import {
   type AttachmentIconKind,
@@ -65,13 +67,14 @@ function ImageAttachmentPreview({ attachment, onOpen }: { attachment: MessageAtt
   const src = useAttachmentImage(attachment)
   const name = getAttachmentDisplayName(attachment)
   return (
-    <button type="button" aria-label={`Preview ${name}`} onClick={onOpen} className="rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    // Exception (kit/button): an image tile, the picture is the content.
+    <Pressable type="button" aria-label={`Preview ${name}`} onClick={onOpen} className="rounded-2xl cursor-pointer">
       <img
         src={src}
         alt={name}
         className="h-44 w-auto max-w-[300px] rounded-2xl border border-border/70 bg-muted object-cover"
       />
-    </button>
+    </Pressable>
   )
 }
 
@@ -146,24 +149,28 @@ export function ChatMessageAttachments({ attachments, className }: ChatMessageAt
             const attachmentName = getAttachmentDisplayName(attachment)
             const attachmentType = getAttachmentTypeLabel(attachment)
             return (
-              <span
+              <Card
+                asChild
+                variant="soft"
+                size="sm"
                 key={`${attachment.path}-${index}`}
-                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 rounded-2xl border border-border/50 bg-muted/75 px-3 py-2.5 text-sm text-foreground"
-                title={attachmentName}
+                className="inline-flex min-w-[240px] max-w-[440px] items-center gap-3 text-base text-foreground"
               >
-                <span
-                  className={cn(
-                    'flex size-12 shrink-0 items-center justify-center rounded-xl',
-                    getAttachmentToneClass(attachmentType)
-                  )}
-                >
-                  <Icon className="size-6 shrink-0" />
+                <span title={attachmentName}>
+                  <span
+                    className={cn(
+                      'flex size-12 shrink-0 items-center justify-center rounded-xl',
+                      getAttachmentToneClass(attachmentType)
+                    )}
+                  >
+                    <Icon className="size-6 shrink-0" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                    <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
+                  </span>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-xs leading-tight text-muted-foreground">{attachmentType}</span>
-                </span>
-              </span>
+              </Card>
             )
           })}
         </div>

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ListTodo, Loader2 } from 'lucide-react'
+import { ListTodo } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
@@ -8,9 +8,12 @@ import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces
 import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { TaskRow } from '@/components/spaces/task-card'
+import { TextButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
 import { memberLabel } from '@/lib/spaces-direct'
 import { tasksBySpace, useMyTasks } from '@/lib/spaces-my-tasks'
 import { useTaskRefs } from '@/lib/spaces-tasks'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 /**
  * Your tasks across the server (2026-12-01, "pods, org charts and tasks";
@@ -43,7 +46,7 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
     return (
         <SpacesPage label="My tasks" title="My tasks" count={tasks.length}
             subtitle="The tasks you have, and the ones waiting for your review, in every space you are in.">
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
             {loaded && tasks.length === 0 && (
                 <SpacesEmpty icon={<ListTodo />} title="Nothing is waiting on you">
                     Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.
@@ -56,16 +59,16 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                             const name = spaceNames.get(group.spaceId) ?? 'A space'
                             return (
                                 <section key={group.spaceId} aria-label={name} className="mb-6">
-                                    <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-[13px] font-semibold">
-                                        <button type="button" className="hover:underline" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</button>
+                                    <SectionTitle size="sm" className="mx-1 mb-1.5 flex items-baseline gap-2">
+                                        <TextButton variant="inherit" onClick={() => onOpenSpaceTasks(group.spaceId)}>{directs.has(group.spaceId) ? name : `#${name}`}</TextButton>
                                         <span className="font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
-                                    </h2>
+                                    </SectionTitle>
                                     <ul className="rounded-xl border border-border bg-background">
                                         {group.tasks.map((task: spaces.Task) => (
                                             <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpenTask(task.spaceId, task.id)}
                                                 // Yours to check, not to do: the one kind of row here that is not assigned to you.
                                                 lead={task.status === 'in_review' && task.reviewer === org.memberId && task.assignee !== org.memberId
-                                                    ? <span className="shrink-0 whitespace-nowrap rounded bg-[var(--stream-you-wash)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--stream-you-ink)]">To review</span> : undefined} />
+                                                    ? <Badge variant="info" size="md">To review</Badge> : undefined} />
                                         ))}
                                     </ul>
                                 </section>

@@ -113,14 +113,14 @@ describe('the Replicas connector', () => {
     expect(r).toMatchObject({ status: 400, body: { message: expect.stringMatching(/Replicas did not accept this key/) } });
   });
 
-  it('declares what the composer offers: the model picker, Plan first, and no Stop', async () => {
+  it('declares what the composer offers: the model picker, Plan first, steering, and Stop', async () => {
     const caps = await until(async () => {
       const r = await org.as('dev-harsh').get(`/v1/agents/${claude.id}/capabilities`);
       return r.body.capabilities?.options?.length ? r.body.capabilities : undefined;
     }, 'capabilities');
     expect(caps).toEqual({
-      stop: false,
-      steer: false,
+      stop: true,
+      steer: true,
       options: [
         { type: 'select', key: 'model', label: 'Model', choices: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] },
         {
@@ -264,7 +264,7 @@ describe('the Replicas connector', () => {
     expect(fake.creates().at(-1)!.body).toMatchObject({ environment_id: 'env-api' });
   });
 
-  it('passes the model and effort picked in the composer, on the first request and a follow-up', async () => {
+  it('passes the model and effort picked in the composer, and a follow-up keeps the model its thread used (2026-12-05)', async () => {
     const { message, invocations } = await org.post(`${mention(claude)} refactor it`, {
       agentOptions: { [claude.id]: { environment: 'env-api', model: 'claude-sonnet-5-5', effort: 'max' } },
     });
@@ -272,8 +272,7 @@ describe('the Replicas connector', () => {
     expect(fake.creates().at(-1)!.body).toMatchObject({ model: 'claude-sonnet-5-5', thinking_level: 'max' });
     const next = await org.post(`${mention(claude)} now test it`, { threadRoot: message.id, agentOptions: { [claude.id]: { effort: 'low' } } });
     expect((await org.ended(next.invocations[0]!.id)).state).toBe('done');
-    expect(fake.sends().at(-1)!.body).toMatchObject({ thinking_level: 'low' });
-    expect(fake.sends().at(-1)!.body).not.toHaveProperty('model');
+    expect(fake.sends().at(-1)!.body).toMatchObject({ thinking_level: 'low', model: 'claude-sonnet-5-5' });
   });
 
   it('takes the environment and plan mode picked in the composer', async () => {
@@ -412,6 +411,171 @@ describe('the Replicas connector', () => {
   });
 });
 
+/** Wait until the agent's connector has declared steering. */
+async function steering(org: Org, agent: Member): Promise<void> {
+  await until(async () => (await org.as('dev-harsh').get(`/v1/agents/${agent.id}/capabilities`)).body.capabilities?.steer === true, 'steering to be declared');
+}
+
+/** A first mention whose turn stops mid-way in Replicas, still running, until `release`. */
+async function heldTurn(org: Org, agent: Member, text: string) {
+  let release!: () => void;
+  fake.nextTurn = claudeTurn('Done.', { gate: { at: 2, until: new Promise<void>((r) => (release = r)) } });
+  const { message, invocations } = await org.post(`${mention(agent)} ${text}`);
+  const workspace = await until(async () => [...fake.workspaces.values()].find((w) => w.name === `spaces-${message.id}`), 'the workspace');
+  await until(async () => fake.paused.has(workspace.id), 'the turn to be running');
+  return { root: message, turn: invocations[0]!, workspace, release };
+}
+
+describe('steering a running Replicas turn (2026-12-05)', () => {
+  let org: Org;
+  let claude: Member;
+
+  beforeAll(async () => {
+    org = await new Org(await freshStore()).start();
+    await org.space();
+    claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+  });
+  afterAll(async () => {
+    await org.harbor.close();
+  });
+
+  it('sends a follow-up into the running turn, where Replicas adds it, and both end with that turn', async () => {
+    const { root, turn, workspace, release } = await heldTurn(org, claude, 'refactor the client');
+    const turns = fake.turns;
+    const { message: said, invocations: [correction] } = await org.post(`${mention(claude)} keep the public API`, { threadRoot: root.id });
+    expect(correction).toMatchObject({ state: 'pending', steers: turn.id });
+    await until(async () => (await org.invocation(correction!.id))?.foldedAt, 'the correction to fold');
+
+    const send = fake.sends().at(-1)!;
+    expect(send.path).toBe(`/v1/replica/${workspace.id}/messages`);
+    expect(send.body).toMatchObject({ chat_id: workspace.chat.id });
+    expect(send.body).not.toHaveProperty('plan_mode');
+    const prompt = String(send.body!.message);
+    expect(prompt.startsWith(`${mention(claude)} keep the public API`)).toBe(true); // the person's words first, as written
+    expect(prompt).toContain('[@Harsh](#member:harsh) in the space "Payments"'); // who said it
+    expect(prompt.endsWith(`[Spaces request ${said.id}]`)).toBe(true);
+
+    release();
+    expect((await org.ended(turn.id)).state).toBe('done');
+    expect((await org.ended(correction!.id)).state).toBe('done');
+    expect(fake.turns).toBe(turns); // no turn of its own
+    expect(workspace.chat.history.some((e) => e.type === 'claude-user' && JSON.stringify(e.payload).includes('keep the public API'))).toBe(true);
+  });
+
+  it('asks Replicas to steer a message it only queued', async () => {
+    fake.autoSteer = false;
+    try {
+      const { root, turn, workspace, release } = await heldTurn(org, claude, 'rename the module');
+      const { invocations: [correction] } = await org.post(`${mention(claude)} and its tests`, { threadRoot: root.id });
+      await until(async () => (await org.invocation(correction!.id))?.foldedAt, 'the correction to fold');
+      expect(fake.received.some((r) => r.method === 'POST' && r.path.startsWith(`/v1/replica/${workspace.id}/chats/${workspace.chat.id}/queue/`) && r.path.endsWith('/steer'))).toBe(true);
+      release();
+      expect((await org.ended(turn.id)).state).toBe('done');
+      expect((await org.ended(correction!.id)).state).toBe('done');
+    } finally {
+      fake.autoSteer = true;
+    }
+  });
+
+  it('follows a correction as a turn of its own when Replicas had already finished the one it corrects', async () => {
+    const first = await org.post(`${mention(claude)} look at the logs`);
+    expect((await org.ended(first.invocations[0]!.id)).state).toBe('done');
+    fake.nextTurn = { events: [], hold: true }; // Harbor's turn runs on; nothing runs in Replicas
+    const { invocations: [turn] } = await org.post(`${mention(claude)} and the metrics`, { threadRoot: first.message.id });
+    await until(async () => (await org.invocation(turn!.id))?.activity === 'Working in Replicas', 'the turn to be followed');
+    const turns = fake.turns;
+    const { invocations: [correction] } = await org.post(`${mention(claude)} only the last hour`, { threadRoot: first.message.id });
+    expect(correction).toMatchObject({ steers: turn!.id });
+    const ended = await org.ended(correction!.id);
+    expect(ended.state).toBe('done');
+    expect(ended.foldedAt).toBeUndefined();
+    expect(fake.turns).toBe(turns + 1);
+    expect((await org.ended(turn!.id)).state).toBe('done');
+  });
+
+  it('declares steering and Stop only for the coding agents checked live', async () => {
+    const cursor = await org.agent('cursor', 'Cursor');
+    const caps = await until(async () => {
+      const r = await org.as('dev-harsh').get(`/v1/agents/${cursor.id}/capabilities`);
+      return r.body.capabilities?.options?.length ? r.body.capabilities : undefined;
+    }, 'capabilities');
+    expect(caps).toMatchObject({ steer: false, stop: false });
+  });
+});
+
+describe('stopping a running Replicas turn (2026-12-05)', () => {
+  let org: Org;
+  let claude: Member;
+
+  beforeAll(async () => {
+    org = await new Org(await freshStore()).start();
+    await org.space();
+    claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+  });
+  afterAll(async () => {
+    await org.harbor.close();
+  });
+
+  const interrupts = (workspace: { id: string; chat: { id: string } }) =>
+    fake.received.filter((r) => r.method === 'POST' && r.path === `/v1/replica/${workspace.id}/chats/${workspace.chat.id}/interrupt`);
+
+  it('interrupts the thread’s chat, and the turn ends cancelled', async () => {
+    const { turn, workspace, release } = await heldTurn(org, claude, 'rewrite the tests');
+    expect((await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`)).status).toBe(200);
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect(interrupts(workspace)).toHaveLength(1);
+    expect(workspace.chat.busy).toBe(false);
+    release();
+  });
+
+  it('reads Codex’s order too, where the interruption comes before the turn’s end', async () => {
+    fake.interruptedFirst = true;
+    try {
+      const { turn, workspace, release } = await heldTurn(org, claude, 'rename everything');
+      await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`);
+      expect((await org.ended(turn.id)).state).toBe('cancelled');
+      expect(interrupts(workspace)).toHaveLength(1);
+      release();
+    } finally {
+      fake.interruptedFirst = false;
+    }
+  });
+
+  it('takes the corrections folded into the turn with it', async () => {
+    const { root, turn, workspace, release } = await heldTurn(org, claude, 'migrate the schema');
+    const { invocations: [correction] } = await org.post(`${mention(claude)} skip the archive table`, { threadRoot: root.id });
+    await until(async () => (await org.invocation(correction!.id))?.foldedAt, 'the correction to fold');
+    await org.as('dev-harsh').post(`/v1/invocations/${turn.id}/cancel`);
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect((await org.ended(correction!.id)).state).toBe('cancelled');
+    expect(workspace.chat.queue).toEqual([]); // Replicas dropped it with the turn
+    release();
+  });
+
+  it('ends a turn waiting on which environment at once, with nothing to interrupt', async () => {
+    fake.environments = [
+      { id: 'env-global', name: 'Global', is_global: true },
+      { id: 'env-web', name: 'web-app' },
+      { id: 'env-api', name: 'api' },
+    ];
+    try {
+      const { invocations: [turn] } = await org.post(`${mention(claude)} bump the deps`);
+      await until(async () => (await org.invocation(turn!.id))?.state === 'waiting', 'the question');
+      const calls = fake.received.length;
+      await org.as('dev-harsh').post(`/v1/invocations/${turn!.id}/cancel`);
+      expect((await org.ended(turn!.id)).state).toBe('cancelled');
+      expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
+    } finally {
+      fake.environments = [
+        { id: 'env-global', name: 'Global', is_global: true },
+        { id: 'env-web', name: 'web-app' },
+      ];
+    }
+  });
+});
+
 describe('the Replicas connector starting up', () => {
   it('never sends again a turn it took on while it was still starting', async () => {
     const store = await freshStore();
@@ -471,6 +635,81 @@ describe('the Replicas connector after a restart', () => {
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
     expect(await org.thread(message.id)).toEqual([]);
     expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
+    await org.harbor.close();
+    await store.db.close();
+  });
+
+  it('leaves a folded correction to its turn, sending nothing again', async () => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+    const { root, turn, workspace, release } = await heldTurn(org, claude, 'refactor it');
+    const { invocations: [correction] } = await org.post(`${mention(claude)} keep the API`, { threadRoot: root.id });
+    await until(async () => (await org.invocation(correction!.id))?.foldedAt, 'the correction to fold');
+    await org.harbor.close(); // Harbor goes down mid-turn…
+
+    release(); // …and Replicas finishes the turn, correction and all
+    await until(async () => !workspace.chat.busy, 'the turn to end');
+    const calls = fake.received.length;
+    org = new Org(store);
+    org.spaceId = spaceId;
+    await org.start();
+    expect((await org.ended(turn.id)).state).toBe('done');
+    expect((await org.ended(correction!.id)).state).toBe('done');
+    expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
+    await org.harbor.close();
+    await store.db.close();
+  });
+
+  it('queues a correction that never reached Replicas, to run after its turn', async () => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+    const { root, turn, release } = await heldTurn(org, claude, 'refactor it');
+    fake.refuse = { status: 503, error: 'Service unavailable', paths: /\/messages$/ };
+    const { message: said, invocations: [correction] } = await org.post(`${mention(claude)} keep the API`, { threadRoot: root.id });
+    const carries = (r: { body?: Record<string, unknown> }) => String(r.body?.message ?? '').includes(`[Spaces request ${said.id}]`);
+    await until(async () => fake.sends().some(carries), 'a refused send');
+    await org.harbor.close(); // down while Replicas refuses it: the correction stays claimed
+    fake.refuse = undefined;
+
+    const refused = fake.sends().filter(carries).length;
+    org = new Org(store);
+    org.spaceId = spaceId;
+    await org.start();
+    await until(async () => (await org.invocation(correction!.id))?.state === 'queued', 'the correction to queue');
+    release();
+    expect((await org.ended(turn.id)).state).toBe('done');
+    const ended = await org.ended(correction!.id);
+    expect(ended).toMatchObject({ state: 'done' });
+    expect(ended.steers).toBeUndefined();
+    expect(fake.sends().filter(carries)).toHaveLength(refused + 1);
+    await org.harbor.close();
+    await store.db.close();
+  });
+
+  it('stops a turn someone asked to stop while Harbor was down', async () => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    await steering(org, claude);
+    const { turn, workspace, release } = await heldTurn(org, claude, 'long job');
+    await until(async () => workspace.streams.size > 0, 'the connector to follow');
+    await org.harbor.close();
+    // The stop was recorded; its frame never reached the connector.
+    await store.store.putInvocation({ ...(await store.store.getInvocation(turn.id))!, stopRequested: true });
+
+    org = new Org(store);
+    org.spaceId = spaceId;
+    await org.start();
+    expect((await org.ended(turn.id)).state).toBe('cancelled');
+    expect(fake.received.filter((r) => r.method === 'POST' && r.path === `/v1/replica/${workspace.id}/chats/${workspace.chat.id}/interrupt`)).toHaveLength(1);
+    release();
     await org.harbor.close();
     await store.db.close();
   });

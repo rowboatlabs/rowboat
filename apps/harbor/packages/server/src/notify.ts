@@ -108,6 +108,18 @@ export class Notifier {
     private readonly push?: PushSender,
   ) {}
 
+  private activeNow: (memberId: string) => boolean = () => false;
+
+  /**
+   * Who is at a Spaces app right now (HumanPresence). A member active on any
+   * connection gets no push (2026-12-07, Slack's rule: the phone hears only
+   * once you are inactive everywhere, 10 minutes after the last input or as
+   * soon as the screen locks). Frames still go; the app that is open shows them.
+   */
+  skipPushWhen(activeNow: (memberId: string) => boolean): void {
+    this.activeNow = activeNow;
+  }
+
   async onMessage(space: Space, message: Message): Promise<void> {
     try {
       const rows = await decideNotifications(this.store, space, message);
@@ -126,7 +138,8 @@ export class Notifier {
           at,
         });
       }
-      if (this.push) await this.push.send(space, message, rows);
+      const away = rows.filter((row) => !this.activeNow(row.memberId));
+      if (this.push && away.length > 0) await this.push.send(space, message, away);
     } catch (err) {
       console.error('[notify] onMessage failed:', err);
     }

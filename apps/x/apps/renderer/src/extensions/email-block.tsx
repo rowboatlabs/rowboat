@@ -4,6 +4,8 @@ import { X, ExternalLink, Copy, Check, MessageSquare, ChevronDown } from 'lucide
 import { blocks } from '@x/shared'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '@/contexts/theme-context'
+import { Button, IconButton } from '@/components/kit/button'
+import { Textarea } from '@/components/kit/textarea'
 
 // --- Helpers ---
 
@@ -43,15 +45,15 @@ function getInitial(from: string): string {
   return (name[0] || '?').toUpperCase()
 }
 
-const GMAIL_AVATAR_COLORS = [
-  '#1a73e8', '#e8453c', '#34a853', '#8430ce', '#f29900',
-  '#00796b', '#c62828', '#1565c0', '#6a1b9a', '#2e7d32',
-]
+// One of the theme's eight identity hues per sender, by the same hash as the
+// email view, so a sender looks alike in both; an unknown sender is neutral
+// (2026-12-07, consistent-ui theme).
+const UNKNOWN_SENDER_COLOR = 'var(--muted-foreground)'
 
 function avatarColor(from: string): string {
   let hash = 0
   for (let i = 0; i < from.length; i++) hash = (hash * 31 + from.charCodeAt(i)) >>> 0
-  return GMAIL_AVATAR_COLORS[hash % GMAIL_AVATAR_COLORS.length]
+  return `var(--identity-${(hash % 8) + 1})`
 }
 
 declare global {
@@ -118,7 +120,7 @@ function EmailExpandedBody({
     : null
 
   const initial = config.from ? getInitial(config.from) : '?'
-  const color = config.from ? avatarColor(config.from) : '#5f6368'
+  const color = config.from ? avatarColor(config.from) : UNKNOWN_SENDER_COLOR
   const hasDraft = !!config.draft_response
 
   return (
@@ -150,23 +152,25 @@ function EmailExpandedBody({
       {!hasDraft && (
         <div className="email-gmail-reply-row">
           {gmailUrl && (
-            <button
-              className="email-gmail-btn"
+            <Button
+              variant="outline"
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); window.open(gmailUrl, '_blank') }}
             >
               <ExternalLink size={13} />
               Open in Gmail
-            </button>
+            </Button>
           )}
-          <button
-            className="email-gmail-btn email-gmail-btn-primary email-gmail-reply-row-end"
+          <Button
+            size="sm"
+            className="ml-auto"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); draftWithAssistant() }}
           >
             <MessageSquare size={13} />
             Draft with Rowboat
-          </button>
+          </Button>
         </div>
       )}
 
@@ -176,10 +180,11 @@ function EmailExpandedBody({
             <span className="email-gmail-compose-to-label">Reply</span>
             {config.from && <span className="email-gmail-compose-to-addr">{config.from}</span>}
           </div>
-          <textarea
+          <Textarea
             key={resolvedTheme}
             ref={bodyRef}
-            className="email-gmail-compose-body"
+            variant="bare"
+            className="email-gmail-compose-body text-base"
             value={draftBody}
             onChange={(e) => setDraftBody(e.target.value)}
             onMouseDown={(e) => e.stopPropagation()}
@@ -188,31 +193,33 @@ function EmailExpandedBody({
             rows={3}
           />
           <div className="email-gmail-compose-footer">
-            <button
-              className="email-gmail-btn email-gmail-btn-primary"
+            <Button
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); draftWithAssistant() }}
             >
               <MessageSquare size={13} />
               {hasDraft ? 'Refine with Rowboat' : 'Draft with Rowboat'}
-            </button>
-            <button
-              className="email-gmail-btn"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); copyDraft() }}
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
               {copied ? 'Copied!' : 'Copy draft'}
-            </button>
+            </Button>
             {gmailUrl && (
-              <button
-                className="email-gmail-btn"
+              <Button
+                variant="outline"
+                size="sm"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); window.open(gmailUrl, '_blank') }}
               >
                 <ExternalLink size={13} />
                 Open in Gmail
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -249,7 +256,7 @@ function EmailsBlockView({ node, deleteNode }: {
   return (
     <NodeViewWrapper className="email-block-wrapper" data-type="emails-block">
       <div className="email-block-card email-inbox-card" onMouseDown={(e) => e.stopPropagation()}>
-        <button className="email-block-delete" onClick={deleteNode} aria-label="Remove block"><X size={14} /></button>
+        <IconButton label="Remove block" variant="destructive-ghost" size="sm" className="email-block-delete" onClick={deleteNode}><X size={14} /></IconButton>
 
         {config.title && (
           <div className="email-inbox-title">{config.title}</div>
@@ -260,7 +267,7 @@ function EmailsBlockView({ node, deleteNode }: {
             const isExpanded = expandedIndex === i
             const senderName = email.from ? extractName(email.from) : 'Unknown'
             const initial = email.from ? getInitial(email.from) : '?'
-            const color = email.from ? avatarColor(email.from) : '#5f6368'
+            const color = email.from ? avatarColor(email.from) : UNKNOWN_SENDER_COLOR
             const snippet = email.summary
               || (email.latest_email ? email.latest_email.slice(0, 100).replace(/\s+/g, ' ').trim() : '')
 
@@ -389,14 +396,14 @@ function EmailBlockView({ node, deleteNode, updateAttributes }: {
 
   const senderName = config.from ? extractName(config.from) : 'Unknown'
   const initial = config.from ? getInitial(config.from) : '?'
-  const color = config.from ? avatarColor(config.from) : '#5f6368'
+  const color = config.from ? avatarColor(config.from) : UNKNOWN_SENDER_COLOR
   const snippet = config.summary
     || (config.latest_email ? config.latest_email.slice(0, 120).replace(/\s+/g, ' ').trim() : '')
 
   return (
     <NodeViewWrapper className="email-block-wrapper" data-type="email-block">
-      <div className="email-block-card email-block-card-gmail" onMouseDown={(e) => e.stopPropagation()}>
-        <button className="email-block-delete" onClick={deleteNode} aria-label="Delete email block"><X size={14} /></button>
+      <div className="email-block-card" onMouseDown={(e) => e.stopPropagation()}>
+        <IconButton label="Delete email block" variant="destructive-ghost" size="sm" className="email-block-delete" onClick={deleteNode}><X size={14} /></IconButton>
 
         <div
           className={`email-gmail-row${expanded ? ' email-gmail-row-expanded' : ''}`}

@@ -7,15 +7,16 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { cn } from '@/lib/utils'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowLeft, ArrowUp, Bell, BellOff, Bot, FileText, Link as LinkIcon, Loader2, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { ArtifactsSummary } from '@/components/spaces/artifacts'
 import { AttachDocumentDialog } from '@/components/spaces/attach-document-dialog'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
@@ -27,11 +28,14 @@ import { TaskCard } from '@/components/spaces/task-card'
 import { ChartProposalCard } from '@/components/spaces/chart-proposal-card'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { MessageRow, NewDivider, TypingIndicator } from '@/components/spaces/message-row'
+import { AgentActivity } from '@/components/spaces/invocation-lines'
+import { useAgentsAtWork } from '@/hooks/use-message-invocations'
 import type { ChatMessage, SpacePresence } from '@/hooks/use-space-chat'
 import { buildPendingMessage, getThreadSnapshot, ingestTopic, putThreadSnapshot, removeTopicByRoot, updateStreamMessage, usePresenceSender } from '@/hooks/use-space-chat'
 import { useTopicAgentPermissionWait } from '@/hooks/use-topic-agent-permission'
 import { useSpaceAgentActivity } from '@/lib/spaces-agent-activity'
-import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { useSpaceLive, useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
+import { threadEventAction } from '@/lib/spaces-thread-events'
 import { subscribeComposeInsert } from '@/lib/spaces-compose'
 import {
     clearStagedThreadDraft, peekStagedReply, releaseStagedThreadDraft, stageThreadDraft, subscribeStagedThreadDraft, threadDraftKey, useStagedThreadDraft,
@@ -45,8 +49,8 @@ import { getStreamState, jumpToLatest } from '@/hooks/use-space-chat'
 import { AutoBanner } from '@/components/spaces/auto-banner'
 import { FindBanner } from '@/components/spaces/find-banner'
 // The Spaces toast queue has no renderer; sonner is what the person sees.
-import { toast as notify } from 'sonner'
-import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, withArchived } from '@/lib/spaces-conventions'
+import { toast as notify } from '@/components/kit/toast'
+import { applyReaction, artifactsForThread, isContinuation, mergeMessages, sessionArchiveLabel, threadLabelOf, threadTitleOf, withArchived } from '@/lib/spaces-conventions'
 import { sessionCommand } from '@/components/spaces/session-command'
 import { refreshMyThreads, sessionsOf, useMyThreads } from '@/lib/spaces-my-threads'
 import { consumeJump, jumpFailureMessage, resolveJumpOffset, scrollToMessage, subscribeJump, type JumpAnchor } from '@/lib/spaces-jump'
@@ -54,13 +58,14 @@ import { PollDialogHost } from '@/components/spaces/poll-dialog'
 import { applyPollVote, myPollVotes, postPoll } from '@/lib/spaces-poll'
 import { attributionLabel, formatFeedTime, resolveMentions, shortId } from '@/lib/spaces-presentation'
 import { formatScheduleTime, parseRemindArgs } from '@/lib/spaces-schedule'
-import { getThreadReadState, markThreadRead, noteThread, useReadStateVersion } from '@/lib/spaces-read-state'
+import { getThreadFollowState, getThreadReadState, markThreadRead, noteThread, noteThreadFollowState, useReadStateVersion, type ThreadFollowState } from '@/lib/spaces-read-state'
 import { toggleSaved, useSaved } from '@/lib/spaces-saved'
 import { maybeInvokeRowboat } from '@/lib/spaces-rowboat'
 import { openResponseChat } from '@/lib/spaces-response-chat'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
+import { Spinner } from '@/components/kit/page'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -74,7 +79,7 @@ const NEW_LINGER_MS = 5_000
 const NEW_FADE_MS = 800
 
 export function ThreadPane({
-    org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames, refreshTick,
+    org, space, rootMessageId, rootFromStream, topicFromStream, changeSets, entries, presence, memberNames,
     showBack, onBack, expanded = false, onToggleExpanded, onCloseColumn, onOpenFile, onOpenSession, onOpenThread, onOpenThreadIn, artifactsRailOpen, onToggleArtifactsRail, onFolding, visible = true, taskId,
 }: {
     org: OrgWithSpaces
@@ -88,7 +93,6 @@ export function ThreadPane({
     entries: spaces.SpacesAssetEntry[]
     presence: SpacePresence
     memberNames: Map<string, string>
-    refreshTick: number
     showBack: boolean
     onBack: () => void
     expanded?: boolean
@@ -305,7 +309,38 @@ export function ThreadPane({
             readOffset: res.readOffset,
             ...(res.root.lastReplyOffset !== undefined ? { lastReplyOffset: res.root.lastReplyOffset } : {}),
         })
+        // Follow and the bell (2026-12-07); an older org sends no state, and its `following` is the bell.
+        if (res.state) noteThreadFollowState(org.id, space.id, rootMessageId, res.state, res.readOffset)
     }
+    // Live (2026-12-08): only what touches this thread reaches the pane, where
+    // every durable event in the space used to refetch it. A reply is merged
+    // from the event (an agent streaming replies refetches nothing); anything
+    // else on the root or a loaded reply refetches; a resubscribe refetches,
+    // since frames published while the socket was dead may never arrive.
+    // Detached, a reply refetches too: it counts for the pill, not the window.
+    const [liveTick, setLiveTick] = useState(0)
+    useSpaceLive(org.id, space.id, (frame) => {
+        if (frame.kind === 'subscribed') { setLiveTick((t) => t + 1); return }
+        if (frame.kind !== 'event') return
+        const action = threadEventAction(frame.event, rootMessageId, root ? [root, ...messages] : messages)
+        if (action === 'reply' && frame.event.type === 'message' && !hasMoreAfterRef.current) {
+            const reply = frame.event.message
+            // The same merge as a refetch: our own pending row gives way to its echo.
+            setMessages((prev) => [
+                ...mergeMessages(prev.filter((m) => !m.pending && !m.failed), [reply]),
+                ...prev.filter((m) => (m.pending || m.failed) && !(m.author.memberId === reply.author.memberId && m.body === reply.body)),
+            ])
+            setRoot((current) => current && (current.lastReplyOffset ?? 0) < reply.offset ? {
+                ...current,
+                replyCount: (current.replyCount ?? 0) + 1,
+                lastReplyAt: reply.postedAt,
+                lastReplyOffset: reply.offset,
+                replyAuthors: (current.replyAuthors ?? []).includes(reply.author.memberId) ? current.replyAuthors : [...(current.replyAuthors ?? []), reply.author.memberId],
+            } : current)
+            return
+        }
+        if (action) setLiveTick((t) => t + 1)
+    })
     useEffect(() => {
         let cancelled = false
         // Detached: the newest page cannot merge into a window that floats
@@ -350,7 +385,7 @@ export function ThreadPane({
             cancelled = true
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [org.id, space.id, rootMessageId, refreshTick])
+    }, [org.id, space.id, rootMessageId, liveTick])
     // Write the settled thread back to the cache: the next open (and live
     // replies arriving while it is closed) paints from it, no round trip.
     // Never a detached window — the cache is the tail.
@@ -544,9 +579,12 @@ export function ThreadPane({
         const el = scrollRef.current
         if (el && parkedTopRef.current === null && !pendingJumpRef.current && !hasMoreAfterRef.current) el.scrollTop = el.scrollHeight
     }
-    const typingCount = presence.typing.get(rootMessageId)?.length ?? 0
+    // An agent at work has its row at the end of the thread; its own typing would say it twice (2026-12-07).
+    const agentsAtWork = useAgentsAtWork(rootMessageId)
+    const typingIds = (presence.typing.get(rootMessageId) ?? []).filter((id) => !agentsAtWork.includes(id))
+    const typingCount = typingIds.length
     // hasMoreAfter: re-attaching (the snap back to latest) pins the head page's bottom.
-    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, hasMoreAfter])
+    useLayoutEffect(pinBottom, [loaded, root?.id, messages.length, spinningAgents.length, permissionWait.length, typingCount, agentsAtWork.length, hasMoreAfter])
     useEffect(() => {
         const el = scrollRef.current
         const content = contentRef.current
@@ -616,25 +654,26 @@ export function ThreadPane({
 
     /** What @rowboat and sessions call this conversation. */
     const rootCard = useHuddleCard(root)
-    const threadLabel = topic?.title ?? threadLabelOf(root?.body ?? '')
+    const threadLabel = threadTitleOf(topic, root)
 
-    // Following (org-owned read state): only a followed thread badges you.
-    // The org follows you in when you reply, when someone replies to your
-    // root, or when you are mentioned; this is the manual override.
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat; YouTube's
+    // subscribe and bell): Follow is whether the thread is in your world at
+    // all (the stream, the rail), the bell whether every reply pings and
+    // badges you. One state, one write; unfollowing takes the bell with it,
+    // and the bell follows. The org puts the bell on when you reply, when
+    // someone replies to your root, or when you are mentioned.
     useReadStateVersion()
-    const following = getThreadReadState(org.id, space.id, rootMessageId)?.following ?? false
-    const toggleFollow = async () => {
-        const next = !following
+    const followState = getThreadFollowState(org.id, space.id, rootMessageId)
+    const following = followState === 'notify'
+    const setFollowState = async (next: ThreadFollowState) => {
+        const previous = followState
         const current = getThreadReadState(org.id, space.id, rootMessageId)
-        noteThread(org.id, space.id, rootMessageId, {
-            following: next,
-            readOffset: current?.readOffset ?? null,
-            ...(root?.lastReplyOffset !== undefined ? { lastReplyOffset: root.lastReplyOffset } : {}),
-        })
+        noteThreadFollowState(org.id, space.id, rootMessageId, next, current?.readOffset ?? null)
         try {
-            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, following: next })
-            noteThread(org.id, space.id, rootMessageId, { following: res.following, readOffset: res.readOffset })
+            const res = await invokeSpace('spaces:followThread', { orgId: org.id, spaceId: space.id, rootMessageId, state: next })
+            noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
+            noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
             toast(err instanceof Error ? err.message : 'Could not update following', 'error')
         }
     }
@@ -995,7 +1034,7 @@ export function ThreadPane({
         }
         // workingAgents.length: the session is born on first invoke — the
         // moment a chip appears is the moment the link becomes real.
-    }, [org.id, space.id, rootMessageId, refreshTick, workingAgents.length])
+    }, [org.id, space.id, rootMessageId, liveTick, workingAgents.length])
 
     // The stop square beside your working chip: cancel the run from here.
     // The chip clears when the cancelled turn releases its presence lease.
@@ -1077,28 +1116,38 @@ export function ThreadPane({
         prev = isTasks ? undefined : message
     }
 
-    const typingNames = (presence.typing.get(rootMessageId) ?? []).map((id) => memberNames.get(id) ?? id)
+    const typingNames = typingIds.map((id) => memberNames.get(id) ?? id)
     const parentName = root ? memberNames.get(root.author.memberId) ?? root.author.memberId : ''
     // Reply-to-activity-row provenance: the change-set this root answers.
     const anchorChange = root?.anchorChangeSetId ? changeSets.find((c) => c.id === root.anchorChangeSetId) ?? null : null
     const replyCountLabel = Math.max(visibleReplies.length, root?.replyCount ?? 0)
+    // The header's title and its kind (2026-12-07): a plain thread is named by its first line.
+    const paneTitle = topic ? topic.title : session ? session.title : root ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
+    const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
         <div className="spaces-thread-pane flex h-full min-h-0 flex-col bg-background">
             <div className="spaces-pane-header flex shrink-0 items-center gap-1.5 border-b border-border">
+                {/* The header names the thread (2026-12-07, "thread name should be the main
+                    title" in rowboat): on its own, a breadcrumb back to the space
+                    ("<- Messages" read as confusing), then the name, then what kind of
+                    thread it is as a pill. */}
                 {showBack && (
                     <>
-                        <Button variant="ghost" size="xs" className="gap-1 bg-primary/10 px-2 font-semibold text-primary hover:bg-primary/15 hover:text-primary" onClick={onBack} title="Back to Messages (Esc)" aria-label="Back to messages">
-                            <ArrowLeft className="size-3.5" /> Messages
+                        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}
+                            className="min-w-0 max-w-[12rem] shrink-0">
+                            {space.kind === 'direct' ? null : space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
+                            <span className="truncate">{space.kind === 'direct' ? 'Conversation' : space.name}</span>
                         </Button>
-                        <span className="h-4 w-px shrink-0 bg-border" />
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
                     </>
                 )}
-                <span className="pl-1 text-[15px] font-semibold">{topic ? 'Discussion' : session ? 'Session' : 'Thread'}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                <span className="flex min-w-0 shrink items-center gap-2 pl-1">
                     {editingTitle !== null ? (
-                        <input
+                        <Input
+                            variant="inline"
+                            size="sm"
                             autoFocus
                             value={editingTitle}
                             onChange={(e) => setEditingTitle(e.target.value)}
@@ -1108,30 +1157,33 @@ export function ThreadPane({
                             }}
                             onBlur={() => setEditingTitle(null)}
                             placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
-                            className="w-full min-w-0 rounded-md border border-foreground/30 bg-background px-1.5 py-0.5 text-xs text-foreground outline-none"
+                            className="w-72 min-w-0 text-base"
                         />
                     ) : (
-                        <>
-                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : taskId ? 'on this task' : 'from a message'}
-                            {groups.length > 0 ? ` · ${groups.length} ${groups.length === 1 ? 'file' : 'files'} changed` : ''}
-                        </>
+                        <span className="min-w-0 truncate text-base font-semibold text-foreground" title={paneTitle}>
+                            {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
+                        </span>
                     )}
+                    {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
+                    {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
                     // The org projects the link as an id even while the file is
                     // in Trash; the live listing says whether it can open.
                     const linked = entries.find((e) => e.id === topic.documentAssetId && e.state !== 'deleted')
                     return (
-                        <button
+                        <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
-                            title={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
-                            className="inline-flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-60 disabled:hover:bg-background"
+                            tooltip={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
+                            className="max-w-[12rem] shrink-0"
                         >
                             <FileText className="size-3 shrink-0" />
                             <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : 'linked file'}</span>
-                        </button>
+                        </Button>
                     )
                 })()}
                 <span className="flex-1" />
@@ -1139,31 +1191,47 @@ export function ThreadPane({
                     // Persistent, unlike the working chip: the conversation the
                     // agent had about this thread stays one click away after
                     // the run ends.
-                    <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" onClick={() => void openTopicSession()} title="Open the agent chat for this thread">
+                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} tooltip="Open the agent chat for this thread">
                         <Bot className="size-3.5" /> Chat
                     </Button>
                 )}
                 {root && (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        className={cn('gap-1 px-2', following ? 'text-foreground' : 'text-muted-foreground')}
-                        disabled={!member} onClick={() => void toggleFollow()}
-                        title={following ? 'Following — new replies here badge you. Click to stop.' : 'Follow — new replies here will badge you.'}
-                    >
-                        {following ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />} {following ? 'Following' : 'Follow'}
-                    </Button>
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="xs"
+                            disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
+                            aria-pressed={followState !== 'unfollowed'}
+                            tooltip={followState === 'unfollowed'
+                                ? 'Follow: show this thread in your messages and sidebar again'
+                                : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
+                        >
+                            {/* The button's gap spaces icon and word; no text space beside it (2026-12-07, "alignments are off" in rowboat). */}
+                            {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
+                            <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
+                        </Button>
+                        <IconButton
+                            size="sm"
+                            disabled={!member} onClick={() => void setFollowState(following ? 'followed' : 'notify')}
+                            aria-pressed={following} label={following ? 'Notifications on' : 'Notifications off'}
+                            tooltip={following
+                                ? 'Notifications on: every reply here notifies you. Click to turn off'
+                                : 'Notify me of every reply here'}
+                        >
+                            {following ? <BellRing /> : <BellOff />}
+                        </IconButton>
+                    </>
                 )}
                 {session && !root?.archived && (
-                    <Button variant="ghost" size="xs" className="gap-1 px-2 text-muted-foreground" disabled={!writable} onClick={() => void archiveThread(true)}
-                        title="End this session — it leaves your Sessions until a new reply reopens it">
+                    <Button variant="ghost" size="xs" disabled={!writable} onClick={() => void archiveThread(true)}
+                        tooltip="End this session — it leaves your Sessions until a new reply reopens it">
                         <CircleCheck className="size-3.5" /> End session
                     </Button>
                 )}
-                {(topic ? topic.archived : root?.archived) && <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] text-muted-foreground">{session ? 'ended' : 'archived'}</span>}
+                {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label="Thread options" className="size-8 shrink-0 text-muted-foreground"><MoreHorizontal className="size-4" /></Button>
+                        <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
@@ -1226,26 +1294,25 @@ export function ThreadPane({
                     </DropdownMenuContent>
                 </DropdownMenu>
                 {onToggleExpanded && (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 shrink-0 text-muted-foreground"
+                    <IconButton
+                        size="lg"
+                        className="shrink-0"
                         onClick={onToggleExpanded}
-                        aria-label={expanded ? 'Show alongside Messages' : 'Expand thread'}
-                        title={expanded ? 'Show alongside Messages' : 'Expand thread'}
+                        label={expanded ? 'Show alongside Messages' : 'Expand thread'}
+                        tooltip={expanded ? 'Show alongside Messages' : 'Expand thread'}
                     >
-                        {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-                    </Button>
+                        {expanded ? <Minimize2 /> : <Maximize2 />}
+                    </IconButton>
                 )}
                 {!showBack && !taskId && (
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onBack} aria-label="Close thread">
-                        <X className="size-4" />
-                    </Button>
+                    <IconButton onClick={onBack} label="Close thread">
+                        <X />
+                    </IconButton>
                 )}
                 {onCloseColumn && (
-                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" onClick={onCloseColumn} title="Close the chat — the file takes the width" aria-label="Close chat">
-                        <X className="size-4" />
-                    </Button>
+                    <IconButton onClick={onCloseColumn} tooltip="Close the chat — the file takes the width" label="Close chat">
+                        <X />
+                    </IconButton>
                 )}
             </div>
 
@@ -1284,39 +1351,42 @@ export function ThreadPane({
                 }}
             >
                 <div ref={contentRef}>
-                {!loaded && !root && <div className="px-2 py-2 text-sm text-muted-foreground">Loading…</div>}
+                {!loaded && !root && <div className="px-2 py-2 text-base text-muted-foreground">Loading…</div>}
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (
-                    <button
+                    <RowButton
                         type="button"
                         onClick={() => onOpenFile(anchorChange.assetId)}
-                        className="mb-2 flex w-full items-start gap-2.5 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left hover:border-foreground/20"
+                        className="mb-2 flex items-start gap-2.5 px-3 py-2"
                     >
                         <Anchor className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1 text-xs">
-                            <div className="text-[12.5px]">
+                        <div className="min-w-0 flex-1 text-sm">
+                            <div className="text-sm">
                                 <span className="font-semibold">{attributionLabel(anchorChange.attribution, memberNames)}</span>
-                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-[11.5px]">{anchorChange.assetPath}</code>
+                                <span className="text-muted-foreground"> · 1 change · </span><code className="text-sm">{anchorChange.assetPath}</code>
                                 <span className="text-muted-foreground"> · {formatFeedTime(anchorChange.committedAt)} · v{anchorChange.resultVersion}</span>
                             </div>
                             {anchorChange.reason && <div className="mt-0.5 text-muted-foreground">“{anchorChange.reason}”</div>}
-                            <div className="mt-1 text-[11px] text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
+                            <div className="mt-1 text-xs text-muted-foreground">anchored to {shortId(anchorChange.id)} · open file</div>
                         </div>
-                    </button>
+                    </RowButton>
                 )}
                 {root && !(taskId && root.task?.id === taskId) && (
                     <div className="spaces-thread-root flex items-start gap-3">
                         <MemberProfilePopover id={root.author.memberId}>
-                            <button type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
+                            {/* Exception (kit/button): an avatar; the face is the content. */}
+                            <Pressable type="button" aria-label={`${parentName}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
                                 <MemberAvatar id={root.author.memberId} name={parentName} size="xl" />
-                            </button>
+                            </Pressable>
                         </MemberProfilePopover>
                         <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1.5 text-xs">
-                                <MemberProfilePopover id={root.author.memberId}>
-                                    <button type="button" className="cursor-pointer text-[15px] font-bold hover:underline">{parentName}</button>
-                                </MemberProfilePopover>
+                            <div className="flex items-baseline gap-1.5 text-sm">
+                                <span className="text-base font-bold">
+                                    <MemberProfilePopover id={root.author.memberId}>
+                                        <TextButton type="button" variant="inherit" className="cursor-pointer">{parentName}</TextButton>
+                                    </MemberProfilePopover>
+                                </span>
                                 <AgentMark id={root.author.memberId} />
                                 {root.author.actingMode !== 'direct' && (
                                     <span className="text-muted-foreground">via {root.author.agentName ?? 'agent'}</span>
@@ -1355,19 +1425,20 @@ export function ThreadPane({
                 />
 
                 <div className="mx-5 flex items-center gap-2 pb-2 pt-4">
-                    <span className="text-[11px] font-medium text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                         {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
                     </span>
                     <span className="h-px flex-1 bg-border" />
                     {hasMore && (
-                        <button
+                        <Button
                             type="button"
-                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            variant="ghost"
+                            size="xs"
                             disabled={loadingOlder}
                             onClick={() => void loadOlderReplies()}
                         >
-                            {loadingOlder ? <Loader2 className="size-3 animate-spin" /> : null} show earlier replies
-                        </button>
+                            {loadingOlder ? <Spinner size="xs" /> : null} show earlier replies
+                        </Button>
                     )}
                 </div>
                 {rows}
@@ -1375,19 +1446,22 @@ export function ThreadPane({
                 {/* Your agent is stopped, not working — it wants an answer. */}
                 {permissionWait.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
-                        <button
+                        <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
+                            pill
                             onClick={() => void openTopicSession()}
-                            title="Open the agent session to review the request"
-                            className="flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                            tooltip="Open the agent session to review the request"
                         >
-                            <ShieldAlert className="size-3" />
+                            <ShieldAlert className="text-warning" />
                             Your Rowboat needs permission — {permissionWait[0]}
                             {permissionWait.length > 1 ? ` +${permissionWait.length - 1} more` : ''} · Review
-                        </button>
+                        </Button>
                     </div>
                 )}
                 {/* Typing-indicator position: below the last message, where eyes rest. */}
+                <AgentActivity threadRootId={rootMessageId} />
                 {spinningAgents.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
                         {spinningAgents.map((memberId) => {
@@ -1395,21 +1469,23 @@ export function ThreadPane({
                             const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <button className="flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground" title="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
-                                        <Loader2 className="size-3 animate-spin" />{label}
+                                    <Button variant="outline" size="xs" pill tooltip="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                        <Spinner size="xs" />{label}
                                         <span className="font-medium text-[var(--stream-link)]">Open chat</span>
-                                    </button>
-                                    <button
-                                        className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
-                                        title="Stop your Rowboat"
+                                    </Button>
+                                    <Button
+                                        variant="destructive-ghost"
+                                        size="xs"
+                                        pill
+                                        tooltip="Stop your Rowboat"
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
                                     >
-                                        {stopping ? <Loader2 className="size-2.5 animate-spin" /> : <Square className="size-2.5 fill-current" />} Stop
-                                    </button>
+                                        {stopping ? <Spinner size="xs" /> : <Square className="size-2.5 fill-current" />} Stop
+                                    </Button>
                                 </span>
                             ) : (
-                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-xs text-muted-foreground"><Bot className="size-3" />{label}</span>
+                                <span key={memberId} className="flex items-center gap-1.5 rounded-full border border-border/60 px-2 py-0.5 text-sm text-muted-foreground"><Bot className="size-3" />{label}</span>
                             )
                         })}
                     </div>
@@ -1418,27 +1494,33 @@ export function ThreadPane({
                 </div>
             </div>
             {hasNewLine && newCount > 0 && !newJumped && (
-                <button
+                <Button
                     type="button"
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={jumpToNew}
-                    className="absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-top-2 items-center gap-1.5 rounded-full border border-orange-500/40 bg-background/95 px-3 py-1 text-xs font-medium text-orange-600 shadow-md hover:bg-accent"
+                    className="absolute top-2 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-2"
                 >
-                    <ArrowUp className="size-3" />
+                    <ArrowUp className="size-3 text-warning" />
                     {newCount} new — jump to unread
-                </button>
+                </Button>
             )}
             {hasMoreAfter && (
                 // Detached: the newest replies are not in the window at all —
                 // the pill fetches them, with what arrived since when known.
-                <button
+                <Button
                     type="button"
+                    variant="overlay"
+                    size="sm"
+                    pill
                     onClick={() => void snapToLatest()}
                     disabled={snapping}
-                    className="absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 items-center gap-1.5 rounded-full border-none bg-[var(--rowboat-raised)] px-3 py-1 text-xs font-medium shadow-[var(--rowboat-shadow-soft)] hover:bg-accent disabled:opacity-60"
+                    className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
                     {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
                     <ArrowDown className="size-3" />
-                </button>
+                </Button>
             )}
             </div>
 
@@ -1475,10 +1557,11 @@ export function ThreadPane({
                     dismissTitle="Looks right: keep it here as a draft"
                 />
             )}
-            {writable && followUp && !draftMentions && (
-                <FollowUpLine agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
-            )}
             {writable ? <Composer
+                above={followUp && !draftMentions
+                    ? <FollowUpLine agentId={followUp.id} agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
+                    : undefined}
+                threadRootId={rootMessageId}
                 placeholder="Reply…"
                 busy={false}
                 onSend={post}

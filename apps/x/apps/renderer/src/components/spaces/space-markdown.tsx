@@ -1,21 +1,24 @@
 import { onServer } from '@x/shared/dist/spaces.js'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { FileConflictNotice, useSpaceFileSave, type SavedSpaceFile } from './file-conflict'
-import { createContext, memo, useContext, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, memo, useContext, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import type { spaces } from '@x/shared'
 import { BlobPreview } from '@/components/spaces/blob-preview'
 import { getViewerType } from '@/lib/file-types'
 import { Streamdown } from '@/components/streamdown'
-import { Eye, FileDown, FilePlus2, FileText, Loader2, MessageSquare, X } from 'lucide-react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Eye, FileDown, FilePlus2, FileText, MessageSquare, X } from 'lucide-react'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { ImageLightbox as SharedImageLightbox } from '@/components/image-lightbox'
+import { Button, IconButton, Pressable, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
+import { ImageLightbox as SharedImageLightbox } from '@/components/kit/image-lightbox'
 import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
 import { userMessageRemarkPlugins } from '@/lib/markdown-render'
 import { toast } from '@/lib/toast'
 import { MemberProfilePopover } from '@/components/spaces/atoms'
+import { SpacePre } from '@/components/spaces/space-mermaid'
 import { SpaceNavContext, SpaceRefsContext, SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav } from '@/components/spaces/space-nav'
 export { SpaceRefsProvider, useSpaceNav, useSpaceRefs, type SpaceNav }
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
@@ -42,6 +45,7 @@ import {
     type SpaceRefs,
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
+import { Spinner } from '@/components/kit/page'
 
 // The one markdown renderer for space bodies (messages, thread parents).
 // Three responsibilities layered over Streamdown, all space-specific:
@@ -147,15 +151,15 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     }
     return (
         <>
-            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-xs font-medium text-foreground/90">
-                <button type="button" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} title="Preview file" className="inline-flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 hover:bg-accent">
+            <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground/90">
+                <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{children}</span>
-                </button>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} title="Save to space files" aria-label="Save to space files" className="shrink-0 p-2 hover:bg-accent"><FilePlus2 className="size-3.5" /></button>
-                <button type="button" disabled={saving} onClick={() => void save()} title="Download" aria-label="Download" className="shrink-0 p-2 hover:bg-accent">
-                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : <FileDown className="size-3.5" />}
-                </button>
+                </Button>
+                <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
+                <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip="Download" label="Download">
+                    {saving ? <Spinner size="sm" /> : <FileDown className="size-3.5" />}
+                </IconButton>
             </span>
             {writable && saveOpen && <SaveToSpaceDialog src={href} suggestedName={suggestedName} onClose={() => setSaveOpen(false)} />}
         </>
@@ -197,7 +201,7 @@ function BlobVideo({ src, name }: { src: string; name: string }) {
                     preload="metadata"
                     aria-label={name}
                     onError={() => setFailed(true)}
-                    className="max-h-[360px] w-full rounded-lg bg-black"
+                    className="dark max-h-[360px] w-full rounded-lg bg-background"
                 />
             )}
             <BlobLinkCard href={src}>{name}</BlobLinkCard>
@@ -238,6 +242,10 @@ function MessageImageGallery({ children }: { children: ReactNode }) {
     )
 }
 
+// The lightbox is dark whatever the theme (2026-12-07, "consistent-ui" in
+// rowboat), so its actions take the dark palette's ink.
+const LIGHTBOX_ACTION = 'dark text-foreground/80 hover:text-foreground hover:underline'
+
 /** Source-specific actions always follow the currently selected image. */
 function SpaceImageActions({ src }: { src: string }) {
     const { writable } = useSpaceAccess()
@@ -265,15 +273,15 @@ function SpaceImageActions({ src }: { src: string }) {
     }
     return (
         <>
-            <button type="button" disabled={saving} onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
+            <TextButton type="button" variant="inherit" disabled={saving} onClick={() => void save()}>
                 {saving ? 'Saving…' : 'Download'}
-            </button>
+            </TextButton>
             {parsed ? (
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="text-white/80 hover:text-white hover:underline">Save to space files</button>
+                <TextButton type="button" variant="inherit" disabled={!writable} onClick={() => setSaveOpen(true)}>Save to space files</TextButton>
             ) : (
-                <a href={src} target="_blank" rel="noreferrer" className="text-white/80 hover:text-white hover:underline">Open original</a>
+                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
             )}
-            {error && <p role="alert" className="absolute right-0 top-full mt-2 w-72 rounded-md bg-background p-3 text-xs text-destructive shadow-lg">{error}</p>}
+            {error && <Card asChild variant="floating" size="sm" className="absolute right-0 top-full mt-2 w-72 text-sm text-destructive"><p role="alert">{error}</p></Card>}
             {writable && saveOpen && <SaveToSpaceDialog src={src} onClose={() => setSaveOpen(false)} />}
         </>
     )
@@ -291,22 +299,45 @@ function ImageLightbox({ src, alt, open, onOpenChange, children }: {
 }
 
 /** An uploaded image in a message: inline preview, click to view, download from the viewer. */
-// Chat images render as uniform tiles: one consistent height, side by
-// side on a line (wrapping), very wide shots cropped to a max tile width —
-// the lightbox has the full image. Small images keep their natural size
-// (tiles never upscale).
-const TILE_H = 240
-const TILE_MAX_W = 360
+// Chat images render as tiles that show the whole image, scaled down to fit
+// a TILE_MAX_W × TILE_H box with their aspect ratio kept — the way Slack
+// previews them. Small images keep their natural size (tiles never upscale).
+// 2026-12-07: wide screenshots used to be forced into a 360×240 box and
+// object-cover cut their sides off (the sidebar of a full-window screenshot
+// vanished). The box is now Slack's, 360 tall by 480 wide, so a
+// screenshot stays legible.
+const TILE_H = 360
+const TILE_MAX_W = 480
 
 /** The tile look: soft corners, hairline border, a whisper of elevation that lifts on hover. */
 const TILE_CLASS =
     'mb-1 mr-1.5 inline-block cursor-zoom-in rounded-xl border border-border bg-muted object-cover align-top shadow-sm transition-shadow hover:shadow-md'
 
+/** Without known dimensions the image sizes itself on load, inside the same box. */
+const TILE_FIT_CLASS = 'max-h-[360px] max-w-[min(480px,100%)]'
+
+// 2026-12-07: two or more images in a message sit on one row of shorter
+// tiles that share a height, as Slack lays them out, instead of a column of
+// full-size ones. The row is justified (#1526 follow-up): when the tiles at
+// ROW_TILE_H are wider than the column, they all shrink together, so the row
+// never wraps. Widths follow each image, so nothing is cropped.
+const ROW_TILE_H = 200
+const ROW_GAP = 6
+/** An image whose link carries no dimensions holds this share of the row. */
+const ROW_FALLBACK_RATIO = 4 / 3
+
+/** True inside a paragraph that is only two or more images (see ImageRowParagraph). */
+const ImageRowContext = createContext(false)
+
 /** Tile geometry from known dimensions: exact box, reserved before load. */
-function tileStyle(dims: { width: number; height: number } | null): CSSProperties | undefined {
+function tileStyle(dims: { width: number; height: number } | null, inRow = false): CSSProperties | undefined {
+    // In a row the tile fills its flex share; the row sets the height.
+    if (inRow) return { width: '100%', height: 'auto', margin: 0, ...(dims ? { aspectRatio: `${dims.width} / ${dims.height}` } : {}) }
     if (!dims) return undefined
-    if (dims.height <= TILE_H && dims.width <= TILE_MAX_W) return { width: dims.width, height: dims.height }
-    return { width: Math.round(Math.min(TILE_MAX_W, (TILE_H * dims.width) / dims.height)), height: TILE_H }
+    const scale = Math.min(1, TILE_H / dims.height, TILE_MAX_W / dims.width)
+    // Width + aspect-ratio (not a fixed height) so a narrow column (the web
+    // app on a phone) shrinks the tile through max-width without cropping it.
+    return { width: Math.round(dims.width * scale), maxWidth: '100%', height: 'auto', aspectRatio: `${dims.width} / ${dims.height}` }
 }
 
 /**
@@ -350,10 +381,10 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
             <DialogContent className="sm:max-w-md">
                 <DialogTitle>Save to space files</DialogTitle>
-                <div className="text-sm text-muted-foreground">
+                <div className="text-base text-muted-foreground">
                     Save this attachment in Files for everyone in the space. It will still be available in this message.
                 </div>
-                <input
+                <Input
                     autoFocus
                     value={path}
                     onChange={(e) => { setPath(e.target.value); setError(null) }}
@@ -363,14 +394,15 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                     aria-label="File name"
                     disabled={saving}
                     placeholder="File name"
-                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs outline-none focus:border-foreground/30"
+                    size="md"
+                    className="font-mono"
                 />
-                {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
                     <Button size="sm" disabled={saving} onClick={() => void save()}>
-                        {saving ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null} Save
+                        {saving ? <Spinner size="sm" className="mr-1" /> : null} Save
                     </Button>
                 </div>}
             </DialogContent>
@@ -393,10 +425,11 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
     const parsed = parseBlobAppUrl(src)
     // BlobInfo dimensions ride the link as display-only ?w=&h= — reserve the
     // tile's exact final box (shimmering until the bytes arrive), so a
-    // loading image never shifts the stream. Without them the tile height
-    // still holds; only the width settles on load.
+    // loading image never shifts the stream. Without them the tile sizes
+    // itself when the bytes arrive.
+    const inRow = useContext(ImageRowContext)
     const dims = imageDimsFromUrl(src)
-    const style = tileStyle(dims)
+    const style = tileStyle(dims, inRow)
     const save = async () => {
         if (saving || !parsed) return
         setSaving(true)
@@ -423,7 +456,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
     }
     return (
         <>
-            <span className="relative inline-block align-top">
+            <span className={cn('relative align-top', inRow ? 'block' : 'inline-block')}>
             <ContextMenu>
                 <ContextMenuTrigger asChild>
                     <img
@@ -443,7 +476,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                         onContextMenu={(e) => e.stopPropagation()}
                         onLoad={() => setLoaded(true)}
                         style={style}
-                        className={cn(TILE_CLASS, !style && 'h-60 max-w-[360px]', dims && !loaded && 'animate-pulse')}
+                        className={cn(TILE_CLASS, !style && TILE_FIT_CLASS, dims && !loaded && 'animate-pulse')}
                     />
                 </ContextMenuTrigger>
                 <ContextMenuContent>
@@ -462,7 +495,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-            {writable && parsed && <button type="button" title="Save to space files" aria-label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3 rounded-md border border-border bg-background p-1.5 text-foreground shadow-sm hover:bg-accent"><FilePlus2 className="size-3.5" /></button>}
+            {writable && parsed && <IconButton type="button" variant="overlay" tooltip="Save to space files" label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
             </span>
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <SpaceImageActions src={src} />
@@ -494,6 +527,7 @@ function plainLabel(children: ReactNode): string | null {
  * images; a URL that never loads falls back to the plain link it came from.
  */
 function ExternalImage({ src, alt }: { src: string; alt: string }) {
+    const inRow = useContext(ImageRowContext)
     const imageRef = useRef<HTMLImageElement>(null)
     const openGallery = useContext(MessageImageGalleryContext)
     const preview = () => {
@@ -535,13 +569,14 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 loading="lazy"
                 onClick={preview}
                 onError={() => setFailed(true)}
-                className={cn(TILE_CLASS, 'h-60 max-w-[360px]')}
+                style={tileStyle(null, inRow)}
+                className={cn(TILE_CLASS, !inRow && TILE_FIT_CLASS)}
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
-                <button type="button" onClick={() => void save()} className="text-white/80 hover:text-white hover:underline">
+                <TextButton type="button" variant="inherit" onClick={() => void save()}>
                     {saving ? 'Saving…' : 'Download'}
-                </button>
-                <a href={src} target="_blank" rel="noreferrer" className="text-white/80 hover:text-white hover:underline">
+                </TextButton>
+                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>
                     Open original
                 </a>
             </ImageLightbox>
@@ -599,9 +634,9 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
                         {/* min-w-0 throughout: these are grid children, which
                             size to their content by default and would push a
                             long hostname straight through the card's edge. */}
-                        <div className="min-w-0 text-sm text-muted-foreground">
+                        <div className="min-w-0 text-base text-muted-foreground">
                             This link opens in your browser:
-                            <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-xs text-foreground">{href}</div>
+                            <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-sm text-foreground">{href}</div>
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                             {/* The one control the message gets to size, so it
@@ -611,7 +646,7 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
                                 variant="outline"
                                 size="sm"
                                 className="mr-auto min-w-0 max-w-full"
-                                title={domain}
+                                tooltip={domain}
                                 aria-label={`Trust ${domain}`}
                                 onClick={() => { trustDomain(domain); setConfirming(false); open() }}
                             >
@@ -633,6 +668,42 @@ function ExternalLink({ href, children }: { href: string; children?: ReactNode }
 
 type StreamdownComponents = NonNullable<ComponentProps<typeof Streamdown>['components']>
 
+type HastChild = { type: string; tagName?: string; value?: string; properties?: { src?: unknown } }
+
+/**
+ * A paragraph that is only images renders as one row of tiles. The composer
+ * writes each attachment on its own line, and remarkBreaks (needed for typed
+ * line breaks) turns those newlines into <br>, which stacked the tiles in a
+ * column (2026-12-07). Here the breaks are dropped. Two or more images become
+ * a justified row: each tile's flex-grow is its aspect ratio, so every tile
+ * gets the same height, and the row's max-width caps that height at
+ * ROW_TILE_H (or the shortest image's own height — tiles never upscale).
+ */
+function ImageRowParagraph({ node, children, ...props }: ComponentProps<'p'> & { node?: { children?: HastChild[] } }) {
+    const kids = node?.children ?? []
+    const images = kids.filter((c) => c.type === 'element' && c.tagName === 'img').length
+    const imageOnly = images > 0 && kids.every((c) =>
+        (c.type === 'element' && (c.tagName === 'img' || c.tagName === 'br')) || (c.type === 'text' && !c.value?.trim()))
+    if (!imageOnly) return <p {...props}>{children}</p>
+    const tiles = Children.toArray(children).filter((c) => isValidElement(c) && c.type !== 'br')
+    if (images < 2) return <p {...props}>{tiles}</p>
+    const dims = kids
+        .filter((c) => c.type === 'element' && c.tagName === 'img')
+        .map((c) => imageDimsFromUrl(typeof c.properties?.src === 'string' ? c.properties.src : ''))
+    const ratios = dims.map((d) => (d ? d.width / d.height : ROW_FALLBACK_RATIO))
+    const height = Math.min(ROW_TILE_H, ...dims.map((d) => d?.height ?? ROW_TILE_H))
+    const maxWidth = Math.round(ratios.reduce((sum, r) => sum + r * height, 0) + ROW_GAP * (ratios.length - 1))
+    return (
+        <ImageRowContext.Provider value>
+            <p {...props} data-image-row className={cn(props.className, 'flex items-start')} style={{ ...props.style, gap: ROW_GAP, maxWidth }}>
+                {tiles.map((tile, i) => (
+                    <span key={i} className="block min-w-0" style={{ flex: `${ratios[i] ?? ROW_FALLBACK_RATIO} 1 0%` }}>{tile}</span>
+                ))}
+            </p>
+        </ImageRowContext.Provider>
+    )
+}
+
 const spaceComponents: StreamdownComponents = {
     img: ({ src, alt }) => {
         const url = typeof src === 'string' ? src : ''
@@ -643,10 +714,12 @@ const spaceComponents: StreamdownComponents = {
         return <ExternalImage src={url} alt={alt ?? ''} />
     },
     a: SpaceAnchor,
+    pre: SpacePre,
+    p: ImageRowParagraph,
 }
 
 /** The blue chip — a person who is not you, or a space; one class so the two read as the same kind of thing. */
-const CHIP_CLASS = 'rounded-[4px] px-[3px] py-px font-medium bg-[var(--stream-mention-wash)] text-[var(--stream-link)]'
+const CHIP_CLASS = 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-mention-wash)] text-[var(--stream-link)]'
 
 /**
  * A mention chip, keyed on the ID the token carries — the name is the roster's
@@ -659,16 +732,17 @@ function MentionChip({ memberId, broadcast, fallback }: { memberId?: string; bro
     const { selfId } = useSpaceProfiles()
     const label = broadcast ? `@${broadcast}` : `@${(memberId !== undefined ? names.get(memberId) : undefined) ?? fallback.replace(/^@/, '')}`
     const addressesMe = broadcast === 'here' || (!!selfId && memberId === selfId)
-    const chip = addressesMe ? 'rounded-[4px] px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
+    const chip = addressesMe ? 'rounded-xs px-[3px] py-px font-medium bg-[var(--stream-you-wash)] text-[var(--stream-you-ink)]' : CHIP_CLASS
     // @here and @rowboat address the room and your agent — no profile to open.
     if (broadcast || memberId === undefined || !names.has(memberId)) {
         return <strong className={chip}>{label}</strong>
     }
     return (
         <MemberProfilePopover id={memberId}>
-            <button type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+            {/* Exception (kit/button): a mention token, its tint (you or someone else) is the content and matches the plain token. */}
+            <Pressable type="button" className={cn(chip, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
                 {label}
-            </button>
+            </Pressable>
         </MemberProfilePopover>
     )
 }
@@ -696,9 +770,10 @@ function SpaceChip({ spaceId, orgAddress, fallback }: { spaceId: string; orgAddr
     const label = `#${org.directLabels[space.id] ?? space.name}`
     if (!nav?.onOpenSpace) return <strong className={CHIP_CLASS}>{label}</strong>
     return (
-        <button type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        // Exception (kit/button): a #space token, drawn as the mention chip it sits among.
+        <Pressable type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {label}
-        </button>
+        </Pressable>
     )
 }
 
@@ -719,9 +794,10 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
     const name = `@${names.get(memberId) ?? hint}`
     if (!nav?.onOpenDirect) return <strong className={CHIP_CLASS}>{name}</strong>
     return (
-        <button type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        // Exception (kit/button): a person link, drawn as the mention chip it sits among.
+        <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {name}
-        </button>
+        </Pressable>
     )
 }
 
@@ -741,15 +817,16 @@ function MessageLinkChip({ orgAddress, spaceId, messageId, children }: { orgAddr
         )
     }
     return (
-        <button
+        <TextButton
             type="button"
+            variant="stream"
             onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            title="Go to message"
-            className="inline-flex max-w-full items-baseline gap-1 align-baseline text-primary underline underline-offset-2 hover:opacity-80"
+            tooltip="Go to message"
+            className="inline-flex max-w-full items-baseline gap-1 align-baseline"
         >
             <MessageSquare className="size-3 shrink-0 self-center" />
             <span className="truncate">{text}</span>
-        </button>
+        </TextButton>
     )
 }
 
@@ -811,14 +888,15 @@ function FileCard({ name, path, muted, title, onOpen }: { name: string; path?: s
         <>
             <FileText className="size-5 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-col text-left">
-                <span className={cn('truncate text-sm font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}>{name}</span>
-                <span className="truncate text-xs text-muted-foreground">{muted ? title : detail}</span>
+                <span className={cn('truncate text-base font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}>{name}</span>
+                <span className="truncate text-sm text-muted-foreground">{muted ? title : detail}</span>
             </span>
         </>
     )
-    const frame = 'my-1 flex w-fit min-w-[300px] max-w-md items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-2.5 no-underline dark:border-white/10 dark:bg-white/[0.04]'
+    const frame = 'my-1 flex w-fit min-w-[300px] max-w-md items-center gap-3 rounded-xl border border-border bg-fill-soft px-3 py-2.5 no-underline'
     return onOpen ? (
-        <button type="button" onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent dark:hover:bg-white/[0.08]')}>{body}</button>
+        // Exception (kit/button): a file card, drawn the same whether or not it opens.
+        <Pressable onClick={onOpen} title={title} className={cn(frame, 'transition-colors hover:bg-accent')}>{body}</Pressable>
     ) : (
         <span title={title} className={frame}>{body}</span>
     )
@@ -860,9 +938,9 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <button type="button" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} title="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline text-primary underline underline-offset-2 hover:opacity-80">
+            <TextButton type="button" variant="stream" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
-            </button>
+            </TextButton>
         )
     }
     if (isBlobAppUrl(url)) {
@@ -902,15 +980,17 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
         const title = target.kind === 'open' ? target.title : 'Open in its space'
         if (asCard) return <FileCard name={bare ? fileName : plainLabel(children) ?? fileName} path={filePath} title={title} onOpen={open} />
         return (
-            <button
+            <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={open}
-                title={target.kind === 'open' ? target.title : 'Open in its space'}
-                className={cn(FILE_CHIP_CLASS, 'text-foreground hover:bg-accent')}
+                tooltip={target.kind === 'open' ? target.title : 'Open in its space'}
+                className="max-w-full align-middle"
             >
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
                 <span className="truncate">{fileLabel()}</span>
-            </button>
+            </Button>
         )
     }
     return <ExternalLink href={url}>{children}</ExternalLink>
@@ -964,11 +1044,11 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
     }
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
-                <button type="button" disabled={!writable} onClick={() => setSaveOpen(true)} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FilePlus2 className="size-3" /> Save to space files</button>
-                <button type="button" disabled={downloading} onClick={() => void download()} className="flex shrink-0 items-center gap-1 hover:text-foreground"><FileDown className="size-3" /> Download</button>
-                <button type="button" aria-label="Close attachment preview" onClick={onDismiss} className="rounded p-1 hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+                <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
+                <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
+                <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}

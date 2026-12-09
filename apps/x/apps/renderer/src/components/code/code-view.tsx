@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, Plus } from 'lucide-react'
 import { codeWorkspaceKey, type CodeSession, type CodeSessionStatus } from '@x/shared/src/code-sessions.js'
 import type { CodingAgent } from '@x/shared/src/code-mode.js'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { toast } from '@/components/kit/toast'
+import { Button } from '@/components/kit/button'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,7 +13,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/kit/alert-dialog'
 import { useCodeSessions, projectLabel, type ProjectRow } from './use-code-sessions'
 import { SessionRail } from './session-rail'
 import { useCodeSessionReader } from './session-read-state'
@@ -235,8 +235,8 @@ export function CodeView({
       {!selectedSession && (
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 text-center">
           <FolderOpen className="size-10 text-muted-foreground/40" />
-          <div className="text-sm font-medium">Your projects</div>
-          <p className="max-w-sm px-6 text-xs text-muted-foreground">
+          <div className="text-base font-medium">Your projects</div>
+          <p className="max-w-sm px-6 text-sm text-muted-foreground">
             Open a folder and start a conversation. Enable Harness to work with Claude Code or Codex.
           </p>
           {projects.length === 0 ? (
@@ -247,7 +247,7 @@ export function CodeView({
               New thread in {projectLabel(projects[0])}
             </Button>
           ) : (
-            <p className="text-xs text-muted-foreground">Pick a session on the left, or start one from a project's + button.</p>
+            <p className="text-sm text-muted-foreground">Pick a session on the left, or start one from a project's + button.</p>
           )}
         </div>
       )}

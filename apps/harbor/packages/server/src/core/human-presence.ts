@@ -21,6 +21,10 @@ export class HumanPresence {
     return member.kind === 'human' && !member.removedAt && !member.deactivatedAt && !member.availability?.manualAway
       && [...(this.sessions.get(member.id)?.values() ?? [])].some(at => Date.now() - at < this.idleMs);
   }
+  /** Any connection with input inside the idle window, whatever the member's displayed status: push asks this (2026-12-07). */
+  active(id: string): boolean {
+    return [...(this.sessions.get(id)?.values() ?? [])].some(at => Date.now() - at < this.idleMs);
+  }
   async activity(id: string, session: object, active: boolean): Promise<void> {
     const sessions = this.sessions.get(id) ?? new Map<object, number>();
     sessions.set(session, active ? Date.now() : 0);

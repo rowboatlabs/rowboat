@@ -1,19 +1,11 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  EyeIcon,
-  FileSpreadsheetIcon,
-  Loader2Icon,
-  PinIcon,
-  PinOffIcon,
-  SearchIcon,
-  XIcon,
-} from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FileSpreadsheetIcon, PinIcon, PinOffIcon, SearchIcon, XIcon } from 'lucide-react'
+import { SearchField } from '@/components/kit/search-field'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Spinner } from '@/components/kit/page'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -327,18 +319,19 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileSpreadsheetIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot open {fileName}</p>
-        <p className="max-w-md text-xs">{error}</p>
-        <button
+        <p className="text-base font-medium text-foreground">Cannot open {fileName}</p>
+        <p className="max-w-md text-sm">{error}</p>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system app
-        </button>
+        </Button>
       </div>
     )
   }
@@ -346,8 +339,8 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
   if (!data) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2Icon className="size-6 animate-spin" />
-        <p className="text-sm">Loading spreadsheet…</p>
+        <Spinner size="xl" />
+        <p className="text-base">Loading spreadsheet…</p>
       </div>
     )
   }
@@ -372,12 +365,14 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     const selected = selection && row >= selR0 && row <= selR1 && col >= selC0 && col <= selC1
     const isCurrent = currentMatch && currentMatch.row === row && currentMatch.col === col
     const isMatch = !isCurrent && matchSet?.has(`${row}:${col}`)
+    // Find hits wear the theme's landing highlight, the current one at full
+    // strength (2026-12-07, consistent-ui theme).
     const bg = isCurrent
-      ? 'bg-amber-300/70 dark:bg-amber-600/50'
+      ? 'bg-flash'
       : isMatch
-        ? 'bg-amber-100 dark:bg-amber-900/40'
+        ? 'bg-flash/50'
         : selected
-          ? 'bg-primary/10'
+          ? 'bg-selected'
           : ''
     const ring = selected && selection && selection.focus.row === row && selection.focus.col === col
       ? 'outline outline-1 -outline-offset-1 outline-primary'
@@ -391,7 +386,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
   const renderGridRow = (absRow: number, rowValues: Array<string | number | boolean | null>, rowDisplay: Array<string | null> | undefined, pinned: boolean) => (
     <tr key={pinned ? 'pinned' : absRow}>
       <td
-        className={`sticky left-0 border-b border-r border-border bg-muted px-2 py-1 text-right text-xs text-muted-foreground ${pinned ? 'top-7 z-30' : 'z-10'}`}
+        className={`sticky left-0 border-b border-r border-border bg-muted px-2 py-1 text-right text-sm text-muted-foreground ${pinned ? 'top-7 z-30' : 'z-10'}`}
       >
         {(absRow + 1).toLocaleString()}
       </td>
@@ -419,134 +414,141 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
     <div className="flex h-full w-full flex-col bg-background">
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
         <FileSpreadsheetIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate text-sm font-medium text-foreground">{fileName}</span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+        <span className="truncate text-base font-medium text-foreground">{fileName}</span>
+        <Badge variant="outline" pill>
           <EyeIcon className="size-3" />
           View only
-        </span>
+        </Badge>
         <div className="flex-1" />
         {findOpen ? (
-          <div className="flex animate-in items-center gap-1 rounded-md border border-transparent bg-[var(--rowboat-wash)] px-1.5 py-0.5 focus-within:border-border fade-in slide-in-from-right-2 duration-200">
-            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              ref={findInputRef}
-              autoFocus
-              value={findQuery}
-              onChange={(e) => setFindQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  gotoFindIndex(e.shiftKey ? findIndex - 1 : findIndex + 1)
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setFindOpen(false)
-                  setFindResult(null)
-                }
-              }}
-              placeholder="Find in sheet…"
-              className="w-36 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-            />
-            <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-              {findResult && findQuery.trim()
-                ? findResult.matches.length === 0
-                  ? '0'
-                  : `${findIndex + 1}/${findResult.matches.length}${findResult.total > findResult.matches.length ? '+' : ''}`
-                : ''}
-            </span>
-            <button
-              type="button"
-              disabled={!findResult || findResult.matches.length === 0}
-              onClick={() => gotoFindIndex(findIndex - 1)}
-              className="rounded p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
-            >
-              <ChevronUpIcon className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={!findResult || findResult.matches.length === 0}
-              onClick={() => gotoFindIndex(findIndex + 1)}
-              className="rounded p-0.5 transition-colors hover:bg-accent disabled:opacity-40"
-            >
-              <ChevronDownIcon className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+          <SearchField
+            size="sm"
+            className="w-64 animate-in fade-in slide-in-from-right-2 duration-200"
+            ref={findInputRef}
+            autoFocus
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                gotoFindIndex(e.shiftKey ? findIndex - 1 : findIndex + 1)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
                 setFindOpen(false)
                 setFindResult(null)
-              }}
-              className="rounded p-0.5 transition-colors hover:bg-accent"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
+              }
+            }}
+            placeholder="Find in sheet…"
+            trailing={<>
+              <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
+                {findResult && findQuery.trim()
+                  ? findResult.matches.length === 0
+                    ? '0'
+                    : `${findIndex + 1}/${findResult.matches.length}${findResult.total > findResult.matches.length ? '+' : ''}`
+                  : ''}
+              </span>
+              <IconButton
+                type="button"
+                label="Previous match"
+                size="xs"
+                disabled={!findResult || findResult.matches.length === 0}
+                onClick={() => gotoFindIndex(findIndex - 1)}
+              >
+                <ChevronUpIcon className="size-3.5" />
+              </IconButton>
+              <IconButton
+                type="button"
+                label="Next match"
+                size="xs"
+                disabled={!findResult || findResult.matches.length === 0}
+                onClick={() => gotoFindIndex(findIndex + 1)}
+              >
+                <ChevronDownIcon className="size-3.5" />
+              </IconButton>
+              <IconButton
+                type="button"
+                label="Close find"
+                size="xs"
+                onClick={() => {
+                  setFindOpen(false)
+                  setFindResult(null)
+                }}
+              >
+                <XIcon className="size-3.5" />
+              </IconButton>
+            </>}
+          />
         ) : (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setFindOpen(true)}
-            title="Find in sheet (Ctrl+F)"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            tooltip="Find in sheet (Ctrl+F)"
           >
-            <SearchIcon className="size-3.5" />
+            <SearchIcon />
             Find
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={pinHeader}
           onClick={() => setPinHeader((v) => !v)}
-          title={pinHeader ? 'Unpin first row' : 'Pin first row as header'}
-          className={`inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-accent ${
-            pinHeader ? 'bg-accent text-foreground' : 'bg-background text-muted-foreground'
-          }`}
+          tooltip={pinHeader ? 'Unpin first row' : 'Pin first row as header'}
         >
-          {pinHeader ? <PinIcon className="size-3.5" /> : <PinOffIcon className="size-3.5" />}
+          {pinHeader ? <PinIcon /> : <PinOffIcon />}
           Header
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system app
-        </button>
+        </Button>
       </div>
 
       {selection && (
-        <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-xs fade-in slide-in-from-top-1 duration-200">
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{selectionLabel}</span>
+        <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-sm fade-in slide-in-from-top-1 duration-200">
+          <span className="shrink-0 rounded-xs bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{selectionLabel}</span>
           <span className="max-h-20 min-w-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words py-0.5 text-foreground">
             {focusDisplay}
           </span>
-          <button
+          <IconButton
             type="button"
             onClick={() => void copySelection()}
-            title="Copy selection (Ctrl+C)"
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            label="Copy selection (Ctrl+C)"
+            tooltip="Copy selection (Ctrl+C)"
+            size="sm"
+            className="shrink-0"
           >
             {copied
-              ? <CheckIcon className="size-3.5 animate-in text-[var(--rowboat-success)] zoom-in-50 duration-200" />
-              : <CopyIcon className="size-3.5" />}
-          </button>
+              ? <CheckIcon className="size-3.5 animate-in text-success zoom-in-50 duration-200" />
+              : <CopyIcon />}
+          </IconButton>
         </div>
       )}
 
       <div className="relative min-h-0 flex-1 overflow-auto">
         {data.totalRows === 0 ? (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center text-base text-muted-foreground">
             This sheet is empty
           </div>
         ) : (
-          <table className="border-collapse text-sm">
+          <table className="border-collapse text-base">
             <thead>
               <tr>
-                <th className="sticky left-0 top-0 z-40 h-7 min-w-12 border-b border-r border-border bg-muted px-2 py-1 text-right text-xs font-normal text-muted-foreground" />
+                <th className="sticky left-0 top-0 z-40 h-7 min-w-12 border-b border-r border-border bg-muted px-2 py-1 text-right text-sm font-normal text-muted-foreground" />
                 {Array.from({ length: shownColumns }, (_, c) => (
                   <th
                     key={c}
-                    className="sticky top-0 z-30 h-7 min-w-24 border-b border-r border-border bg-muted px-2 py-1 text-center text-xs font-medium text-muted-foreground"
+                    className="sticky top-0 z-30 h-7 min-w-24 border-b border-r border-border bg-muted px-2 py-1 text-center text-sm font-medium text-muted-foreground"
                   >
                     {columnLetter(c)}
                   </th>
@@ -564,7 +566,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         )}
         {loading && (
           <div className="pointer-events-none absolute inset-0 flex animate-in items-center justify-center bg-background/40 fade-in duration-150">
-            <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+            <Spinner size="lg" className="text-muted-foreground" />
           </div>
         )}
       </div>
@@ -574,9 +576,12 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           {data.sheets.map((sheet) => {
             const isActive = sheet.name === data.activeSheet
             return (
-              <button
+              <Button
                 key={sheet.name}
                 type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={isActive}
                 onClick={() => {
                   if (!isActive) {
                     setActiveSheet(sheet.name)
@@ -584,20 +589,15 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                     setSelection(null)
                   }
                 }}
-                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-                }`}
               >
                 {sheet.name}
-              </button>
+              </Button>
             )
           })}
         </div>
       )}
 
-      <div className="flex items-center gap-2 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 border-t border-border px-4 py-1.5 text-sm text-muted-foreground">
         <span>
           {data.totalRows === 0
             ? 'No rows'
@@ -612,7 +612,8 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
         {data.totalRows > 0 && (
           <div className="flex items-center gap-1">
             <label htmlFor="spreadsheet-goto-row">Go to row</label>
-            <input
+            <Input
+              size="xs"
               id="spreadsheet-goto-row"
               value={gotoValue}
               onChange={(e) => setGotoValue(e.target.value.replace(/[^\d]/g, ''))}
@@ -625,47 +626,51 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
                 setGotoValue('')
               }}
               placeholder="#"
-              className="w-14 rounded border border-transparent bg-[var(--rowboat-wash)] px-1.5 py-0.5 text-xs text-foreground outline-none transition-colors focus:border-border"
+              className="w-14"
             />
           </div>
         )}
         {totalPages > 1 && (
           <div className="flex items-center gap-1">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               disabled={page === 0}
               onClick={() => setPage(0)}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               First
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               disabled={page === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Prev
-            </button>
+            </Button>
             <span className="px-1">
               Page {(page + 1).toLocaleString()} of {totalPages.toLocaleString()}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               disabled={page >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Next
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               disabled={page >= totalPages - 1}
               onClick={() => setPage(totalPages - 1)}
-              className="rounded px-1.5 py-0.5 transition-colors hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Last
-            </button>
+            </Button>
           </div>
         )}
       </div>

@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Headphones, Loader2, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useThreadsPreference } from '@/hooks/use-threads-view-memory'
-import { FilterTabs, SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
+import { Segmented } from '@/components/kit/segmented'
+import { TextButton } from '@/components/kit/button'
 import { ParticipantFilter, SpaceFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads, useMyThreads } from '@/lib/spaces-my-threads'
-import { threadLabelOf } from '@/lib/spaces-conventions'
+import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { Spinner } from '@/components/kit/page'
 
 /**
  * Your threads across the server (2026-11-05, "coding session: threads" in
@@ -82,7 +85,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     const ofKind = all.filter((t) => matches(t, kind, org.memberId))
     const rows = ofKind.filter((t) =>
         (chosenSpaces.length === 0 || chosenSpaces.includes(t.spaceId)) &&
-        (people.length === 0 || participantsOf(t.root).some((id) => people.includes(id))))
+        (people.length === 0 || people.every((id) => participantsOf(t.root).includes(id))))
     const archivedCount = (ended ?? []).filter((t) => matches(t, kind, org.memberId)).length
     // A DM's listing carries Harbor's placeholder name ("Direct message"), so
     // it is named for the other person, as the sidebar does (2026-11-06,
@@ -98,7 +101,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         rootMessageId: t.root.id,
         root: t.root,
         ...(t.topic ? { topic: t.topic } : {}),
-        title: resolveMentions(t.topic?.title ?? t.root.session?.title ?? threadLabelOf(t.root.body), memberNames, spaceNames),
+        title: resolveMentions(threadTitleOf(t.topic, t.root), memberNames, spaceNames),
         activityAt: t.lastActivityAt,
         people: participantsOf(t.root),
         badge: { unread: t.unreadReplies, forYou: t.unreadMentions },
@@ -126,15 +129,15 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
         <SpacesPage label="Your threads" title="Threads" count={rows.length}
             subtitle="Threads you started or follow, in every space. Start a session with /session and a title in any message box."
             toolbar={<>
-                <FilterTabs label="Show threads" value={kind} options={KINDS} onChange={setKind} />
-                <FilterTabs label="Show" value={state} onChange={setState}
+                <Segmented label="Show threads" value={kind} options={KINDS} onChange={setKind} />
+                <Segmented label="Show" value={state} onChange={setState}
                     options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
                 <ParticipantFilter chosen={people} options={participantOptions} nameOf={nameOf} onChange={(ids) => setSavedPeople(ids.length ? ids.join(',') : null)} />
                 <SpaceFilter chosen={chosenSpaces} options={spaceOptions} nameOf={(id) => spaceLabel.get(id) ?? spaceNames.get(id) ?? 'Unknown space'}
                     isDirect={(id) => directIds.has(id)}
                     onChange={(ids) => setSavedSpaces(ids.length ? ids.join(',') : null)} />
             </>}>
-            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</p>}
+            {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
             <ThreadList items={items} nameOf={nameOf} writable pendingKey={pending}
                 actions={{
                     onOpen: (item) => onOpenThread(item.spaceId, item.rootMessageId),
@@ -151,7 +154,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                 ? <SpacesEmpty icon={<Archive />} title="Nothing archived">Threads you archive and sessions you end stay readable here. A new reply brings one back.</SpacesEmpty>
                 : people.length || chosenSpaces.length
                     ? <SpacesEmpty icon={<Users />} title="No threads match">
-                        Try fewer people or spaces. <button type="button" className="underline" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</button>
+                        Try fewer people or spaces. <TextButton type="button" variant="stream" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
                     </SpacesEmpty>
                 : kind === 'huddles'
                     ? <SpacesEmpty icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</SpacesEmpty>

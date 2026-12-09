@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, Loader2, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
+import { Calendar, ChevronDown, ChevronRight, Clock, ExternalLink, FileText, MapPin, Mic, Sparkles, Square, UserPlus, UserRound, UsersRound, Video, X } from 'lucide-react'
 import { Streamdown } from '@/components/streamdown'
 
-import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/kit/badge'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { ButtonGroup } from '@/components/kit/button-group'
+import { Card } from '@/components/kit/card'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from '@/components/meeting-context-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { formatRelativeTime } from '@/lib/relative-time'
 import * as analytics from '@/lib/analytics'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
+import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
 const CALENDAR_DIR = 'calendar_sync'
@@ -413,18 +417,18 @@ function PrepNoteRow({ title, subtitle, path, onOpenNote }: {
   onOpenNote: (path: string) => void
 }) {
   return (
-    <button
+    <RowButton
       type="button"
       onClick={() => onOpenNote(path)}
       title={`Open ${title}`}
-      className="flex w-full items-center gap-3 border-b px-5 py-1.5 text-left transition-colors last:border-b-0 hover:bg-muted/50"
+      className="flex items-center gap-3 px-5 py-1.5"
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[12.5px] font-semibold text-foreground">{title}</span>
-        {subtitle ? <span className="truncate text-[11px] text-muted-foreground">{subtitle}</span> : null}
+        <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+        {subtitle ? <span className="truncate text-xs text-muted-foreground">{subtitle}</span> : null}
       </span>
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-    </button>
+    </RowButton>
   )
 }
 
@@ -441,29 +445,30 @@ function PrepUnmatchedSection({ attendees, meetingSummary }: { attendees: PrepAt
 
   return (
     <div className="border-t bg-muted/20">
-      <button
+      <RowButton
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-muted/40"
+        className="flex items-center gap-3 px-5 py-2.5"
       >
         {open ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
-        <span className="text-xs font-medium text-muted-foreground">
+        <span className="text-sm font-medium text-muted-foreground">
           {attendees.length} {attendees.length === 1 ? 'other' : 'others'} — no notes yet
         </span>
-      </button>
+      </RowButton>
       {open ? (
         <div className="flex flex-col gap-1 px-5 pb-3 pl-12">
           {attendees.map((att, idx) => (
             <div key={`${att.email ?? att.label}-${idx}`} className="flex items-center justify-between gap-3 py-1">
-              <span className="min-w-0 truncate text-sm text-foreground">{att.label}</span>
-              <button
+              <span className="min-w-0 truncate text-base text-foreground">{att.label}</span>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => requestCreateNote(att, meetingSummary)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <UserPlus className="size-3.5" />
+                <UserPlus />
                 Create note
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -527,23 +532,24 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
   return (
     <div className="bg-muted/10">
       {prep.prepNote && prep.prepNote.brief ? (
-        <div className="border-b px-5 pb-3 pt-3">
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-[12.5px] [&_li]:text-[12.5px]">
+        <div className="border-b px-5 pb-3 pt-3 text-sm">
+          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
             {prep.prepNote.brief}
           </Streamdown>
-          <button
+          <TextButton
             type="button"
+            variant="muted"
             onClick={() => onOpenNote(prep.prepNote!.path)}
-            className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="mt-2 inline-flex items-center gap-1.5"
           >
             <FileText className="size-3.5" />
             Open full prep
-          </button>
+          </TextButton>
         </div>
       ) : null}
       <div className="flex items-center gap-1.5 px-5 pb-1 pt-2.5">
         <UsersRound className="size-3.5 text-muted-foreground" />
-        <span className="text-[13px] text-muted-foreground">People</span>
+        <span className="text-sm text-muted-foreground">People</span>
       </div>
       {matched.map((att, idx) => (
         <PrepAttendeeNote key={att.note!.path + idx} attendee={att} onOpenNote={onOpenNote} />
@@ -552,7 +558,7 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
       {prep.organizations.length > 0 ? (
         <>
           <div className="px-5 pb-1 pt-2.5">
-            <span className="text-[13px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {prep.organizations.length === 1 ? 'Company' : 'Companies'}
             </span>
           </div>
@@ -716,36 +722,38 @@ function UpcomingEvents({ onOpenNote, captureDisabled }: { onOpenNote: (path: st
     <section className="border-b border-border/60 pb-6 pt-5">
       <div className="w-full">
         <div className="mb-3 flex items-baseline justify-between">
-          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+          <SectionTitle as="h3" size="sm" className="flex items-center gap-2">
             <Calendar className="size-4 text-muted-foreground" />
             Coming up
-          </h3>
+          </SectionTitle>
           {loading && events.length === 0 ? null : (
-            <span className="text-[13px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {totalVisible} {totalVisible === 1 ? 'event' : 'events'}
             </span>
           )}
         </div>
 
         {calendarConnected === false && events.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <Calendar className="size-7 text-muted-foreground opacity-50" />
-            <p className="text-sm text-muted-foreground">Connect your calendar to see upcoming meetings here.</p>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              <Calendar className="size-4" />
-              Connect your calendar
-            </button>
-          </div>
+          <EmptyState
+            icon={<Calendar />}
+            title="Connect your calendar to see upcoming meetings here"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Calendar />
+                Connect your calendar
+              </Button>
+            }
+          />
         ) : loading && events.length === 0 ? (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            <Spinner size="md" className="text-muted-foreground" />
           </div>
         ) : error ? (
-          <div className="py-4 text-sm text-muted-foreground">{error}</div>
+          <div className="py-4 text-base text-muted-foreground">{error}</div>
         ) : (
           <div className="flex flex-col gap-3">
             {visibleDays.map((day) => (
@@ -776,23 +784,23 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="flex items-center justify-between gap-3 border-b bg-muted px-5 py-3.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-[22px] font-bold leading-none text-foreground">{dayNum}</span>
-          <span className="truncate text-[13px] text-muted-foreground">
+          <span className="text-2xl font-bold leading-none text-foreground">{dayNum}</span>
+          <span className="truncate text-sm text-muted-foreground">
             {month} · {weekday}
           </span>
           {isToday ? (
-            <span className="shrink-0 rounded-md bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">
+            <Badge variant="solid">
               Today
-            </span>
+            </Badge>
           ) : null}
         </div>
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <span className="shrink-0 text-sm text-muted-foreground">
           {count} {count === 1 ? 'event' : 'events'}
         </span>
       </div>
 
       {count === 0 ? (
-        <div className="px-5 py-4 text-sm text-muted-foreground">
+        <div className="px-5 py-4 text-base text-muted-foreground">
           {isToday ? 'No events today' : 'No events'}
         </div>
       ) : (
@@ -813,9 +821,9 @@ function UpcomingDayCard({ day, isToday, prepEventId, onOpenNote, captureDisable
 
 function NowBadge() {
   return (
-    <span className="shrink-0 rounded bg-[var(--rowboat-success)] px-1.5 py-px text-[10px] font-bold leading-[1.5] text-white">
+    <Badge variant="live">
       Now
-    </span>
+    </Badge>
   )
 }
 
@@ -851,18 +859,18 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
               isNow ? 'bg-muted' : 'hover:bg-muted/50',
             )}
           >
-            <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground" style={{ width: 118 }}>
+            <span className="shrink-0 text-sm tabular-nums text-muted-foreground" style={{ width: 118 }}>
               {formatEventTimeRangeCompact(event)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-2">
-                <span className="truncate text-sm font-semibold text-foreground">
+                <span className="truncate text-base font-semibold text-foreground">
                   {event.summary}
                 </span>
                 {isNow ? <NowBadge /> : null}
               </span>
               {subtitle ? (
-                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
                   {platform ? <Video className="size-3.5 shrink-0" /> : <MapPin className="size-3.5 shrink-0" />}
                   <span className="truncate">{subtitle}</span>
                 </span>
@@ -870,21 +878,19 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {prepEligible ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={(e) => { e.stopPropagation(); setPrepOpen((v) => !v) }}
                   onMouseDown={(e) => e.stopPropagation()}
                   aria-expanded={prepOpen}
-                  title={prepOpen ? 'Hide prep' : 'Show meeting prep'}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
-                    prepOpen ? 'bg-accent text-foreground' : 'bg-background text-foreground hover:bg-accent',
-                  )}
+                  tooltip={prepOpen ? 'Hide prep' : 'Show meeting prep'}
                 >
-                  <Sparkles className="size-3.5" />
+                  <Sparkles />
                   Prep
                   <ChevronDown className={cn('size-3 transition-transform', prepOpen && 'rotate-180')} />
-                </button>
+                </Button>
               ) : null}
               {event.conferenceLink ? (
                 <SplitJoinButton
@@ -892,15 +898,16 @@ function UpcomingEventItem({ event, isLast, isPrepTarget, onOpenNote, captureDis
                   onNotesOnly={() => triggerMeetingCapture(event, false)}
                 />
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={(e) => { e.stopPropagation(); triggerMeetingCapture(event, false) }}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                 >
-                  <Mic className="size-3.5" />
+                  <Mic />
                   Take notes
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -927,50 +934,38 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
       align="start"
       side="bottom"
       sideOffset={6}
-      className="w-[min(380px,calc(100vw-32px))] rounded-lg p-0 shadow-xl"
-      style={{
-        backgroundColor: 'var(--muted, #f4f4f5)',
-        borderColor: 'var(--border, #e4e4e7)',
-        color: 'var(--popover-foreground, #09090b)',
-      }}
+      className="w-[min(380px,calc(100vw-32px))] rounded-lg bg-muted p-0 text-popover-foreground shadow-xl"
     >
-      <div className="flex items-center justify-end gap-1 border-b px-3 py-2" style={{ borderColor: 'var(--border, #e4e4e7)' }}>
+      <div className="flex items-center justify-end gap-1 border-b border-border px-3 py-2">
         {event.htmlLink ? (
-          <button
+          <IconButton
             type="button"
+            size="lg"
             onClick={() => window.open(event.htmlLink!, '_blank')}
-            className="inline-flex size-8 items-center justify-center rounded-md transition-colors"
-            style={{ color: 'var(--muted-foreground, #71717a)' }}
-            aria-label="Open in Google Calendar"
-            title="Open in Google Calendar"
-            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--background, #ffffff)' }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
+            label="Open in Google Calendar"
+            tooltip="Open in Google Calendar"
           >
-            <ExternalLink className="size-4" />
-          </button>
+            <ExternalLink />
+          </IconButton>
         ) : null}
-        <button
+        <IconButton
           type="button"
+          size="lg"
           onClick={onClose}
-          className="inline-flex size-8 items-center justify-center rounded-md transition-colors"
-          style={{ color: 'var(--muted-foreground, #71717a)' }}
-          aria-label="Close event details"
-          title="Close"
-          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--background, #ffffff)' }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
+          label="Close event details"
+          tooltip="Close"
         >
-          <X className="size-4" />
-        </button>
+          <X />
+        </IconButton>
       </div>
       <div className="space-y-4 px-5 py-4">
         <div className="flex gap-3">
           <span
             aria-hidden
-            className="mt-1.5 h-3 w-3 shrink-0 rounded-sm"
-            style={{ background: 'var(--primary, #18181b)' }}
+            className="mt-1.5 h-3 w-3 shrink-0 rounded-sm bg-primary"
           />
           <div className="min-w-0">
-            <h4 className="break-words text-[20px] font-normal leading-6" style={{ color: 'var(--foreground, #09090b)' }}>
+            <h4 className="break-words text-xl font-normal leading-6 text-foreground">
               {event.summary}
             </h4>
           </div>
@@ -988,7 +983,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
 
         {event.conferenceLink ? (
           <div className="flex gap-3">
-            <Video className="mt-1 size-4 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }} />
+            <Video className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={() => handleMeetingCapture(true)}>
                 Join & take notes
@@ -1000,7 +995,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
           </div>
         ) : (
           <div className="flex gap-3">
-            <Mic className="mt-1 size-4 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }} />
+            <Mic className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <Button type="button" size="sm" variant="outline" onClick={() => handleMeetingCapture(false)}>
               Take notes
             </Button>
@@ -1010,7 +1005,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
         {descriptionParts.length > 0 ? (
           <div className="flex gap-3">
             <span className="mt-1 size-4 shrink-0" />
-            <div className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm leading-5" style={{ color: 'var(--foreground, #27272a)' }}>
+            <div className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-base leading-5 text-foreground">
               {descriptionParts.map((part, index) => {
                 if (part.type === 'text') return <span key={index}>{part.text}</span>
                 return (
@@ -1021,8 +1016,7 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
                       e.preventDefault()
                       window.open(part.href, '_blank')
                     }}
-                    className="underline underline-offset-2"
-                    style={{ color: 'var(--primary, #18181b)' }}
+                    className="text-primary underline underline-offset-2"
                   >
                     {part.text}
                   </a>
@@ -1038,9 +1032,9 @@ function EventDetailsPopover({ event, onClose }: { event: UpcomingEvent; onClose
 
 function EventDetailRow({ icon, value }: { icon: React.ReactNode; value: string }) {
   return (
-    <div className="flex gap-3 text-sm leading-5">
-      <span className="mt-0.5 shrink-0" style={{ color: 'var(--muted-foreground, #71717a)' }}>{icon}</span>
-      <span className="min-w-0 break-words" style={{ color: 'var(--foreground, #27272a)' }}>{value}</span>
+    <div className="flex gap-3 text-base leading-5">
+      <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
+      <span className="min-w-0 break-words text-foreground">{value}</span>
     </div>
   )
 }
@@ -1082,46 +1076,50 @@ function SplitJoinButton({ onJoinAndNotes, onNotesOnly }: {
   }, [open, updatePos])
 
   return (
-    <div ref={containerRef} className="relative inline-flex items-stretch">
-      <button
+    <ButtonGroup ref={containerRef} className="relative">
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onJoinAndNotes() }}
-        className="inline-flex items-center gap-1.5 rounded-l-md border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
       >
-        <Video className="size-3.5" />
+        <Video />
         Join & take notes
-      </button>
-      <button
+      </Button>
+      <IconButton
         type="button"
+        variant="outline"
+        size="md"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
-        aria-label="More meeting options"
-        className="inline-flex items-center justify-center rounded-r-md border border-l-0 bg-background px-1.5 py-1.5 text-foreground transition-colors hover:bg-accent"
+        label="More meeting options"
       >
         <ChevronDown className="size-3" />
-      </button>
+      </IconButton>
       {open && menuPos
         ? createPortal(
-            <div
+            <Card
+              variant="floating"
+              size="none"
               ref={menuRef}
               style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 60 }}
-              className="min-w-36 overflow-hidden rounded-2xl border-none bg-popover p-2 text-popover-foreground shadow-[var(--rowboat-shadow)]"
+              className="min-w-36 overflow-hidden p-2"
             >
-              <button
+              <RowButton
                 type="button"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); setOpen(false); onNotesOnly() }}
-                className="flex w-full items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs transition-colors hover:bg-accent"
+                className="flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-sm"
               >
                 <Mic className="size-3" />
                 Take notes only
-              </button>
-            </div>,
+              </RowButton>
+            </Card>,
             document.body,
           )
         : null}
-    </div>
+    </ButtonGroup>
   )
 }
 
@@ -1254,30 +1252,30 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
   const isRecording = meetingState === 'recording'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#f8f8f9] dark:bg-[#0b0b0d]">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-[24px] font-[650] tracking-[-0.02em] text-[#0d0e11] dark:text-[#f4f5f7]">Meetings</h2>
-          <Button
-            type="button"
-            size="sm"
-            variant={isRecording ? 'destructive' : 'default'}
-            disabled={isBusy}
-            onClick={onTakeMeetingNotes}
-          >
-            {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
-              <Loader2 className="mr-2 size-4 animate-spin" />
-            ) : isRecording ? (
-              <Square className="mr-2 size-3.5" />
-            ) : (
-              <Mic className="mr-2 size-4" />
-            )}
-            {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
-          </Button>
-	        </div>
-        <p className="mt-1 text-[14px] text-black/50 dark:text-white/[0.52]">
-          Upcoming events and meeting notes.
-        </p>
+        <PageHeader
+          title="Meetings"
+          description="Upcoming events and meeting notes."
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              variant={isRecording ? 'destructive' : 'default'}
+              disabled={isBusy}
+              onClick={onTakeMeetingNotes}
+            >
+              {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
+                <Spinner size="md" className="mr-2" />
+              ) : isRecording ? (
+                <Square className="mr-2 size-3.5" />
+              ) : (
+                <Mic className="mr-2 size-4" />
+              )}
+              {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
+            </Button>
+          }
+        />
       </div>
       <div className="flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
@@ -1285,21 +1283,16 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
         <div className="pt-6">
         {loading ? (
           <div className="flex items-center justify-center py-10">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            <Spinner size="lg" className="text-muted-foreground" />
           </div>
         ) : error ? (
-          <div className="flex items-center justify-center px-8 py-10 text-center text-sm text-muted-foreground">
+          <div className="flex items-center justify-center px-8 py-10 text-center text-base text-muted-foreground">
             {error}
           </div>
         ) : notes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 px-8 py-10 text-center">
-            <div className="rounded-full bg-muted p-3">
-              <Mic className="size-6 text-muted-foreground" />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              No meeting notes yet. Use <strong>Take meeting notes</strong> to start one.
-            </p>
-          </div>
+          <EmptyState icon={<Mic />} title="No meeting notes yet">
+            Use <strong>Take meeting notes</strong> to start one.
+          </EmptyState>
         ) : (
           <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
             <table className="w-full table-fixed border-collapse">
@@ -1310,26 +1303,27 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
               </colgroup>
               <thead>
                 <tr className="border-b border-border/60 bg-muted/30 text-left">
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Note</th>
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Date</th>
-                  <th className="px-4 py-3 text-[13px] text-muted-foreground">Updated</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Note</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Date</th>
+                  <th className="px-4 py-3 text-sm text-muted-foreground">Updated</th>
                 </tr>
               </thead>
               <tbody>
                 {notes.map((note) => (
                   <MeetingNoteContextMenu key={note.path} path={note.path} onOpen={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}>
                     <tr className="border-b border-border/50 last:border-b-0 hover:bg-muted/20">
-                      <td className="px-4 py-3 align-top">
-                        <button
+                      <td className="px-4 py-3 align-top text-base">
+                        <TextButton
                           type="button"
+                          variant="inherit"
                           onClick={() => { analytics.meetingNoteOpened(); onOpenNote(note.path) }}
-                          className="block w-full min-w-0 text-left text-sm font-medium text-foreground hover:underline"
+                          className="block w-full min-w-0"
                         >
                           <span className="block truncate">{note.name}</span>
-                        </button>
+                        </TextButton>
                       </td>
-                      <td className="px-4 py-3 align-top text-sm text-muted-foreground">{note.dateLabel}</td>
-                      <td className="px-4 py-3 align-top text-sm text-muted-foreground">
+                      <td className="px-4 py-3 align-top text-base text-muted-foreground">{note.dateLabel}</td>
+                      <td className="px-4 py-3 align-top text-base text-muted-foreground">
                         {note.mtimeMs > 0 ? (formatRelativeTime(new Date(note.mtimeMs).toISOString()) || '—') : '—'}
                       </td>
                     </tr>

@@ -4,7 +4,7 @@ import { SpaceAgents, type SetSpaceAgentInput, type SpaceAgentDeps } from './cor
 import { Connections, type ConnectionsDeps, type ConnectionsOptions } from './core/connections.js';
 import type { ConnectionApp, ConnectionCall, ConnectionTool, ConnectionEvent, ConnectionEventOutcome, ConnectionTriggerType, SpaceConnection, routes as protocolRoutes } from '@rowboat/spaces-protocol';
 import type { JevApi } from './jev.js';
-import type { SpaceGraph } from '@rowboat/spaces-protocol';
+import type { SpaceGraph, ThreadFollowState } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import type { BlobStore } from './blobs.js';
 import { Agents, type AgentConnectorHooks } from './core/agents.js';
@@ -156,6 +156,7 @@ export class HarborService {
     this.agents = new Agents(this.k, this.spaces);
     this.hosting = new Hosting(this.k, this.spaces, this.agents);
     this.humanPresence = new HumanPresence(this.k, undefined, options.presenceGraceMs);
+    notifier?.skipPushWhen(id => this.humanPresence.active(id));
     this.presence = new AgentPresence(this.k, options.presenceGraceMs);
     this.superAgents = new SuperAgents(this.k, this.hosting, this.spaces, this.feed, this.invocations, this.agents);
     this.graph = new Graph(this.k);
@@ -223,6 +224,9 @@ export class HarborService {
   }
   createSpaceConnection(ctx: ActorCtx, spaceId: string, input: z.infer<(typeof protocolRoutes)['createSpaceConnection']['request']>): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.connections.create(ctx, spaceId, input);
+  }
+  openConnectionBrowser(ctx: ActorCtx, spaceId: string, connectionId: string): Promise<{ url: string }> {
+    return this.connections.openBrowser(ctx, spaceId, connectionId);
   }
   authorizeSpaceConnection(ctx: ActorCtx, spaceId: string, connectionId: string, input: z.infer<(typeof protocolRoutes)['authorizeSpaceConnection']['request']>): Promise<{ connection: SpaceConnection; authorizeUrl: string }> {
     return this.connections.authorize(ctx, spaceId, connectionId, input);
@@ -442,6 +446,10 @@ export class HarborService {
     return this.hosting.console(ctx, agentId);
   }
   /** A sign-in to a plan made from the Terminal (2026-10-30): asked, Harbor has the VM say whether one is there, and the agent runs on it from then on. */
+  startHostingSignIn(ctx: ActorCtx, agentId: string) {
+    return this.hosting.startSignIn(ctx, agentId);
+  }
+
   checkHostingSignIn(ctx: ActorCtx, agentId: string) {
     return this.hosting.checkSignIn(ctx, agentId);
   }
@@ -1013,9 +1021,9 @@ export class HarborService {
     ctx: ActorCtx,
     spaceId: string,
     rootMessageId: string,
-    following: boolean,
-  ): Promise<{ following: boolean; readOffset: number }> {
-    return this.readState.followThread(ctx, spaceId, rootMessageId, following);
+    input: { following?: boolean; state?: ThreadFollowState },
+  ): Promise<{ following: boolean; state: ThreadFollowState; readOffset: number }> {
+    return this.readState.followThread(ctx, spaceId, rootMessageId, input);
   }
   activity(
     ctx: ActorCtx,

@@ -1,40 +1,13 @@
 import { useState, useCallback, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@/components/ui/popover'
-import {
-  BoldIcon,
-  ItalicIcon,
-  StrikethroughIcon,
-  CodeIcon,
-  Heading1Icon,
-  Heading2Icon,
-  Heading3Icon,
-  ListIcon,
-  ListOrderedIcon,
-  ListTodoIcon,
-  QuoteIcon,
-  MinusIcon,
-  LinkIcon,
-  CodeSquareIcon,
-  ExternalLinkIcon,
-  Trash2Icon,
-  ImageIcon,
-  DownloadIcon,
-  ChevronDownIcon,
-  FileTextIcon,
-  FileIcon,
-  FileTypeIcon,
-  CloudDownloadIcon,
-  LoaderIcon,
-  UploadCloudIcon,
-  Radio,
-} from 'lucide-react'
+} from '@/components/kit/popover'
+import { BoldIcon, ItalicIcon, StrikethroughIcon, CodeIcon, Heading1Icon, Heading2Icon, Heading3Icon, ListIcon, ListOrderedIcon, ListTodoIcon, QuoteIcon, MinusIcon, LinkIcon, CodeSquareIcon, ExternalLinkIcon, Trash2Icon, ImageIcon, DownloadIcon, ChevronDownIcon, FileTextIcon, FileIcon, FileTypeIcon, CloudDownloadIcon, UploadCloudIcon, RadioIcon } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,8 +15,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
+import { GoogleDocsIcon, GoogleDriveIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
+import { Spinner } from '@/components/kit/page'
 
 interface EditorToolbarProps {
   editor: Editor | null
@@ -68,43 +43,6 @@ export type LivePillVariant = 'passive' | 'idle' | 'running' | 'error'
 export interface LivePillState {
   variant: LivePillVariant
   label: string
-}
-
-const LIVE_PILL_VARIANT_CLASS: Record<LivePillVariant, string> = {
-  passive: 'text-muted-foreground hover:bg-accent',
-  idle: 'text-foreground hover:bg-accent',
-  running: 'text-foreground bg-primary/10 hover:bg-primary/15 animate-pulse',
-  error: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/15',
-}
-
-function GoogleDocsIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path fill="#4285F4" d="M6 2h8l5 5v15H6V2Z" />
-      <path fill="#AECBFA" d="M14 2v5h5l-5-5Z" />
-      <path fill="#FFFFFF" d="M8.5 11h7v1.2h-7V11Zm0 2.6h7v1.2h-7v-1.2Zm0 2.6h5.2v1.2H8.5v-1.2Z" />
-    </svg>
-  )
-}
-
-function GoogleDriveIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path fill="#1FA463" d="M8.52 3.5h6.96l6.95 12.04h-6.96L8.52 3.5Z" />
-      <path fill="#FFD04B" d="M1.57 15.54 8.52 3.5l3.48 6.02-3.48 6.02H1.57Z" />
-      <path fill="#4688F1" d="M8.52 15.54h13.91L18.95 21H5.05l3.47-5.46Z" />
-    </svg>
-  )
 }
 
 export function EditorToolbar({
@@ -186,146 +124,159 @@ export function EditorToolbar({
   return (
     <div className="editor-toolbar">
       {/* Text formatting */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBold().run()}
         data-active={editor.isActive('bold') || undefined}
-        className="data-active:bg-accent"
-        title="Bold (Ctrl+B)"
+        aria-pressed={editor.isActive('bold')}
+        label="Bold (Ctrl+B)"
+        tooltip="Bold (Ctrl+B)"
       >
-        <BoldIcon className="size-4" />
-      </Button>
-      <Button
+        <BoldIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleItalic().run()}
         data-active={editor.isActive('italic') || undefined}
-        className="data-active:bg-accent"
-        title="Italic (Ctrl+I)"
+        aria-pressed={editor.isActive('italic')}
+        label="Italic (Ctrl+I)"
+        tooltip="Italic (Ctrl+I)"
       >
-        <ItalicIcon className="size-4" />
-      </Button>
-      <Button
+        <ItalicIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleStrike().run()}
         data-active={editor.isActive('strike') || undefined}
-        className="data-active:bg-accent"
-        title="Strikethrough"
+        aria-pressed={editor.isActive('strike')}
+        label="Strikethrough"
+        tooltip="Strikethrough"
       >
-        <StrikethroughIcon className="size-4" />
-      </Button>
-      <Button
+        <StrikethroughIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleCode().run()}
         data-active={editor.isActive('code') || undefined}
-        className="data-active:bg-accent"
-        title="Inline Code"
+        aria-pressed={editor.isActive('code')}
+        label="Inline Code"
+        tooltip="Inline Code"
       >
-        <CodeIcon className="size-4" />
-      </Button>
+        <CodeIcon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Headings */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
         data-active={editor.isActive('heading', { level: 1 }) || undefined}
-        className="data-active:bg-accent"
-        title="Heading 1"
+        aria-pressed={editor.isActive('heading', { level: 1 })}
+        label="Heading 1"
+        tooltip="Heading 1"
       >
-        <Heading1Icon className="size-4" />
-      </Button>
-      <Button
+        <Heading1Icon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
         data-active={editor.isActive('heading', { level: 2 }) || undefined}
-        className="data-active:bg-accent"
-        title="Heading 2"
+        aria-pressed={editor.isActive('heading', { level: 2 })}
+        label="Heading 2"
+        tooltip="Heading 2"
       >
-        <Heading2Icon className="size-4" />
-      </Button>
-      <Button
+        <Heading2Icon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
         data-active={editor.isActive('heading', { level: 3 }) || undefined}
-        className="data-active:bg-accent"
-        title="Heading 3"
+        aria-pressed={editor.isActive('heading', { level: 3 })}
+        label="Heading 3"
+        tooltip="Heading 3"
       >
-        <Heading3Icon className="size-4" />
-      </Button>
+        <Heading3Icon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Lists */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBulletList().run()}
         data-active={editor.isActive('bulletList') || undefined}
-        className="data-active:bg-accent"
-        title="Bullet List"
+        aria-pressed={editor.isActive('bulletList')}
+        label="Bullet List"
+        tooltip="Bullet List"
       >
-        <ListIcon className="size-4" />
-      </Button>
-      <Button
+        <ListIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
         data-active={editor.isActive('orderedList') || undefined}
-        className="data-active:bg-accent"
-        title="Ordered List"
+        aria-pressed={editor.isActive('orderedList')}
+        label="Ordered List"
+        tooltip="Ordered List"
       >
-        <ListOrderedIcon className="size-4" />
-      </Button>
-      <Button
+        <ListOrderedIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleTaskList().run()}
         data-active={editor.isActive('taskList') || undefined}
-        className="data-active:bg-accent"
-        title="Task List"
+        aria-pressed={editor.isActive('taskList')}
+        label="Task List"
+        tooltip="Task List"
       >
-        <ListTodoIcon className="size-4" />
-      </Button>
+        <ListTodoIcon />
+      </IconButton>
 
       <div className="separator" />
 
       {/* Blocks */}
-      <Button
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
         data-active={editor.isActive('blockquote') || undefined}
-        className="data-active:bg-accent"
-        title="Blockquote"
+        aria-pressed={editor.isActive('blockquote')}
+        label="Blockquote"
+        tooltip="Blockquote"
       >
-        <QuoteIcon className="size-4" />
-      </Button>
-      <Button
+        <QuoteIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().toggleCodeBlock().run()}
         data-active={editor.isActive('codeBlock') || undefined}
-        className="data-active:bg-accent"
-        title="Code Block"
+        aria-pressed={editor.isActive('codeBlock')}
+        label="Code Block"
+        tooltip="Code Block"
       >
-        <CodeSquareIcon className="size-4" />
-      </Button>
-      <Button
+        <CodeSquareIcon />
+      </IconButton>
+      <IconButton
         variant="ghost"
-        size="icon-sm"
+        size="lg"
         onClick={() => editor.chain().focus().setHorizontalRule().run()}
-        title="Horizontal Rule"
+        label="Horizontal Rule"
+        tooltip="Horizontal Rule"
       >
-        <MinusIcon className="size-4" />
-      </Button>
+        <MinusIcon />
+      </IconButton>
 
       {/* Link with popover */}
       <Popover
@@ -337,20 +288,21 @@ export function EditorToolbar({
         }}
       >
         <PopoverTrigger asChild>
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon-sm"
+            size="lg"
             onClick={openLinkPopover}
             data-active={isLinkActive || undefined}
-            className="data-active:bg-accent"
-            title="Link"
+            aria-pressed={isLinkActive}
+            label="Link"
+            tooltip="Link"
           >
-            <LinkIcon className="size-4" />
-          </Button>
+            <LinkIcon />
+          </IconButton>
         </PopoverTrigger>
         <PopoverContent className="w-80 p-3" align="start">
           <div className="flex flex-col gap-3">
-            <div className="text-sm font-medium">
+            <div className="text-base font-medium">
               {isLinkActive ? 'Edit Link' : 'Add Link'}
             </div>
             <Input
@@ -374,24 +326,26 @@ export function EditorToolbar({
               </Button>
               {isLinkActive && (
                 <>
-                  <Button
-                    size="sm"
+                  <IconButton
+                    size="md"
                     variant="outline"
                     onClick={() => {
                       window.open(linkUrl, '_blank')
                     }}
-                    title="Open link"
+                    label="Open link"
+                    tooltip="Open link"
                   >
-                    <ExternalLinkIcon className="size-4" />
-                  </Button>
-                  <Button
-                    size="sm"
+                    <ExternalLinkIcon />
+                  </IconButton>
+                  <IconButton
+                    size="md"
                     variant="outline"
                     onClick={removeLink}
-                    title="Remove link"
+                    label="Remove link"
+                    tooltip="Remove link"
                   >
-                    <Trash2Icon className="size-4" />
-                  </Button>
+                    <Trash2Icon />
+                  </IconButton>
                 </>
               )}
             </div>
@@ -409,14 +363,15 @@ export function EditorToolbar({
             onChange={handleImageUpload}
             className="hidden"
           />
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon-sm"
+            size="lg"
             onClick={() => fileInputRef.current?.click()}
-            title="Insert Image"
+            label="Insert Image"
+            tooltip="Insert Image"
           >
-            <ImageIcon className="size-4" />
-          </Button>
+            <ImageIcon />
+          </IconButton>
         </>
       )}
 
@@ -426,13 +381,14 @@ export function EditorToolbar({
           <div className="separator" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
+              <IconButton
                 variant="ghost"
-                size="icon-sm"
-                title="Export"
+                size="lg"
+                label="Export"
+                tooltip="Export"
               >
-                <DownloadIcon className="size-4" />
-              </Button>
+                <DownloadIcon />
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => onExport('md')}>
@@ -460,12 +416,11 @@ export function EditorToolbar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1 px-2"
-                title={`Google Doc: ${googleDoc.title}`}
+                tooltip={`Google Doc: ${googleDoc.title}`}
                 disabled={Boolean(googleDoc.isSyncing)}
               >
                 {googleDoc.isSyncing ? (
-                  <LoaderIcon className="size-4 animate-spin" />
+                  <Spinner size="md" />
                 ) : (
                   <GoogleDocsIcon className="size-4" />
                 )}
@@ -499,15 +454,18 @@ export function EditorToolbar({
 
       {/* Live Note pill — pushed to far right */}
       {onOpenLiveNote && liveState && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onOpenLiveNote}
-          title={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
-          className={`ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${LIVE_PILL_VARIANT_CLASS[liveState.variant]}`}
+          tooltip={liveState.variant === 'passive' ? 'Make this note live' : 'Live note'}
+          className={liveState.variant === 'running' ? 'ml-auto animate-pulse' : 'ml-auto'}
         >
-          <Radio className="size-3.5" />
+          {/* A failed run shows on the icon; the button keeps the toolbar's look (2026-12-08, kit buttons). */}
+          <RadioIcon className={liveState.variant === 'error' ? 'text-warning' : undefined} />
           <span className="truncate max-w-[160px]">{liveState.label}</span>
-        </button>
+        </Button>
       )}
     </div>
   )

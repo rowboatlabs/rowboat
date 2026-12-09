@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import type { Slide } from '@x/shared/dist/pptx/types.js'
 import { SlideThumbnail } from './canvas'
 
@@ -27,18 +28,17 @@ function ControlButton({
   children: ReactNode
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
+    <IconButton
+      label={label}
+      tooltip={label}
+      round
       disabled={disabled}
       // Keep focus on the overlay so the arrow keys keep working.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className="inline-flex size-7 items-center justify-center rounded-full text-neutral-200 transition-colors hover:bg-white/15 disabled:pointer-events-none disabled:opacity-30"
     >
       {children}
-    </button>
+    </IconButton>
   )
 }
 
@@ -167,7 +167,9 @@ export function PresentationOverlay({
       onMouseMove={bumpControls}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => step(1)}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black outline-none"
+      // The show is dark in either appearance, as a projector's is; `dark`
+      // makes its controls resolve the dark roles (2026-12-07, consistent-ui theme).
+      className="dark fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ground outline-none"
     >
       {current && scale > 0 && (
         <SlideThumbnail slide={current} sizeEmu={sizeEmu} widthPx={sizeEmu.w * scale} />
@@ -175,20 +177,20 @@ export function PresentationOverlay({
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/10 bg-neutral-900/80 px-1.5 py-1 shadow-lg backdrop-blur transition-opacity duration-300 ${
+        className={`absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border bg-raised/80 px-1.5 py-1 shadow-lg backdrop-blur transition-opacity duration-300 ${
           controlsOn ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
         <ControlButton label="Previous slide" onClick={() => step(-1)} disabled={index === 0}>
           <ChevronLeftIcon className="size-4" />
         </ControlButton>
-        <span className="px-1.5 text-xs tabular-nums text-neutral-300">
+        <span className="px-1.5 text-sm tabular-nums text-ink-secondary">
           {index + 1} of {slides.length}
         </span>
         <ControlButton label="Next slide" onClick={() => step(1)} disabled={index === last}>
           <ChevronRightIcon className="size-4" />
         </ControlButton>
-        <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
+        <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
         <ControlButton label="Exit presentation" onClick={onExit}>
           <XIcon className="size-4" />
         </ControlButton>

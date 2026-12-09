@@ -1,16 +1,18 @@
 import * as React from 'react'
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, X, Check, ListFilter, Filter, Search, Save, Copy, FolderOpen, Pencil, Trash2 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
-import { Command, CommandInput, CommandList, CommandItem, CommandEmpty, CommandGroup } from '@/components/ui/command'
+import { Badge, Count } from '@/components/kit/badge'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/kit/popover'
+import { Command, CommandInput, CommandList, CommandItem, CommandEmpty, CommandGroup } from '@/components/kit/command'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 import {
   Dialog,
   DialogContent,
@@ -18,10 +20,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/kit/dialog'
 import { cn } from '@/lib/utils'
 import { splitFrontmatter, extractAllFrontmatterValues } from '@/lib/frontmatter'
 import { useDebounce } from '@/hooks/use-debounce'
+import { SearchField } from '@/components/kit/search-field'
 
 interface TreeNode {
   path: string
@@ -469,10 +472,10 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
       <div className="shrink-0 border-b border-border pr-4 py-2 flex items-center gap-3">
         <Popover>
           <PopoverTrigger asChild>
-            <button className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-              <ListFilter className="size-3.5" />
+            <Button variant="ghost" size="sm">
+              <ListFilter />
               Properties
-            </button>
+            </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-56 p-0">
             <Command>
@@ -502,54 +505,44 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
         <Popover onOpenChange={(open) => { if (!open) setFilterCategory(null) }}>
           <PopoverTrigger asChild>
-            <button className={cn(
-              'inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground',
-              filters.length > 0 && 'text-foreground',
-            )}>
-              <Filter className="size-3.5" />
+            <Button variant="ghost" size="sm">
+              <Filter />
               Filter
               {filters.length > 0 && (
-                <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-[10px] font-medium leading-tight">
-                  {filters.length}
-                </span>
+                <Count value={filters.length} />
               )}
-            </button>
+            </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className={cn('p-0', filterCategory ? 'w-[420px]' : 'w-[200px]')}>
             <div className="flex h-[300px]">
               {/* Left: categories */}
               <div className={cn('overflow-auto', filterCategory ? 'w-[160px] border-r border-border' : 'flex-1')}>
                 <div className="flex items-center justify-between px-2 py-1.5">
-                  <span className="text-[13px] text-muted-foreground">Attributes</span>
+                  <span className="text-sm text-muted-foreground">Attributes</span>
                   {filters.length > 0 && (
-                    <button
-                      onClick={clearFilters}
-                      className="text-[10px] text-muted-foreground hover:text-foreground"
-                    >
+                    <Button variant="ghost" size="xs" onClick={clearFilters}>
                       Reset
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {filterCategories.map((cat) => {
                   const activeCount = filters.filter((f) => f.category === cat).length
                   const isSelected = filterCategory === cat
                   return (
-                    <button
+                    <RowButton
                       key={cat}
+                      selected={isSelected}
                       onClick={() => setFilterCategory(cat)}
                       className={cn(
-                        'w-full flex items-center gap-1.5 px-2 py-1.5 text-xs text-left hover:bg-accent transition-colors',
-                        isSelected && 'bg-accent text-foreground',
-                        !isSelected && 'text-muted-foreground',
+                        'flex items-center gap-1.5 px-2 py-1.5 text-sm',
+                        isSelected ? 'text-foreground' : 'text-muted-foreground',
                       )}
                     >
                       <span className="flex-1 truncate">{toTitleCase(cat)}</span>
                       {activeCount > 0 && (
-                        <span className="rounded-full bg-primary text-primary-foreground px-1.5 text-[10px] font-medium leading-tight shrink-0">
-                          {activeCount}
-                        </span>
+                        <Count value={activeCount} />
                       )}
-                    </button>
+                    </RowButton>
                   )
                 })}
               </div>
@@ -579,80 +572,70 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
           </PopoverContent>
         </Popover>
 
-        <button
-          onClick={toggleSearch}
-          className={cn(
-            'inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0',
-            searchOpen && 'text-foreground',
-          )}
-        >
-          <Search className="size-3.5" />
+        <Button variant="ghost" size="sm" aria-pressed={searchOpen} onClick={toggleSearch}>
+          <Search />
           Search
-        </button>
+        </Button>
 
         {searchOpen && (
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <input
+            <SearchField
+              size="sm"
               ref={searchInputRef}
-              type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
               placeholder="Search notes..."
-              className="flex-1 min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
+              className="flex-1"
+              trailing={searchQuery && (
+                <span className="text-2xs text-muted-foreground shrink-0">
+                  {searchMatchPaths ? `${searchMatchPaths.size} matches` : '...'}
+                </span>
+              )}
             />
-            {searchQuery && (
-              <span className="text-[10px] text-muted-foreground shrink-0">
-                {searchMatchPaths ? `${searchMatchPaths.size} matches` : '...'}
-              </span>
-            )}
-            <button
-              onClick={toggleSearch}
-              className="text-muted-foreground hover:text-foreground shrink-0"
-            >
-              <X className="size-3" />
-            </button>
+            <IconButton size="xs" label="Close search" onClick={toggleSearch}>
+              <X />
+            </IconButton>
           </div>
         )}
 
         <div className="flex-1" />
 
-        <button
-          onClick={handleSaveClick}
-          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
-        >
-          <Save className="size-3.5" />
+        <Button variant="ghost" size="sm" onClick={handleSaveClick}>
+          <Save />
           {isDefaultBase ? 'Save As' : 'Save'}
-        </button>
+        </Button>
       </div>
 
       {/* Filter bar */}
       {filters.length > 0 && (
         <div className="shrink-0 border-b border-border px-4 py-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-muted-foreground shrink-0">
+            <span className="text-sm text-muted-foreground shrink-0">
               {sortedNotes.length} of {enrichedNotes.length} notes
             </span>
             {filters.map((f) => (
-              <button
+              <Button
                 key={`${f.category}:${f.value}`}
+                size="xs"
+                pill
                 onClick={() => toggleFilter(f.category, f.value)}
-                className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-2 py-0.5 text-[11px] font-medium"
               >
                 <span className="text-primary-foreground/60">{f.category}:</span>
                 {f.value}
-                <X className="size-3" />
-              </button>
+                <X />
+              </Button>
             ))}
-            <button onClick={clearFilters} className="text-xs text-muted-foreground hover:text-foreground">
+            <Button variant="ghost" size="xs" onClick={clearFilters}>
               Clear all
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+        <table className="w-full text-base" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             {visibleColumns.map((col) => (
               <col key={col} style={{ width: getColWidth(col) }} />
@@ -702,30 +685,30 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
 
       {/* Pagination */}
       <div className="shrink-0 border-t border-border px-4 py-2 flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {sortedNotes.length === 0
             ? '0 notes'
             : `${clampedPage * PAGE_SIZE + 1}\u2013${Math.min((clampedPage + 1) * PAGE_SIZE, sortedNotes.length)} of ${sortedNotes.length}`}
         </span>
         {totalPages > 1 && (
           <div className="flex items-center gap-1">
-            <button
+            <IconButton
+              label="Previous page"
               disabled={clampedPage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
-              <ChevronLeft className="size-4" />
-            </button>
-            <span className="text-xs text-muted-foreground px-2">
+              <ChevronLeft />
+            </IconButton>
+            <span className="text-sm text-muted-foreground px-2">
               Page {clampedPage + 1} of {totalPages}
             </span>
-            <button
+            <IconButton
+              label="Next page"
               disabled={clampedPage >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
             >
-              <ChevronRight className="size-4" />
-            </button>
+              <ChevronRight />
+            </IconButton>
           </div>
         )}
       </div>
@@ -737,30 +720,23 @@ export function BasesView({ tree, onSelectNote, config, onConfigChange, isDefaul
             <DialogTitle>Save Base</DialogTitle>
             <DialogDescription>Choose a name for this base view.</DialogDescription>
           </DialogHeader>
-          <input
+          <Input
             ref={saveInputRef}
             type="text"
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleSaveConfirm() }}
             placeholder="e.g. Contacts, Projects..."
-            className="w-full rounded-md border border-transparent bg-[var(--rowboat-wash)] px-3 py-2 text-sm outline-none focus:border-border focus:ring-1 focus:ring-ring"
+            size="lg"
             autoFocus
           />
           <DialogFooter>
-            <button
-              onClick={() => setSaveDialogOpen(false)}
-              className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-            >
+            <Button variant="ghost" onClick={() => setSaveDialogOpen(false)}>
               Cancel
-            </button>
-            <button
-              onClick={handleSaveConfirm}
-              disabled={!saveName.trim()}
-              className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
+            </Button>
+            <Button onClick={handleSaveConfirm} disabled={!saveName.trim()}>
               Save
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -884,15 +860,17 @@ function NoteRow({
 
   const row = (
     <tr
-      className="border-b border-black/10 dark:border-border/50 hover:bg-accent/50 cursor-pointer transition-colors"
+      className="border-b border-border hover:bg-accent/50 cursor-pointer transition-colors"
       onClick={() => onSelectNote(note.path)}
     >
       {visibleColumns.map((col) => (
         <td key={col} className="px-4 py-2 overflow-hidden">
           {col === 'name' && isRenaming ? (
-            <input
+            <Input
               ref={inputRef}
               type="text"
+              variant="inline"
+              size="xs"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onBlur={() => void handleRenameSubmit()}
@@ -901,7 +879,7 @@ function NoteRow({
                 if (e.key === 'Escape') setIsRenaming(false)
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-transparent text-sm font-medium outline-none ring-1 ring-ring rounded px-1"
+              className="text-base font-medium"
             />
           ) : (
             <CellRenderer
@@ -959,11 +937,8 @@ function CategoryBadge({
 }) {
   return (
     <Badge
-      variant={active ? 'default' : 'secondary'}
-      className={cn(
-        'text-[10px] px-1.5 py-0 cursor-pointer',
-        !active && 'hover:bg-primary hover:text-primary-foreground',
-      )}
+      variant={active ? 'solid' : 'neutral'}
+      className="cursor-pointer"
       onClick={(e) => {
         e.stopPropagation()
         onClick(category, value)

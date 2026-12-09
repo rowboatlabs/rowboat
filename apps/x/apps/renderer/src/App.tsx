@@ -14,7 +14,7 @@ import { RunEvent } from '@x/shared/src/runs.js';
 import type { ToolUIPart } from 'ai';
 import './App.css'
 import z from 'zod';
-import { CheckIcon, LoaderIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Plus, HistoryIcon, MessageSquare } from 'lucide-react';
 import { cn, compactPath, parentPath } from '@/lib/utils';
 import { SPACES_ENABLED } from '@/lib/feature-flags';
 import { useFullScreen } from '@/hooks/use-full-screen';
@@ -77,13 +77,14 @@ import {
   SidebarInset,
   SidebarProvider,
   useSidebar,
-} from "@/components/ui/sidebar"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
+} from "@/components/kit/sidebar"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/kit/tooltip"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/kit/dialog"
 import { SettingsDialog, type ConfigTab } from "@/components/settings-dialog"
 import { AboutDialog } from "@/components/about-dialog"
-import { Button } from "@/components/ui/button"
-import { Toaster } from "@/components/ui/sonner"
+import { Button, IconButton } from "@/components/kit/button"
+import { Segmented } from '@/components/kit/segmented'
+import { Toaster } from "@/components/kit/toast"
 import { UpdateCard } from "@/components/update-card"
 import { BillingErrorDialog } from "@/components/billing-error-dialog"
 import { CreditCelebration } from "@/components/credit-celebration"
@@ -125,7 +126,7 @@ import { isChatListSession } from '@x/shared/src/sessions.js'
 import type { SessionOrigin, SpaceThreadOrigin } from '@x/shared/src/origins.js'
 import { AgentScheduleConfig } from '@x/shared/dist/agent-schedule.js'
 import { AgentScheduleState } from '@x/shared/dist/agent-schedule-state.js'
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, useVoiceOwner, voiceOwnerId } from '@/lib/voice-ownership'
 import { useVideoMode } from '@/hooks/useVideoMode'
@@ -139,6 +140,7 @@ import * as analytics from '@/lib/analytics'
 import { playAckCue, playAlertCue, playPopCue } from '@/lib/call-sounds'
 import { useTheme } from '@/contexts/theme-context'
 import { isMac } from '@/lib/shortcut'
+import { Spinner } from '@/components/kit/page'
 
 type DirEntry = z.infer<typeof workspace.DirEntry>
 type RunEventType = z.infer<typeof RunEvent>
@@ -150,16 +152,9 @@ interface TreeNode extends DirEntry {
 
 const DEFAULT_CHAT_PANE_WIDTH = 460
 const wikiLinkRegex = /\[\[([^[\]]+)\]\]/g
-const graphPalette = [
-  { hue: 210, sat: 72, light: 52 },
-  { hue: 28, sat: 78, light: 52 },
-  { hue: 120, sat: 62, light: 48 },
-  { hue: 170, sat: 66, light: 46 },
-  { hue: 280, sat: 70, light: 56 },
-  { hue: 330, sat: 68, light: 54 },
-  { hue: 55, sat: 80, light: 52 },
-  { hue: 0, sat: 72, light: 52 },
-]
+// The Brain graph colours its folders with the theme's chart series (2026-12-07,
+// "consistent-ui" in rowboat): categories, kept apart for colour-blind readers.
+const GRAPH_SERIES = 6
 
 // Push-to-talk gesture timing: a talk-key press shorter than PTT_TAP_MS is
 // a tap (toggles hands-free lock); anything longer is a hold (release
@@ -829,28 +824,16 @@ function TitlebarControls({
     machine. The mode is the open view, not state of its own, so a link, a
     notification or the ⌥Tab switcher into a space selects Spaces by itself. */
 function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMode) => void }) {
-  const tab = (value: AppMode, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      // The product tour's Spaces stop anchors here, where the sidebar row was.
-      data-tour-id={value === 'spaces' ? 'nav-spaces' : undefined}
-      aria-selected={mode === value}
-      onClick={() => { if (mode !== value) onSelect(value) }}
-      className={cn(
-        "h-6 rounded-[5px] px-3 text-[12.5px] font-medium transition-colors",
-        mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {label}
-    </button>
-  )
   return (
     <div data-app-mode-tabs className="fixed left-1/2 top-0 z-50 flex h-10 -translate-x-1/2 items-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-      <div role="tablist" aria-label="Spaces or local" className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
-        {tab('spaces', 'Spaces')}
-        {tab('local', 'Local')}
-      </div>
+      <Segmented
+        size="sm"
+        label="Spaces or local"
+        value={mode}
+        onChange={(value) => { if (value !== mode) onSelect(value) }}
+        // The product tour's Spaces stop anchors on the Spaces option, where the sidebar row was.
+        options={[{ value: 'spaces', label: 'Spaces', tourId: 'nav-spaces' }, { value: 'local', label: 'Local' }]}
+      />
     </div>
   )
 }
@@ -859,7 +842,7 @@ function AppModeTabs({ mode, onSelect }: { mode: AppMode; onSelect: (mode: AppMo
 function ClearedTitle({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   useTitlebarTabsClearance(ref)
-  return <span ref={ref} className="truncate text-sm font-medium text-foreground/80">{children}</span>
+  return <span ref={ref} className="truncate text-base font-medium text-foreground/80">{children}</span>
 }
 
 /** Main content header. Expanded, the panel absorbs the fixed toggle cluster
@@ -894,24 +877,24 @@ function ContentHeader({
     >
       {onNavigateBack && onNavigateForward ? (
         <div className="titlebar-no-drag flex items-center gap-1 pr-2 shrink-0">
-          <button
+          <IconButton
             type="button"
+            size="lg"
             onClick={onNavigateBack}
             disabled={!canNavigateBack}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Go back"
+            label="Go back"
           >
             <ChevronLeftIcon className="size-5" />
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             type="button"
+            size="lg"
             onClick={onNavigateForward}
             disabled={!canNavigateForward}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Go forward"
+            label="Go forward"
           >
             <ChevronRightIcon className="size-5" />
-          </button>
+          </IconButton>
         </div>
       ) : null}
       {onNavigateBack && onNavigateForward ? (
@@ -2381,7 +2364,7 @@ function App() {
         // Lift the card off the page, and move sonner's close button (which
         // defaults to the top-LEFT corner) to the top right.
         className:
-          'shadow-xl shadow-black/25 [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
+          'shadow-lg [&_[data-close-button]]:!left-auto [&_[data-close-button]]:!right-0 [&_[data-close-button]]:!translate-x-[15%] [&_[data-close-button]]:!-translate-y-[15%]',
         action: {
           label: 'Try it',
           // The SAME summon the chord performs — through main's relay, so
@@ -4959,6 +4942,29 @@ function App() {
     closeChatTabs([openTab.id])
   }, [chatTabs, assistantLayout, newChatAt, closeChatTabs])
 
+  // A chat's session no longer exists on disk (2026-12-08: open tabs live in
+  // localStorage, so they outlive a reset of ~/.rowboat). Unbind every tab and
+  // the companion from it, so the chat is empty instead of showing a load
+  // error, and the next send creates a fresh session rather than failing.
+  const handleSessionMissing = useCallback((rid: string) => {
+    setRuns((prev) => prev.filter((r) => r.id !== rid))
+    if (hoverRunIdRef.current === rid) {
+      hoverRunIdRef.current = null
+      setHoverRunId(null)
+    }
+    setChatTabs((prev) => prev.some((t) => t.runId === rid)
+      ? prev.map((t) => (t.runId === rid ? { ...t, runId: null } : t))
+      : prev)
+    setRunId((current) => (current === rid ? null : current))
+  }, [])
+
+  useEffect(() => {
+    if (sessionChat.missing && sessionChat.sessionId) handleSessionMissing(sessionChat.sessionId)
+  }, [sessionChat.missing, sessionChat.sessionId, handleSessionMissing])
+  useEffect(() => {
+    if (hoverChat.missing && hoverChat.sessionId) handleSessionMissing(hoverChat.sessionId)
+  }, [hoverChat.missing, hoverChat.sessionId, handleSessionMissing])
+
   // The companion's "+": a fresh COMPANION conversation for its next
   // question. The app window's chat is untouched.
   useEffect(() => {
@@ -5539,11 +5545,6 @@ function App() {
   /** Your threads across the org, sessions among them (2026-11-05). */
   const openThreads = useCallback((orgId: string) => {
     void navigateToView({ type: 'spaces', orgId, view: 'threads' })
-  }, [navigateToView])
-
-  /** Your tasks across the org (2026-12-01, "pods, org charts and tasks"). */
-  const openMyTasks = useCallback((orgId: string) => {
-    void navigateToView({ type: 'spaces', orgId, view: 'tasks' })
   }, [navigateToView])
 
   /** The org chart (2026-12-01, "pods, org charts and tasks"). */
@@ -7127,12 +7128,12 @@ function App() {
         }
       }
       const getNodeColors = (groupIndex: number, depth: number) => {
-        const base = graphPalette[groupIndex % graphPalette.length]
-        const light = clampNumber(base.light + depth * 6, 36, 72)
-        const strokeLight = clampNumber(light - 12, 28, 60)
+        // Deeper folders fade toward the paper; the ring is a step toward the ink.
+        const series = `var(--chart-${(groupIndex % GRAPH_SERIES) + 1})`
+        const strength = 100 - clampNumber(depth, 0, 4) * 12
         return {
-          fill: `hsl(${base.hue} ${base.sat}% ${light}%)`,
-          stroke: `hsl(${base.hue} ${Math.min(80, base.sat + 8)}% ${strokeLight}%)`,
+          fill: `color-mix(in oklab, ${series} ${strength}%, var(--background))`,
+          stroke: `color-mix(in oklab, ${series} 80%, var(--foreground))`,
         }
       }
 
@@ -7352,7 +7353,7 @@ function App() {
           void navigateToView({ type: 'file', path: BASES_DEFAULT_TAB_PATH })
         }
       }}>
-        <div className="rowboat-shell flex h-svh w-full overflow-hidden">
+        <div className="rowboat-shell flex h-svh w-full overflow-hidden" data-app-mode={appMode}>
           {/* Left navigation (2026-11-06): Local shows the panel sidebar,
               always open; in Spaces the space's own sidebar (SpacesView) is
               the one sidebar — the thin Rowboat rail beside it went on
@@ -7422,15 +7423,15 @@ function App() {
                   </div>
                 )}
                 {selectedPath && selectedPath.endsWith('.md') && (
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground self-center shrink-0 pl-2">
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground self-center shrink-0 pl-2">
                     {isSaving ? (
                       <>
-                        <LoaderIcon className="h-3 w-3 animate-spin" />
+                        <Spinner size="xs" />
                         <span>Saving...</span>
                       </>
                     ) : lastSaved ? (
                       <>
-                        <CheckIcon className="h-3 w-3 text-green-500" />
+                        <CheckIcon className="size-3 text-success" />
                         <span>Saved</span>
                       </>
                     ) : null}
@@ -7439,8 +7440,9 @@ function App() {
                 {selectedPath && selectedPath.startsWith('knowledge/') && selectedPath.endsWith('.md') && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={() => {
                           if (versionHistoryPath) {
                             setVersionHistoryPath(null)
@@ -7449,14 +7451,12 @@ function App() {
                             setVersionHistoryPath(selectedPath)
                           }
                         }}
-                        className={cn(
-                          "titlebar-no-drag flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors self-center shrink-0",
-                          versionHistoryPath && "bg-accent text-foreground"
-                        )}
-                        aria-label="Version history"
+                        aria-pressed={!!versionHistoryPath}
+                        className="titlebar-no-drag self-center"
+                        label="Version history"
                       >
-                        <HistoryIcon className="size-4" />
-                      </button>
+                        <HistoryIcon />
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">Version history</TooltipContent>
                   </Tooltip>
@@ -7464,14 +7464,15 @@ function App() {
                 {isHomeOpen && !isBrowserOpen && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={handleNewChatTab}
-                        className="titlebar-no-drag flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors self-center shrink-0"
-                        aria-label="New chat"
+                        className="titlebar-no-drag self-center"
+                        label="New chat"
                       >
                         <Plus className="size-5" />
-                      </button>
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">New chat</TooltipContent>
                   </Tooltip>
@@ -7479,14 +7480,15 @@ function App() {
                 {!assistantLayout.sidebarVisible && (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button
+                      <IconButton
                         type="button"
+                        size="lg"
                         onClick={toggleChatSidebar}
-                        className="titlebar-no-drag ml-auto flex h-8 w-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                        aria-label="Open chat sidebar"
+                        className="titlebar-no-drag ml-auto self-center"
+                        label="Open chat sidebar"
                       >
-                        <MessageSquare className="size-4" />
-                      </button>
+                        <MessageSquare />
+                      </IconButton>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">Open chat sidebar</TooltipContent>
                   </Tooltip>
@@ -7513,18 +7515,16 @@ function App() {
                         <div className="flex flex-col gap-1.5">
                           {homeComposeTarget?.kind === 'todo' && homeCodeProjects.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 px-1">
-                              <span className="text-[11px] font-medium text-muted-foreground">Code lane:</span>
+                              <span className="text-xs font-medium text-muted-foreground">Code lane:</span>
                               {homeCodeProjects.slice(0, 6).map((p) => (
-                                <button
+                                <Button
                                   key={p.id}
                                   type="button"
-                                  title={p.path}
+                                  variant="outline"
+                                  size="xs"
+                                  tooltip={p.path}
                                   onClick={() => setHomeCodeProject((cur) => (cur?.id === p.id ? null : p))}
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
-                                    homeCodeProject?.id === p.id
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
-                                  }`}
+                                  aria-pressed={homeCodeProject?.id === p.id}
                                 >
                                   {p.name}
                                   {/* Same-named repos elsewhere on disk — show where this one lives. */}
@@ -7532,17 +7532,18 @@ function App() {
                                     <span className="ml-1 opacity-60">{compactPath(parentPath(p.path), 20)}</span>
                                   )}
                                   {p.id === homeDefaultProjectId && <span className="ml-1 opacity-60">· default</span>}
-                                </button>
+                                </Button>
                               ))}
                               {homeCodeProject && (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="outline"
+                                  size="xs"
                                   onClick={() => setHomeCodeIsolation((v) => (v === 'worktree' ? 'in-repo' : 'worktree'))}
-                                  title="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
-                                  className="rounded-md border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                  tooltip="Where the agent works: an isolated worktree branch (parallel-safe, reviewed before merge), or directly in the repo"
                                 >
                                   {homeCodeIsolation}
-                                </button>
+                                </Button>
                               )}
                             </div>
                           )}
@@ -7712,7 +7713,6 @@ function App() {
                     onOpenBrowse={openBrowse}
                     onOpenAgents={openAgents}
                     onOpenThreads={openThreads}
-                    onOpenMyTasks={openMyTasks}
                     onOpenChart={openChart}
                     onOpenActivity={openActivity}
                     onOpenSession={openAssistantRun}
@@ -8012,6 +8012,7 @@ function App() {
                 voiceOwner={voiceOwner} callChatId={hoverRunId}
                 onStartRecordingForTab={(id) => { switchChatTab(id); handleStartRecording(chatIdForTab(id)) }}
                 onStartCallForTab={(id, preset) => { switchChatTab(id); handleStartCall(preset) }}
+                onSessionMissing={handleSessionMissing}
                 keepMounted placement={chatPanePlacement}
                 paneSize={codeChatMain ? 'chat-bigger' : chatPaneSize}
                 // Flex order of the legacy (Code / Projects) chat pane: after
@@ -8293,7 +8294,7 @@ function App() {
               Rowboat needs <strong>Screen Recording</strong> permission to capture meeting audio from other apps (Zoom, Meet, etc.). This feature won't work without it.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 text-sm text-muted-foreground">
+          <div className="space-y-3 text-base text-muted-foreground">
             <p>To enable this:</p>
             <ol className="list-decimal list-inside space-y-1.5">
               <li>Open <strong>System Settings</strong> → <strong>Privacy & Security</strong> → <strong>Screen Recording</strong></li>

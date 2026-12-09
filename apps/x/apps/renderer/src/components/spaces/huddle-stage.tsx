@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronUp, CircleAlert, ListPlus, ListX, Mic, MicOff, PencilLine, Phone, Search } from 'lucide-react'
 import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
+import { Button, RowButton, TextButton } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { HuddleStatus, HuddleTitleBar } from '@/components/spaces/huddle-parts'
 import { HuddleTaskList, type HuddleAnswered, type HuddleCheckView, type HuddleTaskActions } from '@/components/spaces/huddle-panel'
 import { useHuddleWide } from '@/hooks/use-huddle-wide'
 import type { HuddleQuestionThread } from '@/lib/huddle-ask'
 import type { OrbMode } from '@/lib/huddle-orb'
+import type { LiveStep } from '@/hooks/use-huddle-live'
 import { shortDoing, taskCount } from '@/lib/huddle-words'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +32,8 @@ export type HuddleStageProps = {
     status: HuddleStatusName
     /** It was connected before: a lost socket, not the first connect. */
     reconnecting: boolean
+    /** Where the first connect has got to; absent, it just says it is connecting. */
+    step?: LiveStep
     started: boolean
     muted: boolean
     /** Time left, mm:ss. */
@@ -52,6 +57,38 @@ export type HuddleStageProps = {
     onHangUp: () => void
 }
 
+// Each connect step's words stay up at least this long, so a step that finishes at once (the mic, most
+// of the time) is read rather than flickered past. Only the words wait: the call goes on, and when it is
+// up the stage shows it at once (2026-12-07).
+const STEP_MIN_MS = 600
+
+function stepText(step: LiveStep, agentName: string): string {
+    switch (step) {
+        case 'mic': return 'Getting your mic…'
+        case 'calling': return `Calling ${agentName}…`
+        case 'joining': return 'Joining…'
+        case 'starting': return 'Almost there…'
+    }
+}
+
+/** `value`, but each change waits until the one before has shown for `ms`. */
+function useSteady<T>(value: T, ms: number): T {
+    const [shown, setShown] = useState(value)
+    // When the shown value went up; the first counts from mount.
+    const sinceRef = useRef(0)
+    useEffect(() => { sinceRef.current = Date.now() }, [])
+    useEffect(() => {
+        if (Object.is(value, shown)) return
+        const wait = sinceRef.current + ms - Date.now()
+        const timer = setTimeout(() => {
+            sinceRef.current = Date.now()
+            setShown(value)
+        }, Math.max(0, wait))
+        return () => clearTimeout(timer)
+    }, [value, shown, ms])
+    return shown
+}
+
 export function HuddleStage(props: HuddleStageProps) {
     const { agentId, agentName, status, started, muted, clock, tasks, dropped, checks } = props
     const wide = useHuddleWide()
@@ -60,8 +97,9 @@ export function HuddleStage(props: HuddleStageProps) {
     const [panel, setPanel] = useState(true)
     const compact = open && !wide
 
-    const orb: OrbMode = status === 'starting' ? 'idle' : status
-    const state = status === 'starting' ? (props.reconnecting ? 'Reconnecting…' : 'Connecting…')
+    const orb: OrbMode = status === 'starting' ? 'connecting' : status
+    const step = useSteady(status === 'starting' && !props.reconnecting ? props.step : undefined, STEP_MIN_MS)
+    const state = status === 'starting' ? (props.reconnecting ? 'Reconnecting…' : step ? stepText(step, agentName) : 'Connecting…')
         : status === 'thinking' ? 'Thinking'
         : status === 'speaking' ? 'Speaking'
         : checks.length > 0 ? 'Looking into it'
@@ -78,18 +116,18 @@ export function HuddleStage(props: HuddleStageProps) {
                     <HuddleOrb id={agentId} name={agentName} mode={orb} muted={muted} level={props.level} className={wide ? 'w-[min(440px,49vh)]' : 'w-[min(304px,42vh)]'} />
                 </div>
             </div>
-            <div className={cn('relative flex shrink-0 justify-center px-6 text-center', compact ? 'items-baseline gap-1.5 pt-1 text-[13px]' : 'flex-col items-center')}>
-                <div className={cn('font-semibold', compact ? '' : wide ? 'text-[26px] leading-8 tracking-[-0.025em]' : 'text-xl leading-6 tracking-[-0.02em]')}>{agentName}</div>
+            <div className={cn('relative flex shrink-0 justify-center px-6 text-center', compact ? 'items-baseline gap-1.5 pt-1 text-sm' : 'flex-col items-center')}>
+                <div className={cn('font-semibold', compact ? '' : wide ? 'text-3xl leading-8 tracking-[-0.025em]' : 'text-2xl leading-6 tracking-[-0.02em]')}>{agentName}</div>
                 {compact && <span className="text-muted-foreground" aria-hidden="true">·</span>}
-                <HuddleStatus id={state} className={compact ? '' : wide ? 'mt-1 text-[15px]' : 'mt-0.5 text-[13px]'}>
-                    {status === 'thinking' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
+                <HuddleStatus id={state} className={compact ? '' : wide ? 'mt-1 text-base' : 'mt-0.5 text-sm'}>
+                    {status === 'thinking' || status === 'starting' ? <Shimmer as="span" duration={1.6}>{state}</Shimmer> : state}
                 </HuddleStatus>
             </div>
             <Words {...props} wide={wide} compact={compact} />
             <Checks {...props} wide={wide} />
         </>
     )
-    const time = <span className="px-1 text-xs tabular-nums text-muted-foreground" title="Private until you hang up. Huddles end at 30 minutes." aria-label={`${clock} left`}>{clock}</span>
+    const time = <span className="px-1 text-sm tabular-nums text-muted-foreground" title="Private until you hang up. Huddles end at 30 minutes." aria-label={`${clock} left`}>{clock}</span>
 
     if (!wide) {
         return (
@@ -99,13 +137,13 @@ export function HuddleStage(props: HuddleStageProps) {
                 <section
                     aria-label="Tasks"
                     onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}
-                    className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-[22px]' : 'grow-0 rounded-2xl')}
+                    className={cn('huddle-move mx-5 flex shrink-0 basis-[52px] flex-col overflow-hidden bg-card transition-[flex-grow,border-radius]', open ? 'min-h-0 grow-[1000] shrink rounded-3xl' : 'grow-0 rounded-2xl')}
                 >
-                    <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4 text-left">
-                        <span className="shrink-0 text-[15px] font-semibold tracking-[-0.01em]">{taskCount(tasks.length)}</span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{open ? '' : tasks[tasks.length - 1]?.title}</span>
+                    <RowButton type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex h-[52px] shrink-0 items-center gap-2.5 px-4">
+                        <span className="shrink-0 text-base font-semibold tracking-[-0.01em]">{taskCount(tasks.length)}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{open ? '' : tasks[tasks.length - 1]?.title}</span>
                         <ChevronUp className={cn('huddle-move size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} strokeWidth={2.2} />
-                    </button>
+                    </RowButton>
                     {open && (
                         <motion.div className="flex min-h-0 flex-1 flex-col px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24, delay: 0.08 }}>
                             {list}
@@ -123,9 +161,9 @@ export function HuddleStage(props: HuddleStageProps) {
                 className="h-[68px] pr-4"
                 right={<>
                     {time}
-                    <button type="button" onClick={() => setPanel(!panel)} aria-expanded={panel} className={cn('mx-1 h-10 rounded-full px-4 text-sm font-medium transition-colors', panel ? 'bg-[var(--huddle-pill)]' : 'bg-muted hover:bg-[var(--huddle-pill)]')}>
+                    <Button type="button" variant="secondary" size="lg" pill onClick={() => setPanel(!panel)} aria-expanded={panel} className="mx-1">
                         {taskCount(tasks.length)}
-                    </button>
+                    </Button>
                 </>}
             />
             <div className={cn('huddle-move flex min-h-0 flex-1 flex-col transition-[padding]', panel ? 'pr-[400px]' : 'pr-0')}>
@@ -143,7 +181,7 @@ export function HuddleStage(props: HuddleStageProps) {
                         exit={{ opacity: 0, x: 32 }}
                         transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
                     >
-                        <h2 className="shrink-0 pb-3.5 pt-5 text-xl font-semibold tracking-[-0.02em]">Tasks</h2>
+                        <SectionTitle className="mb-3.5 mt-5 shrink-0">Tasks</SectionTitle>
                         {list}
                     </motion.section>
                 )}
@@ -177,7 +215,7 @@ function Controls({ wide, started, muted, onMute, onHangUp, className }: { wide?
                 disabled={!started}
                 aria-label="Hang up"
                 title="Hang up"
-                className={cn(round, 'bg-[#e5383b] text-white hover:bg-[#d22f32]')}
+                className={cn(round, 'bg-destructive text-on-color hover:bg-destructive/90')}
             >
                 <Phone className={cn(icon, 'rotate-[135deg]')} strokeWidth={1.9} />
             </motion.button>
@@ -204,23 +242,23 @@ function Checks({ agentName, checks, onStop, onOpenThread, wide }: HuddleStagePr
                             animate={{ opacity: 1, height: 40 }}
                             exit={{ opacity: 0, height: 0 }}
                             transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
-                            className={cn('flex min-w-0 max-w-full items-center gap-3 overflow-hidden text-muted-foreground', wide ? 'text-sm' : 'text-[13px]')}
+                            className={cn('flex min-w-0 max-w-full items-center gap-3 overflow-hidden text-muted-foreground', wide ? 'text-base' : 'text-sm')}
                         >
                             <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-[var(--huddle-pill)] border-t-[var(--huddle-accent)] motion-reduce:animate-none" aria-hidden="true" />
                             {thread ? (
-                                <button type="button" onClick={() => onOpenThread(thread)} title={`${c.question}\nOpen the thread`} className="min-w-0 truncate text-left transition-colors hover:text-foreground">{doing}</button>
+                                <TextButton type="button" variant="muted" onClick={() => onOpenThread(thread)} tooltip={`${c.question}\nOpen the thread`} className="min-w-0 truncate">{doing}</TextButton>
                             ) : (
                                 <span className="min-w-0 truncate" title={`Asked ${agentName}: ${c.question}`}>{doing}</span>
                             )}
                             <span className="-ml-2 shrink-0 tabular-nums">· <Since at={c.askedAt} /></span>
-                            <button type="button" onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('h-9 shrink-0 px-2 font-medium text-foreground transition-opacity hover:opacity-70', !wide && 'ml-auto')}>
+                            <Button type="button" variant="ghost" size={wide ? 'default' : 'sm'} onClick={() => onStop(c.id)} aria-label={`Stop checking: ${c.question}`} className={cn('shrink-0', !wide && 'ml-auto')}>
                                 Stop
-                            </button>
+                            </Button>
                         </motion.div>
                     )
                 })}
             </AnimatePresence>
-            {checks.length > SHOWN_CHECKS && <p className="pb-1 text-xs text-muted-foreground">and {checks.length - SHOWN_CHECKS} more</p>}
+            {checks.length > SHOWN_CHECKS && <p className="pb-1 text-sm text-muted-foreground">and {checks.length - SHOWN_CHECKS} more</p>}
         </div>
     )
 }
@@ -236,12 +274,16 @@ function Since({ at }: { at: number }) {
     return <>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`}</>
 }
 
-type Item = { key: string; who: 'you' | 'agent'; text: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'note'; note: HuddleNote }
+type Item = { key: string; who: 'you' | 'agent'; text: string } | { key: string; who: 'answer'; question: string } | { key: string; who: 'notes'; notes: HuddleNote[] }
 
 /** The words in order, what the talker did where it did it, and what is being said right now last. */
 function itemsOf({ lines, notes, interim, saying, status }: Pick<HuddleStageProps, 'lines' | 'notes' | 'interim' | 'saying' | 'status'>): Item[] {
     const out: Item[] = []
-    const notesAt = (from: number, to = from) => { for (const note of notes) if (note.at >= from && note.at <= to) out.push({ key: note.id, who: 'note', note }) }
+    // What it did between two lines is one row of its own, apart from the words (2026-12-05).
+    const notesAt = (from: number, to = from) => {
+        const here = notes.filter((note) => note.at >= from && note.at <= to)
+        if (here.length > 0) out.push({ key: here[0]!.id, who: 'notes', notes: here })
+    }
     lines.forEach((l, i) => {
         notesAt(i)
         if (l.who === 'answer') out.push({ key: `l${i}`, who: 'answer', question: l.text.split(' — ')[0] ?? l.text })
@@ -301,12 +343,12 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
             >
                 <div className={cn('flex w-full flex-col', wide ? 'mx-auto mt-auto max-w-[700px] items-center gap-3.5 pb-3 pt-14 text-center' : compact ? 'm-auto items-center py-2 text-center text-balance' : 'mt-auto gap-2.5 pb-4 pt-12')}>
                     {items.length === 0 && (
-                        <p className={cn('w-full text-center leading-relaxed text-muted-foreground', wide ? 'text-[17px]' : 'text-[15px]')}>
+                        <p className={cn('w-full text-center leading-relaxed text-muted-foreground', wide ? 'text-lg' : 'text-base')}>
                             {compact ? 'Start talking.' : <>Start talking: what got done,<br />what’s broken, and what’s next.</>}
                         </p>
                     )}
                     {items.map((item, i) => {
-                        if (item.who === 'note') return <Note key={item.key} icon={<NoteIcon kind={item.note.kind} />}>{item.note.text}</Note>
+                        if (item.who === 'notes') return <Notes key={item.key} notes={item.notes} wide={wide} />
                         if (item.who === 'answer') {
                             const answer = answered.filter((a) => a.question === item.question).at(-1)
                             return <Answer key={item.key} question={item.question} answer={answer} onOpenThread={onOpenThread} />
@@ -318,8 +360,8 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
                                 className={cn(
                                     'whitespace-pre-line break-words transition-colors duration-300',
                                     now
-                                        ? cn('font-semibold', compact ? 'line-clamp-3 text-[17px] leading-[23px] tracking-[-0.015em]' : sizeOf(item.text, wide), wide && 'text-balance')
-                                        : cn(wide ? 'text-[19px] leading-[27px]' : 'text-base leading-[23px]', item.who === 'you' ? 'text-[var(--huddle-faint)]' : 'text-muted-foreground'),
+                                        ? cn('font-semibold', compact ? 'line-clamp-3 text-lg leading-[23px] tracking-[-0.015em]' : sizeOf(item.text, wide), wide && 'text-balance')
+                                        : cn(wide ? 'text-xl leading-[27px]' : 'text-lg leading-[23px]', item.who === 'you' ? 'text-muted-foreground/80' : 'text-muted-foreground'),
                                 )}
                             >
                                 <span className="sr-only">{item.who === 'you' ? 'You: ' : `${agentName}: `}</span>
@@ -335,21 +377,30 @@ function Words(props: HuddleStageProps & { wide: boolean; compact: boolean }) {
 
 /** A long turn is set smaller, so it stays on screen. */
 function sizeOf(text: string, wide: boolean): string {
-    if (text.length > 160) return wide ? 'text-[22px] leading-[31px] tracking-[-0.015em]' : 'text-[17px] leading-6 tracking-[-0.01em]'
-    return wide ? 'text-[32px] leading-10 tracking-[-0.025em]' : 'text-[22px] leading-[29px] tracking-[-0.02em]'
+    if (text.length > 160) return wide ? 'text-2xl leading-[31px] tracking-[-0.015em]' : 'text-lg leading-6 tracking-[-0.01em]'
+    return wide ? 'text-4xl leading-10 tracking-[-0.025em]' : 'text-2xl leading-[29px] tracking-[-0.02em]'
 }
 
 function NoteIcon({ kind }: { kind: HuddleNote['kind'] }) {
     const Icon = NOTE_ICONS[kind]
-    return <Icon className={cn('size-3.5 shrink-0', kind === 'added' && 'text-[var(--huddle-accent)]')} />
+    return <Icon aria-hidden="true" className={cn('size-3 shrink-0', kind === 'added' && 'text-[var(--huddle-accent)]')} />
 }
 
-function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/**
+ * What the talker did, as small chips on a row of their own (2026-12-05, Gagan:
+ * tool calls were "merged within the conversation"; keep them "clean and
+ * minimal"). A chip is outlined, not filled, so the words stay what you read.
+ */
+function Notes({ notes, wide }: { notes: readonly HuddleNote[]; wide: boolean }) {
     return (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full items-center gap-2 text-[13px] text-muted-foreground">
-            {icon}
-            <span className="min-w-0 truncate">{children}</span>
-        </motion.div>
+        <motion.ul aria-label="What it did" initial={{ opacity: 0, y: 2 }} animate={{ opacity: 1, y: 0 }} className={cn('flex max-w-full flex-wrap gap-1.5 py-0.5', wide && 'justify-center')}>
+            {notes.map((note) => (
+                <li key={note.id} data-testid="huddle-note" className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-[var(--huddle-pill)] px-2.5 text-sm leading-none text-muted-foreground">
+                    <NoteIcon kind={note.kind} />
+                    <span className="min-w-0 truncate">{note.text}</span>
+                </li>
+            ))}
+        </motion.ul>
     )
 }
 
@@ -360,13 +411,13 @@ function Answer({ question, answer, onOpenThread }: { question: string; answer?:
     const Icon = failed ? CircleAlert : Check
     const thread = answer?.thread
     return (
-        <motion.div data-testid="huddle-answer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full flex-col gap-1 text-[13px] text-muted-foreground">
+        <motion.div data-testid="huddle-answer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex max-w-full flex-col gap-1 text-sm text-muted-foreground">
             <div className="flex max-w-full items-center gap-2">
                 <Icon className="size-3.5 shrink-0" />
-                <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} title={question} className="min-w-0 truncate text-left transition-colors enabled:hover:text-foreground">
+                <TextButton type="button" variant="muted" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!answer} tooltip={question} className="min-w-0 truncate">
                     {failed ? 'Couldn’t check' : 'Checked'}: {question}
-                </button>
-                {thread && <button type="button" onClick={() => onOpenThread(thread)} title="Opens in the main window; the call goes on" className="shrink-0 font-medium text-foreground transition-opacity hover:opacity-70">Open thread</button>}
+                </TextButton>
+                {thread && <Button type="button" variant="ghost" size="xs" onClick={() => onOpenThread(thread)} tooltip="Opens in the main window; the call goes on" className="shrink-0">Open thread</Button>}
             </div>
             {open && answer && <p className="whitespace-pre-line break-words pl-[22px] text-left leading-relaxed">{answer.text}</p>}
         </motion.div>

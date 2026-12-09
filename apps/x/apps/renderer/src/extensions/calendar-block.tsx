@@ -4,6 +4,7 @@ import { X, Calendar, Video, ChevronDown, Mic } from 'lucide-react'
 import { blocks } from '@x/shared'
 import { useState, useEffect, useRef } from 'react'
 import { extractConferenceLink } from '../lib/calendar-event'
+import { IconButton, Pressable } from '@/components/kit/button'
 
 function formatTime(dateStr: string): string {
   const d = new Date(dateStr)
@@ -47,8 +48,10 @@ interface ResolvedEvent {
   conferenceLink?: string
 }
 
-const GCAL_EVENT_COLOR = '#039be5'
-const GCAL_TODAY_COLOR = '#1a73e8'
+// Google Calendar's layout in the theme's hue: an event (which opens in
+// Calendar) and today's date take the link role (2026-12-07, consistent-ui theme).
+const GCAL_EVENT_COLOR = 'var(--link)'
+const GCAL_TODAY_COLOR = 'var(--link)'
 
 function JoinMeetingSplitButton({ onJoinAndNotes, onNotesOnly }: {
   onJoinAndNotes: () => void
@@ -69,32 +72,37 @@ function JoinMeetingSplitButton({ onJoinAndNotes, onNotesOnly }: {
 
   return (
     <div className="calendar-block-split-btn" ref={ref}>
-      <button
+      {/* Exception (kit/button): drawn in on-colour over the event's calendar colour (editor.css .calendar-block-split-*); no kit variant sits on a coloured tile. */}
+      <Pressable
         className="calendar-block-split-main"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onJoinAndNotes() }}
       >
         <Video size={13} />
         Join meeting & take notes
-      </button>
+      </Pressable>
       <div className="calendar-block-split-chevron-wrap">
-        <button
+        {/* Exception (kit/button): the split button's other half, on the same coloured tile. */}
+        <Pressable
           className={`calendar-block-split-chevron ${open ? 'calendar-block-split-chevron-open' : ''}`}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => { e.stopPropagation(); setOpen(!open) }}
+          aria-label="More meeting options"
+          aria-expanded={open}
         >
           <ChevronDown size={12} />
-        </button>
+        </Pressable>
         {open && (
           <div className="calendar-block-split-dropdown">
-            <button
+            {/* Exception (kit/button): the split button's menu, in the event's calendar colour. */}
+            <Pressable
               className="calendar-block-split-option"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); setOpen(false); onNotesOnly() }}
             >
               <Mic size={13} />
               Take notes only
-            </button>
+            </Pressable>
           </div>
         )}
       </div>
@@ -236,13 +244,15 @@ function CalendarBlockView({ node, deleteNode }: { node: { attrs: Record<string,
   return (
     <NodeViewWrapper className="calendar-block-wrapper" data-type="calendar-block">
       <div className="calendar-block-card">
-        <button
+        <IconButton
+          label="Delete calendar block"
+          variant="destructive-ghost"
+          size="sm"
           className="calendar-block-delete"
           onClick={deleteNode}
-          aria-label="Delete calendar block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {config.title && <div className="calendar-block-title">{config.title}</div>}
         {loading ? (
           <div className="calendar-block-loading">Loading events...</div>

@@ -39,7 +39,7 @@ describe('agentReach', () => {
 
 describe('buildHuddleBriefing', () => {
     it('says what the agent can reach, after who it is', () => {
-        const briefing = buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Hermes', agentKind: 'hermes', agentConnection: 'plugin', agentInstance: 'vm_1' } as never, roots: [], names: new Map() })
+        const briefing = buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Hermes', agentKind: 'hermes', agentConnection: 'plugin', agentInstance: 'vm_1' } as never, roots: [] })
         expect(briefing).toMatch(/^Who you are: Hermes\.\n\nWhat you can reach: You are Hermes, hosted by Rowboat\./)
     })
 })

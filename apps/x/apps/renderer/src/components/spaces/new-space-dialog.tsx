@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input, Radio } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { MemberPicker } from '@/components/spaces/task-pickers'
 import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-directory'
 import * as analytics from '@/lib/analytics'
 import { driChoices } from '@/lib/spaces-chart'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
 // same form). A space is regular or autonomous (Arjun, 2026-12-02:
@@ -101,36 +103,36 @@ export function NewSpaceDialog({ orgId, open, onOpenChange, roster, selfIsAdmin 
                     <DialogDescription>Choose who can discover and read this space, and whether an agent runs it.</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void create() }}>
-                    <label className="text-sm">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
+                    <label className="text-base">Name<Input autoFocus maxLength={128} value={name} onChange={(event) => setName(event.target.value)} placeholder="Space name" /></label>
                     <fieldset className="space-y-3" disabled={submitting}>
-                        <legend className="mb-2 text-sm font-medium">Kind</legend>
-                        <label className="flex items-start gap-2 text-sm"><input type="radio" name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-xs text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
-                        <label className="flex items-start gap-2 text-sm"><input type="radio" name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-xs text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
+                        <legend className="mb-2 text-base font-medium">Kind</legend>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'regular'} onChange={() => setKind('regular')} /><span>Regular<span className="block text-sm text-muted-foreground">People and agents talk here, and agents work when they are asked.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="space-kind" checked={kind === 'autonomous'} onChange={() => setKind('autonomous')} /><span>Autonomous<span className="block text-sm text-muted-foreground">An agent, its DRI, runs it: it hears whatever is asked of no one, splits it into tasks for the members, and follows them through. You can step in, and never have to.</span></span></label>
                     </fieldset>
                     {autonomous && (
-                        <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                        <Card variant="soft" size="sm" className="flex flex-col gap-3">
                             <div className="flex flex-col gap-1">
-                                <span className="text-xs font-medium text-muted-foreground">DRI</span>
+                                <span className="text-sm font-medium text-muted-foreground">DRI</span>
                                 <MemberPicker orgId={orgId} members={agents} value={dri} onChange={setDri} label="DRI" placeholder="Pick an agent" clearLabel={null} searchLabel="Search agents" className="w-full" />
-                                {dri === OWN_AGENT && <p className="text-xs text-muted-foreground">Rowboat turns on an agent for this space and makes it the DRI. It bills to your Rowboat account; you can give the space another DRI later in its settings.</p>}
-                                {agents.length === 0 && <p className="text-xs text-muted-foreground">No team agents yet. Add one from Agents first, or ask an admin: an admin can have the space’s own agent run it.</p>}
+                                {dri === OWN_AGENT && <p className="text-sm text-muted-foreground">Rowboat turns on an agent for this space and makes it the DRI. It bills to your Rowboat account; you can give the space another DRI later in its settings.</p>}
+                                {agents.length === 0 && <p className="text-sm text-muted-foreground">No team agents yet. Add one from Agents first, or ask an admin: an admin can have the space’s own agent run it.</p>}
                             </div>
                             <label className="flex flex-col gap-1">
-                                <span className="text-xs font-medium text-muted-foreground">Charter</span>
-                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} className="text-sm" placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
+                                <span className="text-sm font-medium text-muted-foreground">Charter</span>
+                                <Textarea aria-label="Charter" value={charter} maxLength={20_000} rows={4} placeholder="What this space owns, how it works, and what done looks like. Saved as CHARTER.md, which every agent here reads first."
                                     onChange={(event) => setCharter(event.target.value)} />
                             </label>
-                            <p className="text-xs text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
-                        </div>
+                            <p className="text-sm text-muted-foreground">Making the space starts no agent. The DRI starts when someone posts here without mentioning anyone, or opens a task for no one.</p>
+                        </Card>
                     )}
                     <fieldset className="space-y-3" disabled={submitting}>
-                        <legend className="mb-2 text-sm font-medium">Visibility</legend>
-                        <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-xs text-muted-foreground">Only space members can read and participate.</span></span></label>
-                        <label className="flex items-start gap-2 text-sm"><input type="radio" name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-xs text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
+                        <legend className="mb-2 text-base font-medium">Visibility</legend>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private<span className="block text-sm text-muted-foreground">Only space members can read and participate.</span></span></label>
+                        <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open<span className="block text-sm text-muted-foreground">Anyone in the team can browse and join.</span></span></label>
                     </fieldset>
-                    {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
-                    {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open spaces.</p>}
-                    <Button type="submit" disabled={!ready}>{submitting ? <><Loader2 className="size-3.5 animate-spin" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
+                    {directory.error && <p role="alert" className="text-base text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
+                    {directory.loaded && !directory.supported && <p className="text-base text-muted-foreground">Update this server to create open spaces.</p>}
+                    <Button type="submit" disabled={!ready}>{submitting ? <><Spinner size="sm" />Creating…</> : autonomous ? 'Create autonomous space' : 'Create space'}</Button>
                 </form>
             </DialogContent>
         </Dialog>

@@ -3,8 +3,9 @@ import { useRef, useState } from 'react'
 import { FileText, FolderPlus, ListTodo, MoreHorizontal, PenTool, Plus, Trash2, Upload } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { FileListContextMenu } from '@/components/file-list-context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
 import { SpacesPage } from '@/components/spaces/page-shell'
 import { FileTree } from '@/components/spaces/files-tab'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -74,9 +75,9 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 actions={<>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Files options">
-                                <MoreHorizontal className="size-4" />
-                            </Button>
+                            <IconButton size="lg" label="Files options">
+                                <MoreHorizontal />
+                            </IconButton>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={onOpenTrash}>
@@ -86,7 +87,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                     </DropdownMenu>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button size="sm" aria-label="Add to files" title="New file, folder, board, todo list, or upload">
+                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board, todo list, or upload">
                                 <Plus className="size-4" /> New
                             </Button>
                         </DropdownMenuTrigger>
@@ -146,11 +147,12 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                 {naming === 'board'
                                     ? <PenTool className="size-4 shrink-0 text-muted-foreground" />
                                     : <ListTodo className="size-4 shrink-0 text-muted-foreground" />}
-                                <input
+                                <Input
                                     autoFocus
                                     key={naming}
                                     placeholder={naming === 'board' ? 'Board name…' : 'Todo list name…'}
-                                    className="h-9 min-w-0 flex-1 rounded-md border border-transparent bg-[var(--rowboat-wash)] px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-border"
+                                    size="lg"
+                                    className="min-w-0 flex-1"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') createNamed(e.currentTarget.value)
                                         else if (e.key === 'Escape') setNaming(null)

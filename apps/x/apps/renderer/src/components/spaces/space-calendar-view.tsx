@@ -7,12 +7,13 @@ import classicThemePlugin from '@fullcalendar/react/themes/classic'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 import '@fullcalendar/react/skeleton.css'
 import '@fullcalendar/react/themes/classic/theme.css'
-import { ChevronLeft, ChevronRight, Loader2, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { MemberAvatar, Segmented } from '@/components/spaces/atoms'
+import { Button, IconButton } from '@/components/kit/button'
+import { Input } from '@/components/kit/input'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
+import { MemberAvatar } from '@/components/spaces/atoms'
+import { Segmented } from '@/components/kit/segmented'
 import { CalendarEventDialog, DeleteEventButton } from '@/components/spaces/calendar-event-dialog'
 import { EventSummary } from '@/components/spaces/calendar-card'
 import { useMemberNames } from '@/components/spaces/member-text'
@@ -24,6 +25,7 @@ import {
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The Calendar tab (2026-11-28, harbor spec §7 The space calendar): what is
 // planned in a space, on a month, week or day grid, the way a shared Google
@@ -93,7 +95,7 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
     const more = entry.attendees.length - 1
     return (
         <span data-entry={entry.id} className="space-calendar-event">
-            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-[3px] text-[8px]" />
+            <MemberAvatar id={owner} name={names.get(owner) ?? owner} size="sm" className="size-4 rounded-xs text-2xs" />
             {more > 0 && <span className="space-calendar-event-more">+{more}</span>}
             {/* The week and day views say the hour in their gutter; in a narrow column the chip's own "9 AM" cost a third of the title. */}
             {!info.event.allDay && info.event.start && info.isStart && !info.view.type.startsWith('timeGrid') && <span className="space-calendar-event-time">{shortTime(info.event.start)}</span>}
@@ -302,14 +304,14 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
             <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
                 <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>Today</Button>
                 <div className="flex items-center">
-                    <Button variant="ghost" size="icon" className="size-8" aria-label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></Button>
-                    <Button variant="ghost" size="icon" className="size-8" aria-label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></Button>
+                    <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
                 </div>
-                <h2 aria-live="polite" className="min-w-0 truncate text-[17px] font-semibold">{title}</h2>
-                {!loaded && <Loader2 aria-label="Loading" className="size-3.5 animate-spin text-muted-foreground" />}
-                {loaded && !hasEvents && writable && <span className="hidden text-xs text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
+                <SectionTitle aria-live="polite" className="truncate">{title}</SectionTitle>
+                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
+                {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
                 <div className="min-w-0 flex-1" />
-                <Segmented value={view} options={VIEWS} onChange={chooseView} />
+                <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
                 {writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
             </div>
 
@@ -350,7 +352,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 {shown && (
                     <PopoverContent side="right" align="start" collisionPadding={12} className="w-[340px] rounded-xl p-4" aria-label={shown.title}>
                         <EventSummary entry={shown} {...(details?.occurrence && shown.recurrence ? { occurrence: details.occurrence } : {})} />
-                        <p className="mt-3 text-xs text-muted-foreground">Added by {names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
+                        <p className="mt-3 text-sm text-muted-foreground">Added by {names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
                         {shown.threadRoot ? (
                             <Button variant="outline" size="sm" className="mt-3 w-full justify-center" onClick={() => { const root = shown.threadRoot!; setDetails(null); onOpenThread(root) }}>
                                 <MessageSquare className="size-3.5" />Open thread
@@ -358,10 +360,10 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                         ) : writable && !shown.deletedAt ? (
                             // No thread yet: the first update starts it, with the event's card as its first message.
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
-                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" className="h-8 text-sm" onChange={(e) => setUpdate(e.target.value)} />
-                                <Button type="submit" size="icon" className="size-8 shrink-0" aria-label="Post" disabled={!update.trim() || posting}>
-                                    {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                                </Button>
+                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" size="md" onChange={(e) => setUpdate(e.target.value)} />
+                                <IconButton type="submit" variant="default" size="lg" className="shrink-0" label="Post" disabled={!update.trim() || posting}>
+                                    {posting ? <Spinner size="sm" /> : <Send className="size-3.5" />}
+                                </IconButton>
                             </form>
                         ) : null}
                         {writable && !shown.deletedAt && (

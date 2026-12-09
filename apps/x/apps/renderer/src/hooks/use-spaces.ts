@@ -9,6 +9,7 @@ import { applyMemberPresence, applyAgentPresence, applyProfileUpdate, refreshOrg
 import { refreshOrgSettings } from '@/hooks/use-org-settings'
 import { SPACES_ENABLED } from '@/lib/feature-flags'
 import { getSpaceReadState, loadUnread, dropSpaceReadState } from '@/lib/spaces-read-state'
+import { applyFeedEvent, type FeedPart, type SpaceEvent } from '@/lib/spaces-feed-events'
 
 export interface OrgWithSpaces extends spaces.SpacesOrgSummary {
     /** Shared spaces — what every "the spaces" surface renders. */
@@ -396,8 +397,10 @@ function emitFeed(): void {
     for (const listener of feedListeners) listener()
 }
 
-const feedDirty = new Set<string>()
+/** Parts asked for while a fetch was in flight: fetched once more when it settles (it may predate the reason). */
+const feedDirty = new Map<string, Set<FeedPart>>()
 const feedRefreshedAt = new Map<string, number>()
+const ALL_PARTS: readonly FeedPart[] = ['topics', 'history']
 
 /**
  * True while a feed fetch is in flight or one landed moments ago — the
@@ -409,25 +412,39 @@ export function feedSyncedRecently(orgId: string, spaceId: string, withinMs = 5_
     return feedInflight.has(key) || Date.now() - (feedRefreshedAt.get(key) ?? 0) < withinMs
 }
 
-export function refreshSpaceFeed(orgId: string, spaceId: string): Promise<void> {
+/**
+ * Fetch a space's feed: both parts by default, or just the ones a live event
+ * left stale (2026-12-08: replies and topic rows fold in place, so an event
+ * refetches only what it cannot patch; lib/spaces-feed-events).
+ */
+export function refreshSpaceFeed(orgId: string, spaceId: string, parts: readonly FeedPart[] = ALL_PARTS): Promise<void> {
     const key = liveKey(orgId, spaceId)
     const inflight = feedInflight.get(key)
     if (inflight) {
         // An event landed mid-fetch: run once more when this one settles.
-        feedDirty.add(key)
+        const dirty = feedDirty.get(key) ?? new Set<FeedPart>()
+        for (const part of parts) dirty.add(part)
+        feedDirty.set(key, dirty)
         return inflight
     }
+    // Nothing loaded yet: a partial fetch would mark an empty half as loaded.
+    const wanted = new Set<FeedPart>(feedState.get(key)?.loaded ? parts : ALL_PARTS)
     const promise = (async () => {
         try {
             const [topicsRes, historyRes] = await Promise.all([
                 // Archived topics ride along: the rail's Archived tab and the
                 // thread chip under a parent message both need them; every
                 // other consumer filters on t.archived itself.
-                window.ipc.invoke('spaces:listTopics', { orgId, spaceId, includeArchived: true }),
-                window.ipc.invoke('spaces:assetHistory', { orgId, spaceId, limit: 60 }),
+                wanted.has('topics') ? window.ipc.invoke('spaces:listTopics', { orgId, spaceId, includeArchived: true }) : null,
+                wanted.has('history') ? window.ipc.invoke('spaces:assetHistory', { orgId, spaceId, limit: 60 }) : null,
             ])
+            const previous = feedState.get(key) ?? EMPTY_FEED
             const next = new Map(feedState)
-            next.set(key, { topics: topicsRes.topics, changeSets: historyRes.changeSets, loaded: true })
+            next.set(key, {
+                topics: topicsRes ? topicsRes.topics : previous.topics,
+                changeSets: historyRes ? historyRes.changeSets : previous.changeSets,
+                loaded: true,
+            })
             feedState = next
             feedRefreshedAt.set(key, Date.now())
             emitFeed()
@@ -435,14 +452,41 @@ export function refreshSpaceFeed(orgId: string, spaceId: string): Promise<void> 
             // org unreachable; panes show their own error states
         } finally {
             feedInflight.delete(key)
-            if (feedDirty.delete(key)) void refreshSpaceFeed(orgId, spaceId)
+            const dirty = feedDirty.get(key)
+            feedDirty.delete(key)
+            if (dirty?.size) void refreshSpaceFeed(orgId, spaceId, [...dirty])
         }
     })()
     feedInflight.set(key, promise)
     return promise
 }
 
+/**
+ * Fold one live event into a loaded feed, and schedule whatever it could not
+ * patch. A patch that lands while a topics fetch is in flight also asks for
+ * the topics again: that response may have been read before the event.
+ */
+function applyFeedFrame(orgId: string, spaceId: string, event: SpaceEvent): void {
+    const key = liveKey(orgId, spaceId)
+    const feed = feedState.get(key)
+    if (!feed?.loaded) {
+        // The first load is on its way; it may have been read before this event.
+        if (feedInflight.has(key)) void refreshSpaceFeed(orgId, spaceId)
+        return
+    }
+    const { topics, refetch } = applyFeedEvent(feed.topics, event)
+    if (topics) {
+        const next = new Map(feedState)
+        next.set(key, { ...feed, topics })
+        feedState = next
+        emitFeed()
+        if (feedInflight.has(key)) refetch.push('topics')
+    }
+    if (refetch.length > 0 && liveRefs.has(key)) scheduleFeedRefresh(orgId, spaceId, refetch)
+}
+
 const feedRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const feedRefreshPending = new Map<string, Set<FeedPart>>()
 
 /**
  * Is this `subscribed` frame a reconnect — the space's subscription had been
@@ -571,19 +615,30 @@ function wireFeedBus(): void {
             invalidateSpaceDirectory(event.orgId)
             void loadSpaceDirectory(event.orgId)
         }
-        const key = liveKey(event.orgId, frame.spaceId)
-        if (!liveRefs.has(key) || feedRefreshTimers.has(key)) return
-        // Trailing debounce: a burst of events (an agent replying, a thread's
-        // seed + reply, a reaction volley) lands as ONE topics+history
-        // refetch, not one per event.
-        feedRefreshTimers.set(
-            key,
-            setTimeout(() => {
-                feedRefreshTimers.delete(key)
-                void refreshSpaceFeed(event.orgId, frame.spaceId)
-            }, 400),
-        )
+        applyFeedFrame(event.orgId, frame.spaceId, frame.event)
     })
+}
+
+/**
+ * Trailing debounce: a burst of events that each need a fetch (a reaction
+ * volley on a topic's root, a run of file saves) lands as ONE fetch of the
+ * parts they asked for, not one per event.
+ */
+function scheduleFeedRefresh(orgId: string, spaceId: string, parts: readonly FeedPart[]): void {
+    const key = liveKey(orgId, spaceId)
+    const pending = feedRefreshPending.get(key) ?? new Set<FeedPart>()
+    for (const part of parts) pending.add(part)
+    feedRefreshPending.set(key, pending)
+    if (feedRefreshTimers.has(key)) return
+    feedRefreshTimers.set(
+        key,
+        setTimeout(() => {
+            feedRefreshTimers.delete(key)
+            const wanted = feedRefreshPending.get(key)
+            feedRefreshPending.delete(key)
+            if (wanted?.size) void refreshSpaceFeed(orgId, spaceId, [...wanted])
+        }, 400),
+    )
 }
 
 /** Keep every known space's feed loaded + live (unread counts need all of them). */

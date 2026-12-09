@@ -1,11 +1,12 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import type { spaces } from '@x/shared'
 import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { noteInvocations, useAgentCapabilities } from '@/hooks/use-space-invocations'
 import { toast } from '@/lib/toast'
 
-// What a space's agents are doing, for whatever shows it: the line under a
-// message (invocation-lines.tsx) and a huddle's task card (2026-12-01).
+// What a space's agents are doing, for whatever shows it: the row at the end
+// of a thread and the line under a message (invocation-lines.tsx; the row
+// since 2026-12-07), and a huddle's task card (2026-12-01).
 
 export interface InvocationsContextValue {
     byMessage: ReadonlyMap<string, spaces.Invocation[]>
@@ -58,3 +59,49 @@ export function useInvocationAct(list: readonly spaces.Invocation[]): (invocatio
         return null
     }
 }
+
+const RANK: Partial<Record<spaces.InvocationState, number>> = { working: 0, pending: 1, queued: 2 }
+
+/** Each agent at work in a thread, once: its working turn, else the turn it will start next. Folded follow-ups ride their turn. */
+export function atWork(byMessage: ReadonlyMap<string, spaces.Invocation[]>, threadRootId: string): spaces.Invocation[] {
+    const byAgent = new Map<string, spaces.Invocation>()
+    for (const list of byMessage.values()) {
+        for (const invocation of list) {
+            const rank = RANK[invocation.state]
+            if (rank === undefined || invocation.steers || invocation.conversation.threadRootId !== threadRootId) continue
+            const held = byAgent.get(invocation.agentId)
+            if (!held || rank < RANK[held.state]! || (rank === RANK[held.state] && invocation.createdAt < held.createdAt)) byAgent.set(invocation.agentId, invocation)
+        }
+    }
+    return [...byAgent.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
+
+/** The agents with a row at the end of this thread, so a typing line doesn't say it twice. */
+export function useAgentsAtWork(threadRootId: string): string[] {
+    const { byMessage } = useContext(InvocationsContext)
+    return useMemo(() => atWork(byMessage, threadRootId).map((i) => i.agentId), [byMessage, threadRootId])
+}
+
+/** A connector's line as a sentence of its own: "is running tests" reads "Running tests". */
+export function sentence(activity: string | undefined): string {
+    const said = (activity ?? '').trim().replace(/^is\s+/, '')
+    return said.charAt(0).toUpperCase() + said.slice(1)
+}
+
+/**
+ * The activity line in plain words (2026-12-07): connectors send what their
+ * agent runs, commands and full paths included. The row says what kind of
+ * thing it is doing, a file by its name, and leaves the command to the
+ * history behind it.
+ */
+export function plainActivity(activity: string | undefined): string {
+    let said = sentence(activity)
+    const code = said.indexOf('`')
+    if (code >= 0) {
+        said = said.slice(0, code).replace(/[\s:·-]+$/, '')
+        if (/^running$/i.test(said)) said = 'Running a command'
+    }
+    said = said.replace(/(?:[^\s/]*\/)+([^\s/]+)/g, '$1')
+    return said || 'Working'
+}
+

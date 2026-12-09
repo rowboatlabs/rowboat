@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatSidebar } from './chat-sidebar'
 
-vi.mock('@/components/ui/sidebar', () => ({ useSidebar: () => ({ state: 'collapsed' }) }))
+vi.mock('@/components/kit/sidebar', () => ({ useSidebar: () => ({ state: 'collapsed' }) }))
 vi.mock('@/lib/tab-meta', () => ({ useTabMeta: () => ({}), useAllTabMeta: () => new Map() }))
 vi.mock('@/components/chat-header', () => ({ ChatHeader: () => <div>Chat header</div> }))
 vi.mock('@/components/code/code-session-header', () => ({ CodeSessionHeader: () => null }))

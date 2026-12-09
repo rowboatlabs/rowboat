@@ -111,7 +111,7 @@ export function TextEditOverlay({
         flexDirection: 'column',
         justifyContent: anchorJustify(shape.display?.anchor),
       }}
-      className="z-20 cursor-text outline-2 outline-offset-1 outline-[var(--ring)]"
+      className="z-20 cursor-text outline-2 outline-offset-1 outline-ring"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => {
         // A press on the empty band above/below the text would move focus out

@@ -1,6 +1,7 @@
 import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
+import { BrowserLoginCard } from './connection.js';
 import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
@@ -545,6 +546,18 @@ export const HostingConsole = z.object({
   expiresAt: z.string(),
 });
 export type HostingConsole = z.infer<typeof HostingConsole>;
+
+/**
+ * A device sign-in started on the VM (2026-12-05): Harbor runs the runtime's own device login there
+ * (`codex login --device-auth`) and hands back the page to open and the one-time code to enter, so the owner
+ * signs in from the agent's page without a terminal. The login waits on the VM until `expiresAt`.
+ */
+export const HostingDeviceSignIn = z.object({
+  url: z.string().max(1024),
+  code: z.string().max(64),
+  expiresAt: z.string(),
+});
+export type HostingDeviceSignIn = z.infer<typeof HostingDeviceSignIn>;
 
 export const HostingLogLine = z.object({
   id: z.string().max(128),
@@ -1361,6 +1374,12 @@ export const Message = z.object({
    * card. Deletion redacts it with the body.
    */
   chartProposal: ChartProposal.optional(),
+  /**
+   * Present on the space's browser asking someone to sign in (2026-12-07):
+   * clients that know it draw Open browser and I've signed in; `body` says
+   * the same in words for the rest. Written once; deletion redacts it.
+   */
+  browserLogin: BrowserLoginCard.optional(),
   /** The secrets this message hands over: names and who may read them, never values (2026-11-04). Written once; deletion removes them. */
   secrets: MessageSecrets.optional(),
   /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */

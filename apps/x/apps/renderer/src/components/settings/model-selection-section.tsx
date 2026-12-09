@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { Badge } from "@/components/kit/badge"
+import { TextButton } from "@/components/kit/button"
+import { toast } from "@/components/kit/toast"
 import { ModelSelector, providerDisplayNames, type ModelRef, type ModelSelection } from "@/components/model-selector"
 import { useModels, type ModelPickerGroup } from "@/hooks/use-models"
 import { TASK_SLOTS, type TaskKey } from "@/components/settings/task-slots"
@@ -145,15 +147,15 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
       {/* Assistant model — the one required primary selection. */}
       <div className="space-y-2">
         <div>
-          <h4 className="text-sm font-semibold flex items-center gap-2">
+          <h4 className="text-base font-semibold flex items-center gap-2">
             Assistant model
             {assistantUnavailable && (
-              <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-destructive">
+              <Badge variant="danger" pill>
                 Unavailable
-              </span>
+              </Badge>
             )}
           </h4>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-sm text-muted-foreground mt-0.5">
             Used for chat and for any task without its own model selection.
           </p>
         </div>
@@ -165,7 +167,7 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
           triggerTitle="Assistant model"
         />
         {assistantUnavailable && defaultModel && (
-          <p className="text-xs text-destructive">
+          <p className="text-sm text-destructive">
             This model is no longer listed by {providerDisplayNames[defaultModel.provider] || defaultModel.provider}. Choose another model to continue.
           </p>
         )}
@@ -174,8 +176,8 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
       {/* Per-task overrides — inherit the assistant unless picked. */}
       <div className="space-y-3">
         <div>
-          <h4 className="text-sm font-semibold">Models for other tasks</h4>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <h4 className="text-base font-semibold">Models for other tasks</h4>
+          <p className="text-sm text-muted-foreground mt-0.5">
             These tasks use the Assistant model unless you choose a different one.
           </p>
         </div>
@@ -190,15 +192,15 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
             return (
               <div key={key} className="space-y-1.5 min-w-0">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-medium">{label}</span>
+                  <span className="text-sm font-medium">{label}</span>
                   {override && (
-                    <button
-                      type="button"
-                      className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                    <TextButton
+                      variant="muted"
+                      className="shrink-0 text-xs"
                       onClick={() => void setTask(key, null)}
                     >
                       Use Assistant model
-                    </button>
+                    </TextButton>
                   )}
                 </div>
                 <ModelSelector
@@ -210,7 +212,7 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
                   onChange={(selection) => void setTask(key, selection)}
                   triggerTitle={label}
                 />
-                <p className="text-[11px] text-muted-foreground truncate" title={override ? refLabel(override) : inheritText}>
+                <p className="text-xs text-muted-foreground truncate" title={override ? refLabel(override) : inheritText}>
                   {override ? "Uses a different model from the Assistant" : inheritText}
                 </p>
                 <p className="sr-only">{description}</p>
@@ -224,15 +226,15 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
               generate-image tool off rather than inheriting anything. */}
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs font-medium">Image model</span>
+              <span className="text-sm font-medium">Image model</span>
               {imageModel && (
-                <button
-                  type="button"
-                  className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                <TextButton
+                  variant="muted"
+                  className="shrink-0 text-xs"
                   onClick={() => void setImage(null)}
                 >
                   Clear
-                </button>
+                </TextButton>
               )}
             </div>
             <ModelSelector
@@ -244,7 +246,7 @@ export function ModelSelectionSection({ dialogOpen }: { dialogOpen: boolean }) {
               onRetry={() => void loadImageCatalog()}
               triggerTitle="Image model"
             />
-            <p className="text-[11px] text-muted-foreground truncate" title={imageStatusText}>
+            <p className="text-xs text-muted-foreground truncate" title={imageStatusText}>
               {imageStatusText}
             </p>
             <p className="sr-only">Image generation from chat</p>

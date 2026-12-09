@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bookmark, Loader2, Pin, X as XIcon } from 'lucide-react'
+import { Bookmark, Pin, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { loadSpaceCorpus, peekSpaceCorpus, pinnedMessages } from '@/lib/spaces-corpus'
 import { removeSaved, useSaved } from '@/lib/spaces-saved'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
+import { Spinner } from '@/components/kit/page'
 
 // The header's bookmark panel: two lists over the same gesture — Pinned
 // (shared, the 📌 reaction; everyone sees the same list) and Saved (personal,
@@ -37,30 +38,29 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
 }) {
     return (
         <div className="group/bm relative">
-            <button
-                type="button"
+            <RowButton
                 onClick={onOpen}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent/60"
+                className="flex items-start gap-2 px-2 py-1.5"
             >
                 <MemberAvatar id={authorId} name={authorName} size="sm" className="mt-0.5" />
                 <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-1.5 text-[11px]">
+                    <span className="flex items-baseline gap-1.5 text-xs">
                         <span className="font-semibold text-foreground">{authorName}</span>
                         <span className="text-muted-foreground">{formatFeedTime(postedAt)}</span>
                         <span className="min-w-0 truncate text-muted-foreground">· {topicLabel}</span>
                     </span>
-                    <span className="block truncate text-xs text-foreground/90">{excerpt}</span>
+                    <span className="block truncate text-sm text-foreground/90">{excerpt}</span>
                 </span>
-            </button>
+            </RowButton>
             {onRemove && (
-                <button
-                    type="button"
-                    aria-label="Remove from saved"
+                <IconButton
+                    label="Remove from saved"
+                    size="xs"
                     onClick={onRemove}
-                    className="absolute right-1.5 top-1.5 hidden rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/bm:block"
+                    className="absolute right-1.5 top-1.5 hidden group-hover/bm:inline-flex"
                 >
-                    <XIcon className="size-3" />
-                </button>
+                    <XIcon />
+                </IconButton>
             )}
         </div>
     )
@@ -121,24 +121,23 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
 
             <div className="flex items-center gap-1 px-1 pb-1.5 pt-0.5">
                 {(['pinned', 'saved'] as const).map((t) => (
-                    <button
+                    <Button
                         key={t}
-                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-pressed={tab === t}
                         onClick={() => setTab(t)}
-                        className={cn(
-                            'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs capitalize',
-                            tab === t ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-                        )}
+                        className="capitalize"
                     >
-                        {t === 'pinned' ? <Pin className="size-3" /> : <Bookmark className="size-3" />}
+                        {t === 'pinned' ? <Pin /> : <Bookmark />}
                         {t}
-                    </button>
+                    </Button>
                 ))}
                 <span className="flex-1" />
                 {loading && tab === 'pinned' ? (
-                    <Loader2 className="size-3 animate-spin text-muted-foreground" />
+                    <Spinner size="xs" className="text-muted-foreground" />
                 ) : (
-                    <span className="pr-1 text-[11px] text-muted-foreground">{count}</span>
+                    <span className="pr-1 text-xs text-muted-foreground">{count}</span>
                 )}
             </div>
             <div className="max-h-80 overflow-y-auto">
@@ -159,7 +158,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                         />
                     ))}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
-                    <div className="px-2 py-4 text-xs text-muted-foreground">
+                    <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
                     </div>
                 )}
@@ -180,7 +179,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                         />
                     ))}
                 {tab === 'saved' && saved.length === 0 && (
-                    <div className="px-2 py-4 text-xs text-muted-foreground">
+                    <div className="px-2 py-4 text-sm text-muted-foreground">
                         Nothing saved. Save a message from its ⋯ menu — saved items are just for you.
                     </div>
                 )}
