@@ -14,7 +14,7 @@ import {
     type GraphState,
 } from './graph_state.js';
 import { buildKnowledgeIndex, formatIndexForPrompt } from './knowledge_index.js';
-import { limitEventItems } from './limit_event_items.js';
+import { limitEventItems, MAX_EVENT_ITEMS } from './limit_event_items.js';
 import { commitAll } from './version_history.js';
 import { getTagDefinitions } from './tag_system.js';
 import { knowledgeSourcesRepo } from './sources/repo.js';
@@ -764,7 +764,8 @@ export async function processAllSources(): Promise<void> {
     const state = loadState();
     const folderChanges: { source: KnowledgeSourceConfig; sourceDir: string; files: string[] }[] = [];
     const countsByFolder: Record<string, number> = {};
-    const allFiles: string[] = [];
+    let changedFileCount = 0;
+    const previewFiles: string[] = [];
     const fileSources = getEnabledFileSources();
 
     for (const source of fileSources) {
@@ -802,7 +803,8 @@ export async function processAllSources(): Promise<void> {
                 console.log(`[GraphBuilder] Found ${filesToProcess.length} new/changed files in ${source.id}`);
                 folderChanges.push({ source, sourceDir, files: filesToProcess });
                 countsByFolder[source.id] = filesToProcess.length;
-                allFiles.push(...filesToProcess);
+                changedFileCount += filesToProcess.length;
+                previewFiles.push(...filesToProcess.slice(0, MAX_EVENT_ITEMS - previewFiles.length));
             }
         } catch (error) {
             console.error(`[GraphBuilder] Error processing ${source.id}:`, error);
@@ -810,7 +812,7 @@ export async function processAllSources(): Promise<void> {
         }
     }
 
-    if (allFiles.length > 0) {
+    if (changedFileCount > 0) {
         const run = await serviceLogger.startRun({
             service: 'graph',
             message: 'Syncing knowledge graph',
@@ -818,8 +820,7 @@ export async function processAllSources(): Promise<void> {
             config: { sources: fileSources.map(source => source.id) },
         });
 
-        const relativeFiles = allFiles.map(filePath => path.relative(WorkDir, filePath));
-        const limitedFiles = limitEventItems(relativeFiles);
+        const relativeFiles = previewFiles.map(filePath => path.relative(WorkDir, filePath));
         const foldersList = Object.keys(countsByFolder).join(', ');
         const folderMessage = foldersList ? ` across ${foldersList}` : '';
 
@@ -828,10 +829,10 @@ export async function processAllSources(): Promise<void> {
             service: run.service,
             runId: run.runId,
             level: 'info',
-            message: `Found ${allFiles.length} changed file${allFiles.length === 1 ? '' : 's'}${folderMessage}`,
+            message: `Found ${changedFileCount} changed file${changedFileCount === 1 ? '' : 's'}${folderMessage}`,
             counts: countsByFolder,
-            items: limitedFiles.items,
-            truncated: limitedFiles.truncated,
+            items: relativeFiles,
+            truncated: changedFileCount > previewFiles.length,
         });
 
         const notesCreated = new Set<string>();
