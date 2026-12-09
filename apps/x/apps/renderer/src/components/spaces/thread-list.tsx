@@ -174,7 +174,7 @@ export function ParticipantFilter({ chosen, options, nameOf, onChange }: {
     nameOf: (memberId: string) => string
     onChange: (ids: string[]) => void
 }) {
-    const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(chosen.map(nameOf))
+    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(chosen.map(nameOf))
     return <PickFilter chosen={chosen} options={options} onChange={onChange}
         label={chosen.length ? `Participants: ${names}` : 'Filter by participant'}
         summary={chosen.length === 0 ? 'Everyone' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} people`}

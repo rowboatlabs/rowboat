@@ -207,7 +207,7 @@ function FilterSheet({ visible, onClose, kind, onKind, peopleSummary, spacesSumm
   );
 }
 
-/** A multi-pick list: a thread shows when any chosen one is in it. */
+/** A multi-pick list. People narrow (a thread shows when all chosen are in it, 2026-12-08); spaces widen (any chosen). */
 function PickSheet({ visible, title, options, chosen, onChange, onClose }: {
   visible: boolean;
   title: string;

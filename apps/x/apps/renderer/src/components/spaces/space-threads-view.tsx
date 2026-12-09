@@ -108,9 +108,10 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     useReadStateVersion()
     const memoryKey = `${orgId}:${spaceId}`
     const [filter, setFilter] = useThreadsPreference<ThreadsFilter>(`spaces:threads-filter:${memoryKey}`, (raw) => raw === 'named' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
-    // Several participants at once (2026-11-03, "threads ui" in Main): a thread
-    // shows when any chosen person is in it. Stored comma-joined under the old
-    // key, so a single saved choice from before still reads back.
+    // Several participants at once (2026-11-03, "threads ui" in Main). A thread
+    // shows when every chosen person is in it (2026-12-08, Arjun in rowboat:
+    // adding a person narrows the list, it no longer widens it). Stored
+    // comma-joined under the old key, so a single saved choice still reads back.
     const [savedParticipants, setSavedParticipants] = useThreadsPreference(`spaces:threads-participant:${memoryKey}`, (raw) => raw || null)
     const participants = useMemo(() => savedParticipants?.split(',') ?? [], [savedParticipants])
     const setParticipants = (ids: string[]) => setSavedParticipants(ids.length ? ids.join(',') : null)
@@ -140,14 +141,14 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     )
     const shownRoots = useMemo(() => allRows.flatMap((row) => row.root ? [row.root] : []), [allRows])
     const replyAuthors = useFallbackReplyAuthors(orgId, spaceId, shownRoots)
-    const rows = participants.length ? allRows.filter((row) => participantsOf(row.root, replyAuthors).some((id) => participants.includes(id))) : allRows
+    const rows = participants.length ? allRows.filter((row) => participants.every((id) => participantsOf(row.root, replyAuthors).includes(id))) : allRows
     // The Archived list loads whole: no stream paging there.
     const pagesStream = filter !== 'named' && !archived
     const scroll = useThreadsScroll(`spaces:threads-scroll:${memoryKey}:${filter}:${archived}:${savedParticipants ?? ''}`, {
         loaded, hasMore: pagesStream && hasMore, loadingOlder, onLoadOlder, rowCount: rows.length,
     })
     const nameOf = (memberId: string) => memberNames.get(memberId) ?? 'Unknown member'
-    const chosenNames = new Intl.ListFormat('en', { type: 'disjunction' }).format(participants.map(nameOf))
+    const chosenNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(participants.map(nameOf))
     const participantOptions = [...new Set(allRows.flatMap((row) => participantsOf(row.root, replyAuthors)))]
     const archivedCount = useMemo(() => threadRows(topics, [], archivedPlain, filter, true, selfMemberId).length, [topics, archivedPlain, filter, selfMemberId])
     const manage = async (id: string, action: spaces.SpacesManageTopicAction) => {
@@ -221,7 +222,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
                     ? <SpacesEmpty icon={<MessagesSquare />} title="No named threads yet">Give a thread a title from its ⋯ menu, or type /discussion in a reply, and it shows up here.</SpacesEmpty>
                     : participants.length
                         ? <SpacesEmpty icon={<Users />} title={`No threads with ${chosenNames}`}>
-                            Threads {chosenNames} started or replied to show up here. <TextButton type="button" variant="stream" onClick={() => setParticipants([])}>Show everyone</TextButton>
+                            Threads with {chosenNames} in them show up here. <TextButton type="button" variant="stream" onClick={() => setParticipants([])}>Show everyone</TextButton>
                         </SpacesEmpty>
                     : filter === 'mine'
                         ? <SpacesEmpty icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</SpacesEmpty>

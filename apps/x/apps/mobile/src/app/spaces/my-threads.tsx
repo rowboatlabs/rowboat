@@ -118,7 +118,7 @@ export default function MyThreadsScreen() {
   const rows = ofKind.filter(
     (t) =>
       (filters.spaces.length === 0 || filters.spaces.includes(t.spaceId)) &&
-      (filters.people.length === 0 || participantsOf(t.root).some((id) => filters.people.includes(id))),
+      (filters.people.length === 0 || filters.people.every((id) => participantsOf(t.root).includes(id))),
   );
   const archivedCount = (ended ?? []).filter((t) => myThreadMatches(t, filters.kind, me)).length;
   const spaceOptions = [...new Map([...ofKind, ...all.filter((t) => filters.spaces.includes(t.spaceId))].map((t) => [t.spaceId, { id: t.spaceId, name: whereOf(t) }])).values()];

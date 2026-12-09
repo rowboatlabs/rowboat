@@ -85,7 +85,7 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
     const ofKind = all.filter((t) => matches(t, kind, org.memberId))
     const rows = ofKind.filter((t) =>
         (chosenSpaces.length === 0 || chosenSpaces.includes(t.spaceId)) &&
-        (people.length === 0 || participantsOf(t.root).some((id) => people.includes(id))))
+        (people.length === 0 || people.every((id) => participantsOf(t.root).includes(id))))
     const archivedCount = (ended ?? []).filter((t) => matches(t, kind, org.memberId)).length
     // A DM's listing carries Harbor's placeholder name ("Direct message"), so
     // it is named for the other person, as the sidebar does (2026-11-06,
