@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
+import { HARBOR_RUN_CONNECTIONS, INSTANCE_CONNECTIONS, PERSONAL_ONLY_CONNECTIONS, isAgentPair, isConnectionMember, isSpaceAgent, type AgentCredential, type AgentHook, type AgentKey, type AgentKeySecret, type AgentListing, type InvocationOptionValues, type Member, type PlatformInstance, type SuperAgent } from '@rowboat/spaces-protocol';
 import { hashAgentKey, mintAgentKeySecret } from '../agent-keys.js';
 import { HarborError } from '../errors.js';
-import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce } from '../policy.js';
+import { agentsManagedBy, canAddAgent, canClearAgentHook, canCreateAgentKey, canDeleteAgent, canRenameAgent, canRevokeAgentKey, canSetAgentHook, canSetAgentPersonal, canSetAgentProfile, canSetSuperAgent, enforce, canRemoveSpaceAgent } from '../policy.js';
 import type { StoredAgentKey } from '../store.js';
 import type { Kernel, ActorCtx } from './kernel.js';
 import { oneLine, type Spaces } from './spaces.js';
@@ -41,6 +41,8 @@ export interface AgentConnectorHooks {
   setup(connection: string): PlatformSetup | undefined;
   /** Stop the agent's connector, if Harbor runs one (an agent deleted, 2026-11-13). */
   stop(agentId: string): Promise<void>;
+  /** The org's address with its scheme, for the MCP server a super agent's new agent is pointed at (2026-12-02). */
+  orgUrl(): string;
 }
 
 /** The secret in a hook's address: like an agent key, random enough that a fast hash is safe to store. */
@@ -66,14 +68,15 @@ export class Agents {
 
   private async agent(agentId: string): Promise<Member> {
     const agent = await this.k.store.getMember(agentId);
-    if (!agent || agent.kind !== 'agent') throw new HarborError('not_found', 'no such agent');
+    // A space connection's member is Harbor's to manage, through its connection (spec §8 Space connections, 2026-11-28): no keys, no rename, no deleting it here.
+    if (!agent || agent.kind !== 'agent' || isConnectionMember(agent)) throw new HarborError('not_found', 'no such agent');
     return agent;
   }
 
   /** The agents the caller manages, each with its keys (never their secrets). */
   async list(ctx: ActorCtx): Promise<AgentListing[]> {
     const actor = await this.actor(ctx);
-    const agents = await this.k.store.listAgents(agentsManagedBy(actor) === 'all' ? null : actor.id);
+    const agents = (await this.k.store.listAgents(agentsManagedBy(actor) === 'all' ? null : actor.id)).filter((a) => !isConnectionMember(a));
     const keys = await this.k.store.listAgentKeys(agents.map((a) => a.id));
     const credentials = await this.k.store.listAgentCredentials(agents.map((a) => a.id));
     const hooks = await this.k.store.listAgentHooks(agents.map((a) => a.id));
@@ -189,6 +192,8 @@ export class Agents {
   async setPersonal(ctx: ActorCtx, agentId: string, input: { personal: boolean }): Promise<Member> {
     const agent = await this.agent(agentId);
     enforce(canSetAgentPersonal(await this.actor(ctx), agent));
+    // A space's own agent is for everyone in its space (spec §8 The space agent, 2026-12-02).
+    if (isSpaceAgent(agent)) throw new HarborError('invalid_request', `${agent.displayName} is a space’s own agent: anyone in its space can ask it`);
     if ((agent.personal === true) === input.personal) return agent; // idempotent no-op: no write
     if (!input.personal && PERSONAL_ONLY_CONNECTIONS.includes(agent.agentConnection ?? '')) {
       throw new HarborError('invalid_request', `${agent.displayName} runs on its owner’s computer, so only its owner can use it`);
@@ -214,6 +219,15 @@ export class Agents {
     if (!setup.create) throw new HarborError('invalid_request', `Rowboat can’t create one on ${connection}; pick an existing one`);
     const { key, ...rest } = input;
     return this.onPlatform(() => setup.create!(key, rest));
+  }
+
+  /** Whether this platform's setup can make a new instance (agent37), for a super agent's chat setup (2026-12-02). */
+  canCreateInstance(connection: string): boolean {
+    return this.hooks?.setup(connection)?.create !== undefined;
+  }
+
+  orgUrl(): string | undefined {
+    return this.hooks?.orgUrl();
   }
 
   private setupFor(actor: Member, connection: string) {
@@ -319,6 +333,7 @@ export class Agents {
   async deletable(ctx: ActorCtx, agentId: string): Promise<Member> {
     const agent = await this.agent(agentId);
     enforce(canDeleteAgent(await this.actor(ctx), agent));
+    enforce(canRemoveSpaceAgent(agent));
     return agent;
   }
 

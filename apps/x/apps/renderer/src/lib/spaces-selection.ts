@@ -18,7 +18,12 @@ export type RailSelection =
     | { kind: 'files' }
     // The space graph (2026-11-12): what the space's threads are about.
     | { kind: 'graph' }
-    | { kind: 'thread'; rootMessageId: string }
+    // The space calendar (2026-11-28): what is planned here. `entryId` opens it on one event, from that event's card.
+    | { kind: 'calendar'; entryId?: string }
+    // The space's tasks (2026-12-01, "pods, org charts and tasks"): who is doing what here. `taskId` is one task opened in the tab, from its card.
+    | { kind: 'tasks'; taskId?: string }
+    // `focus`: the thread alone in the main pane, opened from the rail's tree (2026-12-07); otherwise beside the stream when it fits.
+    | { kind: 'thread'; rootMessageId: string; focus?: boolean }
     /** `fromThreadRootId` = opened from a thread (an artifact link) — the file view shows a crumb back to it. */
     | { kind: 'file'; assetId: string; fromThreadRootId?: string }
     /** A message attachment previewed in the document column: the original blob URL (app://space-blob/…?name=…). */
@@ -32,7 +37,9 @@ export function railKey(sel: RailSelection | undefined): string {
     if (sel.kind === 'discussions') return sel.rootMessageId ? `discussions:${sel.rootMessageId}` : 'discussions'
     if (sel.kind === 'settings') return sel.kind
     if (sel.kind === 'files' || sel.kind === 'graph') return sel.kind
-    if (sel.kind === 'thread') return `thread:${sel.rootMessageId}`
+    if (sel.kind === 'calendar') return sel.entryId ? `calendar:${sel.entryId}` : 'calendar'
+    if (sel.kind === 'tasks') return sel.taskId ? `tasks:${sel.taskId}` : 'tasks'
+    if (sel.kind === 'thread') return `thread:${sel.rootMessageId}${sel.focus ? ':focus' : ''}`
     if (sel.kind === 'attachment') return `attachment:${sel.src}`
     if (sel.kind === 'whiteboard') return `whiteboard:${sel.assetId}`
     return `file:${sel.assetId}`
@@ -58,10 +65,14 @@ export function readRailSelection(raw: unknown): RailSelection {
             return { kind: 'files' }
         case 'graph':
             return { kind: 'graph' }
+        case 'calendar':
+            return { kind: 'calendar', ...(typeof sel.entryId === 'string' && sel.entryId ? { entryId: sel.entryId } : {}) }
+        case 'tasks':
+            return { kind: 'tasks', ...(typeof sel.taskId === 'string' && sel.taskId ? { taskId: sel.taskId } : {}) }
         case 'general':
             return { kind: 'general' }
         case 'thread':
-            return typeof sel.rootMessageId === 'string' && sel.rootMessageId ? { kind: 'thread', rootMessageId: sel.rootMessageId } : { kind: 'general' }
+            return typeof sel.rootMessageId === 'string' && sel.rootMessageId ? { kind: 'thread', rootMessageId: sel.rootMessageId, ...(sel.focus === true ? { focus: true } : {}) } : { kind: 'general' }
         case 'file':
             return typeof sel.assetId === 'string' && sel.assetId ? { kind: 'file', assetId: sel.assetId, ...from } : { kind: 'general' }
         case 'whiteboard':

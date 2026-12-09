@@ -1,6 +1,6 @@
 import { Bell } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
 import { dismissNotificationPrompt, shouldPromptForNotifications, subscribeNotificationState, turnOnNotifications } from './notifications'
 
 // The one-time question across the top (2026-10-15), Slack's: a browser asks
@@ -12,11 +12,11 @@ export function NotificationsPrompt() {
     const show = useSyncExternalStore(subscribeNotificationState, shouldPromptForNotifications)
     if (!show) return null
     return (
-        <div role="region" aria-label="Notifications" className="flex shrink-0 items-center justify-center gap-3 border-b border-border bg-[var(--rowboat-panel-soft)] px-4 py-1.5 text-sm">
+        <div role="region" aria-label="Notifications" className="flex shrink-0 items-center justify-center gap-3 border-b border-border bg-ground-soft px-4 py-1.5 text-base">
             <Bell className="size-4 text-muted-foreground" />
             <span>Get notified about mentions and direct messages.</span>
-            <Button size="sm" className="h-7" onClick={() => void turnOnNotifications()}>Turn on</Button>
-            <Button size="sm" variant="ghost" className="h-7" onClick={dismissNotificationPrompt}>Not now</Button>
+            <Button size="sm" onClick={() => void turnOnNotifications()}>Turn on</Button>
+            <Button size="sm" variant="ghost" onClick={dismissNotificationPrompt}>Not now</Button>
         </div>
     )
 }

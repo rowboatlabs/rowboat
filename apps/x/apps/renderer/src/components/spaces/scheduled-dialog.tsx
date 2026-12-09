@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Bell, Clock, Loader2, X as XIcon } from 'lucide-react'
+import { Bell, Clock, X as XIcon } from 'lucide-react'
 import type { ipc } from '@x/shared'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
+import { IconButton } from '@/components/kit/button'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { messageExcerpt } from '@/components/spaces/bookmarks'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { formatScheduleTime } from '@/lib/spaces-schedule'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Pending scheduled sends and reminders for this space — main's queue,
 // listed and cancellable. Opened from the space header's ⋯ menu.
@@ -54,8 +56,8 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                 </DialogTitle>
                 <div className="max-h-72 overflow-y-auto">
                     {items === null && (
-                        <div className="flex items-center gap-2 px-1 py-3 text-sm text-muted-foreground">
-                            <Loader2 className="size-3.5 animate-spin" /> Loading…
+                        <div className="flex items-center gap-2 px-1 py-3 text-base text-muted-foreground">
+                            <Spinner size="sm" /> Loading…
                         </div>
                     )}
                     {items?.map((item) => (
@@ -66,24 +68,25 @@ export function ScheduledDialog({ orgId, spaceId, onClose }: {
                                 <Clock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                             )}
                             <div className="min-w-0 flex-1">
-                                <div className="text-[11px] text-muted-foreground">
+                                <div className="text-xs text-muted-foreground">
                                     {item.kind === 'reminder' ? 'Reminder' : 'Sends'} · {formatScheduleTime(new Date(item.at))}
                                 </div>
-                                <div className="truncate text-sm">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
+                                <div className="truncate text-base">{messageExcerpt(item.body, memberNames, spaceNames)}</div>
                             </div>
-                            <button
-                                type="button"
-                                aria-label="Cancel"
-                                title="Cancel"
+                            <IconButton
+                                label="Cancel"
+                                tooltip="Cancel"
+                                variant="destructive-ghost"
+                                size="xs"
                                 onClick={() => void cancel(item.id)}
-                                className="mt-0.5 hidden rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground group-hover/sched:block"
+                                className="mt-0.5 hidden group-hover/sched:inline-flex"
                             >
                                 <XIcon className="size-3.5" />
-                            </button>
+                            </IconButton>
                         </div>
                     ))}
                     {items?.length === 0 && (
-                        <div className="px-1 py-3 text-sm text-muted-foreground">
+                        <div className="px-1 py-3 text-base text-muted-foreground">
                             Nothing scheduled. The clock button beside Send schedules a message; /remind sets a reminder.
                         </div>
                     )}

@@ -6,6 +6,7 @@ import { RelPath, Encoding, Stat, DirEntry, ReaddirOptions, ReadFileResult, Work
 import { ListToolsResponse } from './mcp.js';
 import { AskHumanResponsePayload, CreateRunOptions, Run, ListRunsResponse, ToolPermissionAuthorizePayload } from './runs.js';
 import { LlmProvider, ModelRef, ModelSelection, ReasoningEffort } from './models.js';
+import { HuddleExtract, HuddleLiveTask, HuddleToolEvent, HuddleTurnRequest, HuddleTurnResult, HuddleWindowPayload } from './huddle.js';
 import { AgentScheduleConfig, AgentScheduleEntry } from './agent-schedule.js';
 import { AgentScheduleState } from './agent-schedule-state.js';
 import { ServiceEvent } from './service-events.js';
@@ -42,6 +43,11 @@ import {
     type SpacesAssetEntry,
     type SpacesBusEvent,
     type SpacesManageTopicAction,
+    type SpacesCalendarWrite,
+    type SpacesTaskList,
+    type SpacesTaskWrite,
+    type SpacesChartApplied,
+    type SpacesChartProposed,
     type SpacesPostResult,
   SpacesCreateInput,
   SpacesProposeInput,
@@ -2776,6 +2782,8 @@ export const ipcSchemas = {
     req: z.object({
       requestId: z.string(),
       text: z.string(),
+      // A live call (huddles, 2026-11-30): Rowboat's streaming voice route.
+      live: z.boolean().optional(),
     }),
     res: z.object({
       ok: z.boolean(),
@@ -3935,11 +3943,18 @@ export const ipcSchemas = {
     res: SlackImportPreview,
   },
   'spaces:createSpace': {
-    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional() }),
+    // `autonomous` (2026-12-02): its DRI agent and the charter written to CHARTER.md.
+    req: z.object({ orgId: z.string(), name: z.string(), visibility: z.enum(['private', 'open']).optional(), autonomous: z.object({ dri: z.string().optional(), charter: z.string().optional() }).optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   'spaces:renameSpace': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), name: z.string() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
+  // The space's own agent (2026-12-02, harbor spec §8 The space agent): an org
+  // admin turns it on or off; Harbor runs it.
+  'spaces:setSpaceAgent': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns
@@ -3951,6 +3966,72 @@ export const ipcSchemas = {
   'spaces:getSpaceGraph': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), about: z.string().optional(), limit: z.number().optional() }),
     res: z.custom<SpacesTypes.SpaceGraph>(),
+  },
+  // Space connections (2026-11-28, harbor spec §8 Space connections): an org
+  // admin connects an app to a shared space and chooses what it posts there.
+  // One Harbor route each (api.ts), so the desktop and the web app serve them
+  // from the same table. Harbor sends no live event for a connection, which
+  // is why the settings panel asks again instead of listening.
+  // `limit` and `truncated` (2026-12-01, tools): the catalogue now holds every
+  // app with actions, so Harbor answers the first few and says when more matched.
+  'spaces:listConnectionApps': {
+    req: z.object({ orgId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ apps: z.array(z.custom<SpacesTypes.ConnectionApp>()), available: z.boolean(), truncated: z.boolean().optional() }),
+  },
+  'spaces:listConnectionTriggers': {
+    req: z.object({ orgId: z.string(), app: z.string() }),
+    res: z.object({ triggers: z.array(z.custom<SpacesTypes.ConnectionTriggerType>()) }),
+  },
+  'spaces:listSpaceConnections': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({ connections: z.array(z.custom<SpacesTypes.SpaceConnection>()), available: z.boolean(), filterAvailable: z.boolean() }),
+  },
+  'spaces:createSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), app: z.string(), name: z.string().optional() }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>(), authorizeUrl: z.string() }),
+  },
+  'spaces:authorizeSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>(), authorizeUrl: z.string() }),
+  },
+  /** The live view of a space's browser (2026-12-07): a person's, never passed to an agent. */
+  'spaces:openConnectionBrowser': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({ url: z.string() }),
+  },
+  'spaces:updateSpaceConnection': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      connectionId: z.string(),
+      name: z.string().optional(),
+      triggers: z.array(z.custom<SpacesTypes.ConnectionTriggerInput>()).optional(),
+      filter: z.boolean().optional(),
+      paused: z.boolean().optional(),
+      agentAccess: z.enum(['off', 'read', 'write']).optional(),
+      askBeforeChanges: z.boolean().optional(),
+    }),
+    res: z.object({ connection: z.custom<SpacesTypes.SpaceConnection>() }),
+  },
+  'spaces:deleteSpaceConnection': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listConnectionEvents': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), outcome: z.enum(['pending', 'posted', 'skipped', 'failed']).optional(), limit: z.number().optional() }),
+    res: z.object({ events: z.array(z.custom<SpacesTypes.ConnectionEvent>()) }),
+  },
+  // Tools (2026-12-01, harbor spec §8 Space connections, tools): the actions
+  // agents may run on a connected app, and how they were used. There is no
+  // channel for running one: a person does not call a tool from the app, an
+  // agent does through the org's MCP face, and a write waits on its approval card.
+  'spaces:listConnectionTools': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), search: z.string().optional(), limit: z.number().optional() }),
+    res: z.object({ tools: z.array(z.custom<SpacesTypes.ConnectionTool>()) }),
+  },
+  'spaces:listConnectionCalls': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), limit: z.number().optional() }),
+    res: z.object({ calls: z.array(z.custom<SpacesTypes.ConnectionCall>()) }),
   },
   // Archive, unarchive and delete a shared space (2026-10-14, harbor #1186
   // and #1189): admin only. A delete's departure reaches every window as
@@ -4115,6 +4196,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ console: z.custom<SpacesTypes.HostingConsole>() }),
   },
+  /** One-click sign-in (2026-12-05): Codex's device login started on the VM; the page to open and the code to enter. */
+  'spaces:startHostingSignIn': {
+    req: z.object({ orgId: z.string(), agentId: z.string() }),
+    res: z.object({ signIn: z.custom<SpacesTypes.HostingDeviceSignIn>() }),
+  },
   'spaces:checkHostingSignIn': {
     req: z.object({ orgId: z.string(), agentId: z.string() }),
     res: z.object({ hosting: z.custom<SpacesTypes.AgentHosting>(), signedIn: z.boolean() }),
@@ -4221,6 +4307,19 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/) }),
     res: z.object({ src: z.string() }),
   },
+  // The org's logo (2026-12-07, harbor getOrgLogo/setOrgLogo): any member reads it, an admin sets it. Same body rules as setAvatar.
+  'spaces:getOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ logoUrl: z.string().optional() }),
+  },
+  'spaces:setOrgLogo': {
+    req: z.object({ orgId: z.string(), bytes: z.string().max(1398104), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']) }),
+    res: z.object({ logoUrl: z.string() }),
+  },
+  'spaces:clearOrgLogo': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({}),
+  },
   // Renaming an agent (2026-10-21, harbor renameAgent): its owner only.
   'spaces:renameAgent': {
     req: z.object({ orgId: z.string(), agentId: z.string(), displayName: z.string() }),
@@ -4243,6 +4342,119 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), agentId: z.string(), personal: z.boolean() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
+  // Huddles phase 1 (2026-11-24, docs/huddles.md): a standup transcript → summary + tasks, on GPT 5.6 Terra
+  // through Rowboat's gateway. Desktop only: it runs in core, on the app's own models.
+  'spaces:extractHuddle': {
+    // `tasks`: the list agreed in the call (2026-11-30); what comes back is only what it missed.
+    req: z.object({ agentName: z.string(), transcript: z.string(), tasks: z.array(HuddleLiveTask).optional() }),
+    res: HuddleExtract,
+  },
+  // Huddles phase 2 (2026-11-24): one turn of the talker in a voice huddle, on the newest Gemini Flash
+  // through Rowboat's gateway. Empty reply = it stays quiet. Desktop only.
+  'spaces:huddleTurn': {
+    req: HuddleTurnRequest,
+    // Phase 3 (2026-11-24): a question for the agent to check in the background, when it needs one.
+    res: HuddleTurnResult,
+  },
+  // Faster huddles (2026-11-30): the talker's reply a sentence at a time, so the first is spoken while
+  // the rest are written; a turn the person talked over is stopped; and the short lines said while an
+  // answer is on its way ("Okay, let me see"), made once per voice and kept on disk.
+  'huddle:sentence': {
+    req: z.object({ turnId: z.string(), text: z.string() }),
+    res: z.null(),
+  },
+  // What the talker did, as it does it: a task on the list, a lookup, a question for the agent.
+  'huddle:tool': {
+    req: z.object({ turnId: z.string(), event: HuddleToolEvent }),
+    res: z.null(),
+  },
+  'huddle:cancelTurn': {
+    req: z.object({ turnId: z.string() }),
+    res: z.object({}),
+  },
+  // GPT-Live phase 2 (2026-12-02): the talker's model made ready when a call starts, not on its first turn.
+  'huddle:warm': {
+    req: z.null(),
+    res: z.object({}),
+  },
+  'huddle:clip': {
+    req: z.object({ text: z.string().min(1).max(200) }),
+    res: z.object({ audioBase64: z.string(), mimeType: z.string() }),
+  },
+  // Huddles on GPT-Live (2026-12-02, exp/huddles-gpt-live): whether this desktop has an OpenAI key
+  // for it, and starting a call. The key stays in main: only the WebRTC offer and answer cross.
+  'huddle:liveAvailable': {
+    req: z.null(),
+    // `via`: Rowboat's gateway (signed in, it serves GPT-Live) or the local key (2026-12-02).
+    res: z.object({ available: z.boolean(), via: z.enum(['rowboat', 'local']).optional(), model: z.string().optional(), voice: z.string().optional() }),
+  },
+  // Rowboat's gateway is ending a GPT-Live call it runs, or has (2026-12-02): out of credits, the time
+  // limit, shutting down for a deploy (`restart`), or its socket went (`connection_lost`). On the last
+  // two the window starts the call again.
+  'huddle:liveClosed': {
+    req: z.object({ sessionId: z.string(), reason: z.enum(['credits', 'time_limit', 'restart', 'connection_lost']), final: z.boolean() }),
+    res: z.null(),
+  },
+  // Hanging up a GPT-Live call (2026-12-02): through the gateway, its socket is closed, and the gateway
+  // ends the call at OpenAI and bills it. Nothing to do for a call on the local key.
+  'huddle:liveEnd': {
+    req: z.object({ sessionId: z.string() }),
+    res: z.object({}),
+  },
+  // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
+  'huddle:liveVoices': {
+    req: z.object({ agents: z.array(z.object({ id: z.string(), name: z.string() })).max(50) }),
+    res: z.object({ voices: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })), defaults: z.record(z.string(), z.string()) }),
+  },
+  // Start was pressed (2026-12-05, fix/huddle-connect-latency): main opens the gateway's socket now,
+  // so its checks run while the window makes its offer; huddle:liveSession then starts the call on it.
+  'huddle:livePrepare': {
+    req: z.null(),
+    res: z.object({}),
+  },
+  'huddle:liveSession': {
+    req: z.object({
+      sdp: z.string().min(1).max(65536),
+      instructions: z.string().max(200_000),
+      // The conversation so far, when a dropped call is started again (spaces-client's liveHistory).
+      history: z.array(z.object({ role: z.enum(['user', 'assistant', 'developer']), text: z.string() })).max(128).optional(),
+      // Which agent is talking, for its own voice (2026-12-02).
+      agent: z.object({ id: z.string(), name: z.string() }).optional(),
+      // The voice picked on the start screen, for the whole call; absent, the agent's default.
+      voice: z.string().max(200).optional(),
+    }),
+    res: z.object({ sessionId: z.string(), sdp: z.string(), model: z.string(), voice: z.string(), via: z.enum(['rowboat', 'local']).optional() }),
+  },
+  // The huddle window (2026-11-25): its own window for the whole huddle. Main window → main: open it
+  // (or bring it forward). Huddle window → main: read what to show, fit the window to a step, open the
+  // posted thread in the main window and close.
+  'huddle:open': {
+    req: HuddleWindowPayload,
+    res: z.object({}),
+  },
+  'huddle:getPayload': {
+    req: z.null(),
+    res: z.object({ payload: HuddleWindowPayload.nullable() }),
+  },
+  'huddle:setLayout': {
+    req: z.object({ layout: z.enum(['lobby', 'call', 'review']) }),
+    res: z.object({}),
+  },
+  // Full view (2026-11-25): maximize the huddle window, or back to the floating call.
+  'huddle:setExpanded': {
+    req: z.object({ expanded: z.boolean() }),
+    res: z.object({}),
+  },
+  'huddle:posted': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
+  },
+  // A thread opened from the call (2026-11-30): in the main window, with the huddle left as it is.
+  'huddle:openThread': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string() }),
+    res: z.object({}),
+  },
+
   // Making an agent a super agent, or ordinary again with null (2026-11-02, harbor setAgentSuper): admins only.
   'spaces:setAgentSuper': {
     req: z.object({ orgId: z.string(), agentId: z.string(), superAgent: z.object({ askBeforeCreate: z.boolean(), askBeforeDelete: z.boolean() }).nullable() }),
@@ -4425,6 +4637,10 @@ export const ipcSchemas = {
       orgId: z.string(),
       spaceId: z.string(),
       threadRoot: z.string().optional(),
+      /** In place of threadRoot: a reply in this calendar entry's thread, started with its card when there is none (2026-11-28). */
+      calendarEntryId: z.string().optional(),
+      /** In place of threadRoot: a reply in this task's thread, started with its card when there is none (2026-12-01). */
+      taskId: z.string().optional(),
       anchorChangeSetId: z.string().optional(),
       body: z.string(),
       /** Present = the message carries a poll; body must be its markdown fallback. */
@@ -4439,6 +4655,153 @@ export const ipcSchemas = {
       session: z.object({ title: z.string() }).optional(),
     }),
     res: z.custom<SpacesPostResult>(),
+  },
+  // The space calendar (harbor spec §7 The space calendar, 2026-11-28): the
+  // entries in a range with each time they happen, and the three writes. A
+  // write answers with the message Harbor posted to tell the members the
+  // entry tags, when there was anyone to tell. actingMode is main's, as for
+  // postMessage.
+  'spaces:listCalendar': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), from: z.string(), to: z.string() }),
+    res: z.object({ entries: z.array(z.custom<SpacesTypes.CalendarEntry>()), occurrences: z.array(z.custom<SpacesTypes.CalendarOccurrence>()) }),
+  },
+  'spaces:createCalendarEntry': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      allDay: z.boolean().optional(),
+      start: z.string(),
+      /** Left out, a timed event only starts at a time (2026-11-30). */
+      end: z.string().optional(),
+      timeZone: z.string(),
+      recurrence: z.custom<SpacesTypes.CalendarRecurrence>().optional(),
+      attendees: z.array(z.string()).optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  'spaces:updateCalendarEntry': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      entryId: z.string(),
+      title: z.string().optional(),
+      description: z.string().nullable().optional(),
+      allDay: z.boolean().optional(),
+      start: z.string().optional(),
+      /** null takes a timed event's end away. */
+      end: z.string().nullable().optional(),
+      timeZone: z.string().optional(),
+      recurrence: z.custom<SpacesTypes.CalendarRecurrence>().nullable().optional(),
+      attendees: z.array(z.string()).optional(),
+    }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  'spaces:deleteCalendarEntry': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), entryId: z.string() }),
+    res: z.custom<SpacesCalendarWrite>(),
+  },
+  // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): a
+  // space's tasks, one task with the tasks that are part of it, the three
+  // writes, and the member's own across the org. A write answers with the
+  // message Harbor posted to tell the members it concerns, when there was
+  // anyone to tell. null clears a field. actingMode is main's, as for
+  // postMessage.
+  'spaces:listTasks': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), status: z.array(z.custom<SpacesTypes.TaskStatus>()).optional(), assignee: z.string().optional() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  'spaces:getTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.object({ task: z.custom<SpacesTypes.Task>(), refs: z.array(z.custom<SpacesTypes.TaskRefInfo>()), children: z.array(z.custom<SpacesTypes.TaskRefInfo>()) }),
+  },
+  'spaces:createTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      assignee: z.string().optional(),
+      reviewer: z.string().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  'spaces:updateTask': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      taskId: z.string(),
+      title: z.string().optional(),
+      description: z.string().nullable().optional(),
+      status: z.custom<SpacesTypes.TaskStatus>().optional(),
+      assignee: z.string().nullable().optional(),
+      reviewer: z.string().nullable().optional(),
+      parent: z.custom<SpacesTypes.TaskRef>().nullable().optional(),
+      waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
+      due: z.string().nullable().optional(),
+      outputs: z.array(z.custom<SpacesTypes.TaskOutput>()).optional(),
+      result: z.string().optional(),
+      blocked: z.string().optional(),
+      /** What the member says with the change; written into the task's thread and kept nowhere else. */
+      note: z.string().optional(),
+    }),
+    res: z.custom<SpacesTaskWrite>(),
+  },
+  // `taken` false is an outcome, not an error: another member has it.
+  'spaces:takeTask': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), taskId: z.string() }),
+    res: z.custom<SpacesTaskWrite & { taken: boolean }>(),
+  },
+  'spaces:myTasks': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTaskList>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01): the
+  // positions and named teams this member may see, each team with its
+  // channel's autonomy and DRI (2026-12-02). Read it again on `chart_changed`.
+  // Autonomous spaces (spec §5 Autonomous spaces, 2026-12-02): a space its
+  // DRI agent runs, made so, given another DRI or made regular again by any
+  // member (`spaces:setAutonomy`).
+  'spaces:getChart': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.Chart>(),
+  },
+  // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree
+  // of positions with named teams since 2026-12-02): a batch of changes applied all
+  // or none, and a proposal of changes, which is a card in a space until a
+  // person applies or dismisses it. Applying is a person's direct act, so
+  // actingMode is main's, as everywhere here.
+  // `proposal` names the proposal these changes came from, which Harbor then marks applied.
+  'spaces:applyChart': {
+    req: z.object({ orgId: z.string(), ops: z.array(z.custom<SpacesTypes.ChartOp>()), proposal: z.object({ spaceId: z.string(), id: z.string() }).optional() }),
+    res: z.custom<SpacesChartApplied>(),
+  },
+  // `ops`, or a `template` with `leads`, the person who holds its top-level lead positions.
+  'spaces:proposeChart': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string(),
+      ops: z.array(z.custom<SpacesTypes.ChartOp>()).optional(),
+      template: z.custom<SpacesTypes.ChartTemplateId>().optional(),
+      leads: z.string().optional(),
+      note: z.string().optional(),
+      threadRoot: z.string().optional(),
+    }),
+    res: z.custom<SpacesChartProposed>(),
+  },
+  'spaces:dismissChartProposal': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), proposalId: z.string() }),
+    res: z.object({ proposal: z.custom<SpacesTypes.ChartProposal>() }),
+  },
+  'spaces:setAutonomy': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), dri: z.string().nullable(), charter: z.string().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // Agent invocations (Harbor spec §8, 2026-09-30): a space's, newest first,
   // for the lines under the messages that invoked an agent; cancel a queued
@@ -4726,9 +5089,14 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), threadRootId: z.string().optional(), offset: z.number() }),
     res: z.object({ readOffset: z.number() }),
   },
+  // Follow and notify (2026-12-07): `state` sets both; `following` alone is the bell (older callers).
   'spaces:followThread': {
-    req: z.object({ orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(), following: z.boolean() }),
-    res: z.object({ following: z.boolean(), readOffset: z.number() }),
+    req: z.object({
+      orgId: z.string(), spaceId: z.string(), rootMessageId: z.string(),
+      following: z.boolean().optional(),
+      state: z.enum(['unfollowed', 'followed', 'notify']).optional(),
+    }),
+    res: z.object({ following: z.boolean(), state: z.enum(['unfollowed', 'followed', 'notify']).optional(), readOffset: z.number() }),
   },
   'spaces:getUnread': {
     req: z.object({ orgId: z.string() }),

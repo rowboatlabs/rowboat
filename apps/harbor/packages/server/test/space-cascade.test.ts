@@ -47,7 +47,7 @@ describe('space cascade (migration 039)', () => {
       await migrate(db);
       // Step back below 039, as a database that predates it. Tables created
       // after 039 carry their constraint from birth and are not stepped back.
-      const after039 = new Set(['invite_spaces', 'message_secrets', 'graph_threads', 'graph_topics', 'graph_vocabulary', 'slack_import_sources', 'slack_profile_links', 'slack_suggestions']);
+      const after039 = new Set(['calendar_entries', 'tasks', 'invite_spaces', 'message_secrets', 'graph_threads', 'graph_topics', 'graph_vocabulary', 'space_connections', 'space_connection_events', 'space_connection_calls', 'space_agent_turns', 'teams', 'chart_proposals', 'space_agent_wake_ups', 'space_agent_wake_runs', 'slack_import_sources', 'slack_profile_links', 'slack_suggestions']);
       for (const { table } of (await spaceKeyedTables(db)).filter((t) => !after039.has(t.table))) {
         await db.query(`alter table ${table} drop constraint ${table}_space_fk`);
       }

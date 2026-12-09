@@ -6,6 +6,106 @@
   "outputDirectory": "dist-web",
   "rewrites": [
     {
+      "source": "/_rowboat/v1/config",
+      "has": [
+        {
+          "type": "host",
+          "value": "spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.x.rowboatlabs.com/v1/config"
+    },
+    {
+      "source": "/_rowboat/v1/llm/models",
+      "has": [
+        {
+          "type": "host",
+          "value": "spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.x.rowboatlabs.com/v1/llm/models"
+    },
+    {
+      "source": "/_rowboat/v1/llm/chat/completions",
+      "has": [
+        {
+          "type": "host",
+          "value": "spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.x.rowboatlabs.com/v1/llm/chat/completions"
+    },
+    {
+      "source": "/_rowboat/v1/voice/text-to-speech/:voice",
+      "has": [
+        {
+          "type": "host",
+          "value": "spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.x.rowboatlabs.com/v1/voice/text-to-speech/:voice"
+    },
+    {
+      "source": "/_rowboat/v1/voice/text-to-speech/:voice/stream",
+      "has": [
+        {
+          "type": "host",
+          "value": "spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.x.rowboatlabs.com/v1/voice/text-to-speech/:voice/stream"
+    },
+    {
+      "source": "/_rowboat/v1/config",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.staging.x.rowboatlabs.com/v1/config"
+    },
+    {
+      "source": "/_rowboat/v1/llm/models",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.staging.x.rowboatlabs.com/v1/llm/models"
+    },
+    {
+      "source": "/_rowboat/v1/llm/chat/completions",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.staging.x.rowboatlabs.com/v1/llm/chat/completions"
+    },
+    {
+      "source": "/_rowboat/v1/voice/text-to-speech/:voice",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.staging.x.rowboatlabs.com/v1/voice/text-to-speech/:voice"
+    },
+    {
+      "source": "/_rowboat/v1/voice/text-to-speech/:voice/stream",
+      "has": [
+        {
+          "type": "host",
+          "value": "staging.spaces.rowboatlabs.com"
+        }
+      ],
+      "destination": "https://api.staging.x.rowboatlabs.com/v1/voice/text-to-speech/:voice/stream"
+    },
+    {
       "source": "/(.*)",
       "destination": "/web.html"
     }
@@ -16,7 +116,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.x.rowboatlabs.com wss://*.x.rowboatlabs.com wss://api.maritime.sh https://*.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.x.rowboatlabs.com wss://*.x.rowboatlabs.com wss://api.maritime.sh https://*.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "X-Content-Type-Options",
@@ -28,7 +128,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=()"
+          "value": "camera=(), microphone=(self), geolocation=()"
         }
       ]
     },

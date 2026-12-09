@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react"
 import { setGoogleCredentials, clearGoogleCredentials } from "@/lib/google-credentials-store"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 
 export interface ProviderState {
   isConnected: boolean

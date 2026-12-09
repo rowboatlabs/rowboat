@@ -2,6 +2,7 @@ import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { X, ImageIcon } from 'lucide-react'
 import { blocks } from '@x/shared'
+import { IconButton } from '@/components/kit/button'
 
 function ImageBlockView({ node, deleteNode }: { node: { attrs: Record<string, unknown> }; deleteNode: () => void }) {
   const raw = node.attrs.data as string
@@ -26,14 +27,16 @@ function ImageBlockView({ node, deleteNode }: { node: { attrs: Record<string, un
 
   return (
     <NodeViewWrapper className="image-block-wrapper" data-type="image-block">
-      <div className="image-block-card">
-        <button
-          className="image-block-delete"
+      <div className="image-block-card group">
+        <IconButton
+          variant="overlay"
+          size="sm"
+          className="absolute right-1.5 top-1.5 z-[1] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [.rich-markdown-viewer_&]:hidden"
           onClick={deleteNode}
-          aria-label="Delete image block"
+          label="Delete image block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         <img
           src={config.src}
           alt={config.alt || ''}

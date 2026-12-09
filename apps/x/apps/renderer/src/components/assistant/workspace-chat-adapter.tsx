@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { ChatSidebar } from '@/components/chat-sidebar'
 import { useSessionChat } from '@/hooks/useSessionChat'
 import { createEmptyChatTabViewState } from '@/lib/chat-conversation'

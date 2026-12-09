@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Copy, Eye, EyeOff, KeyRound, Loader2, X as XIcon } from 'lucide-react'
+import { Copy, Eye, EyeOff, KeyRound, X as XIcon } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input } from '@/components/kit/input'
 import { toast } from '@/lib/toast'
+import { Spinner } from '@/components/kit/page'
 
 // Secrets in a thread (Harbor spec §8, 2026-11-04, "secrets card" in Main): a
 // person shares an API key with the people and agents a message mentions, and
@@ -71,7 +73,7 @@ function SecretForm({ readers, names, onAdd, onClose }: {
             <div className="flex flex-col gap-3">
                 <Input autoFocus aria-label="Name" placeholder="OPENAI_API_KEY" value={name} spellCheck={false}
                     onChange={(e) => setName(e.target.value.trim())} />
-                {name && !nameOk && <span className="-mt-2 text-xs text-destructive">Letters, digits and underscores, not starting with a digit.</span>}
+                {name && !nameOk && <span className="-mt-2 text-sm text-destructive">Letters, digits and underscores, not starting with a digit.</span>}
                 <Input aria-label="Value" type="password" autoComplete="off" placeholder="Value" value={value}
                     onChange={(e) => setValue(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && add()} />
@@ -94,17 +96,18 @@ export function DraftSecretChips({ secrets, readers, names, onRemove }: {
     if (secrets.length === 0) return null
     return <>
         {secrets.map((s) => (
-            <span key={s.name} data-draft-secret={s.name}
-                className="inline-flex max-w-56 items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs text-foreground/90">
-                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono">{s.name}</span>
-                <button type="button" onClick={() => onRemove(s)} aria-label={`Remove ${s.name}`}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <XIcon className="size-3" />
-                </button>
-            </span>
+            <Card asChild key={s.name} size="none" className="inline-flex max-w-56 items-center gap-1.5 px-2 py-1 text-sm text-foreground/90">
+                <span data-draft-secret={s.name}>
+                    <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono">{s.name}</span>
+                    <IconButton type="button" onClick={() => onRemove(s)} label={`Remove ${s.name}`} size="xs"
+                        className="shrink-0">
+                        <XIcon />
+                    </IconButton>
+                </span>
+            </Card>
         ))}
-        <span data-draft-secret-readers className={readers.length === 0 ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+        <span data-draft-secret-readers className={readers.length === 0 ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
             {readers.length === 0 ? 'Mention who should read it' : `Readable by ${readersLabel(readers, names)}`}
         </span>
     </>
@@ -129,7 +132,7 @@ export function MessageSecretsCard({ orgId, message, memberNames, selfMemberId }
             {secrets.names.map((name) => (
                 <SecretRow key={name} name={name} reveal={reader ? { orgId: orgId!, spaceId: message.spaceId, messageId: message.id } : undefined} />
             ))}
-            <span className="text-xs text-muted-foreground">Readable by {readersLabel(secrets.readers, memberNames, selfMemberId)} only</span>
+            <span className="text-sm text-muted-foreground">Readable by {readersLabel(secrets.readers, memberNames, selfMemberId)} only</span>
         </div>
     )
 }
@@ -154,28 +157,28 @@ function SecretRow({ name, reveal }: { name: string; reveal?: { orgId: string; s
         toast(`${name} copied`, 'success')
     }
     return (
-        <span className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2 py-1 text-xs">
-            <KeyRound className="size-3 shrink-0 text-muted-foreground" />
-            <span className="font-mono">{name}</span>
-            {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
-            {reveal && (value === null ? (
-                <button type="button" onClick={() => void show()} aria-label={`Reveal ${name}`}
-                    className="inline-flex items-center gap-1 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-                    {loading ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />}
-                    <span>Reveal</span>
-                </button>
-            ) : (
-                <>
-                    <button type="button" onClick={() => void copy()} aria-label={`Copy ${name}`}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                        <Copy className="size-3" />
-                    </button>
-                    <button type="button" onClick={() => setValue(null)} aria-label={`Hide ${name}`}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
-                        <EyeOff className="size-3" />
-                    </button>
-                </>
-            ))}
-        </span>
+        <Card asChild variant="soft" size="none" className="inline-flex w-fit max-w-full items-center gap-1.5 px-2 py-1 text-sm">
+            <span>
+                <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+                <span className="font-mono">{name}</span>
+                {value !== null && <span data-secret-value className="truncate font-mono text-foreground/90">{value}</span>}
+                {reveal && (value === null ? (
+                    <TextButton type="button" variant="muted" onClick={() => void show()} aria-label={`Reveal ${name}`}
+                        className="inline-flex items-center gap-1">
+                        {loading ? <Spinner size="xs" /> : <Eye className="size-3" />}
+                        <span>Reveal</span>
+                    </TextButton>
+                ) : (
+                    <>
+                        <IconButton type="button" onClick={() => void copy()} label={`Copy ${name}`} size="xs">
+                            <Copy />
+                        </IconButton>
+                        <IconButton type="button" onClick={() => setValue(null)} label={`Hide ${name}`} size="xs">
+                            <EyeOff />
+                        </IconButton>
+                    </>
+                ))}
+            </span>
+        </Card>
     )
 }

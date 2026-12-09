@@ -7,9 +7,9 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+} from "@/components/kit/dialog"
+import { Button } from "@/components/kit/button"
+import { Input } from "@/components/kit/input"
 
 interface ComposioApiKeyModalProps {
   open: boolean
@@ -58,7 +58,7 @@ export function ComposioApiKeyModal({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="composio-api-key">
+          <label className="text-sm font-medium text-muted-foreground" htmlFor="composio-api-key">
             API Key
           </label>
           <Input

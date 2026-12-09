@@ -48,7 +48,8 @@ vi.mock('../di/lazy-resolve.js', () => ({
         models: [{ value: 'default', label: 'Default' }, { value: 'opus', label: 'Opus' }, { value: 'sonnet', label: 'Sonnet' }],
         efforts: [{ value: 'default', label: 'Default' }, { value: 'high', label: 'High' }],
       }),
-      runPrompt: (args: unknown) => {
+      runPrompt: async (args: RunPromptArgs) => {
+        if (typeof args.prompt === 'function') args = { ...args, prompt: await args.prompt('s1') };
         h.prompts.push(args);
         return h.turn(args);
       },
@@ -63,7 +64,7 @@ const setTurn = (fn: (args: RunPromptArgs) => Promise<{ stopReason: string; sess
   h.turn = fn as typeof h.turn;
 };
 
-import { ReplyCollector, activityOf, addLocalAgent, adoptLegacyRecords, decisionFor, forgetLocalAgent, listLocalAgents, optionsFor, sameServer, stopLocalAgents, updateLocalAgent } from './local-agents.js';
+import { activityOf, addLocalAgent, adoptLegacyRecords, decisionFor, forgetLocalAgent, listLocalAgents, mayPostHuddleAnswer, optionsFor, sameServer, stopLocalAgents, updateLocalAgent } from './local-agents.js';
 
 let spaceId: string;
 let agentId: string;
@@ -146,7 +147,7 @@ describe('adding one', () => {
 });
 
 describe('a mention', () => {
-  it('runs the engine in its folder, as its own session for the thread, and posts what it said last', async () => {
+  it('runs the engine in its folder, as its own session for the thread, and keeps assistant text in that session', async () => {
     const { message } = await gagan.postMessage(spaceId, { body: mention('why do payments fail?'), actingMode: 'direct' });
     await settled(message.id, 'done');
     expect(prompts).toHaveLength(1);
@@ -157,7 +158,7 @@ describe('a mention', () => {
     // The Spaces tools, on the agent's own key.
     expect(args.mcpServers).toEqual([{ type: 'http', name: 'rowboat-spaces', url: `${harbor.url}/mcp`, headers: [{ name: 'Authorization', value: expect.stringMatching(/^Bearer rbk_/) }] }]);
     const thread = await gagan.listThread(spaceId, message.id);
-    expect(thread.messages.map((m) => [m.author.memberId, m.body])).toEqual([[agentId, 'The retry is missing.']]);
+    expect(thread.messages.map((m) => [m.author.memberId, m.body])).toEqual([]);
   });
 
   it('runs the model and effort picked in the composer', async () => {
@@ -175,9 +176,34 @@ describe('a mention', () => {
     await until(async () => (await invocationsIn(root.id)).filter((i) => i.state === 'done').length === 2, 'the second turn');
     const second = prompts[1]!.prompt;
     expect(second).toContain('and now?');
+    expect(prompts[0]!.prompt).toContain('Once per session');
+    expect(second).not.toContain('Once per session');
     expect(second).toContain('it broke after the deploy');
     // Its own earlier reply is not repeated back to it.
     expect(second).not.toContain('The retry is missing.');
+  });
+
+  it('permits the huddle answer only in its source thread', async () => {
+    const { message } = await gagan.postMessage(spaceId, { body: mention('does the pane throttle resizes?'), actingMode: 'direct', agentOptions: { [agentId]: { huddle: 'question' } } });
+    await settled(message.id, 'done');
+    const args = prompts[0]! as RunPromptArgs & { ask: (ask: unknown) => Promise<string> };
+    expect(args.policy).toBe('auto-approve-reads');
+    const ask = { title: 'post_message', isRead: false };
+    const post = {
+      toolCall: { toolCallId: 'p1', _meta: { claudeCode: { toolName: 'mcp__rowboat-spaces__post_message', mcpServer: { name: 'rowboat-spaces' } } },
+        rawInput: { spaceId, threadRoot: message.id, body: 'Here is the answer.' } },
+      sessionId: 's1', options: [{ optionId: 'once', name: 'Once', kind: 'allow_once' as const }],
+    };
+    expect(await args.ask(ask, post)).toBe('allow_once');
+    expect(await args.ask(ask, { ...post, toolCall: { ...post.toolCall, _meta: {} } })).toBe('reject');
+    expect(await args.ask(ask, { ...post, toolCall: { ...post.toolCall, rawInput: { ...post.toolCall.rawInput, threadRoot: 'another' } } })).toBe('reject');
+    expect(await args.ask(ask, { ...post, options: [{ optionId: 'always', name: 'Always', kind: 'allow_always' }] })).toBe('reject');
+    const meta = { codex_approval_kind: 'mcp_tool_call', tool_name: 'post_message', tool_params: post.toolCall.rawInput };
+    const codexCall = { toolCallId: 'p2', rawInput: { server_name: 'rowboat-spaces', request: { _meta: meta } } };
+    expect(mayPostHuddleAnswer('codex', { ...post, toolCall: codexCall }, spaceId, message.id)).toBe(true);
+    expect(mayPostHuddleAnswer('codex', { ...post, toolCall: codexCall }, spaceId, 'another')).toBe(false);
+    expect((await gagan.listThread(spaceId, message.id)).messages).toEqual([]);
+    expect(await args.ask({ title: 'Edit file', kind: 'edit', isRead: false })).toBe('reject');
   });
 
   it('reads a changed folder and policy on the next turn', async () => {
@@ -254,23 +280,6 @@ describe('forgetting it', () => {
 });
 
 describe('the pure parts', () => {
-  it('replies with what the agent said after its last tool call, or all of it', () => {
-    const r = new ReplyCollector();
-    r.add({ type: 'message', role: 'agent', text: 'Looking.' });
-    r.add({ type: 'tool_call', id: 'a', title: 'Read x' });
-    r.add({ type: 'message', role: 'agent', text: 'Found ' });
-    r.add({ type: 'message', role: 'agent', text: 'it.' });
-    expect(r.reply()).toBe('Found it.');
-    const quiet = new ReplyCollector();
-    quiet.add({ type: 'message', role: 'agent', text: 'Done before the edit.' });
-    quiet.add({ type: 'tool_call', id: 'b', title: 'Edit y' });
-    expect(quiet.reply()).toBe('Done before the edit.');
-    // A replayed user turn is not the agent's.
-    const replay = new ReplyCollector();
-    replay.add({ type: 'message', role: 'user', text: 'old question' });
-    expect(replay.reply()).toBe('');
-  });
-
   it('reads the activity from tool calls and the plan', () => {
     expect(activityOf({ type: 'tool_call', id: 'a', title: 'Run npm test' })).toBe('Run npm test');
     expect(activityOf({ type: 'plan', entries: [{ content: 'Read', status: 'completed' }, { content: 'Fix the retry', status: 'in_progress' }] })).toBe('Fix the retry');

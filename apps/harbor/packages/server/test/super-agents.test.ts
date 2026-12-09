@@ -151,7 +151,7 @@ describe('creating, with its owner’s approval', () => {
 
   it('made the agent its owner’s, asked for by the super agent, in the space', async () => {
     const l = (await listing(created))!;
-    expect(l.agent).toMatchObject({ displayName: 'Helper', ownerId: 'harsh', agentKind: 'hermes', agentConnection: 'maritime' });
+    expect(l.agent).toMatchObject({ displayName: 'Helper', ownerId: 'harsh', agentKind: 'hermes', agentConnection: 'plugin' });
     expect(l.agent.personal).toBeUndefined();
     expect(l.hosting).toMatchObject({ createdBy: 'harsh', requestedBy: boss.id, funding: 'trial' });
     expect(await inSpace(created)).toBe(true);
@@ -271,6 +271,78 @@ describe('setup cards: agents that need their owner’s details', () => {
     expect(created.body.hosting).toMatchObject({ createdBy: 'harsh', requestedBy: boss.id });
     const { rootId } = await turn();
     expect(await call('delete_agent', { spaceId, threadRootId: rootId, agentId: created.body.agent.id, reason: 'done' })).toMatchObject({ status: 'done' });
+  });
+
+  describe('finished in the chat, from a key handed over as a secret (2026-12-02)', () => {
+    /** The owner replies in the card's thread with the key as a secret for Boss. */
+    async function handOver(approval: Approval, value: string, token = 'dev-harsh', name = 'KEY'): Promise<string> {
+      const posted = await as(token).post(`/v1/spaces/${spaceId}/messages`, {
+        body: `[@Boss](#member:${boss.id}) here is the key`,
+        threadRoot: approval.conversation.threadRootId,
+        actingMode: 'direct',
+        secrets: [{ name, value }],
+      });
+      expect(posted.status).toBe(200);
+      return posted.body.message.id;
+    }
+    const complete = (approval: Approval, messageId: string, extra: Record<string, unknown> = {}) => ({
+      spaceId,
+      threadRootId: approval.conversation.threadRootId,
+      approvalId: approval.id,
+      secret: { messageId, name: 'KEY' },
+      ...extra,
+    });
+
+    it('creates Claude Code on Rowboat with the owner’s Anthropic key, and settles the card', async () => {
+      const approval = await card('claude-code');
+      const messageId = await handOver(approval, 'sk-ant-chat');
+      const result = await call('complete_agent_setup', complete(approval, messageId));
+      expect(result).toMatchObject({ status: 'done', agent: { displayName: 'Scout', ownerId: 'harsh' }, hosting: { createdBy: 'harsh', requestedBy: boss.id } });
+      const done = ((await as('dev-harsh').get(`/v1/spaces/${spaceId}/messages/${approval.messageId}`)).body.message as Message).approval!;
+      expect(done).toMatchObject({ state: 'allowed', decidedBy: 'harsh', outcome: { agentId: result.agent!.id } });
+      expect(await inSpace(result.agent!.id)).toBe(true);
+      expect(await refused('complete_agent_setup', complete(approval, messageId))).toMatch(/already allowed/);
+    });
+
+    it('asks which instance on Agent37, then hands the owner the new agent’s Rowboat key as a secret', async () => {
+      const approval = await card('hermes', 'agent37');
+      const messageId = await handOver(approval, AGENT37_KEY);
+      const asked = await call('complete_agent_setup', complete(approval, messageId));
+      expect(asked).toMatchObject({ status: 'needs_instance', canCreate: true });
+      expect(asked.instances).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'inst1', kind: 'hermes' })]));
+      const result = await call('complete_agent_setup', complete(approval, messageId, { instance: 'inst1' }));
+      expect(result).toMatchObject({ status: 'done', agent: { agentConnection: 'agent37', agentInstance: 'inst1', ownerId: 'harsh' }, keyMessageId: expect.any(String) });
+      const handed = (await as('dev-harsh').get(`/v1/spaces/${spaceId}/messages/${result.keyMessageId}`)).body.message as Message;
+      expect(handed.author.memberId).toBe(boss.id);
+      expect(handed.secrets).toEqual({ names: ['ROWBOAT_AGENT_KEY'], readers: ['harsh'] });
+      expect(handed.body).toContain('/mcp');
+      const read = (token: string) => fetch(`${harbor.url}/v1/spaces/${spaceId}/messages/${result.keyMessageId}/secrets/ROWBOAT_AGENT_KEY`, { headers: { authorization: `Bearer ${token}` } });
+      const key = await read('dev-harsh');
+      expect(key.status).toBe(200);
+      const value = await key.text();
+      expect(value).toMatch(/^rbk_/);
+      expect(handed.body).not.toContain(value);
+      // Only the owner reads it: not Boss, which never sees a key.
+      expect((await read(bossKey)).status).toBe(404);
+    });
+
+    it('takes a key only from the owner, for a card of its own, and never for an agent set up where it runs', async () => {
+      const approval = await card('claude-code');
+      const fromSomeoneElse = await handOver(approval, 'sk-ant-other', 'dev-ramnique');
+      expect(await refused('complete_agent_setup', complete(approval, fromSomeoneElse))).toMatch(/must come from your owner/);
+      const plugin = await card('hermes', 'plugin');
+      const messageId = await handOver(plugin, 'anything');
+      expect(await refused('complete_agent_setup', complete(plugin, messageId))).toMatch(/set up where it runs/);
+      expect(await refused('complete_agent_setup', { ...complete(approval, messageId), approvalId: 'nope' })).toMatch(/no such setup card/);
+    });
+
+    it('refuses a key the platform refuses, and creates nothing', async () => {
+      const approval = await card('hermes', 'agent37');
+      const messageId = await handOver(approval, 'sk_live_bad');
+      expect(await refused('complete_agent_setup', complete(approval, messageId))).toMatch(/did not accept this key/);
+      const open = ((await as('dev-harsh').get(`/v1/spaces/${spaceId}/messages/${approval.messageId}`)).body.message as Message).approval!;
+      expect(open.state).toBe('open');
+    });
   });
 
   it('is denied like any card, and then completes nothing', async () => {

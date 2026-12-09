@@ -1,16 +1,18 @@
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton } from '@/components/kit/skeleton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loader2, MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { MoreHorizontal } from 'lucide-react'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { refreshSpacesAccountState, refreshSpacesOrgs, useSpacesAccountState } from '@/hooks/use-spaces'
 import { consumeServerDialog, subscribeServerDialog, type ServerDialogRequest } from '@/lib/server-dialog'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { listNames } from '@/lib/spaces-invites'
+import { Spinner } from '@/components/kit/page'
 
 // The server dialogs, one host for the whole app (lib/server-dialog.ts is
 // how anything opens one). Two intents, two dialogs: CREATE a server, or
@@ -103,7 +105,7 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
                 </DialogHeader>
                 <div className="space-y-3">{children}</div>
                 <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">{footerLeft}</div>
+                    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{footerLeft}</div>
                     <div className="flex shrink-0 gap-2">{footerRight}</div>
                 </div>
             </DialogContent>
@@ -113,9 +115,9 @@ function Shell({ title, description, children, footerLeft, footerRight, onClose 
 
 function FooterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" onClick={onClick} className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline">
+        <TextButton variant="muted" onClick={onClick} className="truncate text-sm">
             {children}
-        </button>
+        </TextButton>
     )
 }
 
@@ -124,8 +126,8 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 // the page, and comes back to it.
 function BrowserWait() {
     return (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Spinner size="xs" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
         </div>
     )
 }
@@ -199,23 +201,23 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     {needsSignIn ? (
                         <Button onClick={() => void signIn()} disabled={busy !== null}>
-                            {busy === 'signin' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in with Rowboat
+                            {busy === 'signin' && <Spinner size="sm" className="mr-1" />} Sign in with Rowboat
                         </Button>
                     ) : (
                         <Button onClick={() => void create()} disabled={busy !== null || !name.trim() || !apexDomain}>
-                            {busy === 'create' && <Loader2 className="size-3.5 mr-1 animate-spin" />} Create
+                            {busy === 'create' && <Spinner size="sm" className="mr-1" />} Create
                         </Button>
                     )}
                 </>
             }
         >
             {needsSignIn ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-base text-muted-foreground">
                     Sign in with your Rowboat account first — the chat is yours, so it needs to know who you are. Any servers you already belong to appear right after.
                 </p>
             ) : (
                 <div>
-                    <label htmlFor="server-name" className="text-xs font-medium text-muted-foreground">Organization name</label>
+                    <label htmlFor="server-name" className="text-sm font-medium text-muted-foreground">Organization name</label>
                     <Input
                         id="server-name"
                         autoFocus
@@ -225,7 +227,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
                         onKeyDown={(e) => e.key === 'Enter' && void create()}
                     />
                     {apexDomain === null && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">Spaces isn’t available for this environment yet.</p>
+                        <p className="mt-1.5 text-sm text-muted-foreground">Spaces isn’t available for this environment yet.</p>
                     )}
                 </div>
             )}
@@ -321,13 +323,9 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                     {LOCAL_RUNTIME && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button
-                                    type="button"
-                                    aria-label="More ways to join"
-                                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
-                                >
-                                    <MoreHorizontal className="size-3.5" />
-                                </button>
+                                <IconButton size="sm" label="More ways to join">
+                                    <MoreHorizontal />
+                                </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                                 <DropdownMenuItem onClick={onByAddress}>Add a server by address</DropdownMenuItem>
@@ -342,7 +340,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />}
+                        {busy && <Spinner size="sm" className="mr-1" />}
                         {preview ? `Join ${preview.org}` : 'Join'}
                     </Button>
                 </>
@@ -350,7 +348,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         >
             {editing ? (
                 <div>
-                    <label htmlFor="invite-link" className="text-xs font-medium text-muted-foreground">Invite link</label>
+                    <label htmlFor="invite-link" className="text-sm font-medium text-muted-foreground">Invite link</label>
                     <Input
                         id="invite-link"
                         autoFocus
@@ -359,31 +357,31 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                         placeholder="https://org.example/join/…"
                         onKeyDown={(e) => e.key === 'Enter' && void join()}
                     />
-                    <p className="mt-1 text-xs text-muted-foreground">Paste the link someone sent you.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Paste the link someone sent you.</p>
                 </div>
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
-                <div className="rounded-md border px-3 py-2.5 text-sm">
+                <Card size="sm" className="text-base">
                     <div>
                         You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
                     {preview.spaces.length > 0 && (
-                        <div className="text-xs text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
+                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
                     )}
-                    {preview.invitedBy && <div className="text-xs text-muted-foreground">Invited by {preview.invitedBy}</div>}
-                </div>
+                    {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
+                </Card>
             ) : resolving ? (
-                <div className="flex items-center gap-3.5 rounded-xl border border-border bg-accent/30 p-4" aria-busy="true" aria-label="Checking the invite">
+                <Card variant="soft" className="flex items-center gap-3.5" aria-busy="true" aria-label="Checking the invite">
                     <Skeleton className="size-11 shrink-0 rounded-lg" />
                     <div className="flex min-w-0 flex-1 flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-56" /></div>
-                </div>
+                </Card>
             ) : null}
             {!editing && (
                 <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>
             )}
             {signedOut && url.trim() && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     {LOCAL_RUNTIME ? 'Joining signs you in with your Rowboat account in the browser.' : 'Joining signs you in with your Rowboat account first.'}
                 </p>
             )}
@@ -423,13 +421,13 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !address.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Add
+                        {busy && <Spinner size="sm" className="mr-1" />} Add
                     </Button>
                 </>
             }
         >
             <div>
-                <label htmlFor="server-address" className="text-xs font-medium text-muted-foreground">Server address</label>
+                <label htmlFor="server-address" className="text-sm font-medium text-muted-foreground">Server address</label>
                 <Input
                     id="server-address"
                     autoFocus
@@ -438,7 +436,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
                     placeholder="acme.spaces.example or just the slug"
                     onKeyDown={(e) => e.key === 'Enter' && void add()}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
+                <p className="mt-1 text-sm text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
             </div>
             {busy && <BrowserWait />}
         </Shell>
@@ -473,17 +471,17 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
                 <>
                     <Button variant="ghost" onClick={onClose}>Cancel</Button>
                     <Button onClick={() => void add()} disabled={busy || !baseUrl.trim() || !memberId.trim()}>
-                        {busy && <Loader2 className="size-3.5 mr-1 animate-spin" />} Sign in
+                        {busy && <Spinner size="sm" className="mr-1" />} Sign in
                     </Button>
                 </>
             }
         >
             <div>
-                <label htmlFor="dev-server-url" className="text-xs font-medium text-muted-foreground">Server URL</label>
+                <label htmlFor="dev-server-url" className="text-sm font-medium text-muted-foreground">Server URL</label>
                 <Input id="dev-server-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:4272" />
             </div>
             <div>
-                <label htmlFor="dev-member-id" className="text-xs font-medium text-muted-foreground">Member id</label>
+                <label htmlFor="dev-member-id" className="text-sm font-medium text-muted-foreground">Member id</label>
                 <Input
                     id="dev-member-id"
                     value={memberId}

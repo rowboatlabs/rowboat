@@ -3,7 +3,7 @@ import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpd
 import { HarborError } from '../../errors.js';
 import type { ConnectorEnv, RunningConnector } from '../platforms.js';
 import { attachmentLinks, requestMarker, type Attachment } from '../thread-prompt.js';
-import { Agent37Error, type Agent37Api, type Agent37Model, type HistoryEntry, type TurnEvent, type TurnRequest } from './api.js';
+import { Agent37Error, type Agent37Api, type Agent37Model, type TurnEvent, type TurnRequest } from './api.js';
 import { buildPrompt } from './prompt.js';
 
 // The Agent37 connector (spec §8 Connectors, 2026-10-01): one per agent whose
@@ -193,7 +193,7 @@ export class Agent37Connector implements RunningConnector {
     const instanceId = this.env.agent.agentInstance;
     if (!instanceId) return this.fail(invocation, 'This Agent37 agent has no instance. Its owner needs to add it again with one.');
     // The agent is its instance (2026-10-05): every thread runs there, in a session of its own.
-    if (record.instanceId !== instanceId) record = { ...record, instanceId, sessionId: sessionFor(this.env.agent.id, spaceId, threadRootId) };
+    if (record.instanceId !== instanceId) record = { instanceId, sessionId: sessionFor(this.env.agent.id, spaceId, threadRootId) };
     record = { ...record, turn: { invocationId: invocation.id, triggerMessageId: invocation.trigger.messageId, sending: false } };
     await this.save(spaceId, threadRootId, record);
     await this.drive(invocation, record, { kind: 'send' });
@@ -249,12 +249,10 @@ export class Agent37Connector implements RunningConnector {
             events = api.respond(instanceId, request, abort.signal);
           }
 
-          let text = '';
           for await (const { event, data } of events) {
             giveUpAt = Date.now() + RETRY_FOR_MS;
             backoff = 1_000;
             if (event === 'response.created') {
-              text = ''; // a replay starts over
               const responseId = typeof data.id === 'string' ? data.id : undefined;
               if (!following && responseId) {
                 record = {
@@ -268,8 +266,6 @@ export class Agent37Connector implements RunningConnector {
               if (responseId && this.stopping.has(invocation.id) && (following?.ours ?? true)) await this.cancel(instanceId, responseId);
             } else if (following && !following.ours) {
               if (event === 'response.completed' || event === 'response.failed') break; // not ours, or not known to be: check the session
-            } else if (event === 'response.output_text.delta') {
-              if (typeof data.text === 'string') text += data.text;
             } else if (event === 'response.tool_call.started' || event === 'response.tool_call.generating') {
               const activity = toolActivity(data);
               if (activity && activity !== lastActivity && Date.now() - lastActivityAt >= ACTIVITY_EVERY_MS) {
@@ -278,8 +274,7 @@ export class Agent37Connector implements RunningConnector {
                 await this.report(invocation, { state: 'working', activity });
               }
             } else if (event === 'response.completed') {
-              const answer = typeof data.output_text === 'string' ? data.output_text : text;
-              return await this.finish(invocation, record, answer);
+              return await this.finish(invocation);
             } else if (event === 'response.failed') {
               return await this.fail(invocation, `Agent37: ${errorText(data.error)}`);
             }
@@ -333,10 +328,9 @@ export class Agent37Connector implements RunningConnector {
     const session = await api.session(record.instanceId!, record.sessionId!, kind);
     const turn = record.turn;
     if (session.activeResponseId) return { kind: 'follow', responseId: session.activeResponseId, ours: session.activeResponseId === turn?.responseId };
-    const found = turnInHistory(session.history, requestMarker(invocation.trigger.messageId));
-    if (found) {
-      if (found.answer === undefined) await this.fail(invocation, 'Agent37 ended this turn without an answer.');
-      else await this.finish(invocation, record, found.answer);
+    const marker = requestMarker(invocation.trigger.messageId);
+    if (session.history.some((entry) => entry.role === 'user' && entry.content.includes(marker))) {
+      await this.finish(invocation);
       return undefined;
     }
     if (turn?.responseId) {
@@ -356,8 +350,12 @@ export class Agent37Connector implements RunningConnector {
     // The model goes as picked: Hermes runs a turn without one on the instance's default, and OpenClaw
     // keeps the session's (https://www.agent37.com/docs/agents-api/models).
     const { model, effort } = invocation.options ?? {};
+    // A session name can be recreated after a reset. The harness's history confirms the resume (2026-12-03).
+    const continuing = record.deliveredOffset !== undefined && await this.safe(async () =>
+      (await api.session(record.instanceId!, record.sessionId!, kind)).history.some((entry) =>
+        entry.role === 'user' && typeof entry.content === 'string' && entry.content.includes('[Spaces request ')), false);
     return {
-      input: await this.prompt(invocation, record),
+      input: await this.prompt(invocation, continuing ? record : { ...record, deliveredOffset: undefined }),
       sessionId: record.sessionId!,
       agent: kind,
       files,
@@ -367,20 +365,8 @@ export class Agent37Connector implements RunningConnector {
     };
   }
 
-  private async finish(invocation: Invocation, record: ThreadRecord, answer: string): Promise<void> {
-    const { spaceId, threadRootId } = invocation.conversation;
-    let posted: Message | undefined;
-    if (this.stopping.has(invocation.id)) {
-      await this.report(invocation, { state: 'cancelled' });
-    } else {
-      const body = answer.trim() || 'Finished in Agent37, with nothing to report.';
-      try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
-      } catch (err) {
-        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
-      }
-    }
-    await this.save(spaceId, threadRootId, { ...record, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
+  private async finish(invocation: Invocation): Promise<void> {
+    await this.report(invocation, { state: this.stopping.has(invocation.id) ? 'cancelled' : 'done' });
     // The instance just ran a turn, so it is awake: a good moment to see whether its models changed.
     if (Date.now() - this.modelsAt > MODELS_EVERY_MS) void this.readModels().then(() => (this.stopped ? undefined : this.declare()));
   }
@@ -411,7 +397,7 @@ export class Agent37Connector implements RunningConnector {
     // Keyed `effort` (2026-10-08, was `reasoning`; migration 035 moved owners' defaults), so the
     // composer shows it on the model picker, as it does every agent's `model` and `effort`.
     options.push({ type: 'select', key: 'effort', label: 'Effort', choices: EFFORTS.map((e) => ({ id: e, label: e === 'xhigh' ? 'Extra high' : e[0]!.toUpperCase() + e.slice(1) })) });
-    const capabilities: ConnectorCapabilities = { stop: true, options };
+    const capabilities: ConnectorCapabilities = { stop: true, steer: false, options };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;
@@ -550,6 +536,7 @@ export class Agent37Connector implements RunningConnector {
     return buildPrompt({
       invocation,
       agentId: this.env.agent.id,
+      continuingSession: record.deliveredOffset !== undefined,
       context,
       names,
       orgAddress: this.env.service.org.address,
@@ -588,26 +575,6 @@ export class Agent37Connector implements RunningConnector {
       return fallback;
     }
   }
-}
-
-/**
- * This request in a session's transcript: the last user message carrying its
- * marker, and the agent's last words after it (before anyone spoke again).
- * Undefined when the request is not there; `answer` undefined when the agent
- * said nothing after it.
- */
-export function turnInHistory(history: HistoryEntry[], marker: string): { answer: string | undefined } | undefined {
-  let at = -1;
-  history.forEach((entry, i) => {
-    if (entry.role === 'user' && entry.content.includes(marker)) at = i;
-  });
-  if (at < 0) return undefined;
-  let answer: string | undefined;
-  for (const entry of history.slice(at + 1)) {
-    if (entry.role === 'user') break;
-    if (entry.role === 'assistant' && entry.content.trim()) answer = entry.content;
-  }
-  return { answer };
 }
 
 /** The instance's models as Model choices: its default first, at most 100, each label telling it apart from the rest. */

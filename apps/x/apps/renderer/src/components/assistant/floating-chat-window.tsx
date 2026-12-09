@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { GripHorizontal, Minus, X } from 'lucide-react'
+import { IconButton } from '@/components/kit/button'
 import { fitWindow, type FloatingChat, type WindowSize } from '@/lib/assistant-layout'
 
 /** Pegged to the bottom, so a window grows from its left edge and from the
@@ -13,7 +14,7 @@ const handles = [
  *  press the arrow keys) to move the chat along the row. */
 export function RowGrip({ className, ...handlers }: { className?: string } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onKeyDown'>) {
   return <div role="button" tabIndex={0} aria-label="Reorder chat" title="Drag to reorder"
-    className={`flex cursor-grab touch-none items-center justify-center rounded px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 active:cursor-grabbing ${className ?? ''}`}
+    className={`flex cursor-grab touch-none items-center justify-center rounded-xs px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 active:cursor-grabbing ${className ?? ''}`}
     {...handlers}><GripHorizontal className="size-4" /></div>
 }
 
@@ -53,7 +54,7 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
   }
   return <div
     role="region" aria-label="Floating chat" hidden={entry.minimized} data-floating-chat={entry.id} data-row-item={entry.id}
-    className="group/window titlebar-no-drag pointer-events-auto relative flex shrink-0 flex-col rounded-t-xl transition-[border-radius] hover:rounded-t-none focus-within:rounded-t-none border-b-0 bg-background border border-black/10 shadow-[0_-6px_28px_-6px_rgba(0,0,0,0.28),0_0_0_1px_rgba(255,255,255,0.6)_inset] dark:border-white/15 dark:shadow-[0_-8px_32px_-6px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.04)_inset]"
+    className="group/window titlebar-no-drag pointer-events-auto relative flex shrink-0 flex-col rounded-t-xl transition-[border-radius] hover:rounded-t-none focus-within:rounded-t-none border-b-0 bg-background border border-border shadow-[0_-6px_28px_-6px_color-mix(in_srgb,var(--shadow-color)_28%,transparent),0_0_0_1px_color-mix(in_srgb,var(--background)_60%,transparent)_inset] dark:shadow-[0_-8px_32px_-6px_color-mix(in_srgb,var(--shadow-color)_70%,transparent),0_0_0_1px_color-mix(in_srgb,var(--foreground)_4%,transparent)_inset]"
     style={{ width: size.width, height: size.height, display: entry.minimized ? 'none' : undefined }}
     onPointerDown={onFocus}
     onKeyDown={(event) => {
@@ -67,7 +68,7 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
         window's own controls. Drag it up or down to resize; its grip moves the
         window along the row; minimize and close sit at its right end. */}
     <div role="toolbar" aria-label="Floating chat controls" tabIndex={0}
-      className="absolute -inset-x-px -top-[21px] z-10 flex h-5 cursor-n-resize touch-none items-center justify-center rounded-t-xl border border-b-0 border-black/10 bg-muted opacity-0 transition-opacity group-hover/window:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 dark:border-white/15"
+      className="absolute -inset-x-px -top-[21px] z-10 flex h-5 cursor-n-resize touch-none items-center justify-center rounded-t-xl border border-b-0 border-border bg-muted opacity-0 transition-opacity group-hover/window:opacity-100 focus-within:opacity-100 focus-visible:opacity-100"
       onPointerDown={(event) => start(event, 'n')} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
@@ -78,8 +79,8 @@ export function FloatingChatWindow({ entry, viewport, grip, children, onFocus, o
       }}>
       {grip}
       <div className="absolute inset-y-0 right-1 flex items-center" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" aria-label="Minimize chat" title="Minimize" onClick={onMinimize} className="flex h-full w-6 cursor-default items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><Minus className="size-3.5" /></button>
-        <button type="button" aria-label="Close chat" title="Close — conversation stays in history" onClick={onClose} className="flex h-full w-6 cursor-default items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-3.5" /></button>
+        <IconButton type="button" label="Minimize chat" tooltip="Minimize" onClick={onMinimize} size="xs" className="cursor-default"><Minus className="size-3.5" /></IconButton>
+        <IconButton type="button" label="Close chat" tooltip="Close — conversation stays in history" onClick={onClose} size="xs" className="cursor-default"><X className="size-3.5" /></IconButton>
       </div>
     </div>
     {handles.map(([direction, className]) => <div key={direction}

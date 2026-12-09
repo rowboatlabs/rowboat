@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
-import { Loader2 } from 'lucide-react'
+
+import { Button } from '@/components/kit/button'
+import { Textarea } from '@/components/kit/textarea'
+import { Spinner } from '@/components/kit/page'
 
 interface RowboatMentionPopoverProps {
   open: boolean
@@ -64,10 +67,11 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
     >
       <div className="relative border border-input rounded-md bg-popover shadow-sm">
         <div className="flex items-start gap-1.5 px-3 pt-2 pb-8">
-          <span className="text-sm text-muted-foreground select-none shrink-0 leading-[1.5]">@rowboat</span>
-          <textarea
+          <span className="text-base text-muted-foreground select-none shrink-0 leading-[1.5]">@rowboat</span>
+          <Textarea
             ref={textareaRef}
-            className="flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none resize-none leading-[1.5]"
+            variant="bare"
+            className="flex-1 resize-none text-base leading-[1.5]"
             placeholder=""
             rows={2}
             value={text}
@@ -87,21 +91,22 @@ export function RowboatMentionPopover({ open, anchor, initialText = '', onAdd, o
         </div>
         <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1.5">
           {onRemove && (
-            <button
-              className="inline-flex items-center justify-center rounded px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            <Button
+              variant="destructive-ghost"
+              size="sm"
               onClick={onRemove}
               disabled={loading}
             >
               Remove
-            </button>
+            </Button>
           )}
-          <button
-            className="inline-flex items-center justify-center rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          <Button
+            size="sm"
             disabled={!text.trim() || loading}
             onClick={() => void handleSubmit()}
           >
-            {loading ? <Loader2 className="size-3 animate-spin" /> : 'Add'}
-          </button>
+            {loading ? <Spinner size="xs" /> : 'Add'}
+          </Button>
         </div>
       </div>
     </div>

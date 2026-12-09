@@ -115,7 +115,8 @@ export function showMeetingPopup(meeting: DetectedMeeting): void {
         alwaysOnTop: true,
         skipTaskbar: true,
         show: false,
-        backgroundColor: "#1d1d1d",
+        // The dark theme's --background (renderer styles/theme.css), the popup's surface since 2026-12-07.
+        backgroundColor: "#212121",
         hasShadow: true,
         webPreferences: {
             nodeIntegration: false,

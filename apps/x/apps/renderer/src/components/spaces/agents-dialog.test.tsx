@@ -157,6 +157,8 @@ const invoke = vi.fn(async (channel: string, args: Record<string, string>) => {
         case 'spaces:deleteHostingEnv': envVars = envVars.filter((v) => v.key !== args.key); return { env: envVars }
         case 'spaces:runHostingCommand': return { execution: { id: 'x1', status: 'running' } }
         case 'spaces:openHostingConsole': return { console: { url: 'wss://api.maritime.sh/api/agents/agt-m1/terminal', token: `eu_console_${++consoles}`, expiresAt: '2026-10-30T06:00:00Z' } }
+        case 'spaces:startHostingSignIn':
+            return { signIn: { url: 'https://auth.openai.com/codex/device', code: 'ABCD-12EFG', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() } }
         case 'spaces:checkHostingSignIn': {
             const plan = hosting('ready', { funding: 'own', trial: { endsAt: '2026-11-25T10:00:00Z', closedAt: '2026-10-30T10:00:00Z', closedReason: 'sign_in' }, llm: { provider: 'chatgpt', keyHint: '', setBy: 'me', setAt: '2026-10-30T10:00:00Z' } })
             if (signedIn) listing = listing.map((l) => (l.agent.id === args.agentId ? { ...l, hosting: plan } : l))
@@ -248,14 +250,11 @@ beforeEach(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => {}) } })
 })
 
-// New agent opens the chooser (2026-10-28): where it runs, then that path's form.
-const PATHS = { local: /^On this computer/, rowboat: /^Rowboat runs it/, connect: /^Connect one you already run/ } as const
-async function newAgent(path: keyof typeof PATHS) {
+// New agent lists the agents and the places each runs (2026-12-07): a place leads to that pair's form.
+async function newAgent(agent: string, place: string) {
     fireEvent.click(await screen.findByRole('button', { name: /New agent/ }))
-    fireEvent.click(await screen.findByRole('button', { name: PATHS[path] }))
+    fireEvent.click(await screen.findByRole('button', { name: `${agent} on ${place}` }))
 }
-
-const setupsOffered = () => within(screen.getByRole('radiogroup', { name: 'How it connects' })).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))
 
 // The Agents dialog (2026-09-29; screens 2026-09-30; the agent's page 2026-10-01): the list, adding one, connecting it, its page.
 describe('AgentsDialog', () => {
@@ -273,8 +272,11 @@ describe('AgentsDialog', () => {
     it('adds your own Claude Code on this computer: always personal, a folder and approvals, nothing to connect', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('local')
-        expect(screen.getByRole('radio', { name: 'On this computer' })).toHaveAttribute('aria-checked', 'true')
+        await newAgent('Claude Code', 'This computer')
+        expect(screen.getByRole('heading', { name: 'Claude Code on this computer' })).toBeInTheDocument()
+        // Picked from the list: no other place, and no other agent, to choose.
+        expect(screen.queryByRole('radiogroup', { name: 'How it connects' })).toBeNull()
+        expect(screen.queryByRole('radiogroup', { name: 'Coding agent' })).toBeNull()
         // Personal, with no switch: it runs on your computer.
         expect(screen.queryByRole('radiogroup', { name: 'Who can use it' })).toBeNull()
         expect(screen.getByText(/it runs on your computer, so only you can mention it/)).toBeInTheDocument()
@@ -303,7 +305,7 @@ describe('AgentsDialog', () => {
     it('gives a new agent a description and a personality written from a few words, both optional (2026-10-29)', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('local')
+        await newAgent('Claude Code', 'This computer')
         await screen.findByText('Claude Code is ready on this computer')
         fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Reviews pull requests' } })
         expect(screen.getByRole('button', { name: 'Write' })).toBeDisabled()
@@ -323,7 +325,7 @@ describe('AgentsDialog', () => {
     it('saves no profile when both are left empty', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
+        await newAgent('Hermes', 'Your own server')
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
         await screen.findByRole('heading', { name: 'Connect Hermes' })
         expect(invoke).not.toHaveBeenCalledWith('spaces:setAgentProfile', expect.anything())
@@ -332,8 +334,7 @@ describe('AgentsDialog', () => {
     it('enables a local Codex during setup, then adds it', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('local')
-        fireEvent.click(screen.getByRole('radio', { name: 'Codex' }))
+        await newAgent('Codex', 'This computer')
         // Not enabled here yet: the card says so and offers it, and Add enables it anyway. No trip to Settings.
         const card = await screen.findByRole('status', { name: 'Codex on this computer' })
         await within(card).findByText('Enable Codex for Rowboat')
@@ -352,7 +353,7 @@ describe('AgentsDialog', () => {
         provisionFails = true
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('local')
+        await newAgent('Claude Code', 'This computer')
         await screen.findByText('Enable Claude Code for Rowboat')
         fireEvent.click(within(screen.getByRole('status', { name: 'Claude Code on this computer' })).getByRole('button', { name: 'Enable now' }))
         const card = await screen.findByRole('alert', { name: 'Claude Code on this computer' })
@@ -367,10 +368,8 @@ describe('AgentsDialog', () => {
     it('adds a Hermes agent: pick how it connects and a name, then have Hermes connect itself', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        // On this computer is its own path on the chooser, not one of these.
-        expect(setupsOffered()).toEqual(['Hermes', 'Replicas', 'Agent37', 'Maritime', 'Conductor', 'Custom'])
-        expect(screen.getByRole('radio', { name: 'Hermes' })).toHaveAttribute('aria-checked', 'true')
+        await newAgent('Hermes', 'Your own server')
+        expect(screen.getByRole('heading', { name: 'Hermes on your own server' })).toBeInTheDocument()
         // The name suggests the kind's own.
         expect(screen.getByLabelText('Agent name')).toHaveValue('Hermes')
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
@@ -382,7 +381,7 @@ describe('AgentsDialog', () => {
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }))
         // First: the three settings only the person has, then a fixed message; Hermes does the rest.
         expect(await screen.findByText('Save the Rowboat settings')).toBeInTheDocument()
-        expect(screen.getByRole('radio', { name: 'Ask Hermes' })).toHaveAttribute('aria-checked', 'true')
+        expect(screen.getByRole('button', { name: 'Ask Hermes' })).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'Copy the commands' }))
         expect(vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0].split('\n')).toEqual([
             "hermes config set ROWBOAT_URL 'https://rowboat.example'",
@@ -396,7 +395,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByText('Restart it')).toBeInTheDocument()
         expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
         // By hand, from a terminal.
-        fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Terminal' }))
         expect(screen.getByText('Save the settings')).toBeInTheDocument()
         expect(screen.getByText('Install the Rowboat plugin and skill')).toBeInTheDocument()
         expect(screen.getByText('Restart Hermes')).toBeInTheDocument()
@@ -422,7 +421,7 @@ describe('AgentsDialog', () => {
             "hermes config set display.platforms.rowboat.busy_ack_detail 'false'",
         ])
         // Hosted Hermes: the same values, as the dashboard's fields.
-        fireEvent.click(screen.getByRole('radio', { name: 'Dashboard' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }))
         expect(screen.getByText('Fill in the Rowboat channel')).toBeInTheDocument()
         expect(screen.getByText('ROWBOAT_OWNER_COMMANDS')).toBeInTheDocument()
         expect(screen.getByText('Add the Spaces tools')).toBeInTheDocument()
@@ -438,8 +437,7 @@ describe('AgentsDialog', () => {
     it('adds a custom agent: the key and the endpoints, by hand', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
+        await newAgent('Custom agent', 'Set up by hand')
         fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Scout' } })
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
         await screen.findByRole('heading', { name: 'Connect Scout' })
@@ -454,8 +452,7 @@ describe('AgentsDialog', () => {
     it('adds a personal agent: named for you until you type one, sent as personal (2026-10-26)', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
+        await newAgent('Custom agent', 'Set up by hand')
         expect(screen.getByRole('radio', { name: 'Channel' })).toHaveAttribute('aria-checked', 'true')
         expect(screen.getByLabelText('Agent name')).toHaveValue('Agent')
         fireEvent.click(screen.getByRole('radio', { name: 'Personal' }))
@@ -473,8 +470,8 @@ describe('AgentsDialog', () => {
 
     it('creates a personal agent on Maritime too, named for you (2026-10-27)', async () => {
         managedKinds = ['hermes', 'claude-code', 'codex']
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await newAgent('rowboat')
+        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} start={{ name: 'create' }} />)
+        await screen.findByRole('radio', { name: /Hermes/ })
         await screen.findByRole('heading', { name: 'Create an agent' })
         expect(screen.getByRole('radio', { name: 'Channel' })).toHaveAttribute('aria-checked', 'true')
         fireEvent.click(screen.getByRole('radio', { name: 'Personal' }))
@@ -503,15 +500,12 @@ describe('AgentsDialog', () => {
         expect(screen.queryByRole('radiogroup', { name: 'Who can use it' })).toBeNull()
     })
 
-    it('switching kind keeps a typed name; Back returns to the chooser, then the list', async () => {
+    it('Back from a form returns to the agent list, then the list (2026-12-07)', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Athena' } })
-        fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
-        expect(screen.getByLabelText('Agent name')).toHaveValue('Athena')
+        await newAgent('Hermes', 'Your own server')
         fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-        expect(await screen.findByText('Where should it run?')).toBeInTheDocument()
+        expect(await screen.findByRole('heading', { name: 'Add an agent' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Back' }))
         expect(await screen.findByText('Hermes · Channel · Yours · 1 key')).toBeInTheDocument()
     })
@@ -574,11 +568,9 @@ describe('AgentsDialog', () => {
     it('adds a Replicas agent: the coding agent, a name, and the Replicas key; a refused key creates nothing', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Replicas' }))
-        const coding = screen.getByRole('radiogroup', { name: 'Coding agent' })
-        expect(within(coding).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Claude Code', 'Codex', 'Cursor', 'OpenCode', 'Pi', 'Muse Code'])
-        fireEvent.click(within(coding).getByRole('radio', { name: 'Codex' }))
+        await newAgent('Codex', 'Replicas')
+        expect(screen.getByRole('heading', { name: 'Codex on Replicas' })).toBeInTheDocument()
+        expect(screen.queryByRole('radiogroup', { name: 'Coding agent' })).toBeNull()
         // The name suggests the coding agent; Add waits for the key.
         expect(screen.getByLabelText('Agent name')).toHaveValue('Codex')
         expect(screen.getByRole('button', { name: 'Add agent' })).toBeDisabled()
@@ -603,8 +595,7 @@ describe('AgentsDialog', () => {
     it('adds a Conductor agent: Claude Code with the Conductor key, then the repo files that give it Spaces', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Conductor' }))
+        await newAgent('Claude Code', 'Conductor')
         expect(screen.queryByRole('radiogroup', { name: 'Coding agent' })).toBeNull() // one coding agent: no choice
         expect(screen.getByLabelText('Agent name')).toHaveValue('Claude')
         expect(screen.getByText(/needs a Claude key or subscription under Settings → Agents/)).toBeInTheDocument()
@@ -622,8 +613,7 @@ describe('AgentsDialog', () => {
         const withSpaces = { ...org, spaces: [{ id: 'S-payments', name: 'payments', kind: 'shared' }, { id: 'S-design', name: 'design', kind: 'shared' }] } as unknown as OrgWithSpaces
         render(<AgentsDialog org={withSpaces} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Conductor' }))
+        await newAgent('Claude Code', 'Conductor')
         const picker = screen.getByRole('list', { name: 'Add it to' })
         expect(within(picker).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Direct message', '#payments', '#design'])
         expect(within(picker).getAllByRole('checkbox').map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true'])
@@ -647,8 +637,7 @@ describe('AgentsDialog', () => {
     it('adds an Agent37 agent as one of the instances its key reaches; the instance decides the kind', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Agent37' }))
+        await newAgent('Hermes', 'Agent37')
         // No kind to pick: the instance runs one.
         expect(screen.queryByRole('radiogroup', { name: 'Agent' })).toBeNull()
         expect(screen.getByRole('button', { name: 'Find instances' })).toBeDisabled()
@@ -685,8 +674,7 @@ describe('AgentsDialog', () => {
     it('adds an Agent37 agent on a new instance, created with the key, a model budget and sleep', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
-        await newAgent('connect')
-        fireEvent.click(screen.getByRole('radio', { name: 'Agent37' }))
+        await newAgent('Hermes', 'Agent37')
         fireEvent.change(screen.getByLabelText('Agent37 API key'), { target: { value: 'sk_live_ab12' } })
         fireEvent.click(screen.getByRole('button', { name: 'Find instances' }))
         fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Instance' })).getByRole('radio', { name: 'A new instance' }))
@@ -838,9 +826,8 @@ describe('AgentsDialog', () => {
     it('creates a Hermes agent on Rowboat’s Maritime: a kind, a name, the spaces; then its page shows it deploying, and ready once it is', async () => {
         managedKinds = ['hermes', 'claude-code', 'codex']
         const orgWithSpaces = { ...org, spaces: [{ id: 'eng', name: 'eng', kind: 'channel' }, { id: 'design', name: 'design', kind: 'channel' }] } as unknown as OrgWithSpaces
-        render(<AgentsDialog org={orgWithSpaces} open onOpenChange={vi.fn()} />)
-        await screen.findByText('Hermes')
-        await newAgent('rowboat')
+        render(<AgentsDialog org={orgWithSpaces} open onOpenChange={vi.fn()} start={{ name: 'create' }} />)
+        await screen.findByRole('radio', { name: /Hermes/ })
         await screen.findByRole('heading', { name: 'Create an agent' })
         const kinds = screen.getByRole('radiogroup', { name: 'Agent' })
         expect(within(kinds).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Hermes', 'Claude Code', 'Codex'])
@@ -868,14 +855,12 @@ describe('AgentsDialog', () => {
         listing = listing.map((l) => (l.agent.id === 'new' ? { ...l, hosting: hosting('ready', { updatedAt: '2026-10-26T10:03:00Z' }) } : l))
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Running on Rowboat's Maritime account since .*2026\. It sleeps between turns/), { timeout: 6_000 })
         // The list reads it like any agent of yours.
-        fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-        await screen.findByText('Hermes · via Maritime · Channel · Yours · 1 key')
     }, 10_000)
 
     it('creates Claude Code with the person’s Anthropic key and environment variables, which travel once', async () => {
         managedKinds = ['hermes', 'claude-code', 'codex']
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await newAgent('rowboat')
+        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} start={{ name: 'create' }} />)
+        await screen.findByRole('radio', { name: /Hermes/ })
         fireEvent.click(screen.getByRole('radio', { name: 'Claude Code' }))
         expect(screen.getByLabelText('Agent name')).toHaveValue('Claude Code')
         // Not without the key it runs on.
@@ -898,42 +883,141 @@ describe('AgentsDialog', () => {
         })
     })
 
-    it('New agent asks where it runs: this computer, Rowboat, or one you already run', async () => {
+    // Agent first (2026-12-07, Arjun): the agents, and under each the places it runs.
+    const places = (agent: string) => within(screen.getByRole('group', { name: `Where ${agent} runs` })).getAllByRole('button').map((b) => b.textContent)
+
+    it('New agent lists the agents, each with the places it runs; no doors, no Advanced setup', async () => {
         managedKinds = ['hermes', 'claude-code', 'codex']
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /New agent/ }))
-        expect(await screen.findByText('Where should it run?')).toBeInTheDocument()
-        await screen.findByRole('button', { name: PATHS.rowboat })
-        expect(screen.getAllByRole('button', { name: /^(On this computer|Rowboat runs it|Connect one you already run)/ }).map((b) => b.querySelector('.font-medium')?.textContent)).toEqual([
-            'On this computer',
-            'Rowboat runs it',
-            'Connect one you already run',
-        ])
-        // Each path, and Back to the chooser.
-        fireEvent.click(screen.getByRole('button', { name: PATHS.rowboat }))
-        await screen.findByRole('radiogroup', { name: 'Agent' })
-        fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-        fireEvent.click(await screen.findByRole('button', { name: PATHS.local }))
-        expect(await screen.findByRole('heading', { name: 'Run an agent on this computer' })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-        // No bot entry in the chooser (2026-11-09, Arjun: remove bots).
-        await screen.findByText('Where should it run?')
-        expect(screen.queryByRole('button', { name: /Looking for a bot/ })).toBeNull()
+        expect(await screen.findByRole('heading', { name: 'Add an agent' })).toBeInTheDocument()
+        await waitFor(() => expect(places('Hermes')).toEqual(['Rowboat cloud', 'Your own server', 'Agent37', 'Maritime']))
+        expect(places('Claude Code')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime', 'Conductor'])
+        expect(places('Codex')).toEqual(['Rowboat cloud', 'This computer', 'Replicas', 'Maritime'])
+        expect(places('OpenClaw')).toEqual(['Agent37'])
+        // Claude Code and Codex run on your own plan with Anthropic or OpenAI (2026-12-07, Arjun).
+        expect(screen.getByRole('group', { name: 'Where Codex runs' }).parentElement).toHaveTextContent('Bring your own subscription')
+        expect(screen.getByRole('group', { name: 'Where Hermes runs' }).parentElement).not.toHaveTextContent('Bring your own subscription')
+        expect(places('Cursor')).toEqual(['Replicas'])
+        expect(places('Custom agent')).toEqual(['Set up by hand'])
+        expect(screen.queryByRole('button', { name: 'Advanced setup' })).toBeNull()
+        expect(screen.queryByRole('button', { name: /^Create a new agent/ })).toBeNull()
+        // No bots here (2026-11-09, Arjun: remove bots).
+        expect(screen.queryByText('PostHog')).toBeNull()
     })
 
-    it('offers Rowboat runs it only on a Harbor that creates agents', async () => {
+    it('offers Rowboat cloud only on a Harbor that creates agents', async () => {
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         await screen.findByText('Hermes')
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:managedAgentKinds', { orgId: 'org-1' }))
         fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
-        await screen.findByRole('button', { name: PATHS.connect })
-        expect(screen.queryByRole('button', { name: PATHS.rowboat })).toBeNull()
+        await screen.findByRole('heading', { name: 'Add an agent' })
+        expect(places('Hermes')).toEqual(['Your own server', 'Agent37', 'Maritime'])
+        expect(screen.queryByRole('button', { name: /on Rowboat cloud$/ })).toBeNull()
+    })
+
+    // Rowboat cloud (2026-12-05, from the list since 2026-12-07): what it runs on, then a name, then the agent to ready.
+    describe('Rowboat cloud', () => {
+        const ready = (id: string, more: Partial<spaces.AgentHosting> = {}) => {
+            listing = listing.map((l) => (l.agent.id === id ? { ...l, hosting: { ...hosting('ready'), ...more } } : l))
+        }
+
+        it('Hermes asks what it runs on, with nothing preselected, and follows it to ready', async () => {
+            managedKinds = ['hermes', 'claude-code', 'codex']
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('Hermes', 'Rowboat cloud')
+            expect(await screen.findByRole('heading', { name: 'Hermes on Rowboat cloud' })).toBeInTheDocument()
+            // Nothing is preselected: Continue waits for an answer.
+            expect(within(screen.getByRole('radiogroup', { name: 'What it runs on' })).getAllByRole('radio').map((r) => [r.getAttribute('aria-label'), r.getAttribute('aria-checked')])).toEqual([
+                ['Free trial credit', 'false'],
+                ['My own API key', 'false'],
+            ])
+            expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+            fireEvent.click(screen.getByRole('radio', { name: 'Free trial credit' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            expect(await screen.findByLabelText('Agent name')).toHaveValue('Hermes')
+            fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Scout' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Scout', kind: 'hermes' }))
+            expect(await screen.findByRole('heading', { name: 'Scout is getting ready' })).toBeInTheDocument()
+            expect(screen.getByText('Setting up its machine…')).toBeInTheDocument()
+            ready('new')
+            expect(await screen.findByRole('heading', { name: 'Scout is ready' }, { timeout: 6000 })).toBeInTheDocument()
+            expect(screen.getByText(/^Ready\. Scout is/)).toBeInTheDocument()
+            expect(invoke.mock.calls.some(([c]) => c === 'spaces:setHostingLlm')).toBe(false)
+        }, 15_000)
+
+        it('Codex on a ChatGPT subscription ends in the sign-in, started for you', async () => {
+            managedKinds = ['hermes', 'claude-code', 'codex']
+            const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('Codex', 'Rowboat cloud')
+            expect(await screen.findByRole('heading', { name: 'Codex on Rowboat cloud' })).toBeInTheDocument()
+            expect(within(screen.getByRole('radiogroup', { name: 'What it runs on' })).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['My ChatGPT subscription', 'An OpenAI API key', 'Free trial credit'])
+            fireEvent.click(screen.getByRole('radio', { name: 'My ChatGPT subscription' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            expect(await screen.findByLabelText('Agent name')).toHaveValue('Codex')
+            fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Codex', kind: 'codex' }))
+            expect(await screen.findByText('The ChatGPT sign-in comes next, right here.')).toBeInTheDocument()
+            ready('new')
+            // The machine is up: the device login starts with no click, and its code shows.
+            expect(await screen.findByRole('heading', { name: 'Codex is almost ready' }, { timeout: 6000 })).toBeInTheDocument()
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'new' }))
+            expect(await screen.findByLabelText('Sign-in code')).toHaveTextContent('ABCD-12EFG')
+            signedIn = true
+            expect(await screen.findByRole('heading', { name: 'Codex is ready' }, { timeout: 6000 })).toBeInTheDocument()
+            expect(screen.getByText('Signed in with ChatGPT. Your plan covers the model.')).toBeInTheDocument()
+            open.mockRestore()
+        }, 20_000)
+
+        it('Claude Code asks for its Anthropic key and creates with it; Back returns to the agent list', async () => {
+            managedKinds = ['hermes', 'claude-code', 'codex']
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('Claude Code', 'Rowboat cloud')
+            expect(await screen.findByRole('heading', { name: 'Claude Code on Rowboat cloud' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+            fireEvent.change(screen.getByLabelText('Anthropic API key'), { target: { value: 'sk-ant-api03-mine' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            await screen.findByLabelText('Agent name')
+            fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+            expect(await screen.findByText('What should it run on?')).toBeInTheDocument()
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            fireEvent.click(await screen.findByRole('button', { name: 'Create agent' }))
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:createManagedAgent', { orgId: 'org-1', displayName: 'Claude Code', kind: 'claude-code', anthropicApiKey: 'sk-ant-api03-mine' }))
+            expect(await screen.findByRole('heading', { name: 'Claude Code is getting ready' })).toBeInTheDocument()
+        })
+
+        it('Hermes on your own key gets the key once its machine is up', async () => {
+            managedKinds = ['hermes']
+            managedBilling = { billed: true }
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('Hermes', 'Rowboat cloud')
+            expect(await screen.findByRole('radio', { name: 'Rowboat credits' })).toBeInTheDocument()
+            fireEvent.click(screen.getByRole('radio', { name: 'My own API key' }))
+            fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'anthropic' } })
+            fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-ant-api03-mine-wxyz' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+            fireEvent.click(await screen.findByRole('button', { name: 'Create agent' }))
+            expect(await screen.findByText('Keep this open: your key is added as soon as the machine is up.')).toBeInTheDocument()
+            expect(invoke.mock.calls.some(([c]) => c === 'spaces:setHostingLlm')).toBe(false)
+            ready('new')
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setHostingLlm', { orgId: 'org-1', agentId: 'new', provider: 'anthropic', apiKey: 'sk-ant-api03-mine-wxyz' }), { timeout: 6000 })
+            expect(await screen.findByRole('heading', { name: 'Hermes is ready' })).toBeInTheDocument()
+            expect(screen.getByText('Running on your API key.')).toBeInTheDocument()
+        }, 15_000)
+
+        it('OpenClaw on Agent37 is named in the title, not Hermes', async () => {
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            await newAgent('OpenClaw', 'Agent37')
+            expect(screen.getByRole('heading', { name: 'OpenClaw on Agent37' })).toBeInTheDocument()
+        })
     })
 
     it('shows Maritime’s refusal under the form; nothing was created', async () => {
         managedKinds = ['hermes']
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await newAgent('rowboat')
+        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} start={{ name: 'create' }} />)
+        await screen.findByRole('radio', { name: /Hermes/ })
         // Only what this Harbor creates is offered.
         expect(within(screen.getByRole('radiogroup', { name: 'Agent' })).getAllByRole('radio')).toHaveLength(1)
         fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: 'Over' } })
@@ -947,8 +1031,8 @@ describe('AgentsDialog', () => {
         managedKinds = ['hermes', 'claude-code', 'codex']
         managedBilling = { billed: true, upgradeUrl: 'https://app.rowboat.test?intent=upgrade' }
         const open = vi.spyOn(window, 'open').mockImplementation(() => null)
-        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
-        await newAgent('rowboat')
+        render(<AgentsDialog org={org} open onOpenChange={vi.fn()} start={{ name: 'create' }} />)
+        await screen.findByRole('radio', { name: /Hermes/ })
         expect(screen.getByText(/It bills to your Rowboat plan\./)).toBeInTheDocument()
         expect(screen.queryByText(/trial credit/)).toBeNull()
         expect(screen.getByText(/Runs on your Rowboat credits: its model calls and its machine \(at cost\)/)).toBeInTheDocument()
@@ -1207,7 +1291,7 @@ describe('AgentsDialog', () => {
         expect(screen.getByRole('button', { name: /Cc/ })).toHaveTextContent(/Claude Code · via Maritime · .*1 key$/)
         fireEvent.click(screen.getByRole('button', { name: /Cx/ }))
         const access = await screen.findByRole('group', { name: 'Model access' })
-        fireEvent.click(within(access).getByRole('button', { name: 'Add your API key' }))
+        fireEvent.click(within(access).getByRole('button', { name: 'Use an API key' }))
         expect(screen.queryByLabelText('Provider')).toBeNull()
         expect(screen.getByText('OpenAI')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1217,39 +1301,64 @@ describe('AgentsDialog', () => {
         expect(screen.queryByText(/trial/)).toBeNull()
     })
 
-    // A ChatGPT sign-in (2026-10-30): made on the Terminal tab, found when Harbor is asked, and the agent runs on it.
-    it('a Codex on trial offers Check sign-in; found, it runs on the ChatGPT plan; Sign out beside it ends that', async () => {
+    // A ChatGPT sign-in in one click (2026-12-05): Harbor starts the device login, the page shows the code and finds the sign-in itself.
+    it('a Codex on trial offers Sign in with ChatGPT: the code shown and copied, the page opened, the sign-in found on its own; Sign out ends it', async () => {
         const cx = { ...jarvis, id: 'cx', displayName: 'Cx', agentKind: 'codex' } as spaces.Member
         listing = [{ agent: cx, keys: [key('k1', 'cx')], hosting: hosting('ready') }]
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
         render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
         fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
         const access = await screen.findByRole('group', { name: 'Model access' })
-        expect(within(access).getByText(/or sign in with ChatGPT from the Terminal tab/)).toBeInTheDocument()
-        // Nothing there yet: said so, and the trial goes on.
-        fireEvent.click(within(access).getByRole('button', { name: 'Check sign-in' }))
-        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Run codex login --device-auth on the Terminal tab first.", 'error'))
-        expect(within(access).getByText("On Rowboat's trial credit")).toBeInTheDocument()
-        // Signed in from the Terminal meanwhile: found.
+        expect(within(access).getByText(/or the moment you sign in with ChatGPT or add your own key/)).toBeInTheDocument()
+        expect(within(access).getByRole('button', { name: /Use an API key/ })).toBeInTheDocument()
+        fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:startHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
+        const panel = await within(access).findByRole('region', { name: 'ChatGPT sign-in' })
+        expect(within(panel).getByLabelText('Sign-in code')).toHaveTextContent('ABCD-12EFG')
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith('ABCD-12EFG')
+        expect(open).toHaveBeenCalledWith('https://auth.openai.com/codex/device', '_blank', 'noopener,noreferrer')
+        // The owner signs in on the ChatGPT page; the next check finds it with no button pressed.
         signedIn = true
-        fireEvent.click(within(access).getByRole('button', { name: 'Check sign-in' }))
-        expect(await screen.findByText('Runs on your ChatGPT plan')).toBeInTheDocument()
+        expect(await screen.findByText('Runs on your ChatGPT plan', {}, { timeout: 6000 })).toBeInTheDocument()
         await waitFor(() => expect(toast).toHaveBeenCalledWith('Cx now runs on your ChatGPT plan', 'success'))
+        expect(screen.queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
         expect(screen.queryByText(/trial credit/)).toBeNull()
         expect(screen.getByRole('button', { name: 'Use a key instead' })).toBeInTheDocument()
         // On the plan, a check is still offered: it sets the VM up again (the way a newer setup reaches an agent signed in before it).
-        expect(screen.queryByRole('button', { name: 'Check sign-in' })).toBeNull()
+        const checks = invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn').length
         fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
-        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(3))
+        await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'spaces:checkHostingSignIn')).toHaveLength(checks + 1))
         await waitFor(() => expect(toast).toHaveBeenCalledWith("Cx's ChatGPT sign-in is confirmed and its setup applied again", 'success'))
         // Sign out sits beside the plan, and asks once more; the agent then has no model access.
         fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
         fireEvent.click(screen.getByRole('button', { name: 'Confirm sign out' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:revokeHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
         expect(await screen.findByText('No model access')).toBeInTheDocument()
-        expect(screen.getByText(/Cx answers nothing until you add your own API key or sign in with ChatGPT/)).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Check sign-in' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Add your API key' })).toBeInTheDocument()
+        expect(screen.getByText('Cx answers nothing until you sign in with ChatGPT or add an OpenAI key.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Use an API key' })).toBeInTheDocument()
+        open.mockRestore()
+    }, 15_000)
+
+    it('a sign-in Harbor cannot start says why, and leaves the button to try again', async () => {
+        const cx = { ...jarvis, id: 'cx', displayName: 'Cx', agentKind: 'codex' } as spaces.Member
+        listing = [{ agent: cx, keys: [key('k1', 'cx')], hosting: hosting('ready') }]
+        const base = invoke.getMockImplementation()!
+        invoke.mockImplementation(async (channel: string, args: Record<string, string>) => {
+            if (channel === 'spaces:startHostingSignIn') throw new Error('Maritime: Codex did not give a sign-in code')
+            return base(channel, args)
+        })
+        try {
+            render(<AgentsDialog org={org} open onOpenChange={vi.fn()} />)
+            fireEvent.click(await screen.findByRole('button', { name: /Cx/ }))
+            const access = await screen.findByRole('group', { name: 'Model access' })
+            fireEvent.click(within(access).getByRole('button', { name: 'Sign in with ChatGPT' }))
+            await waitFor(() => expect(toast).toHaveBeenCalledWith('Maritime: Codex did not give a sign-in code', 'error'))
+            expect(within(access).queryByRole('region', { name: 'ChatGPT sign-in' })).toBeNull()
+            expect(within(access).getByRole('button', { name: 'Sign in with ChatGPT' })).toBeEnabled()
+        } finally {
+            invoke.mockImplementation(base)
+        }
     })
 
     it('the Terminal tab on a Codex has its own Check sign-in, and asks Harbor once when a session ends', async () => {
@@ -1266,7 +1375,7 @@ describe('AgentsDialog', () => {
         // Its own button, nothing there yet.
         fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:checkHostingSignIn', { orgId: 'org-1', agentId: 'cx' }))
-        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Run codex login --device-auth here first.", 'error'))
+        await waitFor(() => expect(toast).toHaveBeenCalledWith("No ChatGPT sign-in on Cx's VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.", 'error'))
         // The session ends after the owner signed in: asked once more, and found.
         signedIn = true
         act(() => ws.close(1000, ''))

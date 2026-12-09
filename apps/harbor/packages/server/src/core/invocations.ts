@@ -1,6 +1,10 @@
+import { positionsHeldIn } from './positions.js';
 import {
+  CHARTER_PATH,
   ConnectorCapabilities,
   JEV_KIND,
+  aloneWithSpaceAgent,
+  takesUnaddressed,
   type ActingMode,
   type Approval,
   type ApprovalClose,
@@ -87,12 +91,13 @@ export class Invocations {
 
   /**
    * The agents a new message invokes: the agents it mentions, the agent in a
-   * DM, and in a shared space's thread the agent a person's unaddressed reply
-   * follows up (followedUp). Each agent member other than the author gets an
+   * DM, and in a shared space the agent a person's unaddressed message goes
+   * to (followedUp). Each agent member other than the author gets an
    * invocation: refused (no shared space, personal, or past the hop limit),
    * pending (its conversation is free, or its turn is waiting on a person,
-   * which this answers), or queued. Edits never invoke. `depth` is the
-   * message's hand-off depth (handOffDepth).
+   * which this answers, or its turn is working and the connector steers,
+   * which this steers; 2026-11-05), or queued. Edits never invoke. `depth`
+   * is the message's hand-off depth (handOffDepth).
    */
   async onMessage(
     ctx: ActorCtx,
@@ -109,8 +114,10 @@ export class Invocations {
     const invoked = new Set(message.mentions);
     if (space.kind === 'direct') for (const id of space.participants ?? []) invoked.add(id);
     else {
-      const followed = await this.followedUp(ctx, space.id, message);
+      const followed = await this.followedUp(ctx, space, message);
       if (followed) invoked.add(followed);
+      // In an autonomous space, what is asked of no one is asked of its DRI (2026-12-02).
+      else if (await this.unaddressed(space, message)) invoked.add(space.dri!);
     }
     for (const agentId of invoked) {
       if (agentId === message.author.memberId) continue;
@@ -121,7 +128,9 @@ export class Invocations {
       const refusal = invocationRefusal(shares, depth, { agent, authorId: message.author.memberId });
       const now = this.k.now();
       // The owner's defaults fill what the invoker did not pick: a mention, a DM, an agent's hand-off alike.
-      const options = { ...(await this.defaultsFor(agentId)), ...agentOptions?.[agentId] };
+      // 2026-12-05: over them, what the agent's last turn in this thread used, so a follow-up that becomes a
+      // turn of its own (a steer that missed, or one sent with no picks, as the phone sends) keeps its settings.
+      const options = { ...(await this.defaultsFor(agentId)), ...(await this.lastUsed(agentId, space.id, threadRootId)), ...agentOptions?.[agentId] };
       const secrets = message.secrets?.readers.includes(agentId) ? message.secrets.names : [];
       const invocation: Invocation = {
         id: this.k.ulid(),
@@ -134,7 +143,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -146,11 +155,19 @@ export class Invocations {
       };
       if (!refusal) {
         const live = await this.settle(agentId, space.id, threadRootId, out);
-        const turn = live.find((i) => !i.answers);
+        // The conversation's turn: an answer to a waiting one and a steer of a working one ride with it (2026-11-05).
+        const turn = live.find((i) => !i.answers && !i.steers);
         if (!turn) invocation.state = 'pending';
         // One waiting on an approval is decided on its card: a mention queues (spec §8 part 4).
         else if (turn.state === 'waiting' && !(await this.hasOpenApproval(turn.id))) Object.assign(invocation, { state: 'pending', answers: turn.id });
-        else invocation.state = 'queued';
+        // 2026-11-29: the ordinary invocation check above authorizes steering for personal and team agents.
+        // 2026-12-05: picks the running turn already has still steer (the composer sends a thread's picks with
+        // every message); one it doesn't have, such as another effort, asks for a turn of its own.
+        else if (turn.state === 'working' && !turn.stopRequested && !secrets.length
+          && Object.entries(agentOptions?.[agentId] ?? {}).every(([key, value]) => turn.options?.[key] === value)
+          && (await this.k.store.getAgentCapabilities(agentId))?.steer) {
+          Object.assign(invocation, { state: 'pending', steers: turn.id });
+        } else invocation.state = 'queued';
       }
       await this.k.store.insertInvocation(invocation, message.offset);
       this.announce(invocation, out);
@@ -160,32 +177,44 @@ export class Invocations {
   }
 
   /**
-   * The agent a thread reply follows up without a mention (spec §8, amended
-   * 2026-10-27): a person's own reply, acting directly, that mentions nobody
-   * (no member, @here or Ro) and is not sent to people only continues the
-   * conversation with the agent its author most recently invoked in that
-   * thread. Only that one, so a reply never starts two agents. A refused
-   * invocation does not count, since it never reached the agent, and neither
-   * does Ro, which tags and never converses (§8 Jev). Policy then applies as
-   * to a mention. Amended 2026-11-05 ("reply ux" in Main): only while that
-   * conversation is the thread's latest, so the message before the reply is
-   * the agent's own or the author's to it; otherwise the reply is to people.
+   * The agent a person's message reaches without a mention (spec §8, amended
+   * 2026-10-27): a person's own message, acting directly, that mentions
+   * nobody (no member, @here or Ro) and is not sent to people only. Only one
+   * agent, so a message never starts two, and policy then applies as to a
+   * mention.
+   *
+   * - In a space where its own agent is the only one listening
+   *   (aloneWithSpaceAgent, 2026-12-02, "agent onboarding" in rowboat): that
+   *   agent, thread or not, as in a DM. A new org's founder talks to it
+   *   before learning mentions; a second person ends it.
+   * - In a thread: the agent its author most recently invoked there (a
+   *   refused invocation never reached it; Ro tags and never converses), else
+   *   (2026-12-02) the agent that started the thread, if it takes
+   *   unaddressed messages (takesUnaddressed). Amended 2026-11-05 ("reply ux"
+   *   in Main): only while that conversation is the thread's latest, so the
+   *   message before the reply is the agent's own or the author's to it;
+   *   otherwise the reply is to people.
    */
-  private async followedUp(ctx: ActorCtx, spaceId: string, message: Message): Promise<string | undefined> {
-    if (!message.threadRoot || message.peopleOnly || ctx.agent || message.author.actingMode !== 'direct') return undefined;
+  private async followedUp(ctx: ActorCtx, space: Space, message: Message): Promise<string | undefined> {
+    if (message.peopleOnly || ctx.agent || message.author.actingMode !== 'direct') return undefined;
     if (message.mentions.length > 0 || message.mentionsHere || message.mentionsRowboat) return undefined;
+    const authorId = message.author.memberId;
+    if (space.agentId && aloneWithSpaceAgent(space, await this.k.store.listSpaceMembers(space.id), authorId)) return space.agentId;
+    if (!message.threadRoot) return undefined;
+    const spaceId = space.id;
     const invocations = await this.k.store.listSpaceInvocations(spaceId, message.threadRoot, LIST_LIMIT);
     let agentId: string | undefined;
     for (const i of invocations) {
-      if (i.trigger.authorId !== message.author.memberId || i.state === 'refused') continue;
+      if (i.trigger.authorId !== authorId || i.state === 'refused') continue;
       if ((await this.k.store.getMember(i.agentId))?.agentKind === JEV_KIND) continue;
       agentId = i.agentId;
       break;
     }
+    const root = await this.k.store.getMessage(spaceId, message.threadRoot);
+    if (!agentId && root && takesUnaddressed(await this.k.store.getMember(root.author.memberId), authorId)) agentId = root.author.memberId;
     if (!agentId) return undefined;
     // Ro's cc lines only tag, so they are not the conversation's latest.
     const earlier = (await this.k.store.listThread(spaceId, message.threadRoot, { beforeOffset: message.offset, limit: 10 })).reverse();
-    const root = await this.k.store.getMessage(spaceId, message.threadRoot);
     let previous: Message | undefined;
     for (const m of [...earlier, ...(root ? [root] : [])]) {
       if ((await this.k.store.getMember(m.author.memberId))?.agentKind === JEV_KIND) continue;
@@ -194,7 +223,7 @@ export class Invocations {
     }
     if (!previous) return undefined;
     if (previous.author.memberId === agentId) return agentId;
-    const toAgent = previous.author.memberId === message.author.memberId
+    const toAgent = previous.author.memberId === authorId
       && invocations.some((i) => i.agentId === agentId && i.trigger.messageId === previous.id);
     return toAgent ? agentId : undefined;
   }
@@ -262,28 +291,58 @@ export class Invocations {
   }
 
   /** pending → working. Idempotent for one already acknowledged; a cancelled one must be dropped. */
-  async acknowledge(ctx: ActorCtx, id: string): Promise<Invocation> {
+  async acknowledge(ctx: ActorCtx, id: string, gate?: () => Promise<string | undefined>, steers?: string): Promise<Invocation> {
     const found = await this.own(ctx, id);
+    const refusal = found.state === 'pending' ? await gate?.() : undefined;
     const out: InvocationOutbox = [];
     const result = await this.k.locked(found.conversation.spaceId, async () => {
       const current = (await this.k.store.getInvocation(id))!;
+      if (steers && current.steers !== steers) throw new HarborError('invalid_request', 'This correction is now a separate turn.');
       if (current.state === 'working' || current.state === 'waiting') return current;
       if (current.state !== 'pending') throw new HarborError('invalid_request', `this invocation is ${current.state}: drop it`);
+      if (steers) {
+        const target = await this.k.store.getInvocation(steers);
+        if (target?.state !== 'working' || target.stopRequested) throw new HarborError('invalid_request', 'The turn is no longer accepting corrections.');
+      }
+      if (refusal) return this.apply(current, { state: 'failed', error: refusal }, out);
       const next: Invocation = { ...current, state: 'working', updatedAt: this.k.now() };
       await this.k.store.putInvocation(next);
       this.announce(next, out);
       return next;
     });
     this.flush(out);
+    if (result.state === 'failed') throw new HarborError('invalid_request', result.error ?? 'The invocation failed.');
     return result;
   }
 
   /** The connector's report: working (a heartbeat, with an activity line), waiting on a person, or an end state. */
-  async update(ctx: ActorCtx, id: string, update: InvocationUpdate): Promise<Invocation> {
+  async update(ctx: ActorCtx, id: string, update: InvocationUpdate, onlyPending = false): Promise<Invocation> {
     const found = await this.own(ctx, id);
     const out: InvocationOutbox = [];
     const result = await this.k.locked(found.conversation.spaceId, async () => {
       const current = (await this.k.store.getInvocation(id))!;
+      // 2026-11-27: the gateway may have claimed a pending message while Maritime was trying to wake it.
+      if (onlyPending && current.state !== 'pending') return current;
+      if (update.state === 'failed' && update.steers && (current.steers !== update.steers || current.foldedAt)) {
+        return current;
+      }
+      if (update.state === 'working' && update.folded) {
+        if (current.foldedAt) return current;
+        if (!current.steers || current.state !== 'working') throw new HarborError('invalid_request', 'Only a claimed correction can be folded.');
+        const accepted = { ...current, foldedAt: this.k.now(), updatedAt: this.k.now() };
+        await this.k.store.putInvocation(accepted);
+        this.announce(accepted, out);
+        await this.promote(current.agentId, current.conversation.spaceId, current.conversation.threadRootId, out);
+        return (await this.k.store.getInvocation(id))!;
+      }
+      if (update.state === 'queued') {
+        if (current.foldedAt || !current.steers || current.steers !== update.steers || !LIVE.includes(current.state)) {
+          throw new HarborError('invalid_request', 'Only a live correction can return to its queue.');
+        }
+        const queued = await this.queueCorrection(current, out);
+        await this.promote(queued.agentId, queued.conversation.spaceId, queued.conversation.threadRootId, out);
+        return (await this.k.store.getInvocation(id))!;
+      }
       if (TERMINAL.has(current.state) || current.state === 'queued') {
         throw new HarborError('invalid_request', `this invocation is ${current.state}: it takes no reports`);
       }
@@ -315,7 +374,7 @@ export class Invocations {
     return this.apply(current, { state: 'done' }, out);
   }
 
-  private async apply(current: Invocation, update: InvocationUpdate, out: InvocationOutbox): Promise<Invocation> {
+  private async apply(current: Invocation, update: Exclude<InvocationUpdate, { state: 'queued' }>, out: InvocationOutbox): Promise<Invocation> {
     // A heartbeat while an approval is open keeps it waiting: it shows waiting while any is (spec §8 part 4).
     if (update.state === 'working' && current.state === 'waiting' && (await this.hasOpenApproval(current.id))) {
       const held: Invocation = { ...current, ...(update.link ? { link: update.link } : {}), updatedAt: this.k.now() };
@@ -350,10 +409,61 @@ export class Invocations {
   // --- people's side ---------------------------------------------------------------
 
   /** The owner's defaults that fit the agent's declared options, as an invocation gets them. */
+  /** An autonomous space tells every agent invoked there its DRI, and whether its charter is there to read (2026-12-02). */
+  private async autonomyOf(space: Space): Promise<{ autonomy?: NonNullable<Invocation['where']['autonomy']> }> {
+    if (space.kind !== 'shared' || !space.autonomous) return {};
+    const charter = await this.k.store.getLiveAssetByPath(space.id, CHARTER_PATH);
+    return { autonomy: { ...(space.dri ? { dri: space.dri } : {}), charter: charter !== undefined } };
+  }
+
+  /**
+   * The position the agent holds whose channel is this space, for its
+   * connector to tell it (2026-12-01, "pods, org charts and tasks"): its
+   * title, whether it heads a named team, and the path of its manual when
+   * that file is still there. Holding several there (2026-12-02), it is told
+   * of the one highest on the chart.
+   */
+  private async positionHeld(space: Space, agentId: string): Promise<{ position?: NonNullable<Invocation['where']['position']> }> {
+    if (space.kind !== 'shared') return {};
+    const held = (await positionsHeldIn(this.k, space.id, agentId))[0];
+    if (!held) return {};
+    const lead = (await this.k.store.listTeams()).some((t) => t.headId === held.id);
+    const manual = held.manual ? await this.k.store.getAssetById(space.id, held.manual) : undefined;
+    return { position: { title: held.title, lead, ...(manual && manual.state === 'live' ? { manual: manual.path } : {}) } };
+  }
+
+  /**
+   * A message an autonomous space's DRI hears though no one asked it
+   * (2026-12-02, Arjun: "autonomous channels"; spec §5 Autonomous spaces): a
+   * person's new message in the stream, acting directly, that mentions no
+   * one (no member, @here or Ro) and is not sent to people only. Its DRI
+   * runs the space, so what is said to the space is said to it. A reply in a
+   * thread is not: the people in it are talking to each other, or to the
+   * agent they last asked (followedUp). Nor is a card Harbor writes for a
+   * task, an event or an approval, which says who it is for itself. An
+   * agent's message never is, so two agents cannot keep each other going
+   * through the DRI.
+   */
+  private async unaddressed(space: Space, message: Message): Promise<boolean> {
+    if (!space.autonomous || !space.dri || message.threadRoot) return false;
+    if (message.author.actingMode !== 'direct' || message.author.memberId === space.dri) return false;
+    if (message.mentions.length > 0 || message.mentionsHere || message.mentionsRowboat || message.peopleOnly) return false;
+    if (message.task || message.calendarEntry || message.approval) return false;
+    const author = await this.k.store.getMember(message.author.memberId);
+    return author?.kind === 'human';
+  }
+
   private async defaultsFor(agentId: string): Promise<InvocationOptionValues> {
     const defaults = await this.k.store.getAgentOptionDefaults(agentId);
     if (!defaults || Object.keys(defaults).length === 0) return {};
     return applicableDefaults((await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({}), defaults);
+  }
+
+  /** The options the agent's latest turn in this conversation ran with, those its connector still offers (2026-12-05). */
+  private async lastUsed(agentId: string, spaceId: string, threadRootId: string): Promise<InvocationOptionValues> {
+    const last = (await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)).reverse().find((i) => i.state !== 'refused' && i.options);
+    if (!last?.options) return {};
+    return applicableDefaults((await this.k.store.getAgentCapabilities(agentId)) ?? ConnectorCapabilities.parse({}), last.options);
   }
 
   /** The defaults the agent's owner set, as set (the composer preselects those that fit). Any org member. */
@@ -404,6 +514,7 @@ export class Invocations {
         if (current.state === 'pending') await this.promote(next.agentId, next.conversation.spaceId, next.conversation.threadRootId, out);
         return next;
       }
+      if (current.steers) throw new HarborError('invalid_request', 'Stop the running turn to cancel a correction it received.');
       enforce(canStopInvocation(actor, current, stop));
       if (current.stopRequested) return current;
       const next: Invocation = { ...current, stopRequested: true, updatedAt: this.k.now() };
@@ -414,6 +525,26 @@ export class Invocations {
     });
     this.flush(out);
     return result;
+  }
+
+  /**
+   * Ask an agent to carry on after something it was waiting for outside its
+   * turn (spec §8 Space connections, tools, 2026-12-01): a write it asked
+   * for through a connection was decided, and `message` says what came of
+   * it. The request is the deciding person's, as if they had mentioned the
+   * agent under that message, so every rule of a mention applies; where one
+   * would refuse (a personal agent, and the person is not its owner),
+   * nothing is asked and nothing is recorded.
+   */
+  async resume(space: Space, message: Message, agentId: string, byMemberId: string): Promise<void> {
+    const agent = await this.k.store.getMember(agentId);
+    if (agent?.kind !== 'agent' || agent.deactivatedAt) return;
+    const shares = space.kind === 'shared' || (await this.k.store.sharesSharedSpace(byMemberId, agentId));
+    if (invocationRefusal(shares, 0, { agent, authorId: byMemberId })) return;
+    const asked: Message = { ...message, mentions: [agentId], author: { memberId: byMemberId, actingMode: 'direct' } };
+    const out: InvocationOutbox = [];
+    await this.k.locked(space.id, () => this.onMessage({ memberId: byMemberId }, space, asked, undefined, 0, out));
+    this.flush(out);
   }
 
   // --- approvals (spec §8 part 4, 2026-10-01) -----------------------------------------
@@ -481,8 +612,9 @@ export class Invocations {
     if (!found || found.conversation.spaceId !== spaceId) throw new HarborError('not_found', 'no such approval');
     if (input.note && input.decision !== 'deny') throw new HarborError('invalid_request', 'a note goes with a deny');
     await this.k.requireMember(ctx, spaceId);
-    // A super agent's request is its owner's to decide (2026-11-02).
-    if (found.action) {
+    // A super agent's request is its owner's to decide (2026-11-02). A write through a space connection
+    // is any person's in the space, like an ordinary approval: the account is the space's (2026-12-01).
+    if (found.action && found.action.kind !== 'connection_tool') {
       const actor = await this.k.store.getMember(ctx.memberId);
       enforce(actor ? canDecideSuperAgentRequest(actor, await this.k.store.getMember(found.agentId)) : { code: 'not_a_member', message: 'not a member of this org' });
     }
@@ -617,7 +749,7 @@ export class Invocations {
   private async settle(agentId: string, spaceId: string, threadRootId: string, out: InvocationOutbox): Promise<Invocation[]> {
     const now = Date.parse(this.k.now());
     for (const i of await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)) {
-      if (i.state !== 'working' || now - Date.parse(i.updatedAt) <= WORKING_TIMEOUT_MS) continue;
+      if (i.foldedAt || i.state !== 'working' || now - Date.parse(i.updatedAt) <= WORKING_TIMEOUT_MS) continue;
       const { activity: _activity, ...rest } = i;
       const failed: Invocation = { ...rest, state: 'failed', error: 'No word from the agent for 30 minutes.', updatedAt: this.k.now() };
       await this.k.store.putInvocation(failed);
@@ -627,10 +759,33 @@ export class Invocations {
     return (await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId)).filter((i) => LIVE.includes(i.state));
   }
 
+  private async queueCorrection(current: Invocation, out: InvocationOutbox): Promise<Invocation> {
+    const { steers, activity, ...rest } = current;
+    const queued: Invocation = { ...rest, state: 'queued', updatedAt: this.k.now() };
+    await this.k.store.putInvocation(queued);
+    this.announce(queued, out);
+    return queued;
+  }
+
   /** When no turn is live in the conversation, the first-posted queued invocation becomes pending and is delivered. */
   private async promote(agentId: string, spaceId: string, threadRootId: string, out: InvocationOutbox): Promise<void> {
     const all = await this.k.store.listConversationInvocations(agentId, spaceId, threadRootId);
-    if (all.some((i) => LIVE.includes(i.state) && !i.answers)) return;
+    // 2026-11-29: terminal reports and timeouts both pass here under the space lock. An unclaimed
+    // correction keeps its original log position. A confirmed correction shares its parent's outcome.
+    const parents = new Map(all.filter(i => TERMINAL.has(i.state)).map(i => [i.id, i]));
+    for (const [index, correction] of all.entries()) {
+      const parent = correction.steers && parents.get(correction.steers);
+      if (!parent || !LIVE.includes(correction.state)) continue;
+      if (correction.state === 'pending') {
+        all[index] = await this.queueCorrection(correction, out);
+      } else if (correction.foldedAt) {
+        const settled = { ...correction, state: parent.state, error: parent.error, updatedAt: this.k.now() };
+        await this.k.store.putInvocation(settled);
+        this.announce(settled, out);
+        all[index] = settled;
+      }
+    }
+    if (all.some((i) => LIVE.includes(i.state) && !i.answers && !i.steers)) return;
     const next = all.find((i) => i.state === 'queued');
     if (!next) return;
     // Delivered with its agent's instructions as they are now: an edit while it queued applies (2026-10-29).

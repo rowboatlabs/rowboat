@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { Bot, FileText, Hash, Megaphone } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { cn } from '@/lib/utils'
+import { RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { agentLabel } from '@/lib/agent-kinds'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { caretContext, type CaretContext } from '@/components/spaces/composer-editor'
@@ -15,6 +16,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { assetWireUrl } from '@/lib/spaces-presentation'
 import { byRank, matchRank } from '@/lib/mention-rank'
 import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
 
 // The @ autocomplete behind every mention surface — the composer and the
 // inline message editor. The hook owns the popup's whole lifecycle off the
@@ -116,7 +118,8 @@ export function useMentionAutocomplete(editor: Editor | null) {
         // Nobody names a deleted account (2026-10-13); a DM keeps one as a member.
         // Someone else's personal agent is left out too (2026-10-26): it answers its owner only.
         // So is Ro while an admin has it off (2026-10-30).
-        const pickable = (m: spaces.Member) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m)
+        // And a space connection's member (harbor spec §8 Space connections, 2026-11-28): it posts what its app sends, and nothing answers a mention of it.
+        const pickable = (m: spaces.Member) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)
         people.push(...byRank(spaceMembers.filter(pickable).map((m) => {
             const hint = m.id === selfMemberId ? 'you' : m.kind === 'agent' ? agentHint(m) : undefined
             return { row: { id: m.id, label: m.displayName, ...(hint ? { hint } : {}) }, rank: rank(m) }
@@ -277,23 +280,25 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
     }, [index])
 
     return createPortal(
-        <div
+        <Card
+            variant="floating"
+            size="none"
             ref={menuRef}
             data-slot="mention-menu"
             // left/top/visibility are owned by place() above. React never
             // rewrites them: this object is value-identical on every render,
             // so the style diff is empty and the imperative values stand.
             style={{ position: 'fixed', visibility: 'hidden' }}
-            className="z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border-none bg-popover p-1.5 shadow-[var(--rowboat-shadow)]"
+            className="z-50 max-h-80 w-72 overflow-y-auto p-1.5"
         >
             {candidates.map((c, i) => (
-                <button
+                <RowButton
                     key={c.id}
-                    type="button"
+                    selected={i === index}
                     data-active={i === index ? '' : undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onPick(c)}
-                    className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left', i === index ? 'bg-accent' : 'hover:bg-accent/60')}
+                    className="flex items-center gap-2 px-2 py-1.5"
                 >
                     {c.isAgent ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Bot className="size-3.5" /></span>
@@ -304,16 +309,16 @@ export function MentionMenu({ anchor, candidates, index, onPick }: {
                     ) : c.space ? (
                         <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Hash className="size-3.5" /></span>
                     ) : (
-                        <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-[10px]" />
+                        <MemberAvatar id={c.id} name={c.label} size="sm" className="size-6 text-2xs" />
                     )}
                     <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{c.label}</span>
-                        {c.hint && <span className="block truncate text-[11px] text-muted-foreground">{c.hint}</span>}
+                        <span className="block truncate text-sm font-medium">{c.label}</span>
+                        {c.hint && <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>}
                     </span>
-                </button>
+                </RowButton>
             ))}
-            <div className="px-2 pb-0.5 pt-1 text-[10.5px] text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
-        </div>,
+            <div className="px-2 pb-0.5 pt-1 text-xs text-muted-foreground/80">↑↓ · ↵ or ⇥ to pick · esc</div>
+        </Card>,
         document.body,
     )
 }

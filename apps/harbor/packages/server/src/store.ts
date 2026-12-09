@@ -1,5 +1,9 @@
 import type { ActivityKind } from '@rowboat/spaces-protocol';
 import type {
+  CalendarEntry,
+  ChartProposal,
+  Task,
+  TaskStatus,
   AgentCredential,
   AgentHook,
   AgentHosting,
@@ -27,6 +31,7 @@ import type {
 } from '@rowboat/spaces-protocol';
 import type { SearchQuery } from './search.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
+import type { ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus, ConnectionTrigger } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 
 // Data-access boundary. The stub implements it in memory (memory-store.ts); the
@@ -50,6 +55,74 @@ import type { ThreadJudgment } from './graph/questions.js';
  * `limit` rows. Both exclusive. The service composes an "around" window
  * from one of each.
  */
+/** A trigger a connection listens for, with the id of its instance on the control plane. */
+export interface StoredConnectionTrigger extends ConnectionTrigger {
+  triggerId: string;
+}
+
+/**
+ * A space connection as stored (spec §8 Space connections, 2026-11-28): what
+ * the wire shows, plus the app's account on the control plane, who its use
+ * bills to, and its gateway key, sealed.
+ */
+export interface StoredConnection {
+  id: string;
+  spaceId: string;
+  memberId: string;
+  app: { slug: string; name: string; logo?: string };
+  name: string;
+  status: ConnectionStatus;
+  problem?: string;
+  accountId?: string;
+  triggers: StoredConnectionTrigger[];
+  filter: boolean;
+  paused: boolean;
+  agentAccess: ConnectionAgentAccess;
+  /** With `write`: whether a change waits on an approval card (2026-12-07). */
+  askBeforeChanges: boolean;
+  customer: string;
+  sealedKey?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** One event a connection received. `payload` is kept only while the event is `pending`. */
+export interface StoredConnectionEvent {
+  connectionId: string;
+  spaceId: string;
+  eventId: string;
+  triggerSlug: string;
+  receivedAt: string;
+  outcome: ConnectionEventOutcome;
+  score?: number;
+  title?: string;
+  url?: string;
+  /** What ties it to other events about the same thing (connections/payload.ts subjectOf). */
+  subject?: string;
+  messageId?: string;
+  rootMessageId?: string;
+  payload?: unknown;
+  attempts: number;
+}
+
+/** One use of a connection's tools. `result` is kept only for a write that ran, for the agent that asked to read. */
+export interface StoredConnectionCall {
+  id: string;
+  connectionId: string;
+  spaceId: string;
+  tool: string;
+  toolName?: string;
+  readOnly: boolean;
+  calledBy: string;
+  askedBy?: string;
+  decidedBy?: string;
+  approvalId?: string;
+  status: ConnectionCallStatus;
+  successful?: boolean;
+  result?: unknown;
+  at: string;
+}
+
 /** One judged thread of a space graph: Jev's judgment and the thread's edges, as of `fingerprint`. */
 
 export interface StoredGraphThread {
@@ -257,12 +330,26 @@ export interface ActivityRow {
 }
 
 export interface ThreadReadMark {
+  /** The bell: every reply pings and badges. */
   following: boolean;
+  /** Out of the member's world (2026-12-07); never also following. */
+  unfollowed: boolean;
   readOffset: number;
+}
+
+/** One space's numbers in the unread snapshot. */
+export interface UnreadSpaceRow {
+  spaceId: string;
+  head: number;
+  readOffset: number;
+  unreadRoots: number;
+  /** Mentions in the unread roots only; the snapshot adds its threads'. */
+  unreadRootMentions: number;
 }
 
 /** One followed thread with unread replies — the unread snapshot's thread entry. */
 export interface UnreadThreadRow {
+  spaceId: string;
   rootMessageId: string;
   readOffset: number;
   lastReplyOffset: number;
@@ -270,6 +357,54 @@ export interface UnreadThreadRow {
   unreadReplies: number;
   /** Of those, the ones addressed to the member (a token naming them, or @here). */
   unreadMentions: number;
+}
+
+/**
+ * A position as stored (2026-12-01; one tree since 2026-12-02): whom it
+ * reports to is stored, and `manual` is the file's id in its channel. Its
+ * channel and the work that follows it are worked out on read.
+ */
+export interface StoredPosition {
+  id: string;
+  title: string;
+  reportsTo?: string;
+  holder?: string;
+  manual?: string;
+  createdBy: Attribution;
+  createdAt: string;
+  updatedBy?: Attribution;
+  updatedAt?: string;
+}
+
+/** A named team as stored (2026-12-02): a name on its head position, and its channel. */
+export interface StoredTeam {
+  id: string;
+  headId: string;
+  name: string;
+  spaceId: string;
+  purpose?: string;
+  createdBy: Attribution;
+  createdAt: string;
+  updatedBy?: Attribution;
+  updatedAt?: string;
+}
+
+/** Where one run of a wake-up is: waiting (or waiting to be retried), running, or ended. */
+export type WakeUpRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+/** A wake-up's next start and latest run: Harbor's own bookkeeping, read by the worker's tests and never sent to a client. */
+export interface WakeUpState {
+  nextRunAt?: string;
+  lastRun?: { scheduledFor: string; status: WakeUpRunStatus; error?: string; updatedAt: string };
+}
+
+/** One start of a wake-up that came due, as the worker carries it out (migration 078). */
+export interface StoredWakeUpRun {
+  id: string;
+  spaceId: string;
+  entryId: string;
+  scheduledFor: string;
+  attempts: number;
 }
 
 type SlackSuggestion = import('@rowboat/spaces-protocol').SlackSuggestion;
@@ -558,6 +693,14 @@ export interface Store {
     following: boolean,
     at: string,
   ): Promise<ThreadReadMark>;
+  /** Set the follow and the bell together (2026-12-07): one write, the mark untouched. */
+  setThreadFollowState(
+    spaceId: string,
+    rootMessageId: string,
+    memberId: string,
+    state: { following: boolean; unfollowed: boolean },
+    at: string,
+  ): Promise<ThreadReadMark>;
   /**
    * Monotone upsert — greatest(stored, offset). A thread the member does not
    * follow takes a mark too (the row is created with `following: false`):
@@ -570,12 +713,22 @@ export interface Store {
     offset: number,
     at: string,
   ): Promise<number>;
-  /** Roots after `afterOffset` that are neither the member's nor tombstoned. */
-  countUnreadRoots(spaceId: string, memberId: string, afterOffset: number): Promise<number>;
-  /** Of those, the ones addressed to the member: a mention token naming them, or @here. */
-  countUnreadRootMentions(spaceId: string, memberId: string, afterOffset: number): Promise<number>;
-  /** Followed threads with ≥1 live reply past the member's mark by someone else, newest activity first. */
-  listUnreadFollowedThreads(spaceId: string, memberId: string): Promise<UnreadThreadRow[]>;
+  /**
+   * The unread snapshot's per-space numbers for every space named, in one
+   * round trip (2026-12-07): head, the member's stream mark (0 = never
+   * marked), roots past it that are neither the member's nor tombstoned, and
+   * of those the ones addressed to them (a mention token naming them, or
+   * @here). Spaces come back in the order given.
+   */
+  listUnreadSpaceCounts(memberId: string, spaceIds: string[]): Promise<UnreadSpaceRow[]>;
+  /**
+   * Followed threads with ≥1 live reply past the member's mark by someone
+   * else, across the spaces named in one round trip (2026-12-07), newest
+   * activity first within each space.
+   */
+  listUnreadFollowedThreads(memberId: string, spaceIds: string[]): Promise<UnreadThreadRow[]>;
+  /** The threads the member unfollowed in these spaces (2026-12-07). */
+  listUnfollowedThreads(memberId: string, spaceIds: string[]): Promise<Array<{ spaceId: string; rootMessageId: string }>>;
   /** Members following a thread (notifications, 2026-09-10): who a reply in it is told about. */
   listThreadFollowers(spaceId: string, rootMessageId: string): Promise<string[]>;
 
@@ -636,6 +789,15 @@ export interface Store {
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
+  /**
+   * The space agent's turns (spec §8 The space agent, 2026-12-02): the agent
+   * loop's append-only event list per turn. `create` is false when the turn
+   * exists; `append` is false when it doesn't. Events come back in order.
+   */
+  createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean>;
+  readAgentTurn(turnId: string): Promise<unknown[]>;
+  appendAgentTurn(turnId: string, events: unknown[]): Promise<boolean>;
+  deleteAgentTurn(turnId: string): Promise<void>;
   /** The agent key a connector hands its agent's workspaces: which key, and its sealed secret. */
   getConnectorKey(agentId: string): Promise<{ keyId: string; sealed: string; sealedScope: string } | undefined>;
   putConnectorKey(agentId: string, keyId: string, sealed: string, at: string): Promise<void>;
@@ -679,6 +841,89 @@ export interface Store {
   listUnappliedDecisions(agentId: string): Promise<Approval[]>;
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
+
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+  /** Keep an entry's rule: the next start it is owed, or null when it will not run again. Called in the entry's own write. */
+  putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void>;
+  deleteWakeUp(spaceId: string, entryId: string): Promise<void>;
+  /** The org's rules whose next start has come, earliest first, in spaces that have an agent and aren't archived. */
+  listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>>;
+  /**
+   * Take a due rule, in one statement: move it on to `next` only if it is
+   * still at `expected`, and with it record the run for that start when
+   * `runId` is given. False when another worker took it first.
+   */
+  advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean>;
+  /**
+   * Lock the next run that is ready for this worker, earliest first, and
+   * count the attempt. Skips an entry that has a run going, so one entry
+   * never runs twice at once.
+   */
+  claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined>;
+  /** Release a run: ended, or pending again from `notBefore` for a retry. */
+  settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void>;
+  /** End the runs whose worker went away mid-turn (locked before `lockedBefore`): never run again, since they may have half-acted. */
+  failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number>;
+  /** Each entry's next start and latest run. */
+  listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>>;
+
+  // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ---
+  /** Write an entry as it now stands, new or changed. */
+  putCalendarEntry(entry: CalendarEntry): Promise<void>;
+  getCalendarEntry(spaceId: string, id: string): Promise<CalendarEntry | undefined>;
+  /**
+   * The live entries that could happen between two dates (YYYY-MM-DD): those
+   * starting before `before` that end on or after `onOrAfter`, or repeat
+   * until then. A coarse cut; the caller computes the occurrences.
+   */
+  listCalendarEntries(spaceId: string, onOrAfter: string, before: string): Promise<CalendarEntry[]>;
+  /** These entries as they stand, deleted ones included: what their cards show. */
+  listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]>;
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ---
+  /** Write a task as it now stands, new or changed. */
+  putTask(task: Task): Promise<void>;
+  getTask(spaceId: string, id: string): Promise<Task | undefined>;
+  /** A space's tasks, newest first: all, or those in these statuses, or one assignee's. */
+  listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]>;
+  /** These tasks as they stand: what their cards show. */
+  listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]>;
+  /** The tasks naming this one as their parent, in any of the org's spaces, oldest first. */
+  listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]>;
+  /** A member's own tasks in these spaces, newest first: live ones assigned to them, and ones in review they review. */
+  listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]>;
+  /** How many tasks in each of these spaces are not done or cancelled. */
+  countLiveTasks(spaceIds: string[]): Promise<Map<string, number>>;
+  /** The tasks in a space that follow any of these positions, whatever their status. */
+  listTasksByPositions(spaceId: string, positionIds: string[]): Promise<Task[]>;
+  /** The live tasks in these spaces that follow a position, newest first: what the chart shows as each position's work. */
+  listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]>;
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
+  /** Every position of the org. */
+  listPositions(): Promise<StoredPosition[]>;
+  putPosition(position: StoredPosition): Promise<void>;
+  deletePosition(id: string): Promise<void>;
+  /** Every named team of the org. */
+  listTeams(): Promise<StoredTeam[]>;
+  /** The named teams whose channel is this space. */
+  listTeamsIn(spaceId: string): Promise<StoredTeam[]>;
+  putTeam(team: StoredTeam): Promise<void>;
+  deleteTeam(id: string): Promise<void>;
+  putChartProposal(proposal: ChartProposal): Promise<void>;
+  getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined>;
+  /** These proposals as they stand: what their cards show. */
+  listChartProposalsByIds(spaceId: string, ids: string[]): Promise<ChartProposal[]>;
+  /**
+   * One transaction holding the org's chart lock, so chart changes run one
+   * at a time. `lockSpaces` then takes the space locks a change needs, in a
+   * fixed order, before it writes anything: a writer inside one space's lock
+   * never waits on a row this transaction already wrote.
+   */
+  withChartLock<T>(fn: () => Promise<T>): Promise<T>;
+  /** Inside withChartLock only. */
+  lockSpaces(spaceIds: string[]): Promise<void>;
+
   getAgentCapabilities(agentId: string): Promise<ConnectorCapabilities | undefined>;
   /** The defaults an agent's owner set for its declared options (spec §8, 2026-10-01). */
   getAgentOptionDefaults(agentId: string): Promise<InvocationOptionValues | undefined>;
@@ -692,6 +937,29 @@ export interface Store {
   backfillDone(id: string): Promise<boolean>;
   markBackfillDone(id: string, at: string): Promise<void>;
 
+  // space connections (spec §8 Space connections, 2026-11-28): settings and received events, never part of the log
+  putConnection(connection: StoredConnection): Promise<void>;
+  /** This org's connection, or undefined: the id alone must never reach another org's. */
+  getConnection(id: string): Promise<StoredConnection | undefined>;
+  listConnections(spaceId: string): Promise<StoredConnection[]>;
+  /** Every connection in the org, for the worker. */
+  listAllConnections(): Promise<StoredConnection[]>;
+  deleteConnection(id: string): Promise<void>;
+  /** Take an event once: false when this connection already has its id. Keeps the newest `keep` per connection. */
+  insertConnectionEvent(event: StoredConnectionEvent, keep: number): Promise<boolean>;
+  /** Events not yet decided, oldest first, across the org. */
+  listPendingConnectionEvents(limit: number): Promise<StoredConnectionEvent[]>;
+  /** Record an event's outcome, or one more failed try; anything but `pending` drops its payload. */
+  settleConnectionEvent(event: Pick<StoredConnectionEvent, 'connectionId' | 'eventId' | 'outcome' | 'attempts'> & Partial<Pick<StoredConnectionEvent, 'score' | 'messageId' | 'rootMessageId'>>): Promise<void>;
+  listConnectionEvents(connectionId: string, opts: { outcome?: ConnectionEventOutcome; limit: number }): Promise<StoredConnectionEvent[]>;
+  /** Per connection: events posted and skipped since `since`, and when the last one arrived. */
+  connectionCounts(connectionIds: string[], since: string): Promise<Map<string, { posted: number; skipped: number; lastEventAt?: string }>>;
+  /** The thread a connection last posted in about a subject. */
+  findConnectionThread(connectionId: string, subject: string): Promise<string | undefined>;
+  /** Record a use of a connection's tools, or what became of one (the same id); keeps the newest `keep` per connection. */
+  putConnectionCall(call: StoredConnectionCall, keep: number): Promise<void>;
+  getConnectionCallByApproval(approvalId: string): Promise<StoredConnectionCall | undefined>;
+  listConnectionCalls(connectionId: string, limit: number): Promise<StoredConnectionCall[]>;
   // the space graph (spec §8 Space graph, 2026-11-12): derived rows, rewritten whole, never part of the log
   listGraphThreads(spaceId: string): Promise<StoredGraphThread[]>;
   putGraphThread(thread: StoredGraphThread): Promise<void>;

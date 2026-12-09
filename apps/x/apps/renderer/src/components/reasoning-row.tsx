@@ -1,7 +1,7 @@
 import * as React from 'react'
-import { ChevronDownIcon, LoaderIcon } from 'lucide-react'
+import { ChevronDownIcon } from 'lucide-react'
 import { Streamdown } from '@/components/streamdown'
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/kit/collapsible'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import {
   ToolContent,
@@ -10,6 +10,7 @@ import {
   quietRowTriggerClass,
 } from '@/components/ai-elements/tool'
 import { cn } from '@/lib/utils'
+import { Spinner } from '@/components/kit/page'
 
 // The model's thought process as a quiet row — same 13px line, lead glyph
 // slot, and collapse mechanics as the tool rows (spinner while streaming,
@@ -54,7 +55,7 @@ export function ReasoningRow({
       <CollapsibleTrigger className={quietRowTriggerClass}>
         <span className={quietRowGlyphSlotClass}>
           {isStreaming ? (
-            <LoaderIcon className="size-3 animate-spin text-muted-foreground" />
+            <Spinner size="xs" className="text-muted-foreground" />
           ) : (
             <ChevronDownIcon className="size-3 text-muted-foreground/50 transition-transform group-data-[state=open]/row:rotate-180" />
           )}
@@ -68,7 +69,7 @@ export function ReasoningRow({
         )}
       </CollapsibleTrigger>
       <ToolContent>
-        <div className="text-sm text-muted-foreground">
+        <div className="text-base text-muted-foreground">
           <Streamdown>{content}</Streamdown>
         </div>
       </ToolContent>

@@ -12,6 +12,11 @@ import {
   canAccessSpace,
   canArchiveSpace,
   canSetSpaceGraph,
+  canSetSpaceAgent,
+  canRemoveSpaceAgent,
+  canManageConnections,
+  canUseConnectionTool,
+  canRemoveConnectionMember,
   canDeleteSpace,
   canRemoveFromSpace,
   canRemoveFromOrg,
@@ -21,6 +26,16 @@ import {
   canInvite,
   canAddAgent,
   canReachPersonalAgent,
+  canFinishTask,
+  canSetTaskReviewer,
+  canApplyChart,
+  canManagePosition,
+  canPlaceAtTop,
+  canHoldPosition,
+  canDismissChartProposal,
+  canChangeChartIn,
+  canBeDri,
+  canBeAutonomous,
   canHandSecrets,
   canReadSecret,
   canCreateAgentKey,
@@ -32,6 +47,7 @@ import {
   canSetSuperAgent,
   canSuperAgentCreate,
   canSuperAgentDelete,
+  canCompleteSetupInChat,
   canDecideSuperAgentRequest,
   canSetAgentProfile,
   canClearAgentHook,
@@ -82,6 +98,52 @@ describe('policy', () => {
     expect(canSetSpaceGraph({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(undefined, shared)).toMatchObject({ code: 'forbidden' });
     expect(canSetSpaceGraph(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('the space agent: a person who is an org admin turns it on or off; a DM has none; it leaves only by the switch (2026-12-02)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    expect(canSetSpaceAgent(adminRow, shared, true)).toBeNull();
+    expect(canSetSpaceAgent(adminRow, { ...shared, archived: true }, false)).toBeNull();
+    expect(canSetSpaceAgent(adminRow, { ...shared, archived: true }, true)).toMatchObject({ code: 'invalid_request' });
+    expect(canSetSpaceAgent({ ...adminRow, role: 'member' }, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent({ ...adminRow, kind: 'agent' }, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent(undefined, shared, true)).toMatchObject({ code: 'forbidden' });
+    expect(canSetSpaceAgent(adminRow, direct, true)).toMatchObject({ code: 'invalid_request' });
+    const spaceAgent: Member = { id: 's', displayName: 'Eng agent', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'rowboat', agentConnection: 'builtin' };
+    expect(canRemoveSpaceAgent(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+    expect(canRemoveSpaceAgent({ ...spaceAgent, agentKind: 'hermes', agentConnection: 'plugin' })).toBeNull();
+    expect(canReachMember(spaceAgent)).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('space connections: an org admin changes them, a DM has none, and a connection\'s member is nobody\'s to move or ask (2026-11-28)', () => {
+    const adminRow: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+    expect(canManageConnections(adminRow, shared)).toBeNull();
+    expect(canManageConnections({ ...adminRow, role: 'member' }, shared)).toMatchObject({ code: 'forbidden' });
+    expect(canManageConnections(undefined, shared)).toMatchObject({ code: 'forbidden' });
+    expect(canManageConnections(adminRow, direct)).toMatchObject({ code: 'invalid_request' });
+
+    const connection: Member = { id: 'c', displayName: 'Linear – Eng', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'connection', agentConnection: 'composio' };
+    const hermes: Member = { id: 'h', displayName: 'Hermes', role: 'member', kind: 'agent', ownerId: 'a', agentKind: 'hermes', agentConnection: 'plugin' };
+    // Added to no other space and messaged by no one; an ordinary agent is.
+    expect(canReachMember(connection)).toMatchObject({ code: 'invalid_request' });
+    expect(canReachMember(hermes)).toBeNull();
+    // It leaves by disconnecting, never by removal from its space or the org.
+    expect(canRemoveConnectionMember(connection)).toMatchObject({ code: 'invalid_request' });
+    expect(canRemoveConnectionMember(hermes)).toBeNull();
+    expect(canRemoveConnectionMember(undefined)).toBeNull();
+    expect(canRemoveFromOrg(adminRow, connection)).toMatchObject({ code: 'invalid_request' });
+    // Its tools: the admin's setting decides for every member alike; a tool not marked read-only is a write (2026-12-01).
+    const reads = { readOnly: true };
+    const writes = { readOnly: false };
+    expect(canUseConnectionTool('off', undefined, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('off', reads, 'Linear – Eng')).toMatchObject({ code: 'forbidden' });
+    expect(canUseConnectionTool('read', undefined, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', reads, 'Linear – Eng')).toBeNull();
+    expect(canUseConnectionTool('read', writes, 'Linear – Eng')).toMatchObject({ code: 'forbidden', message: expect.stringMatching(/read only/) });
+    expect(canUseConnectionTool('write', writes, 'Linear – Eng')).toBeNull();
+    // A mention of it is refused whoever asks, its owner included.
+    expect(invocationRefusal(true, 0, { agent: connection, authorId: 'a' })).toEqual({ reason: 'not_permitted', message: 'Linear – Eng is a connection: it posts updates and takes no requests.' });
+    expect(invocationRefusal(true, 0, { agent: hermes, authorId: 'a' })).toBeNull();
   });
 
   it('open-space reads require org membership; acting still requires space membership', () => {
@@ -249,6 +311,11 @@ describe('policy', () => {
     expect(canSuperAgentDelete(deleter, 'hermes')).toBeNull();
     expect(canSuperAgentDelete(deleter, 'someone-else')).toMatchObject({ code: 'forbidden' });
     expect(canSuperAgentDelete(deleter, undefined)).toMatchObject({ code: 'forbidden' });
+    // Finishing a setup card from a key in the chat (2026-12-02): its own card, the owner's secret.
+    expect(canCompleteSetupInChat(boss, 'hermes', 'harsh')).toBeNull();
+    expect(canCompleteSetupInChat(boss, 'other-agent', 'harsh')).toMatchObject({ code: 'forbidden' });
+    expect(canCompleteSetupInChat(boss, 'hermes', 'ramnique')).toMatchObject({ code: 'forbidden' });
+    expect(canCompleteSetupInChat(hermes, 'hermes', 'harsh')).toMatchObject({ code: 'forbidden' });
     expect(canDecideSuperAgentRequest(owner, boss)).toBeNull();
     expect(canDecideSuperAgentRequest(admin, boss)).toMatchObject({ code: 'forbidden' });
   });
@@ -329,6 +396,91 @@ describe('secrets in a message (2026-11-04)', () => {
     expect(canReadSecret('gagan', secrets, 'KEY')).toMatchObject({ code: 'not_found' });
     expect(canReadSecret('scout', secrets, 'OTHER')).toMatchObject({ code: 'not_found' });
     expect(canReadSecret('scout', undefined, 'KEY')).toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('tasks (2026-12-01)', () => {
+  const admin: Member = { id: 'arjun', displayName: 'Arjun', role: 'admin', kind: 'human' };
+  const reviewer: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
+  const creator: Member = { id: 'dan', displayName: 'Dan', role: 'member', kind: 'human' };
+  const doer: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
+  const createdBy = { memberId: 'dan', actingMode: 'direct' as const };
+
+  it('a task with a reviewer is marked done by the reviewer alone; one without, by anyone', () => {
+    expect(canFinishTask({ memberId: 'ada' }, {})).toBeNull();
+    expect(canFinishTask({ memberId: 'priya' }, { reviewer: 'priya' })).toBeNull();
+    for (const other of [doer, creator, admin]) {
+      expect(canFinishTask({ memberId: other.id }, { reviewer: 'priya' })).toMatchObject({ code: 'forbidden', message: expect.stringContaining('only they can mark it done') });
+    }
+  });
+
+  it('the first reviewer is anyone’s to name; after that, the reviewer, the creator or an admin', () => {
+    expect(canSetTaskReviewer(doer, { createdBy })).toBeNull();
+    for (const allowed of [reviewer, creator, admin]) expect(canSetTaskReviewer(allowed, { reviewer: 'priya', createdBy })).toBeNull();
+    expect(canSetTaskReviewer(doer, { reviewer: 'priya', createdBy })).toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('the org chart (2026-12-01)', () => {
+  const admin: Member = { id: 'arjun', displayName: 'Arjun', role: 'admin', kind: 'human' };
+  const person: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
+  const agent: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
+
+  it('applying a change is a person’s act, made directly', () => {
+    expect(canApplyChart({}, 'direct')).toBeNull();
+    expect(canApplyChart({ agent: true }, 'direct')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('propose the change instead') });
+    expect(canApplyChart({}, 'agent')).toMatchObject({ code: 'forbidden' });
+    expect(canApplyChart({}, 'scheduled')).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('a position is managed by an admin, or a person above it; the top is an admin’s', () => {
+    expect(canManagePosition(admin, false, 'SDR')).toBeNull();
+    expect(canManagePosition(person, true, 'SDR')).toBeNull();
+    expect(canManagePosition(person, false, 'SDR')).toMatchObject({ code: 'forbidden', message: expect.stringContaining('a position above SDR') });
+    expect(canPlaceAtTop(admin)).toBeNull();
+    expect(canPlaceAtTop(person)).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('the chart is changed by a member of the channel, an admin included', () => {
+    const space = { id: 'S1', name: 'sales', createdAt: '2026-12-01T00:00:00.000Z', kind: 'shared', visibility: 'open', archived: false, graph: false, isDefault: false } as Space;
+    expect(canChangeChartIn(space, { spaceId: 'S1', memberId: 'arjun', joinedAt: '2026-12-01T00:00:00.000Z' })).toBeNull();
+    expect(canChangeChartIn(space, undefined)).toMatchObject({ code: 'forbidden', message: expect.stringContaining('join sales to change it') });
+  });
+
+  it('a person or a team agent holds a position; a personal agent, or no one of this org, does not', () => {
+    expect(canHoldPosition(person, 'priya')).toBeNull();
+    expect(canHoldPosition(agent, 'ada')).toBeNull();
+    expect(canHoldPosition({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
+    expect(canHoldPosition(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
+    expect(canHoldPosition({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
+    expect(canHoldPosition({ ...person, removedAt: '2026-12-01T00:00:00.000Z' }, 'priya')).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('a proposal is dismissed by a person acting directly, or by whoever proposed it', () => {
+    const proposal = { by: { memberId: 'ada' } };
+    expect(canDismissChartProposal({ memberId: 'priya' }, 'direct', proposal)).toBeNull();
+    expect(canDismissChartProposal({ memberId: 'ada', agent: true }, 'direct', proposal)).toBeNull();
+    expect(canDismissChartProposal({ memberId: 'bot', agent: true }, 'direct', proposal)).toMatchObject({ code: 'forbidden' });
+    expect(canDismissChartProposal({ memberId: 'priya' }, 'agent', proposal)).toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('autonomous spaces (2026-12-02)', () => {
+  const person: Member = { id: 'priya', displayName: 'Priya', role: 'member', kind: 'human' };
+  const agent: Member = { id: 'ada', displayName: 'Ada', role: 'member', kind: 'agent', ownerId: 'arjun' };
+
+  it('a team agent runs one; a person, a personal agent, a connection, or no one of this org does not', () => {
+    expect(canBeDri(agent, 'ada')).toBeNull();
+    expect(canBeDri(person, 'priya')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a person') });
+    expect(canBeDri({ ...agent, personal: true }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('personal agent') });
+    expect(canBeDri({ ...agent, agentKind: 'connection' }, 'ada')).toMatchObject({ code: 'invalid_request', message: expect.stringContaining('is a connection') });
+    expect(canBeDri(undefined, 'ghost')).toMatchObject({ code: 'invalid_request' });
+    expect(canBeDri({ ...agent, deactivatedAt: NOW }, 'ada')).toMatchObject({ code: 'invalid_request' });
+  });
+
+  it('only a shared space can be one', () => {
+    expect(canBeAutonomous(shared)).toBeNull();
+    expect(canBeAutonomous(direct)).toMatchObject({ code: 'invalid_request' });
   });
 });
 

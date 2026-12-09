@@ -1,35 +1,10 @@
 import { SearchMenu, SearchMenuItems } from '@/components/search-menu'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  ArrowUp,
-  AudioLines,
-  Copy,
-  FileArchive,
-  FileCode2,
-  FileIcon,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
-  FolderCheck,
-  FolderClock,
-  FolderCog,
-  FolderOpen,
-  ImagePlus,
-  ListTodo,
-  LoaderIcon,
-  MessageCircle,
-  Lock,
-  Mic,
-  MoreHorizontal,
-  PictureInPicture2,
-  Plus,
-  ShieldCheck,
-  Square,
-  X,
-} from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { ArrowUp, AudioLines, Copy, FileArchive, FileCode2, FileIcon, FileSpreadsheet, FileText, FileVideo, FolderCheck, FolderClock, FolderCog, FolderOpen, ImagePlus, ListTodo, MessageCircle, Lock, Mic, MoreHorizontal, PictureInPicture2, Plus, ShieldCheck, Square, X } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { Button, IconButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -39,7 +14,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { ModelSelector, type ModelRef, type ModelSelection } from '@/components/model-selector'
 import { useModels } from '@/hooks/use-models'
 import {
@@ -59,10 +34,11 @@ import {
   usePromptInputController,
 } from '@/components/ai-elements/prompt-input'
 import { useSpacesMentionTargets } from '@/hooks/use-spaces-mention-targets'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import * as quickAskShortcut from '@x/shared/src/quick-ask-shortcut.js'
 import { useQuickAskShortcut } from '@/hooks/use-quick-ask-shortcut'
 import { isMac } from '@/lib/shortcut'
+import { Spinner } from '@/components/kit/page'
 
 export type StagedAttachment = {
   id: string
@@ -683,7 +659,7 @@ function ChatInputInner({
       className={cn(
         // Composer: radius 24, raised surface; the ring is folded into
         // the shadow (see .rowboat-chat-input in App.css).
-        'rowboat-chat-input rounded-[24px] border bg-background',
+        'rowboat-chat-input rounded-4xl border bg-background',
         contextChip ? 'border-primary/40 ring-1 ring-primary/25' : 'border-transparent',
       )}
     >
@@ -695,36 +671,39 @@ function ChatInputInner({
             const Icon = getAttachmentIcon(getAttachmentIconKind(attachment))
 
             return (
-              <span
-                key={attachment.id}
-                className="group relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 rounded-xl border border-border/50 bg-muted/80 px-2.5 py-2"
-              >
-                <span
-                  className={cn(
-                    'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg',
-                    attachment.isImage && attachment.thumbnailUrl
-                      ? 'bg-muted'
-                      : getAttachmentToneClass(attachmentType)
-                  )}
-                >
-                  {attachment.isImage && attachment.thumbnailUrl ? (
-                    <img src={attachment.thumbnailUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    <Icon className="size-5" />
-                  )}
+              <Card asChild key={attachment.id} variant="soft" size="none" className="group relative inline-flex min-w-[230px] max-w-[320px] items-center gap-2 px-2.5 py-2">
+                <span>
+                  <span
+                    className={cn(
+                      'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg',
+                      attachment.isImage && attachment.thumbnailUrl
+                        ? 'bg-muted'
+                        : getAttachmentToneClass(attachmentType)
+                    )}
+                  >
+                    {attachment.isImage && attachment.thumbnailUrl ? (
+                      <img src={attachment.thumbnailUrl} alt="" className="size-full object-cover" />
+                    ) : (
+                      <Icon className="size-5" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base leading-tight font-medium">{attachmentName}</span>
+                    <span className="block pt-0.5 text-sm leading-tight text-muted-foreground">{attachmentType}</span>
+                  </span>
+                  <IconButton
+                    type="button"
+                    onClick={() => removeAttachment(attachment.id)}
+                    label={`Remove ${attachmentName}`}
+                    variant="overlay"
+                    size="xs"
+                    round
+                    className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <X className="size-3.5" />
+                  </IconButton>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm leading-tight font-medium">{attachmentName}</span>
-                  <span className="block pt-0.5 text-xs leading-tight text-muted-foreground">{attachmentType}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeAttachment(attachment.id)}
-                  className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground opacity-0 transition-[opacity,color] duration-150 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </span>
+              </Card>
             )
           })}
         </div>
@@ -749,42 +728,40 @@ function ChatInputInner({
       {isRecording ? (
         /* ── Recording bar ── */
         <div className="flex items-center gap-3 px-4 py-3">
-          <button
+          <IconButton
             type="button"
             onClick={onCancelRecording}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Cancel recording"
+            round
+            className="shrink-0"
+            label="Cancel recording"
           >
-            <X className="h-4 w-4" />
-          </button>
+            <X />
+          </IconButton>
           <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
             <VoiceWaveform audioLevelsRef={audioLevelsRef} />
             <div
               className={cn(
-                'min-h-5 truncate text-sm leading-5',
+                'min-h-5 truncate text-base leading-5',
                 recordingText?.trim() ? 'text-foreground' : 'text-muted-foreground'
               )}
             >
               {recordingText?.trim() || (recordingState === 'stopping' ? 'Finalizing...' : 'Listening...')}
             </div>
           </div>
-          <Button
-            size="icon"
+          <IconButton
+            variant={recordingState !== 'stopping' ? 'default' : 'secondary'}
+            round
+            label="Send recording"
             onClick={onSubmitRecording}
             disabled={recordingState === 'stopping'}
-            className={cn(
-              'h-7 w-7 shrink-0 rounded-full transition-all',
-              recordingState !== 'stopping'
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                : 'bg-muted text-muted-foreground'
-            )}
+            className="shrink-0"
           >
             {recordingState === 'stopping' ? (
-              <LoaderIcon className="h-4 w-4 animate-spin" />
+              <Spinner size="md" />
             ) : (
-              <ArrowUp className="h-4 w-4" />
+              <ArrowUp />
             )}
-          </Button>
+          </IconButton>
         </div>
       ) : (
         /* ── Normal input ── */
@@ -792,23 +769,25 @@ function ChatInputInner({
       {contextChip && (
         <div className="px-4 pt-3">
           <div className="flex items-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-              {contextChip.icon === 'reply' ? <MessageCircle className="h-3 w-3" /> : <ListTodo className="h-3 w-3" />}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-primary-foreground">
+              {contextChip.icon === 'reply' ? <MessageCircle className="size-3" /> : <ListTodo className="size-3" />}
               {contextChip.label}
-              <button
+              <IconButton
                 type="button"
                 onClick={contextChip.onDismiss}
-                aria-label="Back to chat"
-                className="rounded-full opacity-70 hover:opacity-100"
+                label="Back to chat"
+                variant="default"
+                size="xs"
+                round
               >
-                <X className="h-3 w-3" />
-              </button>
+                <X />
+              </IconButton>
             </span>
           </div>
           {contextChip.quote && (
             /* WhatsApp-style quoted context: what you're replying to, right
                above where you type. */
-            <div className="mt-1.5 line-clamp-2 border-l-2 border-border pl-2 text-xs text-muted-foreground">
+            <div className="mt-1.5 line-clamp-2 border-l-2 border-border pl-2 text-sm text-muted-foreground">
               {contextChip.quote}
             </div>
           )}
@@ -830,13 +809,14 @@ function ChatInputInner({
           <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <button
+                <IconButton
                   type="button"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  aria-label="Add"
+                  round
+                  className="shrink-0"
+                  label="Add"
                 >
-                  <Plus className="h-4 w-4" />
-                </button>
+                  <Plus />
+                </IconButton>
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="top">
@@ -844,8 +824,8 @@ function ChatInputInner({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-2">
-            <div className="rounded-[14px] border border-border/80 bg-background p-1">
-              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="h-9 rounded-[9px] px-2.5">
+            <Card size="none" className="p-1">
+              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="h-9 rounded-lg px-2.5">
                 <ImagePlus className="size-4" />
                 <span>Add files or photos</span>
               </DropdownMenuItem>
@@ -854,11 +834,11 @@ function ChatInputInner({
               {isCodeLocked ? (
                 <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
                   <TooltipTrigger asChild>
-                    <div className="flex h-auto items-center gap-2 rounded-[9px] px-2.5 py-2 text-muted-foreground">
+                    <div className="flex h-auto items-center gap-2 rounded-lg px-2.5 py-2 text-muted-foreground">
                       <FolderCheck className="size-4 shrink-0" />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-sm">{currentWorkDirLabel}</span>
-                        <span className="truncate text-xs">Pinned by the coding session</span>
+                        <span className="truncate text-base">{currentWorkDirLabel}</span>
+                        <span className="truncate text-sm">Pinned by the coding session</span>
                       </span>
                     </div>
                   </TooltipTrigger>
@@ -868,11 +848,11 @@ function ChatInputInner({
               /* Working directory lives behind a submenu so the main menu stays to two
                  items. One hover/click away for power users; out of the way otherwise. */
               <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="h-9 rounded-[9px] px-2.5">
+                <DropdownMenuSubTrigger className="h-9 rounded-lg px-2.5">
                   <FolderCog className="size-4" />
                   <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                     <span>Set working directory</span>
-                    <span className="min-w-0 max-w-[110px] truncate text-xs text-muted-foreground">
+                    <span className="min-w-0 max-w-[110px] truncate text-sm text-muted-foreground">
                       {currentWorkDirLabel}
                     </span>
                   </span>
@@ -882,11 +862,11 @@ function ChatInputInner({
                   {workDir && (
                     <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
                       <TooltipTrigger asChild>
-                        <div className="mb-1 flex items-center gap-2 rounded-[9px] bg-muted px-2.5 py-2 text-muted-foreground">
+                        <div className="mb-1 flex items-center gap-2 rounded-lg bg-muted px-2.5 py-2 text-muted-foreground">
                           <FolderCheck className="size-4 shrink-0" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-sm font-medium">{currentWorkDirLabel}</span>
-                            <span className="truncate text-xs text-muted-foreground/70">
+                            <span className="truncate text-base font-medium">{currentWorkDirLabel}</span>
+                            <span className="truncate text-sm text-muted-foreground/70">
                               {currentWorkDirPath}
                             </span>
                           </span>
@@ -899,7 +879,7 @@ function ChatInputInner({
                   {/* Primary action: choose when unset, change when set. Always on top. */}
                   <DropdownMenuItem
                     onSelect={() => { void handleSetWorkDir() }}
-                    className="h-9 rounded-[9px] px-2.5"
+                    className="h-9 rounded-lg px-2.5"
                   >
                     <FolderOpen className="size-4" />
                     <span>{workDir ? 'Change folder…' : 'Choose a folder…'}</span>
@@ -907,7 +887,7 @@ function ChatInputInner({
 
                   {visibleRecentWorkDirs.length > 0 && (
                     <>
-                      <div className="px-2.5 pb-1 pt-2 text-[13px] font-normal text-muted-foreground">
+                      <div className="px-2.5 pb-1 pt-2 text-sm font-normal text-muted-foreground">
                         Recent
                       </div>
                       {visibleRecentWorkDirs.map((entry) => {
@@ -918,11 +898,11 @@ function ChatInputInner({
                             <TooltipTrigger asChild>
                               <DropdownMenuItem
                                 onSelect={() => { void handleSelectRecentWorkDir(entry.path) }}
-                                className="h-8 rounded-[9px] px-2.5"
+                                className="h-8 rounded-lg px-2.5"
                               >
                                 <FolderClock className="size-4" />
                                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                                {when && <span className="shrink-0 text-xs text-muted-foreground">{when}</span>}
+                                {when && <span className="shrink-0 text-sm text-muted-foreground">{when}</span>}
                               </DropdownMenuItem>
                             </TooltipTrigger>
                             <TooltipContent side="right">{entry.path}</TooltipContent>
@@ -938,7 +918,7 @@ function ChatInputInner({
                       <div className="my-1 h-px bg-border/60" />
                       <DropdownMenuItem
                         onSelect={handleClearWorkDir}
-                        className="h-8 rounded-[9px] px-2.5 text-red-600 focus:bg-red-50 focus:text-red-600 dark:text-red-400 dark:focus:bg-red-950/30"
+                        className="h-8 rounded-lg px-2.5 text-destructive focus:bg-destructive/10 focus:text-destructive"
                       >
                         <X className="size-4" />
                         <span>Clear folder</span>
@@ -948,7 +928,7 @@ function ChatInputInner({
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               )}
-            </div>
+            </Card>
           </DropdownMenuContent>
         </DropdownMenu>
         {effectiveWorkDir && collapseLevel < 8 && (
@@ -956,39 +936,46 @@ function ChatInputInner({
             <TooltipTrigger asChild>
               {/* Level 4: hide the name while keeping the copy action accessible. */}
               <div className={cn(
-                "group flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-xs text-muted-foreground transition-colors",
+                "group flex h-7 shrink-0 items-center rounded-full border border-border bg-muted/40 text-sm text-muted-foreground transition-colors",
                 !isCodeLocked && "hover:bg-muted hover:text-foreground",
                 collapseLevel >= 4 ? "px-2" : "max-w-[180px] pl-2.5 pr-2"
               )}>
-                <button
+                <TextButton
                   type="button"
+                  variant="inherit"
                   onClick={handleSetWorkDir}
                   disabled={isCodeLocked}
                   className={cn("flex min-w-0 items-center gap-1.5", isCodeLocked && "cursor-default")}
                 >
                   {isCodeLocked
-                    ? <Lock className="h-3 w-3 shrink-0" />
-                    : <FolderCog className="h-3.5 w-3.5 shrink-0" />}
+                    ? <Lock className="size-3 shrink-0" />
+                    : <FolderCog className="size-3.5 shrink-0" />}
                   {collapseLevel < 4 && <span className="truncate">{basename(effectiveWorkDir) || effectiveWorkDir}</span>}
-                </button>
-                <button
+                </TextButton>
+                <IconButton
                   type="button"
                   onClick={() => void copyWorkDir()}
-                  aria-label="Copy directory path"
-                  title="Copy directory path"
-                  className="ml-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
+                  label="Copy directory path"
+                  tooltip="Copy directory path"
+                  size="xs"
+                  className="ml-1.5 shrink-0"
                 >
-                  <Copy className="h-3 w-3" />
-                </button>
+                  <Copy />
+                </IconButton>
                 {collapseLevel < 4 && !isCodeLocked && (
-                  <button
+                  // Shown while the chip is hovered or holds focus, so a
+                  // keyboard user tabbing through the chip reaches it
+                  // (2026-12-08, kit buttons: replaces the width animation).
+                  <IconButton
                     type="button"
                     onClick={handleClearWorkDir}
-                    aria-label="Remove work directory"
-                    className="flex h-3.5 w-0 shrink-0 items-center justify-center overflow-hidden opacity-0 transition-all duration-150 ease-out hover:text-red-500 group-hover:ml-1 group-hover:w-3.5 group-hover:opacity-100"
+                    label="Remove work directory"
+                    variant="destructive-ghost"
+                    size="xs"
+                    className="ml-1 hidden shrink-0 group-hover:inline-flex group-focus-within:inline-flex"
                   >
-                    <X className="h-3.5 w-3.5 shrink-0" />
-                  </button>
+                    <X className="size-3.5 shrink-0" />
+                  </IconButton>
                 )}
               </div>
             </TooltipTrigger>
@@ -1010,26 +997,28 @@ function ChatInputInner({
         {collapseLevel < 6 && (
         <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
           <TooltipTrigger asChild>
-            <button
+            {/* Pointer events stay on while disabled so the tooltip can say why
+                the mode is fixed for this run (2026-12-08, kit buttons). */}
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              pill
               onClick={() => {
                 if (runId) return
                 setPermissionMode((mode) => mode === 'auto' ? 'manual' : 'auto')
               }}
               disabled={Boolean(runId)}
+              aria-pressed={permissionMode === 'auto'}
               className={cn(
-                "flex h-7 shrink-0 items-center gap-1.5 rounded-full text-xs font-medium transition-colors",
-                collapseLevel >= 2 ? "w-7 justify-center" : "px-2.5",
-                permissionMode === 'auto'
-                  ? "bg-secondary text-foreground hover:bg-secondary/70"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                runId && "cursor-not-allowed opacity-70 hover:bg-secondary"
+                "shrink-0 disabled:pointer-events-auto disabled:cursor-not-allowed",
+                collapseLevel >= 2 && "w-7"
               )}
               aria-label="Assistant permission mode"
             >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <ShieldCheck className="size-3.5 shrink-0" />
               {collapseLevel < 2 && <span>{permissionMode === 'auto' ? 'Auto' : 'Manual'}</span>}
-            </button>
+            </Button>
           </TooltipTrigger>
           <TooltipContent side="top">
             {runId
@@ -1047,13 +1036,14 @@ function ChatInputInner({
             <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
-                  <button
+                  <IconButton
                     type="button"
-                    aria-label="More options"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    label="More options"
+                    round
+                    className="shrink-0"
                   >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
+                    <MoreHorizontal />
+                  </IconButton>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
               <TooltipContent side="top">More options</TooltipContent>
@@ -1103,23 +1093,21 @@ function ChatInputInner({
         {onStartCall && (
           <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
             <TooltipTrigger asChild>
-              <button
+              <IconButton
                 type="button"
                 onClick={() => {
                   if (inCall || callAvailable) onStartCall('voice')
                 }}
+                round
+                aria-pressed={inCall && callOnThisChat}
                 className={cn(
-                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors',
-                  inCall && callOnThisChat
-                    ? 'bg-muted text-foreground hover:bg-muted/80'
-                    : inCall || callAvailable
-                      ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                      : 'cursor-default text-muted-foreground/40'
+                  'shrink-0',
+                  !(inCall || callAvailable) && 'cursor-default opacity-50'
                 )}
-                aria-label="Open hover mode"
+                label="Open hover mode"
               >
-                <PictureInPicture2 className="h-4 w-4" />
-              </button>
+                <PictureInPicture2 />
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {inCall || callAvailable
@@ -1129,54 +1117,51 @@ function ChatInputInner({
           </Tooltip>
         )}
         {voiceAvailable && onStartRecording && (
-          <button
+          <IconButton
             type="button"
             onClick={onStartRecording}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            aria-label="Voice input"
+            size="lg"
+            round
+            className="shrink-0"
+            label="Voice input"
           >
-            <Mic className="h-4 w-4" />
-          </button>
+            <Mic />
+          </IconButton>
         )}
         {isProcessing ? (
           <Tooltip delayDuration={CHAT_INPUT_TOOLTIP_DELAY_MS}>
             <TooltipTrigger asChild>
-              <Button
-                size="icon"
+              <IconButton
+                size="xl"
+                round
+                variant={isStopping ? 'destructive' : 'default'}
                 onClick={onStop}
-                aria-label={isStopping ? 'Force stop generation' : 'Stop generation'}
-                className={cn(
-                  'h-9 w-9 shrink-0 rounded-full transition-all',
-                  isStopping
-                    ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
-                )}
+                label={isStopping ? 'Force stop generation' : 'Stop generation'}
+                className="shrink-0"
               >
                 {isStopping ? (
-                  <LoaderIcon className="h-4 w-4 animate-spin" />
+                  <Spinner size="md" />
                 ) : (
-                  <Square className="h-3 w-3 fill-current" />
+                  <Square className="size-3 fill-current" />
                 )}
-              </Button>
+              </IconButton>
             </TooltipTrigger>
             <TooltipContent side="top">
               {isStopping ? 'Click again to force stop' : 'Stop generation'}
             </TooltipContent>
           </Tooltip>
         ) : (
-          <Button
-            size="icon"
+          <IconButton
+            size="xl"
+            round
+            variant={canSubmit ? 'default' : 'secondary'}
+            label="Send message"
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className={cn(
-              'h-9 w-9 shrink-0 rounded-full transition-all',
-              canSubmit
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                : 'bg-muted text-muted-foreground'
-            )}
+            className="shrink-0"
           >
-            <ArrowUp className="h-4 w-4" />
-          </Button>
+            <ArrowUp className="size-4" />
+          </IconButton>
         )}
       </div>
         </>

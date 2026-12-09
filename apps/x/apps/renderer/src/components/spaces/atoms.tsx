@@ -2,18 +2,23 @@ import { currentStatus, notificationsPaused } from '@x/shared/dist/spaces.js'
 import { usePeopleOnline } from '@/hooks/use-space-members'
 import { useAvailabilityClock } from '@/hooks/use-availability-clock'
 import { useProfileImage } from '@/hooks/use-profile-image'
+import { useOrgLogo } from '@/hooks/use-org-logo'
 import { EditProfile } from './edit-profile'
-import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from '@/components/kit/sheet'
 import { useRef, useState, type ReactNode } from 'react'
 import { AtSign, Bot, Copy, Link as LinkIcon, MessageSquare } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
+import { Button, RowButton } from '@/components/kit/button'
+import { Badge } from '@/components/kit/badge'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
-import { memberUrl, mentionToken } from '@x/shared/dist/spaces.js'
+import { CONNECTION_KIND, isConnectionMember, memberUrl, mentionToken } from '@x/shared/dist/spaces.js'
+import { useConnectionApp } from '@/hooks/use-space-connections'
+import { ConnectionLogo } from '@/components/spaces/connection-logo'
 import { avatarColorClass, initials, orgMonogram } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -41,16 +46,35 @@ function useAgent(id: string): spaces.Member | undefined {
 
 export function AgentBadge({ agentKind, agentConnection, className }: { agentKind?: string; agentConnection?: string; className?: string }) {
     return (
-        <span className={cn('shrink-0 self-center truncate rounded bg-muted px-1 py-0.5 text-[10px] font-medium leading-none text-muted-foreground', className)}>
+        <Badge className={cn('self-center truncate', className)}>
             {agentLabel(agentKind, agentConnection)}
-        </span>
+        </Badge>
     )
+}
+
+/**
+ * A space connection's member (harbor spec §8 Space connections, 2026-11-28)
+ * says what it is in one word, where an agent names its kind and how it is
+ * reached: it is the author of an app's updates, and nobody asks it anything.
+ */
+export function ConnectionBadge({ className }: { className?: string }) {
+    return (
+        <Badge className={cn('self-center truncate', className)}>
+            Connection
+        </Badge>
+    )
+}
+
+/** The label a member row carries after the name: an agent's kind, a connection's one word, nothing for a person. */
+export function MemberKindBadge({ member }: { member: Pick<spaces.Member, 'kind' | 'agentKind' | 'agentConnection'> }) {
+    if (member.kind !== 'agent') return null
+    return isConnectionMember(member) ? <ConnectionBadge /> : <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />
 }
 
 /** The label for an author known only by id, looked up in the roster. */
 export function AgentMark({ id }: { id: string }) {
     const agent = useAgent(id)
-    return agent ? <AgentBadge agentKind={agent.agentKind} agentConnection={agent.agentConnection} /> : null
+    return agent ? <MemberKindBadge member={agent} /> : null
 }
 
 /**
@@ -61,17 +85,16 @@ export function AgentMark({ id }: { id: string }) {
 function KindCorner({ kind, size }: { kind: string | undefined; size: 'sm' | 'md' | 'lg' | 'xl' }) {
     const logo = kindInfo(kind).logo
     const dims =
-        size === 'sm' ? 'size-2.5 -right-0.5 -bottom-0.5 rounded-[2px] ring-1'
-        : size === 'md' ? 'size-3 -right-1 -bottom-1 rounded-[3px] ring-2'
-        : size === 'lg' ? 'size-3.5 -right-1 -bottom-1 rounded-[3px] ring-2'
-        : 'size-4 -right-1 -bottom-1 rounded-[3px] ring-2'
-    // `[.dark_&]:`, not `dark:`: the app's theme class, not the OS setting (agent-setup.tsx).
+        size === 'sm' ? 'size-2.5 -right-0.5 -bottom-0.5 rounded-2xs ring-1'
+        : size === 'md' ? 'size-3 -right-1 -bottom-1 rounded-xs ring-2'
+        : size === 'lg' ? 'size-3.5 -right-1 -bottom-1 rounded-xs ring-2'
+        : 'size-4 -right-1 -bottom-1 rounded-xs ring-2'
     return (
         <span aria-hidden className={cn('absolute flex items-center justify-center overflow-hidden bg-background ring-background', dims)}>
             {logo ? (
                 <>
-                    <img src={logo.light} alt="" className="size-full [.dark_&]:hidden" />
-                    <img src={logo.dark} alt="" className="hidden size-full [.dark_&]:block" />
+                    <img src={logo.light} alt="" className="size-full dark:hidden" />
+                    <img src={logo.dark} alt="" className="hidden size-full dark:block" />
                 </>
             ) : (
                 <Bot className="size-[85%] text-muted-foreground" />
@@ -103,12 +126,13 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     const photo = useProfileImage(orgId ?? refs?.orgId, avatarUrl ?? byId.get(id)?.avatarUrl)
     const [failedPhoto, setFailedPhoto] = useState<string>()
     const inRoster = useAgent(id)
+    const connectionApp = useConnectionApp(orgId ?? refs?.orgId, id)
     const round = agent ?? inRoster !== undefined
     // Stream dialect: people are near-square tiles; circles stay reserved for AI.
-    const dims = size === 'sm' ? 'size-5 rounded-[4px] text-[9px]'
-        : size === 'lg' ? 'size-8 rounded-[5px] text-xs'
-        : size === 'xl' ? 'size-9 rounded-md text-[13px]'
-        : 'size-7 rounded-[5px] text-[10.5px]'
+    const dims = size === 'sm' ? 'size-5 rounded-xs text-2xs'
+        : size === 'lg' ? 'size-8 rounded-sm text-sm'
+        : size === 'xl' ? 'size-9 rounded-md text-sm'
+        : 'size-7 rounded-sm text-xs'
     const face = (
         <span
             title={name}
@@ -117,17 +141,24 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
             {photo && failedPhoto !== photo ? <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" onError={() => setFailedPhoto(photo)} /> : initials(name)}
         </span>
     )
+    // A connection's member is its app (harbor spec §8 Space connections, 2026-11-28): the app's logo where this
+    // session has read the space's connections, a plug otherwise. No kind corner and no presence dot, since it is
+    // neither an agent nor ever away.
+    if (agentKind === CONNECTION_KIND || isConnectionMember(inRoster)) {
+        return <ConnectionLogo app={connectionApp} title={name} className={cn(dims, className)} />
+    }
     if (!round && online === undefined && !paused) return face
     return (
         <span className="relative inline-flex shrink-0">
             {face}
             {round && <KindCorner kind={agentKind ?? inRoster?.agentKind} size={size} />}
             {online !== undefined && <span role="img" aria-label={active ? "Online" : "Away"} title={active ? "Online" : "Away"} className={cn(
-                'absolute -right-0.5 rounded-full ring-2 ring-background', active ? 'bg-emerald-500' : 'border border-muted-foreground bg-background',
+                'absolute -right-0.5 rounded-full ring-2 ring-background', active ? 'bg-success' : 'border border-muted-foreground bg-background',
                 size === 'sm' ? 'size-1.5' : 'size-2',
                 round ? '-top-0.5' : '-bottom-0.5',
             )} />}
-            {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded bg-background px-0.5 text-[9px] text-muted-foreground">z</span>}
+            {/* Exception (kit/badge): the avatar's corner mark for paused notifications, sized to the avatar like its presence dot. */}
+            {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded-xs bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
         </span>
     )
 }
@@ -149,9 +180,13 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
     const name = member?.displayName ?? names.get(id) ?? id
     const [editing, setEditing] = useState(false)
     const peopleOnline = usePeopleOnline(refs?.orgId ?? '')
-    const isHere = member?.kind === 'agent' ? here.has(id) : peopleOnline.has(id)
+    // A connection's member only posts what its app sends (harbor spec §8 Space connections, 2026-11-28):
+    // it is never here or away, and Harbor refuses a DM with it or a mention of it.
+    const connection = isConnectionMember(member)
+    const connectionApp = useConnectionApp(refs?.orgId, id)
+    const isHere = connection ? false : member?.kind === 'agent' ? here.has(id) : peopleOnline.has(id)
     // Someone else's personal agent answers its owner only (2026-10-30): no Mention or Message for it.
-    const reachable = !member || !isOthersPersonalAgent(member, selfId ?? undefined)
+    const reachable = !connection && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
     const copyId = () => {
         void navigator.clipboard.writeText(id).then(
             () => toast('Member id copied', 'success'),
@@ -175,78 +210,84 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                 <SheetTitle>Profile</SheetTitle><SheetDescription className="sr-only">Member details and actions</SheetDescription>
                 <div className="flex flex-col items-start gap-5 border-b border-border pb-5">
                     <span className="relative shrink-0">
-                        <MemberAvatar id={id} name={name} size="xl" className="size-32 rounded-xl text-4xl" />
+                        <MemberAvatar id={id} name={name} size="xl" className="size-32 rounded-xl text-5xl" />
                         {/* An agent's corner holds its kind: its online dot sits at the top instead. */}
                         {isHere && (
-                            <span className={cn('absolute -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-popover', member?.kind === 'agent' ? '-top-0.5' : '-bottom-0.5')} />
+                            <span className={cn('absolute -right-0.5 size-2.5 rounded-full bg-success ring-2 ring-popover', member?.kind === 'agent' ? '-top-0.5' : '-bottom-0.5')} />
                         )}
                     </span>
                     <div className="min-w-0 w-full space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="break-words text-2xl font-semibold">{name}</span>
-                            {id === selfId && <span className="shrink-0 text-xs text-muted-foreground">(you)</span>}
-                            {member?.kind === 'agent' && <AgentBadge agentKind={member.agentKind} agentConnection={member.agentConnection} />}
+                            <span className="break-words text-3xl font-semibold">{name}</span>
+                            {id === selfId && <span className="shrink-0 text-sm text-muted-foreground">(you)</span>}
+                            {member && <MemberKindBadge member={member} />}
                             {member?.role === 'admin' && (
-                                <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[9.5px] font-medium uppercase tracking-wide text-muted-foreground">admin</span>
+                                <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
                         </div>
                         <MemberStatus member={member} full />
-                        {member?.title && <p className="break-words text-sm text-muted-foreground">{member.title}</p>}
+                        {member?.title && <p className="break-words text-base text-muted-foreground">{member.title}</p>}
                         {/* An agent's personality, readable by everyone (2026-10-29). */}
                         {member?.kind === 'agent' && member.instructions && (
-                            <details className="group text-xs">
+                            <details className="group text-sm">
                                 <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Personality</summary>
                                 <p className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-foreground">{member.instructions}</p>
                             </details>
                         )}
-                        {member?.role === 'member' && <p className="text-xs text-muted-foreground">Member</p>}
-                        <div className={cn('text-xs', isHere ? 'text-emerald-600' : 'text-muted-foreground')}>
-                            {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
-                        </div>
+                        {connection ? (
+                            <p className="text-sm text-muted-foreground">Posts updates from {connectionApp?.name ?? 'a connected app'}. It takes no requests.</p>
+                        ) : (
+                            <>
+                                {member?.role === 'member' && <p className="text-sm text-muted-foreground">Member</p>}
+                                <div className={cn('text-sm', isHere ? 'text-success' : 'text-muted-foreground')}>
+                                    {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
-                <div className="flex flex-col gap-2 text-sm">
-                    {id === selfId && refs && member?.kind !== 'agent' && <button type="button" className="rounded-md border px-3 py-2 text-left font-medium hover:bg-accent" onClick={() => { setOpen(false); setEditing(true) }}>Edit profile</button>}
+                <div className="flex flex-col gap-2 text-base">
+                    {id === selfId && refs && member?.kind !== 'agent' && <Button type="button" variant="outline" size="lg" className="justify-start" onClick={() => { setOpen(false); setEditing(true) }}>Edit profile</Button>}
                     {id !== selfId && reachable && message && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={message}
                             title="Open your direct message with them"
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <MessageSquare className="size-4 shrink-0" />
                             <span className="truncate">Message</span>
-                        </button>
+                        </RowButton>
                     )}
                     {id !== selfId && reachable && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={mention}
                             title="Insert an @-mention into the composer"
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <AtSign className="size-4 shrink-0" />
                             <span className="truncate">Mention</span>
-                        </button>
+                        </RowButton>
                     )}
                     {refs && (
-                        <button
+                        <RowButton
                             type="button"
                             onClick={() => void copySpacesLink(memberUrl(refs.orgAddress, id))}
-                            className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                            className="flex items-center gap-2 px-3 py-2"
                         >
                             <LinkIcon className="size-4 shrink-0" /> Copy member link
-                        </button>
+                        </RowButton>
                     )}
-                    <button
+                    <RowButton
                         type="button"
                         onClick={copyId}
                         title="Copy member id"
-                        className="flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-accent hover:text-foreground"
+                        className="flex items-center gap-2 px-3 py-2"
                     >
                         <Copy className="size-4 shrink-0" />
                         <span className="truncate font-mono">{id}</span>
-                    </button>
+                    </RowButton>
                 </div>
                 <MemberAdminActions member={member} onAct={() => setOpen(false)} />
             </SheetContent>
@@ -257,13 +298,16 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
 }
 
 export function OrgMonogram({ org, size = 'md', className }: {
-    org: { name: string; address: string }
+    /** With an id, the org's logo replaces the monogram once it loads (2026-12-07). */
+    org: { id?: string; name: string; address: string }
     size?: 'sm' | 'md' | 'xl'
     className?: string
 }) {
-    const dims = size === 'sm' ? 'size-4 text-[8px] rounded-[3px]'
-        : size === 'xl' ? 'size-14 text-xl rounded-2xl'
-        : 'size-6 text-[10px] rounded-md'
+    const logo = useOrgLogo(org.id)
+    const dims = size === 'sm' ? 'size-4 text-2xs rounded-xs'
+        : size === 'xl' ? 'size-14 text-2xl rounded-2xl'
+        : 'size-6 text-2xs rounded-md'
+    if (logo) return <img src={logo} alt="" title={org.address} className={cn('inline-block shrink-0 object-cover', dims, className)} />
     return (
         <span
             title={org.address}
@@ -282,42 +326,14 @@ export function AvatarStack({ members, max = 5 }: { members: spaces.Member[]; ma
                 <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} className="ring-2 ring-background" />
             ))}
             {members.length > max && (
-                <span className="inline-flex size-7 items-center justify-center rounded-[5px] bg-muted text-[10px] font-medium text-muted-foreground ring-2 ring-background">
+                /* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */
+                <span className="inline-flex size-7 items-center justify-center rounded-sm bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
                     +{members.length - max}
                 </span>
             )}
         </div>
     )
 }
-
-export function Segmented<T extends string>({ value, options, onChange, size = 'md' }: {
-    value: T
-    options: Array<{ value: T; label: string }>
-    onChange: (value: T) => void
-    size?: 'sm' | 'md'
-}) {
-    return (
-        <div className={cn('inline-flex items-center rounded-lg bg-muted p-0.5', size === 'sm' ? 'text-xs' : 'text-[13px]')}>
-            {options.map((opt) => (
-                <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onChange(opt.value)}
-                    className={cn(
-                        'rounded-md font-medium transition-colors',
-                        size === 'sm' ? 'px-2 py-0.5' : 'px-3 py-1',
-                        value === opt.value
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground',
-                    )}
-                >
-                    {opt.label}
-                </button>
-            ))}
-        </div>
-    )
-}
-
 
 /**
  * A single-line label that truncates, with a quick tooltip carrying the full

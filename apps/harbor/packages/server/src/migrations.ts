@@ -1730,7 +1730,295 @@ export const MIGRATIONS: Migration[] = [
     },
   },
   {
-    id: '068-org-slack-imports',
+    // The space calendar (2026-11-28, "channel calendar" in rowboat): one row
+    // per entry, the entry itself in `data`. The columns beside it are what a
+    // range read filters on before occurrences are computed: where the entry
+    // starts and ends as stored, whether it repeats and until when. They are
+    // dates or UTC instants as text, compared bytewise so a date sorts before
+    // every instant on it. An entry's card keeps the entry as posted on its
+    // message row, as an approval's card does.
+    id: '068-calendar-entries',
+    statements: [
+      `create table if not exists calendar_entries (
+        space_id text not null,
+        id text not null,
+        starts text collate "C" not null,
+        ends text collate "C" not null,
+        repeats boolean not null default false,
+        repeats_until text collate "C",
+        deleted boolean not null default false,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint calendar_entries_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists calendar_entries_range on calendar_entries (space_id, starts) where not deleted`,
+      `alter table messages add column if not exists calendar_entry jsonb`,
+    ],
+  },
+  {
+    // Space connections (spec §8 Space connections, 2026-11-28): an app an
+    // admin connected to a space, and the events it sent. `sealed_key` is the
+    // connection's gateway key for the model that words its posts, sealed
+    // like a platform credential. An event keeps its payload only until it is
+    // decided, then what it was about. Both cascade from the space.
+    id: '069-space-connections',
+    statements: [
+      `create table space_connections (
+        id text primary key,
+        space_id text not null,
+        member_id text not null,
+        app_slug text not null,
+        app_name text not null,
+        app_logo text,
+        name text not null,
+        status text not null check (status in ('pending','active','failed')),
+        problem text,
+        account_id text,
+        triggers jsonb not null default '[]',
+        filter boolean not null default true,
+        paused boolean not null default false,
+        customer text not null,
+        sealed_key text,
+        created_by text not null,
+        created_at text not null,
+        constraint space_connections_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connections_space on space_connections (space_id)`,
+      `create table space_connection_events (
+        connection_id text not null,
+        space_id text not null,
+        event_id text not null,
+        trigger_slug text not null,
+        received_at text not null,
+        outcome text not null check (outcome in ('pending','posted','skipped','failed')),
+        score double precision,
+        title text,
+        url text,
+        subject text,
+        message_id text,
+        root_message_id text,
+        payload jsonb,
+        attempts integer not null default 0,
+        primary key (connection_id, event_id),
+        constraint space_connection_events_connection_fk foreign key (connection_id) references space_connections(id) on delete cascade,
+        constraint space_connection_events_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connection_events_recent on space_connection_events (connection_id, received_at desc)`,
+      `create index space_connection_events_pending on space_connection_events (received_at) where outcome = 'pending'`,
+    ],
+  },
+  {
+    // A space connection's tools (spec §8 Space connections, tools,
+    // 2026-12-01): whether the space's members may use the connected app, and
+    // each use. A call keeps who and which action; a write also keeps its
+    // result until the agent that asked has had time to read it.
+    id: '070-connection-tools',
+    statements: [
+      `alter table space_connections add column agent_access text not null default 'off' check (agent_access in ('off','read','write'))`,
+      `create table space_connection_calls (
+        id text primary key,
+        connection_id text not null,
+        space_id text not null,
+        tool text not null,
+        tool_name text,
+        read_only boolean not null,
+        called_by text not null,
+        asked_by text,
+        decided_by text,
+        approval_id text,
+        status text not null check (status in ('done','pending','denied')),
+        successful boolean,
+        result jsonb,
+        at text not null,
+        constraint space_connection_calls_connection_fk foreign key (connection_id) references space_connections(id) on delete cascade,
+        constraint space_connection_calls_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index space_connection_calls_recent on space_connection_calls (connection_id, at desc)`,
+      `create unique index space_connection_calls_approval on space_connection_calls (approval_id) where approval_id is not null`,
+    ],
+  },
+  {
+    // The space agent (spec §8 The space agent, 2026-12-02): which member a
+    // space's own agent is, and the turns Harbor runs for it. A turn is the
+    // agent loop's append-only event list (@rowboat/agent-runtime), one row
+    // per event in order; a thread's next turn reads the one before it, which
+    // is how the agent remembers a conversation. The agent's own working
+    // record, never part of the space's log, and gone with the space.
+    id: '071-space-agent',
+    statements: [
+      `alter table spaces add column agent_id text`,
+      `create table space_agent_turns (
+        org_id text not null,
+        space_id text not null,
+        turn_id text not null,
+        seq integer not null,
+        event jsonb not null,
+        primary key (org_id, turn_id, seq),
+        constraint space_agent_turns_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
+  {
+    // Tasks (2026-12-01, "pods, org charts and tasks" in rowboat): one row per
+    // task, the task itself in `data`. The columns beside it are what the
+    // reads filter on: a space's tasks by status and assignee, a member's own
+    // across spaces, and the tasks that name one as their parent, which may
+    // sit in another space. A task's card keeps the task as posted on its
+    // message row, as a calendar entry's card does.
+    id: '072-tasks',
+    statements: [
+      `create table if not exists tasks (
+        space_id text not null,
+        id text not null,
+        status text not null,
+        assignee text,
+        reviewer text,
+        parent_space text,
+        parent_id text,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint tasks_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists tasks_assignee on tasks (assignee) where assignee is not null and status not in ('done', 'cancelled')`,
+      `create index if not exists tasks_reviewer on tasks (reviewer) where reviewer is not null and status = 'in_review'`,
+      `create index if not exists tasks_parent on tasks (parent_space, parent_id) where parent_id is not null`,
+      `alter table messages add column if not exists task jsonb`,
+    ],
+  },
+  {
+    // Autonomous spaces (2026-12-02, "autonomous channels" in rowboat): a
+    // space its DRI, an agent, runs. Two columns on the space: whether it is
+    // autonomous, and its DRI, which is empty while the space has none (the
+    // DRI left). The charter is a file in the space, CHARTER.md, so nothing
+    // is stored for it. This replaced an org chart of pods and positions
+    // built the day before and never released.
+    id: '073-autonomous-spaces',
+    statements: [
+      `alter table spaces add column if not exists autonomous boolean not null default false`,
+      `alter table spaces add column if not exists dri text`,
+      `alter table spaces add constraint spaces_autonomous_shared_check check (not autonomous or kind = 'shared')`,
+    ],
+  },
+  {
+    // The org chart (2026-12-01, "pods, org charts and tasks" in rowboat),
+    // as one tree of positions with named teams (2026-12-02, Arjun: "a team
+    // is a named collection of positions … not every position is part of a
+    // named team"). Unreleased: it was pods for part of the day, and this
+    // entry replaced that one before any deployment ran it.
+    //
+    // A position is org-scoped and keyed by its own id; whom it reports to
+    // is a column, set null when that position is deleted (the chart moves
+    // its reports up first, so this is a backstop). Its holder is a column
+    // for the reads by member. A team is a name on one position, its head
+    // (unique, and gone with it), and points at its channel, which deletes
+    // it with the space: its positions then fall to the next team up. A
+    // position's channel is worked out from the teams, never stored, so the
+    // org's default space can change under it. A task records the position
+    // it follows, and a proposal's card keeps the proposal as posted on its
+    // message row, as a task's card does.
+    id: '074-org-chart',
+    statements: [
+      `create table if not exists positions (
+        id text primary key,
+        org_id text not null,
+        reports_to text,
+        holder text,
+        data jsonb not null,
+        constraint positions_reports_to_fk foreign key (reports_to) references positions(id) on delete set null
+      )`,
+      `create index if not exists positions_org on positions (org_id)`,
+      `create index if not exists positions_reports_to on positions (reports_to) where reports_to is not null`,
+      `create index if not exists positions_holder on positions (org_id, holder) where holder is not null`,
+      `create table if not exists teams (
+        id text primary key,
+        head_id text not null,
+        space_id text not null,
+        data jsonb not null,
+        constraint teams_head_fk foreign key (head_id) references positions(id) on delete cascade,
+        constraint teams_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create unique index if not exists teams_head on teams (head_id)`,
+      `create index if not exists teams_space on teams (space_id)`,
+      `create table if not exists chart_proposals (
+        space_id text not null,
+        id text not null,
+        data jsonb not null,
+        primary key (space_id, id),
+        constraint chart_proposals_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `alter table tasks add column if not exists position text`,
+      `create index if not exists tasks_position on tasks (space_id, position) where position is not null`,
+      `alter table messages add column if not exists chart_proposal jsonb`,
+    ],
+  },
+  {
+    // Follow and notify (2026-12-07, "follow and notify" in rowboat): a thread
+    // a member unfollowed is out of their world. `following` stays the bell;
+    // `unfollowed` rides the same row, so the follow and the bell change in one
+    // write and an unfollowed thread is never also belled (the core keeps it so).
+    id: '075-thread-unfollowed',
+    statements: [
+      `alter table thread_read_marks add column if not exists unfollowed boolean not null default false`,
+      `create index if not exists thread_read_marks_unfollowed on thread_read_marks (member_id, space_id) where unfollowed`,
+    ],
+  },
+  {
+    // Whether a connection's writes wait on a person's OK (spec §8 Space
+    // connections, 2026-12-07): true, as every connection behaved before.
+    id: '076-connection-ask-before-changes',
+    statements: [`alter table space_connections add column ask_before_changes boolean not null default true`],
+  },
+  {
+    // The space's browser asking someone to sign in (2026-12-07): the card's
+    // static facts ride the message row, as a chart proposal's do.
+    id: '077-message-browser-login',
+    statements: [`alter table messages add column if not exists browser_login jsonb`],
+  },
+  {
+    // The space agent's wake-ups (2026-12-05, "space agent schedule" in
+    // rowboat; rebuilt 2026-12-07 on the job rules of the old web app,
+    // apps/rowboat PR #199, Ramnique: "the underlying machinery should have
+    // the reliability of apps/rowboat"). Two tables, as there: the rule, one
+    // row per calendar entry that wakes its space's agent, with the next
+    // start it is owed, indexed so a tick reads only what is due; and the
+    // run, one row per start that came due, which is what is carried out,
+    // retried and shown. A run is unique per entry and start, so a start is
+    // never run twice however many workers see it.
+    id: '078-space-agent-wake-ups',
+    statements: [
+      `create table if not exists space_agent_wake_ups (
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        next_run_at text,
+        updated_at text not null,
+        primary key (space_id, entry_id),
+        constraint space_agent_wake_ups_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists space_agent_wake_ups_due on space_agent_wake_ups (org_id, next_run_at) where next_run_at is not null`,
+      `create table if not exists space_agent_wake_runs (
+        id text primary key,
+        org_id text not null,
+        space_id text not null,
+        entry_id text not null,
+        scheduled_for text not null,
+        status text not null check (status in ('pending','running','completed','failed','cancelled')),
+        attempts integer not null default 0,
+        not_before text not null,
+        worker_id text,
+        locked_at text,
+        turn_id text,
+        error text,
+        created_at text not null,
+        updated_at text not null,
+        unique (space_id, entry_id, scheduled_for),
+        constraint space_agent_wake_runs_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+      `create index if not exists space_agent_wake_runs_open on space_agent_wake_runs (org_id, not_before) where status in ('pending','running')`,
+    ],
+  },
+  {
+    id: '079-org-slack-imports',
     statements: [
       `create table if not exists slack_import_jobs (id text primary key, owner_id text not null, dedupe_key text not null, job jsonb not null, payload jsonb)`,
       `create table if not exists slack_import_sources (owner_id text not null, workspace text not null, channel_id text not null, space_id text not null references spaces(id) on delete cascade, primary key(owner_id, workspace, channel_id))`,
@@ -1749,14 +2037,14 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
-    id: '069-verified-profile-email',
+    id: '080-verified-profile-email',
     statements: [`create table verified_profile_emails (
       org_id text not null, member_id text not null, email text, issued_at bigint not null,
       primary key (org_id, member_id), foreign key (org_id, member_id) references members(org_id,id) on delete cascade
     )`],
   },
   {
-    id: '070-slack-email-links',
+    id: '081-slack-email-links',
     statements: [
       `create table slack_email_links (
         org_id text not null, space_id text not null references spaces(id) on delete cascade,
@@ -1768,7 +2056,7 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
-    id: '071-slack-suggestion-review',
+    id: '082-slack-suggestion-review',
     statements: [
       'alter table verified_profile_emails rename to profile_emails',
       'alter table profile_emails drop column issued_at',

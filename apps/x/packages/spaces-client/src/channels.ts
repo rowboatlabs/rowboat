@@ -20,6 +20,7 @@ export type HarborChannel =
   | 'spaces:getSlackProfile' | 'spaces:linkSlackProfile'
   | 'spaces:listSlackSuggestions' | 'spaces:reviewSlackSuggestion' | 'spaces:startSlackImport' | 'spaces:listSlackImports' | 'spaces:getSlackImport' | 'spaces:retrySlackImport'
   | 'spaces:previewSlackPeople' | 'spaces:previewSlackImport'
+  | 'spaces:getOrgLogo' | 'spaces:setOrgLogo' | 'spaces:clearOrgLogo'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
   | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
@@ -27,9 +28,15 @@ export type HarborChannel =
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
   | 'spaces:managedAgentKinds' | 'spaces:createManagedAgent' | 'spaces:deleteManagedAgent' | 'spaces:setHostingLlm'
-  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph'
+  | 'spaces:setSpaceGraph' | 'spaces:getSpaceGraph' | 'spaces:setSpaceAgent'
+  | 'spaces:listCalendar' | 'spaces:createCalendarEntry' | 'spaces:updateCalendarEntry' | 'spaces:deleteCalendarEntry'
+  | 'spaces:listTasks' | 'spaces:getTask' | 'spaces:createTask' | 'spaces:updateTask' | 'spaces:takeTask' | 'spaces:myTasks'
+  | 'spaces:getChart' | 'spaces:applyChart' | 'spaces:proposeChart' | 'spaces:dismissChartProposal' | 'spaces:setAutonomy'
+  | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
+  | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
+  | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
-  | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
+  | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:startHostingSignIn' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
   | 'spaces:listHostingSkills' | 'spaces:installHostingSkill' | 'spaces:removeHostingSkill'
   | 'spaces:listHostingTriggers' | 'spaces:createHostingTrigger' | 'spaces:updateHostingTrigger' | 'spaces:deleteHostingTrigger'
@@ -84,18 +91,34 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return { src: `data:${mime};base64,${btoa(binary)}` };
     },
-    'spaces:listSpaces': async args => getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false }),
+    'spaces:getOrgLogo': async (args) => {
+      const logoUrl = await getClient(args.orgId).getOrgLogo();
+      return logoUrl ? { logoUrl } : {};
+    },
+    'spaces:setOrgLogo': async (args) => ({ logoUrl: await getClient(args.orgId).setOrgLogo({ bytes: Uint8Array.from(atob(args.bytes), c => c.charCodeAt(0)), mime: args.mime }) }),
+    'spaces:clearOrgLogo': async (args) => {
+      await getClient(args.orgId).clearOrgLogo();
+      return {};
+    },
+    'spaces:listSpaces': async (args) => {
+      const { spaces, groupChat } = await getClient(args.orgId).listing({ includeDirect: args.includeDirect ?? false });
+      return { spaces, ...(groupChat !== undefined ? { groupChat } : {}) };
+    },
 
     'spaces:browseSpaces': async (args) => getClient(args.orgId).browseSpaces(),
 
     'spaces:joinSpace': async (args) => getClient(args.orgId).joinSpace(args.spaceId),
 
     'spaces:createSpace': async (args) => ({
-      space: await getClient(args.orgId).createSpace(args.name, args.visibility),
+      space: await getClient(args.orgId).createSpace(args.name, args.visibility, args.autonomous),
     }),
 
     'spaces:renameSpace': async (args) => ({
       space: await getClient(args.orgId).renameSpace(args.spaceId, args.name),
+    }),
+
+    'spaces:setSpaceAgent': async (args) => ({
+      space: await getClient(args.orgId).setSpaceAgent(args.spaceId, args.enabled, args.name),
     }),
 
     'spaces:setSpaceGraph': async (args) => ({
@@ -104,6 +127,46 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:getSpaceGraph': async (args) =>
       getClient(args.orgId).getSpaceGraph(args.spaceId, { ...(args.about !== undefined ? { about: args.about } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
+
+    // Space connections (spec §8 Space connections, 2026-11-28): one Harbor call each, so the desktop and the web app serve them alike.
+    'spaces:listConnectionApps': async (args) =>
+      getClient(args.orgId).listConnectionApps({ ...(args.search !== undefined ? { search: args.search } : {}), ...(args.limit !== undefined ? { limit: args.limit } : {}) }),
+    'spaces:listConnectionTriggers': async (args) => ({ triggers: await getClient(args.orgId).listConnectionTriggers(args.app) }),
+    'spaces:listSpaceConnections': async (args) => getClient(args.orgId).listSpaceConnections(args.spaceId),
+    'spaces:createSpaceConnection': async (args) =>
+      getClient(args.orgId).createSpaceConnection(args.spaceId, { app: args.app, ...(args.name !== undefined ? { name: args.name } : {}) }),
+    'spaces:authorizeSpaceConnection': async (args) => getClient(args.orgId).authorizeSpaceConnection(args.spaceId, args.connectionId),
+    'spaces:openConnectionBrowser': async (args) => getClient(args.orgId).openConnectionBrowser(args.spaceId, args.connectionId),
+    'spaces:updateSpaceConnection': async ({ orgId, spaceId, connectionId, name, triggers, filter, paused, agentAccess, askBeforeChanges }) => ({
+      connection: await getClient(orgId).updateSpaceConnection(spaceId, connectionId, {
+        ...(name !== undefined ? { name } : {}),
+        ...(triggers !== undefined ? { triggers } : {}),
+        ...(filter !== undefined ? { filter } : {}),
+        ...(paused !== undefined ? { paused } : {}),
+        ...(agentAccess !== undefined ? { agentAccess } : {}),
+        ...(askBeforeChanges !== undefined ? { askBeforeChanges } : {}),
+      }),
+    }),
+    'spaces:deleteSpaceConnection': async (args) => {
+      await getClient(args.orgId).deleteSpaceConnection(args.spaceId, args.connectionId);
+      return {};
+    },
+    'spaces:listConnectionEvents': async (args) => ({
+      events: await getClient(args.orgId).listConnectionEvents(args.spaceId, args.connectionId, {
+        ...(args.outcome !== undefined ? { outcome: args.outcome } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+    }),
+    // Tools (spec §8 Space connections, tools, 2026-12-01): what agents can run, and what they ran. Running one has no channel: it is an agent's act.
+    'spaces:listConnectionTools': async (args) => ({
+      tools: await getClient(args.orgId).listConnectionTools(args.spaceId, args.connectionId, {
+        ...(args.search !== undefined ? { search: args.search } : {}),
+        ...(args.limit !== undefined ? { limit: args.limit } : {}),
+      }),
+    }),
+    'spaces:listConnectionCalls': async (args) => ({
+      calls: await getClient(args.orgId).listConnectionCalls(args.spaceId, args.connectionId, args.limit !== undefined ? { limit: args.limit } : {}),
+    }),
 
     'spaces:archiveSpace': async (args) => ({
       space: await getClient(args.orgId).archiveSpace(args.spaceId),
@@ -190,6 +253,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:getHostingCommand': async (args) => ({ execution: await getClient(args.orgId).getHostingCommand(args.agentId, args.executionId) }),
     'spaces:cancelHostingCommand': async (args) => ({ execution: await getClient(args.orgId).cancelHostingCommand(args.agentId, args.executionId) }),
     'spaces:openHostingConsole': async (args) => ({ console: await getClient(args.orgId).openHostingConsole(args.agentId) }),
+    'spaces:startHostingSignIn': async (args) => ({ signIn: await getClient(args.orgId).startHostingSignIn(args.agentId) }),
     'spaces:checkHostingSignIn': async (args) => getClient(args.orgId).checkHostingSignIn(args.agentId),
     'spaces:revokeHostingSignIn': async (args) => ({ hosting: await getClient(args.orgId).revokeHostingSignIn(args.agentId) }),
     'spaces:getHostingLogs': async ({ orgId, agentId, ...opts }) => getClient(orgId).getHostingLogs(agentId, opts),
@@ -356,6 +420,8 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:postMessage': async (args) =>
       getClient(args.orgId).postMessage(args.spaceId, {
         ...(args.threadRoot ? { threadRoot: args.threadRoot } : {}),
+        ...(args.calendarEntryId ? { calendarEntryId: args.calendarEntryId } : {}),
+        ...(args.taskId ? { taskId: args.taskId } : {}),
         ...(args.anchorChangeSetId ? { anchorChangeSetId: args.anchorChangeSetId } : {}),
         body: args.body,
         ...(args.poll ? { poll: args.poll } : {}),
@@ -365,6 +431,40 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
         ...(args.session ? { session: args.session } : {}),
         actingMode: 'direct',
       }),
+
+    'spaces:listCalendar': async (args) => getClient(args.orgId).listCalendarEntries(args.spaceId, args.from, args.to),
+
+    'spaces:createCalendarEntry': async ({ orgId, spaceId, ...entry }) => getClient(orgId).createCalendarEntry(spaceId, entry),
+
+    'spaces:updateCalendarEntry': async ({ orgId, spaceId, entryId, ...patch }) => getClient(orgId).updateCalendarEntry(spaceId, entryId, patch),
+
+    'spaces:deleteCalendarEntry': async (args) => getClient(args.orgId).deleteCalendarEntry(args.spaceId, args.entryId),
+
+    'spaces:listTasks': async (args) =>
+      getClient(args.orgId).listTasks(args.spaceId, {
+        ...(args.status ? { status: args.status } : {}),
+        ...(args.assignee ? { assignee: args.assignee } : {}),
+      }),
+
+    'spaces:getTask': async (args) => getClient(args.orgId).getTask(args.spaceId, args.taskId),
+
+    'spaces:createTask': async ({ orgId, spaceId, ...task }) => getClient(orgId).createTask(spaceId, task),
+
+    'spaces:updateTask': async ({ orgId, spaceId, taskId, ...patch }) => getClient(orgId).updateTask(spaceId, taskId, patch),
+
+    'spaces:takeTask': async (args) => getClient(args.orgId).takeTask(args.spaceId, args.taskId),
+
+    'spaces:myTasks': async (args) => getClient(args.orgId).myTasks(),
+
+    'spaces:getChart': async (args) => getClient(args.orgId).getChart(),
+
+    'spaces:applyChart': async (args) => getClient(args.orgId).applyChart(args.ops, args.proposal),
+
+    'spaces:proposeChart': async ({ orgId, spaceId, ...proposal }) => getClient(orgId).proposeChart(spaceId, proposal),
+
+    'spaces:dismissChartProposal': async (args) => ({ proposal: await getClient(args.orgId).dismissChartProposal(args.spaceId, args.proposalId) }),
+
+    'spaces:setAutonomy': async (args) => ({ space: await getClient(args.orgId).setAutonomy(args.spaceId, args.dri, args.charter) }),
 
     'spaces:reactToMessage': async (args) => ({
       message: await getClient(args.orgId).reactToMessage(args.spaceId, args.messageId, {
@@ -449,7 +549,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
         offset: args.offset,
       }),
 
-    'spaces:followThread': async (args) => getClient(args.orgId).followThread(args.spaceId, args.rootMessageId, args.following),
+    'spaces:followThread': async (args) => getClient(args.orgId).followThread(args.spaceId, args.rootMessageId, args.state ? { state: args.state } : args.following === true),
 
     'spaces:getUnread': async (args) => getClient(args.orgId).unread(),
     'spaces:getActivity': async ({ orgId, ...query }) => getClient(orgId).activity(query),

@@ -1,6 +1,5 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
 import App from './App.tsx'
 import { PostHogProvider } from 'posthog-js/react'
 import type { CaptureResult } from 'posthog-js'
@@ -9,6 +8,7 @@ import { configureAnalyticsContext } from './lib/analytics'
 import { MeetingDetectedPopup } from '@/components/meeting-detected-popup'
 import { QuickAskBar } from '@/components/quick-ask-bar'
 import { ScreenPointerOverlay } from '@/components/screen-pointer-overlay'
+import { HuddleWindow } from '@/components/spaces/huddle-window'
 
 // React's development build records a performance.measure entry (with a
 // serialized `detail`) for every component render — its DevTools
@@ -97,6 +97,16 @@ if (window.location.hash === '#meeting-detected') {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <QuickAskBar />
+    </StrictMode>,
+  )
+} else if (window.location.hash === '#huddle') {
+  // The huddle window (2026-11-25): a voice huddle with your agent; same
+  // pattern, themed like the app.
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ThemeProvider defaultTheme="system">
+        <HuddleWindow />
+      </ThemeProvider>
     </StrictMode>,
   )
 } else if (window.location.hash === '#screen-pointer') {

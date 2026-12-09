@@ -19,7 +19,7 @@ function inline(text: string, depth = 0): ReactNode {
     for (const m of text.matchAll(pattern)) {
         nodes.push(decode(text.slice(end, m.index)))
         const key = m.index!
-        if (m[1] !== undefined) nodes.push(<code key={key} className="rounded bg-muted px-1 font-mono text-[0.9em]">{decode(m[1])}</code>)
+        if (m[1] !== undefined) nodes.push(<code key={key} className="rounded-xs bg-muted px-1 font-mono text-[0.9em]">{decode(m[1])}</code>)
         else if (m[2] !== undefined) nodes.push(link(m[2], m[3] || m[2], key))
         else if (m[4] !== undefined) nodes.push(<span key={key} className="text-muted-foreground">@{decode(m[5] || m[4])}</span>)
         else if (m[6] !== undefined) nodes.push(<span key={key} className="text-muted-foreground">#{decode(m[7] || m[6])}</span>)
@@ -35,7 +35,7 @@ function inline(text: string, depth = 0): ReactNode {
 export function SlackMessageBody({ body }: { body: string }) {
     const parts = body.split(/(```[\s\S]*?```)/g)
     return <div className="whitespace-pre-wrap break-words">{parts.map((part, i) => part.startsWith('```') && part.endsWith('```')
-        ? <pre key={i} className="my-2 max-w-full overflow-x-auto rounded bg-muted p-3 text-sm"><code>{decode(part.slice(3, -3))}</code></pre>
+        ? <pre key={i} className="my-2 max-w-full overflow-x-auto rounded-md bg-muted p-3 text-sm"><code>{decode(part.slice(3, -3))}</code></pre>
         : <span key={i}>{part.split('\n').map((line, j, lines) => line.startsWith('&gt; ') || line.startsWith('> ')
             ? <span key={j} className="block border-l-2 border-border pl-3 text-muted-foreground">{inline(line.replace(/^(?:&gt;|>) /, ''))}</span>
             : <span key={j}>{inline(line)}{j < lines.length - 1 ? '\n' : ''}</span>)}</span>)}</div>

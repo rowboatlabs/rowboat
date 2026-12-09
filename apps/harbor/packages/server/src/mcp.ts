@@ -2,12 +2,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
 import { publicOriginOf } from './origin.js';
 import type { ActorCtx, HarborService } from './service.js';
+import type { CompleteSetupInput } from './core/super-agents.js';
 
 // The agent face (CONTRACT.md decision 5): the protocol tools served over
 // MCP streamable HTTP at /mcp. Every call is attributed as the token's member;
@@ -26,7 +27,7 @@ interface Deps {
   auth: OrgAuth;
 }
 
-interface McpActor {
+export interface McpActor {
   memberId: string;
   actingMode: ActingMode;
   agentName?: string;
@@ -91,31 +92,46 @@ function buildMcpServer(service: HarborService, actor: McpActor, origin: string)
     })),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const def = mcpTools.find((t) => t.name === request.params.name);
-    if (!def) return errorResult(`unknown tool: ${request.params.name}`);
-    const parsed = def.input.safeParse(request.params.arguments ?? {});
-    if (!parsed.success) {
-      return errorResult(
-        `invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
-      );
-    }
-    try {
-      const result = await dispatch(service, actor, request.params.name, parsed.data);
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, request.params.name, parsed.data, result)],
-        structuredContent: result as Record<string, unknown>,
-      };
-    } catch (err) {
-      if (err instanceof HarborError) {
-        return errorResult(JSON.stringify({ code: err.code, message: err.message, retryable: err.retryable }));
-      }
-      console.error('[harbor] mcp tool error:', err);
-      return errorResult(JSON.stringify({ code: 'internal', message: 'unexpected error', retryable: true }));
-    }
-  });
+  server.setRequestHandler(CallToolRequestSchema, (request) => runMcpTool(service, actor, origin, request.params.name, request.params.arguments));
 
   return server;
+}
+
+/**
+ * One tool call as the agent face answers it: validated against the tool's
+ * schema, dispatched as the actor, errors as results. Exported for the space
+ * agent (connectors/space-agent/, 2026-12-02), which Harbor runs in-process
+ * and which calls its tools through this exact path, so it can do nothing a
+ * member on /mcp cannot (no privileged path).
+ */
+export async function runMcpTool(
+  service: HarborService,
+  actor: McpActor,
+  origin: string,
+  name: string,
+  rawArgs: unknown,
+): Promise<{ content: Array<{ type: 'text'; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }> {
+  const def = mcpTools.find((t) => t.name === name);
+  if (!def) return errorResult(`unknown tool: ${name}`);
+  const parsed = def.input.safeParse(rawArgs ?? {});
+  if (!parsed.success) {
+    return errorResult(
+      `invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+    );
+  }
+  try {
+    const result = await dispatch(service, actor, name, parsed.data);
+    return {
+      content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }, ...binaryNote(origin, name, parsed.data, result)],
+      structuredContent: result as Record<string, unknown>,
+    };
+  } catch (err) {
+    if (err instanceof HarborError) {
+      return errorResult(JSON.stringify({ code: err.code, message: err.message, retryable: err.retryable }));
+    }
+    console.error('[harbor] mcp tool error:', err);
+    return errorResult(JSON.stringify({ code: 'internal', message: 'unexpected error', retryable: true }));
+  }
 }
 
 function errorResult(text: string) {
@@ -136,6 +152,30 @@ function binaryNote(origin: string, tool: string, args: unknown, result: unknown
     text: `This file is binary, so read_asset carries no bytes. Download them with the bearer you call this ` +
       `server with: GET ${origin}/v1/spaces/${spaceId}/blobs/${blob.hash}`,
   }];
+}
+
+/** A task write as a tool answers it: the task, and the id of the message Harbor posted about it, if any. */
+function taskWritten(written: { task: Task; message?: Message; invocations: Invocation[] }) {
+  return {
+    task: written.task,
+    ...(written.message ? { messageId: written.message.id } : {}),
+    // A refused hand-off comes back to the agent whose task named it (spec §8).
+    ...(written.invocations.length > 0
+      ? { invocations: written.invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) }
+      : {}),
+  };
+}
+
+/** A calendar write as a tool answers it: the entry, and the id of the message Harbor posted about it, if any. */
+function calendarWritten(written: { entry: CalendarEntry; message?: Message; invocations: Invocation[] }) {
+  return {
+    entry: written.entry,
+    ...(written.message ? { messageId: written.message.id } : {}),
+    // A refused hand-off comes back to the agent whose entry tagged it (spec §8).
+    ...(written.invocations.length > 0
+      ? { invocations: written.invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) }
+      : {}),
+  };
 }
 
 async function dispatch(
@@ -199,12 +239,16 @@ async function dispatch(
     case 'join_space':
       return service.joinSpace(ctx, (args as { spaceId: string }).spaceId);
     case 'create_space': {
-      const a = args as { name: string; visibility?: 'private' | 'open' };
-      return { space: await service.createSpace(ctx, a.name, a.visibility) };
+      const a = args as { name: string; visibility?: 'private' | 'open'; autonomous?: { dri?: string; charter?: string } };
+      return { space: await service.createSpace(ctx, a.name, a.visibility, a.autonomous ? { autonomous: a.autonomous, acting: attribution } : {}) };
     }
     case 'rename_space': {
       const a = args as { spaceId: string; name: string };
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
+    }
+    case 'set_space_agent': {
+      const a = args as { spaceId: string; enabled: boolean; name?: string };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
@@ -214,6 +258,45 @@ async function dispatch(
       const a = args as { spaceId: string; about?: string; limit?: number };
       // An agent reads this into its context: thirty threads unless it asks for more.
       return service.getSpaceGraph(ctx, a.spaceId, { ...(a.about !== undefined ? { about: a.about } : {}), limit: a.limit ?? 30 });
+    }
+    case 'list_connections':
+      return service.listSpaceConnections(ctx, (args as { spaceId: string }).spaceId);
+    case 'list_connection_apps':
+      return service.listConnectionApps(ctx, args as { search?: string; limit?: number });
+    case 'list_connection_tools': {
+      const { spaceId, connectionId, ...opts } = args as { spaceId: string; connectionId: string; search?: string; limit?: number };
+      return { tools: await service.listConnectionTools(ctx, spaceId, connectionId, opts) };
+    }
+    case 'call_connection_tool': {
+      const { spaceId, connectionId, ...input } = args as { spaceId: string; connectionId: string; tool?: string; arguments?: Record<string, unknown>; threadRootId?: string; reason?: string; approvalId?: string };
+      return service.callConnectionTool(ctx, spaceId, connectionId, input);
+    }
+    case 'list_connection_calls': {
+      const a = args as { spaceId: string; connectionId: string; limit?: number };
+      return { calls: await service.listConnectionCalls(ctx, a.spaceId, a.connectionId, { limit: a.limit ?? 30 }) };
+    }
+    case 'list_connection_triggers':
+      return { triggers: await service.listConnectionTriggers(ctx, (args as { app: string }).app) };
+    case 'create_connection': {
+      const a = args as { spaceId: string; app: string; name?: string };
+      return service.createSpaceConnection(ctx, a.spaceId, { app: a.app, ...(a.name !== undefined ? { name: a.name } : {}), ...attribution });
+    }
+    case 'authorize_connection': {
+      const a = args as { spaceId: string; connectionId: string };
+      return service.authorizeSpaceConnection(ctx, a.spaceId, a.connectionId, attribution);
+    }
+    case 'update_connection': {
+      const { spaceId, connectionId, ...change } = args as { spaceId: string; connectionId: string; name?: string; triggers?: Array<{ slug: string; config: Record<string, unknown> }>; filter?: boolean; paused?: boolean; agentAccess?: 'off' | 'read' | 'write'; askBeforeChanges?: boolean };
+      return { connection: await service.updateSpaceConnection(ctx, spaceId, connectionId, { ...change, ...attribution }) };
+    }
+    case 'delete_connection': {
+      const a = args as { spaceId: string; connectionId: string };
+      await service.deleteSpaceConnection(ctx, a.spaceId, a.connectionId);
+      return {};
+    }
+    case 'list_connection_events': {
+      const a = args as { spaceId: string; connectionId: string; outcome?: 'pending' | 'posted' | 'skipped' | 'failed'; limit?: number };
+      return { events: await service.listConnectionEvents(ctx, a.spaceId, a.connectionId, { ...(a.outcome ? { outcome: a.outcome } : {}), limit: a.limit ?? 30 }) };
     }
     case 'archive_space':
       return { space: await service.archiveSpace(ctx, (args as { spaceId: string }).spaceId, attribution) };
@@ -394,6 +477,8 @@ async function dispatch(
       const a = args as {
         spaceId: string;
         threadRoot?: string;
+        calendarEntryId?: string;
+        taskId?: string;
         body: string;
         summary?: string;
         poll?: z.infer<typeof NewPoll>;
@@ -402,6 +487,8 @@ async function dispatch(
       };
       const { message, invocations } = await service.postMessage(ctx, a.spaceId, {
         ...(a.threadRoot ? { threadRoot: a.threadRoot } : {}),
+        ...(a.calendarEntryId ? { calendarEntryId: a.calendarEntryId } : {}),
+        ...(a.taskId ? { taskId: a.taskId } : {}),
         body: a.body,
         ...(a.summary ? { summary: a.summary } : {}),
         ...(a.poll !== undefined ? { poll: a.poll } : {}),
@@ -462,6 +549,73 @@ async function dispatch(
     case 'end_poll': {
       const a = args as { spaceId: string; messageId: string };
       return { message: await service.endPoll(ctx, a.spaceId, a.messageId, attribution) };
+    }
+    // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ----------
+    case 'list_calendar_entries': {
+      const a = args as { spaceId: string; from?: string; to?: string };
+      // With no range, the next thirty days: what an agent asking "what is planned" means.
+      const from = a.from ?? service.now();
+      const to = a.to ?? new Date(Date.parse(from) + 30 * 86_400_000).toISOString();
+      return service.listCalendarEntries(ctx, a.spaceId, { from, to });
+    }
+    case 'create_calendar_entry': {
+      const { spaceId, ...entry } = args as Omit<NewCalendarEntry, 'actingMode' | 'agentName'> & { spaceId: string };
+      return calendarWritten(await service.createCalendarEntry(ctx, spaceId, { ...entry, ...attribution }));
+    }
+    case 'update_calendar_entry': {
+      const { spaceId, entryId, ...patch } = args as Omit<CalendarEntryPatch, 'actingMode' | 'agentName'> & { spaceId: string; entryId: string };
+      return calendarWritten(await service.updateCalendarEntry(ctx, spaceId, entryId, { ...patch, ...attribution }));
+    }
+    case 'delete_calendar_entry': {
+      const a = args as { spaceId: string; entryId: string };
+      return calendarWritten(await service.deleteCalendarEntry(ctx, a.spaceId, a.entryId, attribution));
+    }
+    // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) --------------
+    case 'list_tasks': {
+      const a = args as { spaceId: string; status?: TaskStatus[]; assignee?: string };
+      return service.listTasks(ctx, a.spaceId, { ...(a.status ? { status: a.status } : {}), ...(a.assignee ? { assignee: a.assignee } : {}) });
+    }
+    case 'list_my_tasks':
+      return service.myTasks(ctx);
+    case 'read_task': {
+      const a = args as { spaceId: string; taskId: string };
+      return service.getTask(ctx, a.spaceId, a.taskId);
+    }
+    case 'create_task': {
+      const { spaceId, ...task } = args as Omit<NewTask, 'actingMode' | 'agentName'> & { spaceId: string };
+      return taskWritten(await service.createTask(ctx, spaceId, { ...task, ...attribution }));
+    }
+    case 'update_task': {
+      const { spaceId, taskId, ...patch } = args as Omit<TaskPatch, 'actingMode' | 'agentName'> & { spaceId: string; taskId: string };
+      return taskWritten(await service.updateTask(ctx, spaceId, taskId, { ...patch, ...attribution }));
+    }
+    case 'take_task': {
+      const a = args as { spaceId: string; taskId: string };
+      const taken = await service.takeTask(ctx, a.spaceId, a.taskId, attribution);
+      return { ...taskWritten(taken), taken: taken.taken };
+    }
+    // --- autonomous spaces (2026-12-02, "autonomous channels") --------------------
+    case 'set_autonomy': {
+      const a = args as { spaceId: string; dri: string | null; charter?: string };
+      return { space: await service.setAutonomy(ctx, a.spaceId, { dri: a.dri, ...(a.charter ? { charter: a.charter } : {}), ...attribution }) };
+    }
+    case 'read_chart':
+      return service.getChart(ctx);
+    case 'propose_chart': {
+      const a = args as { spaceId: string; ops?: ChartOp[]; template?: ChartTemplateId; leads?: string; note?: string; threadRoot?: string };
+      const { proposal, message, invocations } = await service.proposeChart(ctx, a.spaceId, {
+        ...(a.ops ? { ops: a.ops } : {}),
+        ...(a.template ? { template: a.template } : {}),
+        ...(a.leads ? { leads: a.leads } : {}),
+        ...(a.note ? { note: a.note } : {}),
+        ...(a.threadRoot ? { threadRoot: a.threadRoot } : {}),
+        ...attribution,
+      });
+      return {
+        proposal,
+        messageId: message.id,
+        ...(invocations.length > 0 ? { invocations: invocations.map((i) => ({ agentId: i.agentId, state: i.state, ...(i.refusal ? { refusal: i.refusal } : {}) })) } : {}),
+      };
     }
     case 'restore_asset': {
       const a = args as { spaceId: string; assetId: string; reason: string };
@@ -555,6 +709,8 @@ async function dispatch(
     // --- super agents (spec §4 Agent members, 2026-11-02) ----------------------
     case 'create_agent':
       return service.superAgentCreate(ctx, args as { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string });
+    case 'complete_agent_setup':
+      return service.superAgentCompleteSetup(ctx, args as CompleteSetupInput);
     case 'delete_agent':
       return service.superAgentDelete(ctx, args as { spaceId: string; threadRootId: string; agentId: string; reason: string });
     case 'search_space': {

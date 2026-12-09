@@ -33,6 +33,10 @@ describe('space content tabs', () => {
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'discussions' })
         fireEvent.click(tab('Files'))
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'files' })
+        fireEvent.click(tab('Calendar'))
+        expect(onSelect).toHaveBeenLastCalledWith({ kind: 'calendar' })
+        fireEvent.click(tab('Tasks'))
+        expect(onSelect).toHaveBeenLastCalledWith({ kind: 'tasks' })
         fireEvent.click(tab('Messages'))
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'general' })
     })
@@ -51,11 +55,53 @@ describe('space content tabs', () => {
 
     it.each([
         [{ kind: 'general' }, 'Messages'],
-        [{ kind: 'thread', rootMessageId: 'root-old' }, 'Threads'],
+        // A thread opened from the stream or the rail is Messages' (2026-12-07); Threads is the list.
+        [{ kind: 'thread', rootMessageId: 'root-old' }, 'Messages'],
+        [{ kind: 'thread', rootMessageId: 'root-old', focus: true }, 'Messages'],
+        [{ kind: 'discussions', rootMessageId: 'root-old' }, 'Threads'],
         [{ kind: 'whiteboard', assetId: 'board' }, 'Files'],
+        [{ kind: 'calendar', entryId: 'entry' }, 'Calendar'],
+        [{ kind: 'tasks', taskId: 'task' }, 'Tasks'],
     ] as [RailSelection, string][])('marks the view %o belongs to as current', (selection, label) => {
         mount({ selection })
         expect(tab(label)).toHaveAttribute('aria-current', 'page')
         expect(screen.getAllByRole('button').filter((button) => button.getAttribute('aria-current') === 'page')).toHaveLength(1)
+    })
+
+    it('shows every tab when there is no layout to measure', () => {
+        mount()
+        expect(screen.queryByRole('button', { name: /more views/i })).not.toBeInTheDocument()
+        expect(tab('Tasks')).toBeInTheDocument()
+    })
+
+    describe('folding into More (2026-12-07)', () => {
+        // Each tab 80px wide, the More chip 90px: the slot's width decides how many fit.
+        function layout(slotWidth: number) {
+            const width = (el: HTMLElement) => el.classList.contains('spaces-tabs-slot') ? slotWidth
+                : el.dataset.measure === 'tab' ? 80 : el.dataset.measure === 'more' ? 90 : 0
+            vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return width(this) })
+            vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return width(this) })
+            vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+            vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+        }
+        afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+        it('folds Tasks and Calendar from the right, keeping Messages and Threads', () => {
+            layout(350)
+            mount()
+            expect(tab('Messages')).toBeInTheDocument()
+            expect(tab('Threads')).toBeInTheDocument()
+            expect(tab('Files')).toBeInTheDocument()
+            expect(screen.queryByRole('button', { name: /^Calendar/ })).not.toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'More views' })).toBeInTheDocument()
+        })
+
+        it('names the More chip after a folded view that is open, and marks it current', () => {
+            layout(350)
+            mount({ selection: { kind: 'tasks' } })
+            const more = screen.getByRole('button', { name: 'Tasks, more views' })
+            expect(more).toHaveAttribute('aria-current', 'page')
+            expect(more).toHaveTextContent('Tasks')
+        })
     })
 })

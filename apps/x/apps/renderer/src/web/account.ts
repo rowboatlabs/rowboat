@@ -11,7 +11,7 @@ import {
     type SpacesTokens,
 } from '@x/spaces-client'
 import { tokenEmail } from '@/lib/spaces-account'
-import { APEX_URL, DEV_HARBOR } from './config'
+import { ACCOUNT_URL, APEX_URL, DEV_HARBOR } from './config'
 
 // The browser's Rowboat session (2026-10-09, the Spaces web app): the phone's
 // journey, as a full-page redirect. The apex names the authorization server;
@@ -101,22 +101,40 @@ async function clientIdFor(issuer: string): Promise<string> {
     return clientId
 }
 
-/** Leave for the authorization server; the callback lands back on `returnTo`. Never resolves. */
-export async function beginSignIn(returnTo: string): Promise<never> {
+/** The providers the Rowboat account offers, as its account app names them. */
+export type SignInProvider = 'google' | 'azure' | 'apple'
+
+/**
+ * Leave for the authorization server; the callback lands back on `returnTo`. Never resolves.
+ *
+ * With a `provider` (2026-12-01, the one-step login) the browser goes through
+ * the account app's `/auth/start`, which takes it straight to that provider's
+ * account chooser, so the account's own login page is skipped. Without one,
+ * the account's login page offers every provider.
+ */
+export async function beginSignIn(returnTo: string, provider?: SignInProvider): Promise<never> {
     const issuer = await discoverIssuer(APEX_URL)
     if (!issuer) throw new Error('This Spaces server names no sign-in provider.')
     const meta = await authServerMetadata(issuer)
     const clientId = await clientIdFor(meta.issuer)
     const pending: PendingSignIn = { issuer: meta.issuer, clientId, verifier: randomToken(32), state: randomToken(16), returnTo }
     sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending))
-    window.location.assign(authorizeUrl(meta, {
+    const authorize = authorizeUrl(meta, {
         clientId,
         redirectUri: redirectUri(),
         scope: SCOPES,
         state: pending.state,
         challenge: await pkceChallenge(pending.verifier),
-    }))
+    })
+    window.location.assign(provider ? providerStartUrl(provider, authorize) : authorize)
     return new Promise<never>(() => {})
+}
+
+export function providerStartUrl(provider: SignInProvider, authorize: string): string {
+    const url = new URL('/auth/start', ACCOUNT_URL)
+    url.searchParams.set('provider', provider)
+    url.searchParams.set('authorize', authorize)
+    return url.toString()
 }
 
 /** On the callback path: finish the exchange and say where to land. */

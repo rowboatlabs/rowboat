@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, Loader2, MessageSquare, Plus } from 'lucide-react'
-import { ConnectIcon, RowboatRunsIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
+import { ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Hash, KeyRound, MessageSquare, Plus, Server, UserRound, Zap } from 'lucide-react'
+import { ConnectIcon, ThisComputerIcon } from '@/components/spaces/path-icons'
+import { ChoiceRow, ChoiceTag, GettingReady, RowboatMark } from '@/components/spaces/agent-onboarding'
+import { readiness, type Funding, type PendingKey } from '@/lib/agent-onboarding'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Input, NativeSelect } from '@/components/kit/input'
+import { Textarea } from '@/components/kit/textarea'
 import { AgentPage } from '@/components/spaces/agent-page'
 import { InstancePicker, type InstanceChoice } from '@/components/spaces/agent-instance-picker'
 import { MaritimeAgentPicker } from '@/components/spaces/agent-maritime-picker'
@@ -17,9 +21,10 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { applyProfileUpdate, refreshMembers, refreshOrgRoster, useOrgRoster } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { AGENT_SETUPS, KINDS, MANAGED_KINDS, PLATFORMS, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentSetup, type Logo } from '@/lib/agent-kinds'
+import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Agents (Harbor spec §4 Agent members, 2026-09-29): add an agent you own,
 // connect whatever runs it, rotate and revoke keys. A key's secret is shown
@@ -55,10 +60,29 @@ import { cn } from '@/lib/utils'
 // how it approves instead of a key, and there is nothing to connect, so it
 // goes straight to its page. Desktop only.
 
+//
+// The simple flow (2026-12-05, Arjun): New agent opens on two doors, Create a
+// new agent and Bring an existing agent. Create asks what it is for, then what
+// it runs on, then a name; general work is Hermes without saying so, coding
+// asks Codex or Claude Code. Its last screen follows the agent to ready and
+// does what is left (the key, or the ChatGPT sign-in). The chooser and forms
+// above are unchanged behind Advanced setup. Pieces in agent-onboarding.tsx.
+//
+// Agent first (2026-12-07, Arjun): New agent lists the agents (Hermes, Claude
+// Code, Codex, …) and under each the places it runs (lib/agent-kinds.ts
+// agentChoices). A place leads to that pair's form with nothing left to pick:
+// Rowboat cloud to the simple flow's last two steps, any other to Add with its
+// setup and kind fixed. It replaces both doors, the "where does it run"
+// screens and Advanced setup; environment variables stay on the agent's page.
+
+type SimpleStep = 'funding' | 'name'
 type Screen =
     | { name: 'list' }
-    | { name: 'choose' }
-    | { name: 'add'; bot: boolean; local?: boolean }
+    | { name: 'start' }
+    | { name: 'simple'; step: SimpleStep }
+    | { name: 'ready'; agentId: string; funding: Funding; spaceNames: string[] }
+    // `picked`: reached from the agent list, so its setup and kind are fixed.
+    | { name: 'add'; bot: boolean; local?: boolean; picked?: boolean }
     | { name: 'create' }
     | { name: 'connect'; agentId: string; agentName: string; secret: string; setupId: string; kind: string; instance?: string }
     | { name: 'agent'; agentId: string }
@@ -76,19 +100,18 @@ function Header({ title, description, icon, onBack, large = false }: { title: st
                 the line sat under the back arrow, not under the name. */}
             <div className="flex min-w-0 items-center gap-2.5 pr-8">
                 {onBack && (
-                    <button
-                        type="button"
-                        aria-label="Back"
+                    <IconButton
+                        label="Back"
                         onClick={onBack}
-                        className="-ml-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        className="-ml-1.5"
                     >
-                        <ArrowLeft className="size-4" />
-                    </button>
+                        <ArrowLeft />
+                    </IconButton>
                 )}
                 {icon}
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <DialogTitle className={cn('truncate', large ? 'text-lg font-semibold tracking-[-0.01em]' : 'text-sm font-semibold')}>{title}</DialogTitle>
-                    <DialogDescription className={cn('truncate', large ? 'text-[13px]' : 'text-xs')}>{description}</DialogDescription>
+                    <DialogTitle className={cn('truncate', large ? 'text-xl font-semibold tracking-[-0.01em]' : 'text-base font-semibold')}>{title}</DialogTitle>
+                    <DialogDescription className={cn('truncate', large ? 'text-sm' : 'text-sm')}>{description}</DialogDescription>
                 </div>
             </div>
         </DialogHeader>
@@ -103,66 +126,63 @@ function Footer({ children }: { children: ReactNode }) {
     return <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">{children}</div>
 }
 
-/**
- * One way to get an agent, on the chooser (2026-10-28): its icon, what it is
- * in a line, and the marks of what it runs.
- */
-function PathRow({ icon, title, note, logos, more, onClick }: {
-    icon: ReactNode
-    title: string
-    note: string
-    logos: ReadonlyArray<Logo | undefined>
-    /** How many more it offers than the marks shown. */
-    more?: number
-    onClick: () => void
-}) {
+/** Where an agent runs, as a chip's mark: Rowboat's own, this computer, your own server, by hand, or the platform's logo. */
+function PlaceMark({ id }: { id: string }) {
+    if (id === ROWBOAT_RUNS_IT) return <RowboatMark className="size-4 rounded-xs" />
+    if (id === 'local') return <ThisComputerIcon className="size-4" />
+    if (id === 'hermes') return <Server className="size-3.5" />
+    if (id === 'custom') return <ConnectIcon className="size-4" />
+    return <AgentLogo logo={agentSetup(id).logo} className="size-4 rounded-xs" />
+}
+
+/** One agent on the New agent list (2026-12-07): its mark, what it is, and a chip for each place it runs. */
+function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (place: string) => void }) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="group flex w-full items-center gap-4 rounded-lg border border-black/[0.07] bg-[#f7f7f7] px-4 py-3.5 text-left transition-colors hover:border-black/[0.14] hover:bg-[#f1f1f1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [.dark_&]:border-white/[0.08] [.dark_&]:bg-white/[0.03] [.dark_&]:hover:bg-white/[0.06]"
-        >
-            <span className="shrink-0 text-foreground/80">{icon}</span>
-            <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-foreground">{title}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{note}</span>
-            </span>
-            {/* Overlapping marks, each whole on its own tile; the ring is the row's own grey, so they read as cut-outs. */}
-            <span className="hidden shrink-0 items-center pl-1.5 sm:flex" aria-hidden>
-                {logos.map((logo, i) => (
-                    <span
-                        key={i}
-                        className="-ml-1.5 flex size-6 items-center justify-center rounded-md bg-white p-[3px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)] ring-2 ring-[#f7f7f7] transition-colors group-hover:ring-[#f1f1f1] [.dark_&]:bg-neutral-800 [.dark_&]:ring-background [.dark_&]:group-hover:ring-background"
-                    >
-                        <AgentLogo logo={logo} className="size-full rounded-[3px] object-contain" />
-                    </span>
-                ))}
-                {more ? <span className="ml-1.5 text-[11px] tabular-nums text-muted-foreground">+{more}</span> : null}
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
-        </button>
+        <Card asChild variant="soft" size="sm" className="flex items-start gap-3">
+            <li>
+                <AgentLogo logo={choice.kind === 'custom' ? undefined : kindInfo(choice.kind).logo} className="size-7" />
+                <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-foreground">
+                        {choice.label}
+                        {choice.tag && <ChoiceTag>{choice.tag}</ChoiceTag>}
+                        <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
+                    </div>
+                    <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
+                        {choice.places.map((place) => (
+                            <Button
+                                key={place.id}
+                                variant="outline"
+                                size="xs"
+                                aria-label={`${choice.label} on ${place.label}`}
+                                onClick={() => onPick(place.id)}
+                            >
+                                <span className="flex size-4 items-center justify-center text-foreground/80"><PlaceMark id={place.id} /></span>
+                                {place.label}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            </li>
+        </Card>
     )
 }
 
 function SetupTile({ setup, selected, onSelect }: { setup: AgentSetup; selected: boolean; onSelect: () => void }) {
     return (
-        <button
-            type="button"
+        <RowButton
             role="radio"
             aria-checked={selected}
             aria-label={setup.label}
+            selected={selected}
             onClick={onSelect}
-            className={cn(
-                'flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50',
-            )}
+            className="flex min-w-0 items-start gap-3 p-3"
         >
             <AgentLogo logo={setup.logo} className="size-9" />
             <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-foreground">{setup.label}</span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{setup.description}</span>
+                <span className="block text-sm font-medium text-foreground">{setup.label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{setup.description}</span>
             </span>
-        </button>
+        </RowButton>
     )
 }
 
@@ -170,23 +190,20 @@ function SetupTile({ setup, selected, onSelect }: { setup: AgentSetup; selected:
 function KindTile({ kind, description, selected, onSelect }: { kind: string; description: string; selected: boolean; onSelect: () => void }) {
     const info = kindInfo(kind)
     return (
-        <button
-            type="button"
+        <RowButton
             role="radio"
             aria-checked={selected}
             aria-label={info.label}
+            selected={selected}
             onClick={onSelect}
-            className={cn(
-                'flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                selected ? 'border-foreground/50 bg-accent ring-1 ring-foreground/20' : 'border-border hover:bg-accent/50',
-            )}
+            className="flex min-w-0 items-start gap-3 p-3"
         >
             <AgentLogo logo={info.logo} className="size-9" />
             <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-foreground">{info.label}</span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{description}</span>
+                <span className="block text-sm font-medium text-foreground">{info.label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{description}</span>
             </span>
-        </button>
+        </RowButton>
     )
 }
 
@@ -230,14 +247,13 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-foreground">Add it to</span>
-                {list.length > 1 && <button
-                    type="button"
+                <span className="text-sm font-medium text-foreground">Add it to</span>
+                {list.length > 1 && <TextButton
+                    variant="muted"
                     onClick={() => onChange(allIn ? new Set(list.map((space) => space.id)) : new Set())}
-                    className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
                     {allIn ? 'None' : 'All spaces'}
-                </button>}
+                </TextButton>}
             </div>
             <ul aria-label="Add it to" className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
                 {direct !== null && (
@@ -254,7 +270,7 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
                     )
                 })}
             </ul>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
                 {personal
                     ? 'Everyone in these spaces sees it and its replies; only you can mention it or DM it.'
                     : 'Anyone in these spaces can mention it, or DM it.'}
@@ -266,13 +282,13 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
 
 function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: string; text?: string; icon: ReactNode; onClick: () => void }) {
     return (
-        <button type="button" role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-accent">
-            <span className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
+        <RowButton role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="flex items-center gap-2 px-2.5 py-1.5">
+            <span className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-xs border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
                 {on && <Check className="size-2.5" />}
             </span>
             {icon}
-            <span className="min-w-0 flex-1 truncate text-xs text-foreground">{text ?? label}</span>
-        </button>
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{text ?? label}</span>
+        </RowButton>
     )
 }
 
@@ -280,24 +296,21 @@ function PickRow({ on, label, text, icon, onClick }: { on: boolean; label: strin
 function KindChoice({ label, kinds, selected, onSelect, first = false }: { label: string; kinds: readonly string[]; selected: string; onSelect: (kind: string) => void; first?: boolean }) {
     return (
         <div className={cn('flex flex-col gap-1.5', !first && 'mt-4')}>
-            <span className="text-xs font-medium text-foreground">{label}</span>
+            <span className="text-sm font-medium text-foreground">{label}</span>
             <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
                 {kinds.map((k) => (
-                    <button
+                    <Button
                         key={k}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         role="radio"
                         aria-checked={k === selected}
                         aria-label={kindInfo(k).label}
                         onClick={() => onSelect(k)}
-                        className={cn(
-                            'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs',
-                            k === selected ? 'border-foreground/50 bg-accent font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                        )}
                     >
                         <AgentLogo logo={kindInfo(k).logo} className="size-4" />
                         {kindInfo(k).label}
-                    </button>
+                    </Button>
                 ))}
             </div>
         </div>
@@ -324,7 +337,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
     const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const [agents, setAgents] = useState<spaces.AgentListing[] | null>(null)
-    const activeAgents = agents?.filter(({ agent, hosting }) => !agent.deactivatedAt && !agent.removedAt && hosting?.status !== 'deleting' && hosting?.status !== 'deleted') ?? null
+    // Harbor's listing leaves out space connections' members (harbor spec §8 Space connections, 2026-11-28); a server that listed one would offer keys and settings it refuses.
+    const activeAgents = agents?.filter(({ agent, hosting }) => !agent.deactivatedAt && !agent.removedAt && !isConnectionMember(agent) && hosting?.status !== 'deleting' && hosting?.status !== 'deleted') ?? null
     const [screen, setScreen] = useState<Screen>({ name: 'list' })
     const [busy, setBusy] = useState(false)
     const [chosen, setChosen] = useState<string | null>(null)
@@ -356,12 +370,19 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     const [anthropicKey, setAnthropicKey] = useState('')
     const [envText, setEnvText] = useState('')
     const [envOpen, setEnvOpen] = useState(false)
+    // The simple flow's answers: what it runs on, and a key for a kind that takes it once its machine is up.
+    const [funding, setFunding] = useState<Funding | null>(null)
+    const [llmProvider, setLlmProvider] = useState<spaces.LlmProvider>('openai')
+    const [llmKey, setLlmKey] = useState('')
+    const [pendingKey, setPendingKey] = useState<PendingKey | null>(null)
     // Add bot offers the bots, Add agent the rest; until the person picks, the first, and its first kind.
     const addingBot = screen.name === 'add' && screen.bot
     // On this computer is its own path from the chooser (2026-10-28); Connect offers everything else you run.
     const addingLocal = screen.name === 'add' && screen.local === true && LOCAL_RUNTIME
+    // Picked from the agent list (2026-12-07): its one setup and kind, nothing to choose.
+    const picked = screen.name === 'add' && screen.picked === true
     // A setup card asks for one way of reaching it: only that one is offered.
-    const offered = AGENT_SETUPS.filter((k) => (request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
+    const offered = AGENT_SETUPS.filter((k) => (picked ? k.id === chosen : request?.connection ? k.connection === request.connection : addingBot ? k.bot === true : addingLocal ? k.local === true : !k.bot && !k.local))
     const setup = offered.find((k) => k.id === chosen) ?? offered[0]!
     // An agent that is one platform instance (Agent37) runs whatever its instance runs.
     const kind = setup.bindsInstance ? instance?.kind ?? setup.kinds[0]! : chosenKind && setup.kinds.includes(chosenKind) ? chosenKind : setup.kinds[0]!
@@ -412,7 +433,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setScreen({ name: 'add', bot, ...(local ? { local: true } : {}) })
     }, [])
 
-    const startCreating = useCallback(() => {
+    const startCreating = useCallback((simple = false) => {
         setCreateKind(null)
         setName('')
         setNameEdited(false)
@@ -425,7 +446,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setPersonal(false)
         setProfileTitle('')
         setProfileInstructions('')
-        setScreen({ name: 'create' })
+        setFunding(null)
+        setLlmProvider('openai')
+        setLlmKey('')
+        setScreen(simple ? { name: 'simple', step: 'funding' } : { name: 'create' })
     }, [])
 
     // What the super agent asked for, filled in: the kind and name, its one space, no DM; the owner gives the rest.
@@ -458,10 +482,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     // the open agent's page, reloaded it and put it back on Overview.
     const opened = useEffectEvent(() => {
         setRequest(null)
+        setPendingKey(null)
         if (startApproval) startRequest(startApproval)
         else if (startName === 'add') startAdding(startBot)
         else if (startName === 'create') startCreating()
-        else if (startName === 'choose') setScreen({ name: 'choose' })
+        else if (startName === 'choose') setScreen({ name: 'start' })
         else setScreen(startAgentId ? { name: 'agent', agentId: startAgentId } : { name: 'list' })
         setAgents(null)
         void load()
@@ -478,19 +503,43 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         if (open) opened()
     }, [open, startName, startBot, startAgentId, startApprovalId, org.id])
 
-    // Back to the chooser from one of its paths, else to the list, or out of the dialog when it was opened past the list.
+    // Back to the agent list from a form it led to, else to the list of agents you have, or out of the dialog when it was opened past it.
     const fromChooser = (screen.name === 'add' && !screen.bot) || screen.name === 'create'
+    const viaStart = start?.name === 'choose' || !start
     const back = () => {
-        if (fromChooser && (start?.name === 'choose' || !start)) setScreen({ name: 'choose' })
+        if ((fromChooser || (screen.name === 'simple' && screen.step === 'funding')) && viaStart) setScreen({ name: 'start' })
+        else if (screen.name === 'simple' && screen.step === 'name') setScreen({ name: 'simple', step: 'funding' })
         else if (start) onOpenChange(false)
         else setScreen({ name: 'list' })
+    }
+    // A place on the agent list: Rowboat cloud goes to what it runs on, then a name; any other to Add, its setup and kind fixed.
+    const pick = (kind: string, place: string) => {
+        if (place === ROWBOAT_RUNS_IT) {
+            startCreating(true)
+            setCreateKind(kind)
+            // Claude Code runs only on its owner's Anthropic key.
+            setFunding(kind === 'claude-code' ? 'key' : null)
+            return
+        }
+        const local = agentSetup(place).local === true
+        startAdding(false, local)
+        setChosen(place)
+        setChosenKind(kind)
+        setScreen({ name: 'add', bot: false, picked: true, ...(local ? { local: true } : {}) })
     }
     // Cancel leaves the whole flow: out of the dialog when it was opened past the list, else to the list.
     const cancel = () => (start ? onOpenChange(false) : setScreen({ name: 'list' }))
 
     const offeredKinds = MANAGED_KINDS.filter((m) => managedKinds.includes(m.kind))
     const chosenManaged = createKind && managedKinds.includes(createKind) ? createKind : offeredKinds[0]?.kind ?? 'hermes'
-    const createName = nameEdited ? name : personal ? personalAgentName(ownName, kindInfo(chosenManaged).label) : kindInfo(chosenManaged).label
+    const simple = screen.name === 'simple'
+    const createLabel = kindInfo(chosenManaged).label
+    const createName = nameEdited ? name : personal ? personalAgentName(ownName, createLabel) : createLabel
+    const choices = agentChoices({ managedKinds: offeredKinds.map((m) => m.kind), local: LOCAL_RUNTIME })
+    const keyProviders = LLM_PROVIDERS_FOR_KIND[chosenManaged] ?? []
+    const keyProvider = keyProviders.includes(llmProvider as never) ? llmProvider : (keyProviders[0] ?? 'openai')
+    // Claude Code takes its key at creation; Hermes and Codex take one once the machine is up.
+    const fundingReady = chosenManaged === 'claude-code' ? anthropicKey.trim().length >= 8 : funding === 'key' ? llmKey.trim().length >= 8 : funding !== null
     const parsedEnv = parseEnv(envText)
     const createReady = createName.trim() !== '' && (chosenManaged !== 'claude-code' || anthropicKey.trim() !== '') && !('bad' in parsedEnv)
 
@@ -535,7 +584,13 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             setEnvText('')
             await saveAgentProfile(org.id, agent.id, { title: profileTitle, instructions: profileInstructions })
             await settle(agent, false)
-            setScreen({ name: 'agent', agentId: agent.id })
+            if (simple) {
+                // Its last screen follows it to ready, then adds the key or starts the sign-in.
+                const runsOn: Funding = chosenManaged === 'claude-code' ? 'key' : (funding ?? 'default')
+                setPendingKey(runsOn === 'key' && chosenManaged !== 'claude-code' ? { provider: keyProvider, apiKey: llmKey.trim() } : null)
+                setLlmKey('')
+                setScreen({ name: 'ready', agentId: agent.id, funding: runsOn, spaceNames: org.spaces.filter((space) => !skippedSpaces.has(space.id)).map((space) => space.name) })
+            } else setScreen({ name: 'agent', agentId: agent.id })
         } catch (err) {
             setAddError(err instanceof Error ? err.message : 'Could not create the agent')
         } finally {
@@ -615,7 +670,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             {/* One column that may shrink: long setup lines wrap inside it instead of widening the dialog. */}
-            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
+            <DialogContent className={cn('grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0', screen.name === 'agent' ? 'sm:max-w-3xl' : screen.name === 'connect' || screen.name === 'start' ? 'sm:max-w-2xl' : 'sm:max-w-xl')}>
                 {screen.name === 'list' && (
                     <>
                         <Header
@@ -624,37 +679,32 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Loading agents…</div>
+                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading agents…</div>
                             ) : activeAgents.length === 0 ? (
-                                <div className="flex flex-col items-center gap-2 py-8 text-center">
-                                    <Bot className="size-6 text-muted-foreground" />
-                                    <div className="text-sm font-medium">{isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}</div>
-                                    <div className="max-w-xs text-xs text-muted-foreground">
-                                        {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
-                                        Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
-                                    </div>
-                                </div>
+                                <EmptyState align="center" icon={<Bot />} title={isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}>
+                                    {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
+                                    Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
+                                </EmptyState>
                             ) : (
                                 <div className="flex flex-col gap-3">
                                     {([['Agents', activeAgents.filter((a) => !isBot(a.agent.agentKind))], ['Bots', activeAgents.filter((a) => isBot(a.agent.agentKind))]] as const).map(([heading, group]) =>
                                         group.length === 0 ? null : (
                                             <section key={heading} aria-label={heading}>
-                                                <h3 className="mb-1 text-[11px] font-medium text-muted-foreground">{heading}</h3>
+                                                <SectionTitle as="h3" size="label" className="mb-1">{heading}</SectionTitle>
                                                 <ul className="-mx-2 flex flex-col">
                                                     {group.map(({ agent, keys, credential, hosting }) => {
                                                         const mine = agent.ownerId === org.memberId
                                                         const live = keys.filter((k) => !k.revokedAt)
                                                         return (
                                                             <li key={agent.id}>
-                                                                <button
-                                                                    type="button"
+                                                                <RowButton
                                                                     onClick={() => setScreen({ name: 'agent', agentId: agent.id })}
-                                                                    className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-accent"
+                                                                    className="flex items-center gap-3 px-2 py-2.5"
                                                                 >
                                                                     <MemberAvatar id={agent.id} name={agent.displayName} size="md" agent agentKind={agent.agentKind} />
                                                                     <div className="min-w-0 flex-1">
-                                                                        <div className="truncate text-sm font-medium">{agent.displayName}</div>
-                                                                        <div className="truncate text-[11px] text-muted-foreground">
+                                                                        <div className="truncate text-base font-medium">{agent.displayName}</div>
+                                                                        <div className="truncate text-xs text-muted-foreground">
                                                                             {agentLabel(agent.agentKind, agent.agentConnection)}
                                                                             {accessLabel(agent) && ` · ${accessLabel(agent)}`}
                                                                             {' · '}
@@ -666,7 +716,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                         </div>
                                                                     </div>
                                                                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                                                                </button>
+                                                                </RowButton>
                                                             </li>
                                                         )
                                                     })}
@@ -681,48 +731,214 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             <Button size="sm" variant="outline" onClick={() => startAdding(true)}>
                                 <Plus className="size-3.5" /> Add bot
                             </Button>
-                            <Button size="sm" onClick={() => setScreen({ name: 'choose' })}>
+                            <Button size="sm" onClick={() => setScreen({ name: 'start' })}>
                                 <Plus className="size-3.5" /> New agent
                             </Button>
                         </Footer>
                     </>
                 )}
 
-                {screen.name === 'choose' && (
+                {screen.name === 'start' && (
                     <>
-                        <Header large title="New agent" description="Where should it run?" {...(start?.name === 'choose' ? {} : { onBack: back })} />
+                        <Header large title="Add an agent" description="Pick an agent, then where it runs." {...(start?.name === 'choose' ? {} : { onBack: back })} />
                         <Body>
-                            <div className="flex flex-col gap-2">
-                                {LOCAL_RUNTIME && (
-                                    <PathRow
-                                        icon={<ThisComputerIcon />}
-                                        title="On this computer"
-                                        note="Runs locally on your Claude Code or Codex login. Only you can use it, while this device is on."
-                                        logos={[KINDS['claude-code']?.logo, KINDS.codex?.logo]}
-                                        onClick={() => startAdding(false, true)}
-                                    />
-                                )}
-                                {offeredKinds.length > 0 && (
-                                    <PathRow
-                                        icon={<RowboatRunsIcon />}
-                                        title="Rowboat runs it"
-                                        note="Set up once, use it anytime from any device. Runs in the cloud."
-                                        logos={offeredKinds.map((m) => KINDS[m.kind]?.logo)}
-                                        onClick={startCreating}
-                                    />
-                                )}
-                                <PathRow
-                                    icon={<ConnectIcon />}
-                                    title="Connect one you already run"
-                                    note="Hermes, Replicas, Conductor, Agent37, Maritime, or a custom agent."
-                                    logos={[KINDS.hermes?.logo, PLATFORMS.replicas?.logo, PLATFORMS.conductor?.logo, PLATFORMS.agent37?.logo]}
-                                    more={2}
-                                    onClick={() => startAdding(false)}
-                                />
-                            </div>
+                            <ul aria-label="Agents" className="flex flex-col gap-2">
+                                {choices.map((choice) => (
+                                    <AgentChoiceRow key={choice.kind} choice={choice} onPick={(place) => pick(choice.kind, place)} />
+                                ))}
+                            </ul>
                         </Body>
                     </>
                 )}
+
+                {screen.name === 'simple' && screen.step === 'funding' && (
+                    <form
+                        className="contents"
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            if (fundingReady) setScreen({ name: 'simple', step: 'name' })
+                        }}
+                    >
+                        <Header
+                            large
+                            title={`${createLabel} on Rowboat cloud`}
+                            description="What should it run on?"
+                            onBack={back}
+                        />
+                        <Body>
+                            <div role="radiogroup" aria-label="What it runs on" className="flex flex-col gap-2">
+                                {chosenManaged === 'codex' && (
+                                    <ChoiceRow
+                                        icon={<UserRound className="size-5" />}
+                                        title="My ChatGPT subscription"
+                                        tag="No API key"
+                                        note="Sign in with ChatGPT in the last step. Your plan covers the model."
+                                        selected={funding === 'chatgpt'}
+                                        onClick={() => setFunding('chatgpt')}
+                                    />
+                                )}
+                                {chosenManaged === 'hermes' && (
+                                    <ChoiceRow
+                                        icon={<Zap className="size-5" />}
+                                        title={managedBilling ? 'Rowboat credits' : 'Free trial credit'}
+                                        note={
+                                            managedBilling
+                                                ? 'Nothing to set up. Uses the credits on your Rowboat plan, the same ones as the desktop app.'
+                                                : 'Nothing to set up. Rowboat covers it while you try it out; add your own key on its page any time.'
+                                        }
+                                        selected={funding === 'default'}
+                                        onClick={() => setFunding('default')}
+                                    />
+                                )}
+                                {chosenManaged === 'claude-code' ? (
+                                    <ChoiceRow icon={<KeyRound className="size-5" />} title="An Anthropic API key" note="You pay Anthropic for what it uses." selected onClick={() => undefined}>
+                                        <Input
+                                            type="password"
+                                            value={anthropicKey}
+                                            onChange={(e) => setAnthropicKey(e.target.value)}
+                                            placeholder="sk-ant-…"
+                                            aria-label="Anthropic API key"
+                                            size="lg"
+                                            autoComplete="off"
+                                            autoFocus
+                                        />
+                                        <span className="text-xs text-muted-foreground">It goes to the agent’s machine and nowhere else; Rowboat keeps no copy.</span>
+                                    </ChoiceRow>
+                                ) : (
+                                    <ChoiceRow
+                                        icon={<KeyRound className="size-5" />}
+                                        title={chosenManaged === 'codex' ? 'An OpenAI API key' : 'My own API key'}
+                                        note={chosenManaged === 'codex' ? 'You pay OpenAI for what it uses.' : 'OpenAI, Anthropic or OpenRouter. You pay the provider directly.'}
+                                        selected={funding === 'key'}
+                                        onClick={() => setFunding('key')}
+                                    >
+                                        <div className="flex gap-1.5">
+                                            {keyProviders.length > 1 && (
+                                                <NativeSelect size="lg" aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="shrink-0">
+                                                    {keyProviders.map((p) => (
+                                                        <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
+                                                    ))}
+                                                </NativeSelect>
+                                            )}
+                                            <Input
+                                                type="password"
+                                                value={llmKey}
+                                                onChange={(e) => setLlmKey(e.target.value)}
+                                                placeholder={LLM_PROVIDER_INFO[keyProvider].keyPlaceholder}
+                                                aria-label="API key"
+                                                size="lg"
+                                                className="min-w-0 flex-1"
+                                                autoComplete="off"
+                                                autoFocus
+                                            />
+                                        </div>
+                                        <span className="text-xs text-muted-foreground">Added as soon as its machine is up. It goes to the agent’s machine and nowhere else; Rowboat keeps its last characters.</span>
+                                    </ChoiceRow>
+                                )}
+                                {chosenManaged === 'codex' && !managedBilling && (
+                                    <ChoiceRow
+                                        icon={<Zap className="size-5" />}
+                                        title="Free trial credit"
+                                        note="Nothing to set up. Rowboat covers it while you try it out; sign in or add a key on its page later."
+                                        selected={funding === 'default'}
+                                        onClick={() => setFunding('default')}
+                                    />
+                                )}
+                            </div>
+                        </Body>
+                        <Footer>
+                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            <Button type="submit" size="sm" disabled={!fundingReady}>Continue</Button>
+                        </Footer>
+                    </form>
+                )}
+
+                {screen.name === 'simple' && screen.step === 'name' && (
+                    <form
+                        className="contents"
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            if (createReady) void create()
+                        }}
+                    >
+                        <Header large title={`${createLabel} on Rowboat cloud`} description="Give it a name and a place to work." onBack={back} />
+                        <Body>
+                            <label className="flex flex-col gap-1.5">
+                                <span className="text-sm font-medium text-foreground">Name</span>
+                                <Input
+                                    value={createName}
+                                    onChange={(e) => {
+                                        setNameEdited(true)
+                                        setName(e.target.value)
+                                    }}
+                                    placeholder="e.g. Scout"
+                                    aria-label="Agent name"
+                                    size="lg"
+                                    maxLength={128}
+                                    autoFocus
+                                />
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                            </label>
+                            <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
+                            <SpacePicker spaces={org.spaces} skipped={skippedSpaces} onChange={setSkippedSpaces} direct={withDirect} onDirectChange={setWithDirect} personal={personal} />
+                            {managedBilling && <p className="mt-3 text-xs text-muted-foreground">Its machine bills to your Rowboat plan, at cost.</p>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
+                        </Body>
+                        <Footer>
+                            <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+                            {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
+                                <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>
+                                    Upgrade
+                                </Button>
+                            )}
+                            <Button type="submit" size="sm" disabled={!createReady || busy}>
+                                {busy && <Spinner size="sm" />}
+                                Create agent
+                            </Button>
+                        </Footer>
+                    </form>
+                )}
+
+                {screen.name === 'ready' &&
+                    (() => {
+                        const listing = agents?.find((a) => a.agent.id === screen.agentId)
+                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading…</div></Body>
+                        const state = readiness(listing.hosting, screen.funding, pendingKey)
+                        const agentName = listing.agent.displayName
+                        return (
+                            <>
+                                <Header
+                                    large
+                                    title={state === 'ready' ? `${agentName} is ready` : state === 'sign-in' ? `${agentName} is almost ready` : state === 'failed' ? `${agentName} could not be set up` : `${agentName} is getting ready`}
+                                    description={
+                                        state === 'ready'
+                                            ? screen.funding === 'chatgpt' ? 'Signed in with ChatGPT. Your plan covers the model.' : screen.funding === 'key' ? 'Running on your API key.' : managedBilling ? 'Running on your Rowboat credits.' : 'Running on Rowboat’s trial credit.'
+                                            : state === 'sign-in' ? 'One step left: sign in with ChatGPT.'
+                                            : state === 'failed' ? 'Something went wrong on the way.'
+                                            : 'A minute or two. You can close this; it keeps going.'
+                                    }
+                                />
+                                <Body>
+                                    <GettingReady
+                                        orgId={org.id}
+                                        agent={listing.agent}
+                                        hosting={listing.hosting}
+                                        funding={screen.funding}
+                                        pendingKey={pendingKey}
+                                        spaceNames={screen.spaceNames}
+                                        onKeyApplied={() => setPendingKey(null)}
+                                        onChanged={load}
+                                        onOpenPage={() => setScreen({ name: 'agent', agentId: screen.agentId })}
+                                    />
+                                </Body>
+                                <Footer>
+                                    <Button type="button" size="sm" variant="ghost" onClick={() => setScreen({ name: 'agent', agentId: screen.agentId })}>Open {agentName}’s page</Button>
+                                    <Button type="button" size="sm" variant={state === 'ready' ? 'default' : 'outline'} onClick={() => onOpenChange(false)}>{state === 'ready' ? 'Done' : 'Close'}</Button>
+                                </Footer>
+                            </>
+                        )
+                    })()}
 
                 {screen.name === 'add' && (
                     <form
@@ -733,18 +949,20 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title={addingBot ? 'Add a bot' : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
+                            title={addingBot ? 'Add a bot' : picked ? `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
                             description={
                                 addingBot
                                     ? 'Choose the service. It answers commands with your key for it.'
-                                    : addingLocal
+                                    : picked && !setup.local
+                                      ? setup.description
+                                      : addingLocal
                                       ? 'Runs locally on your login. Only you can use it.'
                                       : 'Choose where it runs. The steps to connect it come next.'
                             }
                             onBack={back}
                         />
                         <Body>
-                            <div role="radiogroup" aria-label={addingBot ? 'Which service' : 'How it connects'} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
+                            {!picked && <div role="radiogroup" aria-label={addingBot ? 'Which service' : 'How it connects'} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
                                 {offered.map((k) => (
                                     <SetupTile
                                         key={k.id}
@@ -756,22 +974,22 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                     />
                                 ))}
-                            </div>
-                            {setup.kinds.length > 1 && !setup.bindsInstance && <KindChoice label={setup.kindChoice ?? 'Agent'} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
+                            </div>}
+                            {setup.kinds.length > 1 && !setup.bindsInstance && !picked && <KindChoice label={setup.kindChoice ?? 'Agent'} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
                             {setup.local && (
                                 <div className="mt-4">
                                     <EngineCard engine={localEngine} />
                                 </div>
                             )}
                             {setup.local ? (
-                                <p className="mt-4 text-[11px] leading-snug text-muted-foreground">
+                                <p className="mt-4 text-xs leading-snug text-muted-foreground">
                                     Personal: it runs on your computer, so only you can mention it or DM it. Others see it and its replies. It answers while Rowboat is open here.
                                 </p>
                             ) : (
                                 <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             )}
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-xs font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">Name</span>
                                 <Input
                                     value={shownName}
                                     onChange={(e) => {
@@ -780,11 +998,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label={addingBot ? 'Bot name' : 'Agent name'}
-                                    className="h-9 text-sm"
+                                    size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-[11px] text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             {!addingBot && (
                                 <div className="mt-4">
@@ -793,7 +1011,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             )}
                             {setup.credential && (
                                 <label className="mt-4 flex flex-col gap-1.5">
-                                    <span className="text-xs font-medium text-foreground">{setup.credential.label}</span>
+                                    <span className="text-sm font-medium text-foreground">{setup.credential.label}</span>
                                     <Input
                                         type="password"
                                         value={credential}
@@ -803,14 +1021,14 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder={setup.credential.placeholder}
                                         aria-label={setup.credential.label}
-                                        className="h-9 text-sm"
+                                        size="lg"
                                         autoComplete="off"
                                     />
-                                    <span className="text-[11px] text-muted-foreground">{setup.credential.note}</span>
+                                    <span className="text-xs text-muted-foreground">{setup.credential.note}</span>
                                 </label>
                             )}
                             {setup.local && <LocalAgentFields cwd={shownCwd} onCwd={setLocalCwd} policy={localPolicy} onPolicy={setLocalPolicy} />}
-                            {setup.id === 'agent37' && <InstancePicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} />}
+                            {setup.id === 'agent37' && <InstancePicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} {...(picked && chosenKind ? { defaultKind: chosenKind } : {})} />}
                             {setup.id === 'maritime' && <MaritimeAgentPicker orgId={org.id} credential={credential} choice={instance} onChoice={setInstance} />}
                             <SpacePicker
                                 spaces={org.spaces}
@@ -820,13 +1038,13 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 onDirectChange={setWithDirect}
                                 personal={isPersonal}
                             />
-                            {progress && <div className="mt-3 text-xs text-muted-foreground">{progress}</div>}
-                            {addError && <div role="alert" className="mt-3 text-xs text-destructive">{addError}</div>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
                             <Button type="submit" size="sm" disabled={!ready || busy}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                                {busy && <Spinner size="sm" />}
                                 {addingBot ? 'Add bot' : setup.local && localEngine.status && !localEngine.status.installed ? `Enable ${localEngine.label} and add` : 'Add agent'}
                             </Button>
                         </Footer>
@@ -865,10 +1083,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     />
                                 ))}
                             </div>
-                            {managedBilling && <p className="mt-2 text-[11px] text-muted-foreground">{billingNote(chosenManaged)}</p>}
+                            {managedBilling && <p className="mt-2 text-xs text-muted-foreground">{billingNote(chosenManaged)}</p>}
                             <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-xs font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">Name</span>
                                 <Input
                                     value={createName}
                                     onChange={(e) => {
@@ -877,18 +1095,18 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     }}
                                     placeholder="e.g. Scout"
                                     aria-label="Agent name"
-                                    className="h-9 text-sm"
+                                    size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-[11px] text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
                             </label>
                             <div className="mt-4">
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                             </div>
                             {chosenManaged === 'claude-code' && (
                                 <label className="mt-4 flex flex-col gap-1.5">
-                                    <span className="text-xs font-medium text-foreground">Anthropic API key</span>
+                                    <span className="text-sm font-medium text-foreground">Anthropic API key</span>
                                     <Input
                                         type="password"
                                         value={anthropicKey}
@@ -898,22 +1116,23 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                         }}
                                         placeholder="sk-ant-…"
                                         aria-label="Anthropic API key"
-                                        className="h-9 text-sm"
+                                        size="lg"
                                         autoComplete="off"
                                     />
-                                    <span className="text-[11px] text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
+                                    <span className="text-xs text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
                                 </label>
                             )}
                             <div className="mt-4 flex flex-col gap-1.5">
-                                <button
-                                    type="button"
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
                                     aria-expanded={envOpen}
                                     onClick={() => setEnvOpen((v) => !v)}
-                                    className="flex items-center gap-1 self-start text-xs font-medium text-foreground"
+                                    className="-ml-2.5 self-start"
                                 >
                                     <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', !envOpen && '-rotate-90')} />
                                     Environment variables
-                                </button>
+                                </Button>
                                 {envOpen && (
                                     <>
                                         <Textarea
@@ -924,10 +1143,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             }}
                                             placeholder={'GH_TOKEN=ghp_…\nONE_PER_LINE=value'}
                                             aria-label="Environment variables"
-                                            className="min-h-20 font-mono text-xs"
+                                            size="sm"
+                                            className="min-h-20 font-mono"
                                             spellCheck={false}
                                         />
-                                        <span className="text-[11px] text-muted-foreground">
+                                        <span className="text-xs text-muted-foreground">
                                             {'bad' in parsedEnv
                                                 ? `Not a KEY=value line: ${parsedEnv.bad}`
                                                 : 'Tokens the agent needs in its VM, one KEY=value per line. Maritime keeps them as secrets; Rowboat keeps no copy.'}
@@ -943,8 +1163,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 onDirectChange={setWithDirect}
                                 personal={personal}
                             />
-                            {progress && <div className="mt-3 text-xs text-muted-foreground">{progress}</div>}
-                            {addError && <div role="alert" className="mt-3 text-xs text-destructive">{addError}</div>}
+                            {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
+                            {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
                             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
@@ -955,7 +1175,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 </Button>
                             )}
                             <Button type="submit" size="sm" disabled={!createReady || busy}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                                {busy && <Spinner size="sm" />}
                                 Create agent
                             </Button>
                         </Footer>

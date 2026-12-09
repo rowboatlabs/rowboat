@@ -84,7 +84,10 @@ const TALL_TEX = /\\frac|\\dfrac|\\sum|\\prod|\\int|\\begin\{|\\over(?![a-z])|\\
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
-export function ChatMarkdown({ children, extraRules, onLinkPress, variant = 'chat' }: {
+// Memoized (2026-11-30, #1449): markdown-display parses again whenever its
+// rules object changes, and a fresh merged object every render meant every
+// row re-parsed on every list update.
+export const ChatMarkdown = memo(function ChatMarkdown({ children, extraRules, onLinkPress, variant = 'chat' }: {
   children: string;
   /** 'document' for notes: newlines don't break lines. */
   variant?: 'chat' | 'document';
@@ -181,11 +184,12 @@ export function ChatMarkdown({ children, extraRules, onLinkPress, variant = 'cha
       image,
     };
   }, [colors]);
+  const merged = useMemo(() => ({ ...rules, ...extraRules }), [rules, extraRules]);
 
   // react-native-markdown-display's style/rule typings are looser than ours.
   return (
-    <Markdown markdownit={variant === 'document' ? documentMarkdownIt : markdownIt} rules={{ ...rules, ...extraRules } as never} style={styles as never} onLinkPress={onLinkPress}>
+    <Markdown markdownit={variant === 'document' ? documentMarkdownIt : markdownIt} rules={merged as never} style={styles as never} onLinkPress={onLinkPress}>
       {children}
     </Markdown>
   );
-}
+});

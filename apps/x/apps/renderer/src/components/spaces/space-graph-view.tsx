@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Loader2, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minus, Network, Plus, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Checkbox, Slider } from '@/components/kit/input'
 import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
@@ -9,6 +11,7 @@ import {
     type DrawnGraph, type DrawnLink, type DrawnNode, type GraphModel, type GraphNodeType, type GraphSettings, type ModelEdge,
 } from '@/lib/space-graph-model'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // The space graph (2026-11-12, harbor spec §8 Space graph): what a space's
 // threads are about, as a picture to look through. Squares are threads,
@@ -96,13 +99,13 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
     const goBack = () => setTrail((t) => { const previous = t.at(-1); if (previous) focus(previous, true); return t.slice(0, -1) })
 
     if (error && !graph) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Could not load the graph">{error}</SpacesEmpty></div>
-    if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
+    if (!graph) return <div className="space-graph flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>
     if (graph.status === 'unavailable') return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div>
     if (graph.status === 'off') return <div className="space-graph flex flex-1 items-start p-5">
         <div><SpacesEmpty icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</SpacesEmpty>
             {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
     </div>
-    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Loader2 className="animate-spin" />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
+    if (graph.status === 'building' || !model || !drawn) return <div className="space-graph flex flex-1 items-start p-5"><SpacesEmpty icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div>
 
     const set = (patch: Partial<GraphSettings>) => setSettings((s) => ({ ...s, ...patch }))
     const toggle = <T,>(current: ReadonlySet<T>, value: T): Set<T> => { const next = new Set(current); if (!next.delete(value)) next.add(value); return next }
@@ -110,30 +113,30 @@ export function SpaceGraphView({ orgId, space, members, admin, refreshTick, onOp
     const keptEdges = model.edges.filter((e) => e.kept)
     const heldByFloor = keptEdges.filter((e) => e.weight < model.cut).length
 
-    return <div className="space-graph flex min-h-0 flex-1 text-[13px]">
+    return <div className="space-graph flex min-h-0 flex-1 text-sm">
         <aside aria-label="Graph options" className="w-56 shrink-0 space-y-5 overflow-y-auto border-r border-border p-4">
-            <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Show</legend>
+            <fieldset><legend className="mb-2 text-sm font-medium text-muted-foreground">Show</legend>
                 {ENTITY_TYPES.map((type) => <label key={type} className="flex cursor-pointer items-center gap-2 py-0.5">
-                    <input type="checkbox" className="size-3.5 accent-primary" checked={settings.types.has(type)} onChange={() => set({ types: toggle(settings.types, type) })} />
+                    <Checkbox checked={settings.types.has(type)} onChange={() => set({ types: toggle(settings.types, type) })} />
                     <Dot type={type} />{TYPE_LABEL[type]}</label>)}
-                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.threadsAsNodes} onChange={(e) => set({ threadsAsNodes: e.target.checked })} />Draw threads as nodes</label>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.threadsAsNodes} onChange={(e) => set({ threadsAsNodes: e.target.checked })} />Draw threads as nodes</label>
             </fieldset>
-            <div><label htmlFor="graph-half-life" className="text-xs font-medium text-muted-foreground">Half-life: {settings.halfLifeDays === Infinity ? 'nothing fades' : `${settings.halfLifeDays} days`}</label>
-                <input id="graph-half-life" type="range" className="mt-1 w-full accent-primary" min={0} max={GRAPH_HALF_LIVES.length - 1} step={1} value={Math.max(0, GRAPH_HALF_LIVES.indexOf(settings.halfLifeDays))}
+            <div><label htmlFor="graph-half-life" className="text-sm font-medium text-muted-foreground">Half-life: {settings.halfLifeDays === Infinity ? 'nothing fades' : `${settings.halfLifeDays} days`}</label>
+                <Slider id="graph-half-life" className="mt-1" min={0} max={GRAPH_HALF_LIVES.length - 1} step={1} value={Math.max(0, GRAPH_HALF_LIVES.indexOf(settings.halfLifeDays))}
                     onChange={(e) => set({ halfLifeDays: GRAPH_HALF_LIVES[Number(e.target.value)] ?? 60 })} />
-                <p className="mt-1 text-xs text-muted-foreground">How fast old activity stops counting.</p></div>
-            <div><label htmlFor="graph-keep" className="text-xs font-medium text-muted-foreground">Keep the strongest {settings.keep}% of edges</label>
-                <input id="graph-keep" type="range" className="mt-1 w-full accent-primary" min={5} max={100} step={5} value={settings.keep} onChange={(e) => set({ keep: Number(e.target.value) })} />
-                <p className="mt-1 text-xs text-muted-foreground">Pruning only hides. Nothing is deleted.</p>
-                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.importance} onChange={(e) => set({ importance: e.target.checked })} />Important threads count more</label>
-                <label className="flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" className="size-3.5 accent-primary" checked={settings.floor} onChange={(e) => set({ floor: e.target.checked })} />Never prune decision threads</label>
+                <p className="mt-1 text-sm text-muted-foreground">How fast old activity stops counting.</p></div>
+            <div><label htmlFor="graph-keep" className="text-sm font-medium text-muted-foreground">Keep the strongest {settings.keep}% of edges</label>
+                <Slider id="graph-keep" className="mt-1" min={5} max={100} step={5} value={settings.keep} onChange={(e) => set({ keep: Number(e.target.value) })} />
+                <p className="mt-1 text-sm text-muted-foreground">Pruning only hides. Nothing is deleted.</p>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.importance} onChange={(e) => set({ importance: e.target.checked })} />Important threads count more</label>
+                <label className="flex cursor-pointer items-center gap-2 py-0.5"><Checkbox checked={settings.floor} onChange={(e) => set({ floor: e.target.checked })} />Never prune decision threads</label>
             </div>
-            <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Threads in the graph</legend>
-                <div className="flex flex-wrap gap-1">{GRAPH_KINDS.map((kind) => <button key={kind} type="button" aria-pressed={settings.kinds.has(kind)} onClick={() => set({ kinds: toggle(settings.kinds, kind) })}
-                    className={cn('rounded-full border px-2 py-0.5 text-xs', settings.kinds.has(kind) ? 'border-border bg-muted text-foreground' : 'border-transparent text-muted-foreground hover:bg-muted')}>{kind} {kindCount(kind)}</button>)}</div>
-                <p className="mt-2 text-xs text-muted-foreground">{keptEdges.length} of {model.edges.length} edges drawn{heldByFloor > 0 ? `, ${heldByFloor} only because a decision was made there` : ''}.{graph.pending > 0 ? ` ${graph.pending} threads still to read.` : ''}</p>
+            <fieldset><legend className="mb-2 text-sm font-medium text-muted-foreground">Threads in the graph</legend>
+                <div className="flex flex-wrap gap-1">{GRAPH_KINDS.map((kind) => <Button key={kind} type="button" aria-pressed={settings.kinds.has(kind)} onClick={() => set({ kinds: toggle(settings.kinds, kind) })}
+                    variant="outline" size="xs" pill>{kind} {kindCount(kind)}</Button>)}</div>
+                <p className="mt-2 text-sm text-muted-foreground">{keptEdges.length} of {model.edges.length} edges drawn{heldByFloor > 0 ? `, ${heldByFloor} only because a decision was made there` : ''}.{graph.pending > 0 ? ` ${graph.pending} threads still to read.` : ''}</p>
             </fieldset>
-            <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => setReload((n) => n + 1)}><RefreshCw className="size-3.5" />Refresh</Button>
+            <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setReload((n) => n + 1)}><RefreshCw />Refresh</Button>
         </aside>
         <GraphCanvas drawn={drawn} model={model} selected={selected} trail={trail} onFocus={focus} onBack={goBack} tip={tip} setTip={setTip} />
         <aside aria-label="Graph details" className="w-[360px] shrink-0 overflow-y-auto border-l border-border p-4">
@@ -201,7 +204,7 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             const dark = document.documentElement.classList.contains('dark')
             if (dark !== state.dark) { state.dark = dark; state.colors.clear() }
             let value = state.colors.get(name)
-            if (value === undefined) state.colors.set(name, (value = getComputedStyle(container).getPropertyValue(name).trim() || '#888'))
+            if (value === undefined) state.colors.set(name, (value = getComputedStyle(container).getPropertyValue(name).trim()))
             return value
         }
         const radius = (n: SimNode): number => (n.type === 'thread' ? 2 + Math.sqrt(n.weight / live.current.drawn.maxThread) * 5 : 4 + Math.sqrt(n.weight / live.current.drawn.maxEntity) * 12)
@@ -241,7 +244,7 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             const { model: m } = live.current
             const edges = m.byNode.get(n.id) ?? []
             const thread = m.threads.get(n.id)
-            return <><div className="font-medium">{n.label}</div><div className="text-xs text-muted-foreground">{thread
+            return <><div className="font-medium">{n.label}</div><div className="text-sm text-muted-foreground">{thread
                 ? `${thread.kind} · ${dateOf(thread.startedAt)} · ${thread.messageCount} messages · importance ${thread.importance.toFixed(1)} of 4`
                 : `${TYPE_ONE[n.type]} · ${edges.length} threads, ${edges.filter((e) => e.kept).length} drawn · weight ${formatWeight(n.weight)}`}</div></>
         }
@@ -249,14 +252,14 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
             const { model: m } = live.current
             const a = endId(l.source), b = endId(l.target)
             const edge = (m.byNode.get(a) ?? []).find((e) => (e.threadId === a && e.edge.entityId === b) || (e.threadId === b && e.edge.entityId === a))
-            if (!edge) return <><div className="font-medium">{labelOf(m, a)} and {labelOf(m, b)}</div><div className="text-xs text-muted-foreground">Share {l.threads ?? 0} {l.threads === 1 ? 'thread' : 'threads'}</div></>
-            return <><div className="font-medium">{labelOf(m, edge.edge.entityId)} in “{edge.thread.title}”</div><div className="text-xs text-muted-foreground">Weight {formatWeight(edge.weight)} · {describeEdge(edge)}</div></>
+            if (!edge) return <><div className="font-medium">{labelOf(m, a)} and {labelOf(m, b)}</div><div className="text-sm text-muted-foreground">Share {l.threads ?? 0} {l.threads === 1 ? 'thread' : 'threads'}</div></>
+            return <><div className="font-medium">{labelOf(m, edge.edge.entityId)} in “{edge.thread.title}”</div><div className="text-sm text-muted-foreground">Weight {formatWeight(edge.weight)} · {describeEdge(edge)}</div></>
         }
         void import('force-graph').then(({ default: ForceGraph }) => {
             if (disposed) return
             // eslint-disable-next-line @typescript-eslint/no-explicit-any -- force-graph's builder types do not survive a custom node shape; the calls below are its documented API
             const fg: any = new (ForceGraph as any)(element)
-            fg.backgroundColor('rgba(0,0,0,0)').nodeId('id').nodeLabel(() => '').nodeVal((n: SimNode) => radius(n) ** 2 / 4)
+            fg.backgroundColor('transparent').nodeId('id').nodeLabel(() => '').nodeVal((n: SimNode) => radius(n) ** 2 / 4)
                 .linkColor((l: SimLink) => {
                     const s = live.current, a = endId(l.source), b = endId(l.target)
                     if (!s.focusId) return color('--graph-edge')
@@ -338,20 +341,20 @@ function GraphCanvas({ drawn, model, selected, trail, onFocus, onBack, tip, setT
         onMouseMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); live.current.pointer = { x: Math.min(e.clientX - box.left + 14, box.width - 300), y: Math.min(e.clientY - box.top + 14, box.height - 80) } }}
         onMouseLeave={() => setTip(null)}>
         <div ref={mount} className="absolute inset-0" />
-        {selected !== null && <div className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-lg border border-border bg-background py-1 pl-3 pr-1">
-            <span className="text-xs text-muted-foreground">Focused on</span>
+        {selected !== null && <Card size="none" className="absolute left-3 top-3 flex max-w-[calc(100%-24px)] items-center gap-2 py-1 pl-3 pr-1">
+            <span className="text-sm text-muted-foreground">Focused on</span>
             <span className="max-w-72 truncate font-medium">{labelOf(model, selected)}</span>
             {trail.length > 0 && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-3.5" />Back</Button>}
             <Button variant="ghost" size="sm" onClick={() => onFocus(null)}>Show all</Button>
-        </div>}
-        {tip && <div role="tooltip" className="pointer-events-none absolute z-10 max-w-72 rounded-lg border border-border bg-background px-3 py-2 shadow-[var(--rowboat-shadow-soft)]" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-140px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-xs text-muted-foreground" style={{ background: 'var(--graph-halo)' }}>
+        </Card>}
+        {tip && <Card variant="floating" size="none" role="tooltip" className="pointer-events-none absolute z-10 max-w-72 px-3 py-2" style={{ left: tip.x, top: tip.y }}>{tip.body}</Card>}
+        <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-140px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1 text-sm text-muted-foreground" style={{ background: 'var(--graph-halo)' }}>
             {(['person', 'agent', 'topic', 'reference', 'thread'] as const).map((type) => <span key={type} className="inline-flex items-center gap-1.5"><Dot type={type} />{TYPE_LABEL[type]}</span>)}
         </div>
         <div className="absolute bottom-3 right-3 flex gap-1">
-            <Button variant="outline" size="icon-sm" aria-label="Zoom in" onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></Button>
-            <Button variant="outline" size="icon-sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></Button>
-            <Button variant="outline" size="icon-sm" aria-label="Fit the graph" onClick={() => api.current?.zoomToFit(500, 40, (n) => (live.current.focusId ? live.current.near.has(n.id) : n.main))}><Maximize2 className="size-3.5" /></Button>
+            <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label="Fit the graph" onClick={() => api.current?.zoomToFit(500, 40, (n) => (live.current.focusId ? live.current.near.has(n.id) : n.main))}><Maximize2 className="size-3.5" /></IconButton>
         </div>
     </div>
 }
@@ -366,14 +369,14 @@ function describeEdge(edge: ModelEdge): string {
 }
 
 function Heading({ children }: { children: ReactNode }) {
-    return <h3 className="mb-1 mt-5 text-xs font-medium text-muted-foreground">{children}</h3>
+    return <SectionTitle as="h3" size="label" className="mb-1 mt-5">{children}</SectionTitle>
 }
 
 function Row({ type, label, meta, detail, dim, onClick }: { type: GraphNodeType; label: string; meta?: ReactNode; detail?: ReactNode; dim?: boolean; onClick: () => void }) {
-    return <button type="button" onClick={onClick} className={cn('-mx-2 block w-[calc(100%+16px)] rounded-md px-2 py-1 text-left hover:bg-muted', dim && 'opacity-50')}>
-        <span className="flex items-baseline gap-2"><Dot type={type} /><span className="min-w-0 flex-1 truncate" title={label}>{label}</span>{meta !== undefined && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{meta}</span>}</span>
-        {detail !== undefined && <span className="ml-[17px] flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">{detail}</span>}
-    </button>
+    return <RowButton type="button" onClick={onClick} className={cn('-mx-2 block w-[calc(100%+16px)] px-2 py-1', dim && 'opacity-50')}>
+        <span className="flex items-baseline gap-2"><Dot type={type} /><span className="min-w-0 flex-1 truncate" title={label}>{label}</span>{meta !== undefined && <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{meta}</span>}</span>
+        {detail !== undefined && <span className="ml-[17px] flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">{detail}</span>}
+    </RowButton>
 }
 
 function WeightBar({ model, weight }: { model: GraphModel; weight: number }) {
@@ -386,7 +389,7 @@ function EdgeRow({ model, edge, show, onFocus }: { model: GraphModel; edge: Mode
     return <Row type={model.typeOf(id)} label={labelOf(model, id)} meta={formatWeight(edge.weight)} dim={!edge.kept} onClick={() => onFocus(id)}
         detail={<><WeightBar model={model} weight={edge.weight} /><span title={why}>{describeEdge(edge)}</span>
             {show === 'thread' && <span>{edge.thread.kind}</span>}
-            {show === 'thread' && edge.thread.resolved >= 0.5 && <span className="text-[var(--rowboat-success)]">resolved</span>}
+            {show === 'thread' && edge.thread.resolved >= 0.5 && <span className="text-success">resolved</span>}
             {edge.kept && edge.weight < model.cut && <span className="text-[var(--graph-floor)]" title="Below the prune line, but a decision was made in this thread">kept: decision</span>}
             {!edge.kept && <span>pruned</span>}</>} />
 }
@@ -403,8 +406,8 @@ function Closest({ model, id, threads, onFocus }: { model: GraphModel; id: strin
 function Overview({ model, settings, onFocus }: { model: GraphModel; settings: GraphSettings; onFocus: (id: string) => void }) {
     const totals = useMemo(() => [...model.byNode.entries()].map(([id, edges]) => ({ id, type: model.typeOf(id), weight: edges.reduce((sum, e) => sum + e.weight, 0) })).sort((a, b) => b.weight - a.weight), [model])
     return <>
-        <h2 className="text-base font-medium">What this space is about</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Squares are threads; circles are what they touch. Click anything to focus on it, and hover a node or a line to see what it is.</p>
+        <SectionTitle>What this space is about</SectionTitle>
+        <p className="mt-1 text-base text-muted-foreground">Squares are threads; circles are what they touch. Click anything to focus on it, and hover a node or a line to see what it is.</p>
         {([['topic', 10], ['agent', 6], ['person', 6], ['reference', 6], ['thread', 10]] as const).map(([type, count]) => {
             const list = totals.filter((t) => t.type === type).slice(0, count)
             if (list.length === 0 || (type !== 'thread' && !settings.types.has(type))) return null
@@ -421,20 +424,20 @@ function EntityPanel({ model, id, sort, setSort, onFocus }: { model: GraphModel;
     const parts = new Map<string, number>()
     for (const e of edges) parts.set(e.edge.relation, (parts.get(e.edge.relation) ?? 0) + 1)
     return <>
-        <p className="flex items-center gap-2 text-xs text-muted-foreground"><Dot type={type} />{TYPE_ONE[type]}{entity?.category ? ` · ${CATEGORY[entity.category] ?? entity.category}` : ''}</p>
-        <h2 className="mt-1 break-words text-base font-medium">{entity?.label ?? id}</h2>
-        {entity && entity.aliases.length > 0 && <p className="text-sm text-muted-foreground">Also “{entity.aliases.join('”, “')}”</p>}
-        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="text-sm text-[var(--rowboat-link)] hover:underline">Open on GitHub</a>}
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Dot type={type} />{TYPE_ONE[type]}{entity?.category ? ` · ${CATEGORY[entity.category] ?? entity.category}` : ''}</p>
+        <SectionTitle className="mt-1 break-words">{entity?.label ?? id}</SectionTitle>
+        {entity && entity.aliases.length > 0 && <p className="text-base text-muted-foreground">Also “{entity.aliases.join('”, “')}”</p>}
+        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="text-base text-link hover:underline">Open on GitHub</a>}
         {edges.length === 0
-            ? <p className="mt-3 text-sm text-muted-foreground">Nothing at the current filters.</p>
-            : <p className="mt-2 text-sm text-muted-foreground">{edges.length} {edges.length === 1 ? 'thread' : 'threads'}, {edges.filter((e) => e.kept).length} drawn.</p>}
+            ? <p className="mt-3 text-base text-muted-foreground">Nothing at the current filters.</p>
+            : <p className="mt-2 text-base text-muted-foreground">{edges.length} {edges.length === 1 ? 'thread' : 'threads'}, {edges.filter((e) => e.kept).length} drawn.</p>}
         {(type === 'person' || type === 'agent') && parts.size > 0 && <><Heading>Part played, as Jev judged it</Heading>
-            <p className="flex flex-wrap gap-1">{[...parts.entries()].sort((a, b) => b[1] - a[1]).map(([relation, count]) => <span key={relation} className="rounded-full bg-muted px-2 py-0.5 text-xs">{relation === 'participant' ? 'took part' : relation} {count}</span>)}</p></>}
+            <p className="flex flex-wrap gap-1">{[...parts.entries()].sort((a, b) => b[1] - a[1]).map(([relation, count]) => <span key={relation} className="rounded-full bg-muted px-2 py-0.5 text-sm">{relation === 'participant' ? 'took part' : relation} {count}</span>)}</p></>}
         <Closest model={model} id={id} threads={false} onFocus={onFocus} />
-        {edges.length > 0 && <><div className="mb-1 mt-5 flex items-center gap-2"><h3 className="text-xs font-medium text-muted-foreground">Threads</h3>
-            {(['weight', 'newest'] as const).map((s) => <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} className={cn('rounded-full px-2 py-0.5 text-xs', sort === s ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted')}>{s === 'weight' ? 'By weight' : 'Newest'}</button>)}</div>
+        {edges.length > 0 && <><div className="mb-1 mt-5 flex items-center gap-2"><SectionTitle as="h3" size="label">Threads</SectionTitle>
+            {(['weight', 'newest'] as const).map((s) => <Button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} variant="ghost" size="xs" pill>{s === 'weight' ? 'By weight' : 'Newest'}</Button>)}</div>
             {edges.slice(0, 80).map((e) => <EdgeRow key={e.threadId} model={model} edge={e} show="thread" onFocus={onFocus} />)}
-            {edges.length > 80 && <p className="mt-1 text-xs text-muted-foreground">And {edges.length - 80} more.</p>}</>}
+            {edges.length > 80 && <p className="mt-1 text-sm text-muted-foreground">And {edges.length - 80} more.</p>}</>}
     </>
 }
 
@@ -442,27 +445,27 @@ function Meter({ label, value, text }: { label: string; value: number; text: str
     return <div className="grid grid-cols-[104px_1fr_44px] items-center gap-2 py-0.5">
         <span>{label}</span>
         <span className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-[var(--graph-topic)]" style={{ width: percent(Math.min(1, Math.max(0, value))) }} /></span>
-        <span className="text-right text-xs tabular-nums text-muted-foreground">{text}</span>
+        <span className="text-right text-sm tabular-nums text-muted-foreground">{text}</span>
     </div>
 }
 
 function ThreadPanel({ model, id, members, onFocus, onOpenThread }: { model: GraphModel; id: string; members: readonly spaces.Member[]; onFocus: (id: string) => void; onOpenThread: (rootMessageId: string) => void }) {
     const thread = model.threads.get(id)
     const edges = useMemo(() => [...(model.byNode.get(id) ?? [])].sort((a, b) => b.weight - a.weight), [model, id])
-    if (!thread) return <p className="text-sm text-muted-foreground">This thread is no longer in the graph.</p>
+    if (!thread) return <p className="text-base text-muted-foreground">This thread is no longer in the graph.</p>
     const nameOf = (memberId: string) => members.find((m) => m.id === memberId)?.displayName ?? 'A former member'
     return <>
-        <p className="flex items-center gap-2 text-xs text-muted-foreground"><Dot type="thread" />Thread · {dateOf(thread.startedAt)} · {thread.messageCount} {thread.messageCount === 1 ? 'message' : 'messages'}</p>
-        <h2 className="mt-1 break-words text-base font-medium">{thread.title}</h2>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><Dot type="thread" />Thread · {dateOf(thread.startedAt)} · {thread.messageCount} {thread.messageCount === 1 ? 'message' : 'messages'}</p>
+        <SectionTitle className="mt-1 break-words">{thread.title}</SectionTitle>
         <Button variant="outline" size="sm" className="mt-2" onClick={() => onOpenThread(thread.rootMessageId)}>Open thread</Button>
-        {[['Opened by', thread.opening], ['Latest from', thread.latest]].map(([label, quote]) => quote && typeof quote !== 'string' && <blockquote key={label as string} className="mt-3 break-words border-l-2 border-border pl-3 text-sm text-muted-foreground">
+        {[['Opened by', thread.opening], ['Latest from', thread.latest]].map(([label, quote]) => quote && typeof quote !== 'string' && <blockquote key={label as string} className="mt-3 break-words border-l-2 border-border pl-3 text-base text-muted-foreground">
             <span className="font-medium text-foreground">{label as string} {nameOf(quote.memberId)}: </span>{quote.text}</blockquote>)}
         <Heading>As Jev judged it</Heading>
         <Meter label={thread.kind} value={thread.kindProbability} text={percent(thread.kindProbability)} />
         <Meter label="Resolved" value={thread.resolved} text={percent(thread.resolved)} />
         <Meter label="Decision made" value={thread.decision} text={percent(thread.decision)} />
         <Meter label="Importance" value={thread.importance / 4} text={`${thread.importance.toFixed(1)} of 4`} />
-        {edges.length === 0 && <p className="mt-3 text-sm text-muted-foreground">This kind of thread is switched off under “Threads in the graph”.</p>}
+        {edges.length === 0 && <p className="mt-3 text-base text-muted-foreground">This kind of thread is switched off under “Threads in the graph”.</p>}
         {ENTITY_TYPES.map((type) => {
             const list = edges.filter((e) => model.typeOf(e.edge.entityId) === type)
             return list.length > 0 && <div key={type}><Heading>{TYPE_LABEL[type]}</Heading>{list.map((e) => <EdgeRow key={e.edge.entityId} model={model} edge={e} show="entity" onFocus={onFocus} />)}</div>

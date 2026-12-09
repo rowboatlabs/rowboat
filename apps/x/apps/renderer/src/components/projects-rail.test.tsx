@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectsRail } from './projects-rail'
 import { EmailRail } from './email-rail'
-import { SidebarProvider, useSidebar } from './ui/sidebar'
+import { SidebarProvider, useSidebar } from '@/components/kit/sidebar'
 
 const { projects } = vi.hoisted(() => ({ projects: [
     { id: 'alpha', name: 'Alpha', path: 'knowledge/Workspace/Alpha', chats: [{ id: 'chat-1', title: 'Review report', modifiedAt: '2026-09-10' }] },

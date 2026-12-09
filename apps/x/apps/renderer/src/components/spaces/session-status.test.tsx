@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import { SessionPill } from './session-status'
 
 // The session pill on a first message's name line (2026-11-06): grey idle,
-// amber needs you, green working; "Ended" once archived.
+// amber needs you, violet working (2026-12-07); "Ended" once archived.
 
 let listing: Partial<spaces.ThreadListing> | undefined
 vi.mock('@/lib/spaces-my-threads', async (orig) => ({
@@ -21,12 +21,12 @@ describe('SessionPill', () => {
         listing = { status: 'working' }
         render(<SessionPill orgId="org" message={root()} />)
         expect(screen.getByRole('img', { name: 'Session, working' })).toHaveTextContent('Session')
-        expect(dot().className).toContain('bg-emerald-500')
+        expect(dot().className).toContain('bg-progress')
         cleanup()
         listing = { status: 'needs_you' }
         render(<SessionPill orgId="org" message={root()} />)
         expect(screen.getByRole('img', { name: 'Session, needs you' })).toBeInTheDocument()
-        expect(dot().className).toContain('bg-amber-500')
+        expect(dot().className).toContain('bg-warning')
     })
 
     it('is grey for someone else\'s, and says Ended once archived', () => {
@@ -37,5 +37,11 @@ describe('SessionPill', () => {
         render(<SessionPill orgId="org" message={root({ archived: true })} />)
         expect(screen.getByRole('img', { name: 'Session, ended' })).toHaveTextContent('Ended')
         expect(dot().className).toContain('bg-muted-foreground')
+    })
+
+    it('says Huddle on a huddle\'s thread (2026-11-25)', () => {
+        listing = { status: 'working' }
+        render(<SessionPill orgId="org" message={root({ session: { title: 'Huddle with Atlas · Nov 25' } })} />)
+        expect(screen.getByRole('img', { name: 'Huddle, working' })).toHaveTextContent('Huddle')
     })
 })

@@ -2,8 +2,9 @@ import { updateSlackSender } from '@/hooks/use-slack-sender'
 import { useState } from 'react'
 import type { spaces } from '@x/shared'
 import { SlackIcon } from '@/components/onboarding/provider-icons'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/kit/dialog'
+import { Button, TextButton } from '@/components/kit/button'
+import { NativeSelect } from '@/components/kit/input'
 import { MemberProfilePopover } from './atoms'
 
 // 2026-11-17: mapped author opens Rowboat; the separate mapping control retains source provenance.
@@ -42,11 +43,11 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
     }
     return <>
         {mappedMemberId && <MemberProfilePopover id={mappedMemberId}>
-            <button type="button" className="text-[15px] font-bold hover:underline">{mappedName ?? 'Rowboat member'}</button>
+            <TextButton variant="inherit" className="text-base font-bold leading-[22px]">{mappedName ?? 'Rowboat member'}</TextButton>
         </MemberProfilePopover>}
-        <button type="button" disabled={!orgId} onClick={() => void load()} className="inline-flex items-center gap-1.5 text-[15px] font-bold hover:underline">
+        <TextButton variant="inherit" disabled={!orgId} onClick={() => void load()} className="inline-flex items-center gap-1.5 text-base font-bold leading-[22px]">
             {!mappedMemberId && source.name}<SlackIcon className="size-3.5" /><span className="text-xs font-normal text-muted-foreground">{mappedMemberId ? 'Sender mapping' : 'Slack'}</span>
-        </button>
+        </TextButton>
         <Dialog open={open} onOpenChange={setOpen}><DialogContent>
             <DialogHeader><DialogTitle className="flex items-center gap-2"><SlackIcon className="size-5" />{source.name}</DialogTitle>
                 <DialogDescription>Imported Slack profile · {source.workspace}</DialogDescription></DialogHeader>
@@ -54,13 +55,13 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
             {busy && <p role="status">Loading…</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {loaded && <>
-                <p className="text-sm">{linked ? <>Linked to <MemberProfilePopover id={linked}><button className="font-medium underline">{members.find(m => m.id === linked)?.displayName ?? 'Rowboat profile'}</button></MemberProfilePopover></> : 'No Rowboat profile linked.'}</p>
+                <p className="text-sm">{linked ? <>Linked to <MemberProfilePopover id={linked}><TextButton variant="inherit" className="font-medium underline">{members.find(m => m.id === linked)?.displayName ?? 'Rowboat profile'}</TextButton></MemberProfilePopover></> : 'No Rowboat profile linked.'}</p>
                 <p className="text-sm text-muted-foreground">Messages from this Slack sender in this space display the selected Rowboat user’s name, avatar, and profile. The original Slack sender ID is preserved. Linking adds the person to this space if the exported channel roster lists the sender.</p>
                 {admin && <div className="space-y-3">
-                    <label className="block text-sm">Rowboat profile<select aria-label="Rowboat profile" className="mt-1 w-full rounded-md border border-input bg-background p-2" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
+                    <label className="block text-sm">Rowboat profile<NativeSelect aria-label="Rowboat profile" className="mt-1 w-full" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
                         <option value="">No linked profile</option>
                         {members.filter(m => m.kind === 'human' && !m.deactivatedAt && !m.removedAt).map(m => <option key={m.id} value={m.id}>{m.displayName}</option>)}
-                    </select></label>
+                    </NativeSelect></label>
                     <Button disabled={busy || selected === (linked ?? '')} onClick={() => void save()}>Save profile link</Button>
                 </div>}
             </>}

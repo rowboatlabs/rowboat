@@ -27,6 +27,7 @@
     "expo-image-picker": "~57.0.17",
     "expo-linking": "~57.0.9",
     "expo-notifications": "~57.0.17",
+    "expo-paste-input": "0.2.2",
     "expo-router": "~57.0.18",
     "expo-secure-store": "~57.0.3",
     "expo-sharing": "~57.0.22",
@@ -58,7 +59,8 @@
     "@babel/generator": "^7.29.8",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.2.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "catalog:"
   },
   "scripts": {
     "start": "expo start",
@@ -67,7 +69,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "eas-build-post-install": "cd ../../../harbor && pnpm install --filter ./packages/protocol --no-frozen-lockfile && pnpm --filter ./packages/protocol run build && cd ../x && pnpm --filter @x/shared --filter @x/spaces-client --filter @x/client run build"
+    "test": "vitest run",
+    "eas-build-post-install": "cd ../../../harbor && pnpm install --filter ./packages/protocol --filter ./packages/agent-runtime --no-frozen-lockfile && pnpm --filter ./packages/protocol --filter ./packages/agent-runtime run build && cd ../x && pnpm --filter @x/shared --filter @x/spaces-client --filter @x/client run build"
   },
   "private": true
 }

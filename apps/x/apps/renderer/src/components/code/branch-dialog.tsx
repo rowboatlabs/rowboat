@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Button } from '@/components/kit/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/kit/command'
 
 export function BranchDialog({ projectId, mode, initialBranch, excludeBranch, onClose, onConfirm }: {
   projectId: string
@@ -50,7 +50,7 @@ export function BranchDialog({ projectId, mode, initialBranch, excludeBranch, on
             : 'Switch the main folder’s branch. New worktrees will start from this branch by default.'}</DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="min-w-0 text-sm font-medium">
+          <div className="min-w-0 text-base font-medium">
             {mode === 'base' ? 'Base branch' : 'Branch'}
             <span className="mt-1 block truncate font-mono font-normal text-muted-foreground" title={selected}>
               {loading ? 'Loading…' : selected || 'Select a branch'}
@@ -69,7 +69,7 @@ export function BranchDialog({ projectId, mode, initialBranch, excludeBranch, on
             </CommandItem>)}
           </CommandList>
         </Command>
-        {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="break-words text-base text-destructive">{error}</p>}
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button disabled={loading || busy || !selected} onClick={() => void submit()}>{busy ? 'Working…' : mode === 'base' ? 'Change base branch' : 'Switch branch'}</Button>

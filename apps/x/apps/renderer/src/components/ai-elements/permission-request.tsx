@@ -1,16 +1,18 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, IconButton, RowButton, TextButton } from "@/components/kit/button";
+import { ButtonGroup } from "@/components/kit/button-group";
+import { Card } from "@/components/kit/card";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/kit/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { CheckIcon, ChevronDownIcon, ShieldQuestionIcon, XIcon } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
@@ -42,10 +44,10 @@ const truncateMiddle = (value: string, max = 64): string => {
 
 const DetailSection = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0">
-    <p className="mb-0.5 text-[13px] text-muted-foreground">
+    <p className="mb-0.5 text-sm text-muted-foreground">
       {label}
     </p>
-    <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+    <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
       {children}
     </pre>
   </div>
@@ -98,19 +100,19 @@ export const PermissionRequest = ({
 
   // One-line ask: "Run `npm test`?" / "Write to `~/notes/plan.md`?"
   const summary: ReactNode = command ? (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(command)}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(command)}</code>?</>
   ) : filePermission ? (
     <>
       {fileActionLabels[filePermission.operation] ?? filePermission.operation}{" "}
-      <code className="rounded bg-muted px-1 py-px font-mono text-xs">
+      <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">
         {truncateMiddle(filePermission.paths[0] ?? filePermission.pathPrefix)}
       </code>
       {filePermission.paths.length > 1 && ` +${filePermission.paths.length - 1} more`}?
     </>
   ) : externalAction ? (
-    <>Use <code className="rounded bg-muted px-1 py-px font-mono text-xs">{truncateMiddle(externalAction.detail)}</code>?</>
+    <>Use <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{truncateMiddle(externalAction.detail)}</code>?</>
   ) : (
-    <>Run <code className="rounded bg-muted px-1 py-px font-mono text-xs">{toolCall.toolName}</code>?</>
+    <>Run <code className="rounded-xs bg-muted px-1 py-px font-mono text-sm">{toolCall.toolName}</code>?</>
   );
 
   const details = (
@@ -134,13 +136,13 @@ export const PermissionRequest = ({
   if (isResponded) {
     return (
       <div className={cn(quietRowContainerClass, className)} {...props}>
-        <button
+        <RowButton
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={quietRowTriggerClass}
+          className="group/row -mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
         >
           <span className={quietRowGlyphSlotClass}>
-            {!isApproved && <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />}
+            {!isApproved && <span className="size-1.5 rounded-full bg-destructive" />}
           </span>
           <span className="shrink-0 font-medium text-muted-foreground">
             {isApproved ? "Allowed" : "Denied"}
@@ -152,53 +154,56 @@ export const PermissionRequest = ({
               expanded && "rotate-180 opacity-100",
             )}
           />
-        </button>
+        </RowButton>
         {expanded && <div className="my-1 ml-[2.5px] border-l-2 border-border pl-3">{details}</div>}
       </div>
     );
   }
 
   return (
-    <div
+    <Card
+      tone="warning"
+      size="sm"
       className={cn(
-        "not-prose my-1 w-full rounded-[10px] border border-l-2 border-l-amber-500/70 px-3 py-2 text-[13px]",
+        "not-prose my-1 w-full text-sm",
         className
       )}
       {...props}
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-600 dark:text-amber-500" />
-        <button
+        <ShieldQuestionIcon className="size-3.5 shrink-0 text-warning" />
+        <TextButton
           type="button"
+          variant="inherit"
           onClick={() => setExpanded((v) => !v)}
-          className="min-w-0 flex-1 cursor-pointer truncate text-left"
-          title="Show request details"
+          className="min-w-0 flex-1 cursor-pointer truncate"
+          tooltip="Show request details"
         >
           {summary}
-        </button>
+        </TextButton>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center">
+          <ButtonGroup>
             <Button
               variant="default"
               size="sm"
+              pill
               onClick={onApprove}
               disabled={isProcessing}
-              className={cn("h-7 rounded-full px-3 text-xs", hasScopeActions && "rounded-r-none")}
             >
-              <CheckIcon className="size-3.5" />
+              <CheckIcon />
               Allow
             </Button>
             {hasScopeActions && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
+                  <IconButton
+                    label="More ways to allow"
                     variant="default"
-                    size="sm"
+                    round
                     disabled={isProcessing}
-                    className="h-7 rounded-l-none rounded-r-full border-l border-l-primary-foreground/20 px-1.5"
                   >
                     <ChevronDownIcon className="size-3" />
-                  </Button>
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={onApproveSession}>
@@ -210,20 +215,20 @@ export const PermissionRequest = ({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
+          </ButtonGroup>
           <Button
-            variant="outline"
+            variant="destructive-ghost"
             size="sm"
+            pill
             onClick={onDeny}
             disabled={isProcessing}
-            className="h-7 rounded-full px-3 text-xs text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-500"
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
             Deny
           </Button>
         </div>
       </div>
       {expanded && <div className="mt-2 border-t pt-2">{details}</div>}
-    </div>
+    </Card>
   );
 };

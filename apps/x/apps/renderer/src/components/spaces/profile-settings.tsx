@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
 import { EditProfile } from './edit-profile'
 
 export function ProfileSettings({ onClose }: { onClose: () => void }) {
@@ -12,7 +12,7 @@ export function ProfileSettings({ onClose }: { onClose: () => void }) {
     return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
         <DialogContent><DialogHeader><DialogTitle>Edit profile</DialogTitle><DialogDescription>Choose the organization whose profile you want to edit.</DialogDescription></DialogHeader>
             {orgs.map(org => <Button key={org.id} variant="outline" className="justify-start" onClick={() => setSelected(org.id)}>{org.name}</Button>)}
-            {!orgs.length && <p className="text-sm text-muted-foreground">Join an organization to create your Spaces profile.</p>}
+            {!orgs.length && <p className="text-base text-muted-foreground">Join an organization to create your Spaces profile.</p>}
         </DialogContent>
     </Dialog>
 }

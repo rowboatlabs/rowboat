@@ -1,4 +1,4 @@
-import { toast as sonner } from 'sonner'
+import { toast as sonner } from '@/components/kit/toast'
 
 // The app's short notices, drawn by sonner, whose <Toaster /> both apps
 // mount (App.tsx on the desktop, web/app.tsx in the browser). Until
@@ -9,9 +9,15 @@ import { toast as sonner } from 'sonner'
 
 type ToastType = 'success' | 'error' | 'info'
 
+/** A button on the notice: the org chart's Undo (2026-12-02, in-place editing). */
+export interface ToastAction {
+    label: string
+    onClick: () => void
+}
+
 /** `duration` in ms: how long it shows; sonner's default when absent. */
-export function toast(message: string, type: ToastType = 'info', duration?: number): void {
-    const options = { id: `${type}:${message}`, ...(duration ? { duration } : {}) }
+export function toast(message: string, type: ToastType = 'info', duration?: number, action?: ToastAction): void {
+    const options = { id: `${type}:${message}`, ...(duration ? { duration } : {}), ...(action ? { action } : {}) }
     if (type === 'success') sonner.success(message, options)
     else if (type === 'error') sonner.error(message, options)
     else sonner(message, options)

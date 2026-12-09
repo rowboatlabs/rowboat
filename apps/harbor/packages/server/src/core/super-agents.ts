@@ -1,6 +1,7 @@
-import { mentionsAsText, mentionToken, ownerSetsUp, superAgentMayCreate, type Approval, type ApprovalAction, type ApprovalRequest, type Member, type SuperAgentResult } from '@rowboat/spaces-protocol';
+import { INSTANCE_CONNECTIONS, setupTakesKeyInChat, mentionsAsText, mentionToken, ownerSetsUp, SKILL_URL, superAgentMayCreate, type Approval, type ApprovalAction, type ApprovalRequest, type Member, type SuperAgentResult } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
-import { canSuperAgentCreate, canSuperAgentDelete, enforce } from '../policy.js';
+import { canCompleteSetupInChat, canSuperAgentCreate, canSuperAgentDelete, enforce } from '../policy.js';
+import type { Agents } from './agents.js';
 import { approvalCardBody } from './approval-card.js';
 import type { Feed } from './feed.js';
 import type { Hosting } from './hosting.js';
@@ -31,6 +32,23 @@ const CONNECTION_LABELS: Record<string, string> = {
 };
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
+/**
+ * Platforms whose agent gets the Spaces tools only with its Rowboat key placed
+ * there by hand (2026-12-02): Replicas's environment and Agent37's instance.
+ * Rowboat-run and Maritime agents are configured on every turn, Conductor
+ * workspaces get the key as variables, and a bot needs none.
+ */
+const KEY_BY_HAND: readonly string[] = ['replicas', 'agent37'];
+
+export interface CompleteSetupInput {
+  spaceId: string;
+  threadRootId: string;
+  approvalId: string;
+  secret: { messageId: string; name: string };
+  instance?: string;
+  newInstance?: { monthlyBudgetUsd: number };
+}
+
 /** What the owner gives on a setup card, in a few words. */
 function setupNeeds(kind: string, connection: string | undefined): string {
   if (connection === undefined) return 'adds an Anthropic API key';
@@ -47,6 +65,7 @@ export class SuperAgents {
     private readonly spaces: Spaces,
     private readonly feed: Feed,
     private readonly invocations: Invocations,
+    private readonly agents: Agents,
   ) {}
 
   async create(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string }): Promise<SuperAgentResult> {
@@ -106,6 +125,84 @@ export class SuperAgents {
     return done;
   }
 
+  /**
+   * The setup card finished in the chat (2026-12-02): the owner replies in
+   * the thread with the key as a message secret that mentions the super
+   * agent, and the super agent names that secret here. The key still never
+   * passes through a tool: Harbor reads it as the super agent (one of its
+   * readers) and does what the owner's form does, as the owner, whose key it
+   * is and who handed it over. A platform agent that is one instance answers
+   * `needs_instance` until one is named. Where the platform needs the new
+   * agent's Rowboat key placed by hand, Harbor hands it to the owner as a
+   * secret in the thread, so the super agent can walk them through it
+   * without seeing it.
+   */
+  async completeFromChat(ctx: ActorCtx, input: CompleteSetupInput): Promise<SuperAgentResult> {
+    const superAgent = await this.caller(ctx);
+    await this.k.requireMember(ctx, input.spaceId);
+    const request = await this.k.store.getApproval(input.approvalId);
+    if (!request?.action || request.action.kind !== 'create_agent' || !ownerSetsUp(request.action) || request.conversation.spaceId !== input.spaceId) {
+      throw new HarborError('not_found', 'no such setup card in this space');
+    }
+    const secretMessage = await this.k.store.getMessage(input.spaceId, input.secret.messageId);
+    enforce(canCompleteSetupInChat(superAgent, request.agentId, secretMessage?.author.memberId));
+    if (request.state !== 'open') throw new HarborError('invalid_request', `this setup card is already ${request.state}`);
+    const action = request.action;
+    const connection = action.connection;
+    if (!setupTakesKeyInChat(action)) {
+      throw new HarborError('invalid_request', `a ${kindLabel(action.agentKind)} on ${CONNECTION_LABELS[connection!] ?? connection} is set up where it runs: your owner finishes it on its card`);
+    }
+    const key = (await this.feed.readMessageSecret(ctx, input.spaceId, input.secret.messageId, input.secret.name)).trim();
+    const owner: ActorCtx = { memberId: superAgent.ownerId! };
+
+    if (connection === undefined) {
+      const { agent, hosting } = await this.hosting.createManaged(owner, { displayName: action.displayName, kind: action.agentKind, anthropicApiKey: key }, superAgent.id);
+      await this.completeSetup(owner, request, agent);
+      return { status: 'done', agent, hosting };
+    }
+
+    let instance = input.instance;
+    if (INSTANCE_CONNECTIONS.includes(connection) && instance === undefined) {
+      const canCreate = this.agents.canCreateInstance(connection);
+      if (input.newInstance && canCreate) {
+        const slug = action.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'agent';
+        instance = (await this.agents.createSetupInstance(owner, connection, { key, kind: action.agentKind, name: `rowboat-${slug}`, monthlyBudgetUsd: input.newInstance.monthlyBudgetUsd, autoSleep: true })).id;
+      } else {
+        const instances = (await this.agents.listSetupInstances(owner, connection, key)).filter((i) => !i.kind || i.kind === action.agentKind);
+        return { status: 'needs_instance', instances, canCreate };
+      }
+    }
+    const { agent, key: agentKey } = await this.agents.add(owner, {
+      displayName: action.displayName,
+      kind: action.agentKind,
+      connection,
+      credential: key,
+      ...(INSTANCE_CONNECTIONS.includes(connection) ? { instance: instance! } : {}),
+    });
+    await this.completeSetup(owner, request, agent);
+    if (!KEY_BY_HAND.includes(connection)) return { status: 'done', agent };
+    const keyMessageId = await this.handKey(ctx, input, superAgent, agent, connection, agentKey.secret);
+    return { status: 'done', agent, ...(keyMessageId ? { keyMessageId } : {}) };
+  }
+
+  /** The new agent's Rowboat key, to its owner alone, with where it goes: best effort, since the agent exists either way and its page mints another. */
+  private async handKey(ctx: ActorCtx, where: { spaceId: string; threadRootId: string }, superAgent: Member, agent: Member, connection: string, key: string): Promise<string | undefined> {
+    const owner = await this.k.store.getMember(superAgent.ownerId!);
+    const orgUrl = this.agents.orgUrl();
+    if (!owner || !orgUrl) return undefined;
+    const place = connection === 'replicas' ? 'the Replicas environment it uses (MCPs, then Add server)' : 'its Agent37 instance’s harness config, then restart it';
+    const body = [
+      `${mentionToken({ kind: 'member', id: owner.id, label: owner.displayName })} ${agent.displayName}’s Rowboat key is in this message, for you alone (ROWBOAT_AGENT_KEY).`,
+      `To give it the Spaces tools, add an MCP server at ${orgUrl}/mcp with the header \`Authorization: Bearer <this key>\` in ${place}. For files, set ROWBOAT_URL to ${orgUrl} and ROWBOAT_AGENT_KEY to the key there too. The rowboat-spaces skill teaches it Spaces: ${SKILL_URL}`,
+    ].join('\n\n');
+    try {
+      const { message } = await this.feed.postMessage(ctx, where.spaceId, { body, threadRoot: where.threadRootId, actingMode: 'direct', secrets: [{ name: 'ROWBOAT_AGENT_KEY', value: key }] });
+      return message.id;
+    } catch {
+      return undefined;
+    }
+  }
+
   async delete(ctx: ActorCtx, input: { spaceId: string; threadRootId: string; agentId: string; reason: string }): Promise<SuperAgentResult> {
     const superAgent = await this.caller(ctx);
     const row = await this.k.store.getAgentHosting(input.agentId);
@@ -135,7 +232,8 @@ export class SuperAgents {
    * card. Anything else is returned as it is.
    */
   async apply(approval: Approval): Promise<Approval> {
-    if (!approval.action || approval.state !== 'allowed' || approval.appliedAt) return approval;
+    // A connection's action is the connections core's to run (2026-12-01), not a super agent's request.
+    if (!approval.action || approval.action.kind === 'connection_tool' || approval.state !== 'allowed' || approval.appliedAt) return approval;
     const superAgent = await this.k.store.getMember(approval.agentId);
     try {
       if (!superAgent) throw new HarborError('not_found', 'the agent that asked is gone');
@@ -197,6 +295,6 @@ function setupCardBody(agentName: string, request: ApprovalRequest): string {
   const plain = (text: string) => mentionsAsText(text, new Map()).replace(/\s+/g, ' ').trim();
   const parts = [`**${plain(request.title)}**`, plain(request.detail)];
   if (request.reason) parts.push(`Why: ${plain(request.reason)}`);
-  parts.push(`_${plain(agentName)} is waiting for this to be set up on its card in Rowboat._`);
+  parts.push(`_${plain(agentName)} is waiting for this to be set up on its card in Rowboat, or for a key handed to it as a secret in this thread._`);
   return parts.join('\n\n');
 }

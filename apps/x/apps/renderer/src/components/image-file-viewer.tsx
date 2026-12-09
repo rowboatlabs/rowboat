@@ -1,6 +1,8 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, FileImageIcon, Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, FileImageIcon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 interface ImageFileViewerProps {
   path: string
@@ -22,18 +24,19 @@ export function ImageFileViewer({ path }: ImageFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileImageIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot preview this image</p>
-        <p className="max-w-md text-xs">The format may be unsupported (e.g. HEIC on Windows).</p>
-        <button
+        <p className="text-base font-medium text-foreground">Cannot preview this image</p>
+        <p className="max-w-md text-sm">The format may be unsupported (e.g. HEIC on Windows).</p>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
@@ -51,8 +54,8 @@ export function ImageFileViewer({ path }: ImageFileViewerProps) {
       />
       {state === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-sm">Loading image…</p>
+          <Spinner size="xl" />
+          <p className="text-base">Loading image…</p>
         </div>
       )}
     </div>

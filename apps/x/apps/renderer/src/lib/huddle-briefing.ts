@@ -1,0 +1,118 @@
+import type { spaces } from '@x/shared'
+import { LOCAL_CONNECTION, isBot, kindInfo } from '@/lib/agent-kinds'
+
+// Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
+// the call starts. Since 2026-12-05 only what can't go stale: who the agent
+// is, what it can reach, today's date, and a pointer to the last huddle. No
+// messages, sessions or summaries (Gagan: a call weeks after the last one
+// shouldn't start on old context); the talker's tools fetch those when the
+// talk needs them (spaces-client's huddle-tools.ts).
+
+/** An app connected to the Space that its agents may use, as the briefing names it. */
+export type HuddleSpaceApp = { name: string; access: 'read' | 'write' }
+
+/** The Space's connected apps its agents may use: active, with agent access on. */
+export function huddleSpaceApps(connections: ReadonlyArray<Pick<spaces.SpaceConnection, 'name' | 'status' | 'agentAccess'>> = []): HuddleSpaceApp[] {
+    return connections
+        .filter((c) => c.status === 'active' && (c.agentAccess === 'read' || c.agentAccess === 'write'))
+        .map((c) => ({ name: c.name, access: c.agentAccess as 'read' | 'write' }))
+}
+
+/**
+ * What the agent can reach, so the voice sends "check my Gmail" to the agent
+ * instead of refusing it, and says plainly when the agent has no such app
+ * (2026-12-03, the user: "it should know what the selected agent is capable
+ * of"). No record says which apps an agent connected: only the agent can list
+ * its own accounts, at turn time. So this says what kind of agent it is,
+ * whether it can have apps connected at all (Rowboat-hosted agents get them;
+ * local and outside agents don't), and the Space's apps it may use.
+ */
+export function agentReach(agent: Pick<spaces.Member, 'agentKind' | 'agentConnection' | 'agentInstance'>, spaceApps: readonly HuddleSpaceApp[] = []): string {
+    const what = kindInfo(agent.agentKind).label
+    const hosted = agent.agentConnection === 'maritime' || (agent.agentKind === 'hermes' && agent.agentConnection === 'plugin' && !!agent.agentInstance)
+    const lines: string[] = []
+    if (isBot(agent.agentKind)) {
+        lines.push(`You are the ${what} bot: you answer from ${what} itself, and have no other apps.`)
+    } else if (hosted) {
+        lines.push(`You are ${what}, hosted by Rowboat. Besides your own tools, you can use the apps your owner connected to you in Rowboat: Gmail, Google Calendar, Slack and the like, whichever they connected. Only the full agent can see which are connected, so for anything in one of those apps, ask the full agent; if it isn't connected, it will say so.`)
+    } else if (agent.agentConnection === LOCAL_CONNECTION) {
+        lines.push(`You are ${what}, running on your owner's computer: you work on code and repos there. You have no apps like Gmail, Calendar or Slack connected through Rowboat, so if they ask for one, say plainly it isn't connected to you; don't ask the full agent.`)
+    } else {
+        lines.push(`You are ${what}. You have no apps connected through Rowboat; what else you can reach depends on where you run, so for anything beyond the code, ask the full agent and it will say if it can't.`)
+    }
+    if (spaceApps.length > 0) {
+        lines.push(`Apps connected to this Space that you may also use: ${spaceApps.map((a) => `${a.name} (${a.access === 'write' ? 'read and change' : 'read'})`).join(', ')}. Ask the full agent for anything in them.`)
+    }
+    return lines.join(' ')
+}
+
+export function buildHuddleBriefing(input: {
+    agent: Pick<spaces.Member, 'id' | 'displayName' | 'title' | 'instructions' | 'agentKind' | 'agentConnection' | 'agentInstance'>
+    roots: readonly spaces.Message[]
+    spaceApps?: readonly HuddleSpaceApp[]
+    now?: Date
+}): string {
+    const { agent } = input
+    const now = input.now ?? new Date()
+    const parts: string[] = []
+
+    const who = [agent.title ? `${agent.displayName}, ${agent.title}.` : `${agent.displayName}.`]
+    if (agent.instructions) who.push(`Your instructions: ${agent.instructions.trim()}`)
+    parts.push(`Who you are: ${who.join(' ')}`)
+    parts.push(`What you can reach: ${agentReach(agent, input.spaceApps)}`)
+    parts.push(`Today: ${now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`)
+
+    // A pointer, not content: it says there is something worth looking up.
+    const live = input.roots.filter((m) => m.body)
+    const last = [...live].reverse().find((m) => m.session?.title.startsWith(`Huddle with ${agent.displayName}`))
+    if (last) {
+        const days = Math.max(0, Math.round((now.getTime() - Date.parse(last.postedAt)) / 86_400_000))
+        const since = live.filter((m) => m.offset > last.offset).length
+        parts.push(`Last huddle: ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} (${last.postedAt.slice(0, 10)}), with ${since === 0 ? 'no new messages' : since === 1 ? '1 new message' : `${since} new messages`} here since. Look it up when you need it.`)
+    } else {
+        parts.push('Last huddle: none in the recent messages here.')
+    }
+    parts.push("Nothing else is loaded: what was said here, past huddles, the Space's tasks, calendar and files, and who is here, you look up when the talk needs them.")
+    return parts.join('\n\n')
+}
+
+/**
+ * The agents the huddle window offers (2026-11-25): your own agents in the
+ * space (a DM with an agent is its owner's alone, Harbor spec §4), each with
+ * its briefing.
+ */
+export function huddleWindowAgents(input: {
+    members: readonly spaces.Member[]
+    selfMemberId: string
+    roots: readonly spaces.Message[]
+    label: (member: spaces.Member) => string
+    departed: (member: spaces.Member) => boolean
+    spaceApps?: readonly HuddleSpaceApp[]
+}): Array<{ id: string; name: string; briefing: string }> {
+    return input.members
+        .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
+        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) }) }))
+}
+
+/**
+ * The names speech-to-text should know how to spell (2026-11-30): the agents,
+ * the people, the space, and the repos linked in its recent messages.
+ */
+export function huddleKeyterms(input: {
+    agents: ReadonlyArray<{ name: string }>
+    members: readonly spaces.Member[]
+    roots: readonly spaces.Message[]
+    spaceName: string
+    departed: (member: spaces.Member) => boolean
+}): string[] {
+    const repos = new Set<string>()
+    for (const m of input.roots.slice(-200)) {
+        for (const hit of m.body.matchAll(/github\.com\/[\w.-]+\/([\w.-]+)/g)) repos.add(hit[1]!.replace(/\.git$/, ''))
+    }
+    return [
+        ...input.agents.map((a) => a.name),
+        ...[...repos].slice(0, 10),
+        input.spaceName,
+        ...input.members.filter((m) => !input.departed(m)).map((m) => m.displayName),
+    ]
+}

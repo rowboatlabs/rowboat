@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { MeetingEventContextMenu, MeetingNoteContextMenu } from './meeting-context-menu'
 import { toast } from '@/lib/toast'
 

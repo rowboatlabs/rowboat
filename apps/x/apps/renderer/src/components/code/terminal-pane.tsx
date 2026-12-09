@@ -4,18 +4,21 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { useTheme } from '@/contexts/theme-context'
 
-// xterm color schemes tuned to the app's light/dark backgrounds.
-const DARK_THEME = {
-  background: '#000000',
-  foreground: '#d4d4d8',
-  cursor: '#d4d4d8',
-  selectionBackground: 'rgba(120, 140, 255, 0.3)',
+// xterm paints to a canvas and needs resolved values, not var(): read the
+// theme's roles off the pane itself (2026-12-07, consistent-ui theme). The
+// selection is the opaque link hue; xterm draws an opaque selection at 30%.
+function readRole(element: HTMLElement, name: string): string {
+  return getComputedStyle(element).getPropertyValue(name).trim()
 }
-const LIGHT_THEME = {
-  background: '#ffffff',
-  foreground: '#27272a',
-  cursor: '#27272a',
-  selectionBackground: 'rgba(60, 90, 220, 0.2)',
+
+function xtermTheme(element: HTMLElement) {
+  const foreground = readRole(element, '--foreground')
+  return {
+    background: readRole(element, '--background'),
+    foreground,
+    cursor: foreground,
+    selectionBackground: readRole(element, '--link'),
+  }
 }
 
 // One embedded terminal view, attached to a per-session PTY in the main
@@ -31,11 +34,11 @@ export function TerminalPane({ terminalId, cwd }: { terminalId: string; cwd: str
     if (!container) return
 
     const term = new Terminal({
-      fontSize: 12,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: parseFloat(readRole(container, '--text-sm')),
+      fontFamily: readRole(container, '--font-code'),
       cursorBlink: true,
       scrollback: 5000,
-      theme: resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME,
+      theme: xtermTheme(container),
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -111,16 +114,18 @@ export function TerminalPane({ terminalId, cwd }: { terminalId: string; cwd: str
   }, [terminalId, cwd])
 
   // Live theme switches restyle the existing terminal without a respawn.
+  // The theme class is already on <html> when resolvedTheme changes, so the
+  // roles read here are the new appearance's.
   useEffect(() => {
     const term = termRef.current
-    if (term) term.options.theme = resolvedTheme === 'dark' ? DARK_THEME : LIGHT_THEME
+    const container = containerRef.current
+    if (term && container) term.options.theme = xtermTheme(container)
   }, [resolvedTheme])
 
   return (
     <div
       ref={containerRef}
-      className="h-full w-full overflow-hidden px-2 pt-1"
-      style={{ backgroundColor: resolvedTheme === 'dark' ? '#000000' : '#ffffff' }}
+      className="h-full w-full overflow-hidden bg-background px-2 pt-1"
     />
   )
 }

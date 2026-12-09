@@ -3,7 +3,8 @@
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { quietRowContainerClass, quietRowGlyphSlotClass, quietRowTriggerClass } from "@/components/ai-elements/tool";
+import { quietRowContainerClass, quietRowGlyphSlotClass } from "@/components/ai-elements/tool";
+import { RowButton } from "@/components/kit/button";
 import { ToolCallPart } from "@x/shared/dist/message.js";
 import { ToolPermissionMetadata } from "@x/shared/dist/runs.js";
 import z from "zod";
@@ -51,48 +52,48 @@ export function AutoPermissionDecision({
 
   return (
     <div className={cn(quietRowContainerClass, className)} {...props}>
-      <button
+      <RowButton
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className={quietRowTriggerClass}
+        className="group/row -mx-1.5 flex cursor-pointer items-center gap-2 px-1.5 py-[3px] text-sm leading-5"
       >
         <span className={quietRowGlyphSlotClass}>
-          {!allowed && <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" />}
+          {!allowed && <span className="size-1.5 rounded-full bg-destructive" />}
         </span>
         <span className={cn("shrink-0 font-medium", allowed ? "text-muted-foreground" : "text-foreground")}>
           {allowed ? "Auto-allowed" : "Auto-denied"}
         </span>
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{detail}</span>
+        <span className="min-w-0 truncate font-mono text-sm text-muted-foreground">{detail}</span>
         <ChevronDownIcon
           className={cn(
             "ml-auto size-3 shrink-0 text-muted-foreground/50 opacity-0 transition-[opacity,transform] group-hover/row:opacity-100",
             expanded && "rotate-180 opacity-100",
           )}
         />
-      </button>
+      </RowButton>
       {!allowed && !expanded && (
-        <p className="mb-0.5 ml-5 truncate text-xs text-muted-foreground" title={reason}>
+        <p className="mb-0.5 ml-5 truncate text-sm text-muted-foreground" title={reason}>
           {reason}
         </p>
       )}
       {expanded && (
         <div className="my-1 ml-[2.5px] flex flex-col gap-2 border-l-2 border-border pl-3">
           <div className="min-w-0">
-            <p className="mb-0.5 text-[13px] text-muted-foreground">Reason</p>
-            <p className="text-xs text-muted-foreground">{reason}</p>
+            <p className="mb-0.5 text-sm text-muted-foreground">Reason</p>
+            <p className="text-sm text-muted-foreground">{reason}</p>
           </div>
           {command && (
             <div className="min-w-0">
-              <p className="mb-0.5 text-[13px] text-muted-foreground">Command</p>
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">{command}</pre>
+              <p className="mb-0.5 text-sm text-muted-foreground">Command</p>
+              <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">{command}</pre>
             </div>
           )}
           {filePermission && (
             <div className="min-w-0">
-              <p className="mb-0.5 text-[13px] text-muted-foreground">
+              <p className="mb-0.5 text-sm text-muted-foreground">
                 Path{filePermission.paths.length === 1 ? "" : "s"}
               </p>
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">
+              <pre className="whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
                 {filePermission.paths.join("\n")}
               </pre>
             </div>

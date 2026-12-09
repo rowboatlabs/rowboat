@@ -1,4 +1,4 @@
-import type { ConnectorCapabilities, Invocation, InvocationUpdate, Message, ServerFrame } from '@rowboat/spaces-protocol';
+import type { ConnectorCapabilities, Invocation, InvocationUpdate, ServerFrame } from '@rowboat/spaces-protocol';
 import { HarborError } from '../../errors.js';
 import type { ConnectorEnv, RunningConnector } from '../platforms.js';
 import { quietly, requestPrompt, sleep } from '../common/request.js';
@@ -210,8 +210,14 @@ export class MaritimeConnector implements RunningConnector {
     const files = { prompt: `${dir}/${invocation.id}.prompt`, out: `${dir}/${invocation.id}.jsonl`, err: `${dir}/${invocation.id}.err`, last: `${dir}/${invocation.id}.last` };
     record = { ...record, ...(session ? { session } : {}), turn: { invocationId: invocation.id, triggerMessageId: invocation.trigger.messageId, files } };
     await this.save(spaceId, threadRootId, record);
-    const prompt = await requestPrompt(this.env, invocation, record.deliveredOffset);
+    const prompt = await this.prompt(invocation, record);
     await this.submit(invocation, record, prompt);
+  }
+
+  private prompt(invocation: Invocation, record: ThreadRecord): Promise<string> {
+    // Legacy Hermes can recreate a named session on send. Claude and Codex explicitly resume the id their last turn returned (2026-12-03).
+    const continuing = record.deliveredOffset !== undefined && Boolean(record.session) && !this.runtime.sessionFor;
+    return requestPrompt(this.env, invocation, record.session ? record.deliveredOffset : undefined, continuing);
   }
 
   /**
@@ -366,8 +372,8 @@ export class MaritimeConnector implements RunningConnector {
           const err = await this.safe(() => api.readFile(this.maritimeAgentId, record.turn!.files.err), undefined);
           if (execution?.status === 'cancelled' || this.stops.has(invocation.id)) return this.cancelled(invocation, record);
           const reading = this.runtime.read(out, last, err, execution?.exitCode);
-          if (gone && !reading.answer && !reading.failure) {
-            return this.fail(invocation, 'Maritime no longer has this turn and its files hold no answer. Mention me again to retry.');
+          if (gone && !reading.completed && !reading.failure) {
+            return this.fail(invocation, 'Maritime no longer has this turn and its files have no completion record. Mention me again to retry.');
           }
           return this.finish(invocation, record, reading);
         }
@@ -400,20 +406,10 @@ export class MaritimeConnector implements RunningConnector {
     }
     const { spaceId, threadRootId } = invocation.conversation;
     const next: ThreadRecord = { ...record, ...(reading.session ? { session: reading.session } : {}) };
-    let posted: Message | undefined;
-    if (reading.failure) {
-      if (reading.answer) posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: reading.answer, threadRoot: threadRootId, actingMode: 'direct' })).message;
-      await this.report(invocation, { state: 'failed', error: reading.failure.slice(0, 1000) });
-    } else {
-      const body = reading.answer ?? 'Finished on Maritime.';
-      try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
-        await this.react(invocation, '👀', 'remove');
-      } catch (err) {
-        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
-      }
-    }
-    await this.save(spaceId, threadRootId, { ...next, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
+    // Save the resume id before the next invocation can start. Keep this execution recoverable until then (2026-12-03).
+    await this.save(spaceId, threadRootId, next);
+    await this.report(invocation, reading.failure ? { state: 'failed', error: reading.failure.slice(0, 1000) } : { state: 'done' });
+    if (!reading.failure) await this.react(invocation, '👀', 'remove');
     await this.refreshModels();
   }
 
@@ -472,7 +468,7 @@ export class MaritimeConnector implements RunningConnector {
       await this.report(invocation, { state: 'working', activity: 'Working on Maritime' });
       return this.followFiles(invocation, record);
     }
-    const prompt = await requestPrompt(this.env, invocation, record.deliveredOffset);
+    const prompt = await this.prompt(invocation, record);
     await this.submit(invocation, record, prompt);
   }
 
@@ -485,7 +481,7 @@ export class MaritimeConnector implements RunningConnector {
       const last = await this.safe(() => api.readFile(this.maritimeAgentId, record.turn!.files.last), undefined);
       const err = await this.safe(() => api.readFile(this.maritimeAgentId, record.turn!.files.err), undefined);
       const reading = this.runtime.read(out, last, err, undefined);
-      if (reading.answer || reading.failure) return this.finish(invocation, record, reading);
+      if (reading.completed || reading.failure) return this.finish(invocation, record, reading);
       if (this.stops.has(invocation.id)) return this.cancelled(invocation, record);
       await sleep(Math.max(this.timing.pollMs, 2_000), this.stopping.signal);
     }
@@ -495,7 +491,7 @@ export class MaritimeConnector implements RunningConnector {
   // --- what the connector tells Harbor --------------------------------------------------------
 
   private async declare(): Promise<void> {
-    const capabilities: ConnectorCapabilities = { stop: true, options: this.runtime.options(this.models) };
+    const capabilities: ConnectorCapabilities = { stop: true, steer: false, options: this.runtime.options(this.models) };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;

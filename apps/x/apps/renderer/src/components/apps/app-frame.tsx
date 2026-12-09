@@ -4,6 +4,7 @@ import type { rowboatApp } from '@x/shared'
 import { appOpened } from '@/lib/analytics'
 import { AppDetail } from '@/components/apps/app-detail'
 import { PublishDialog } from '@/components/apps/publish-dialog'
+import { Button, IconButton } from '@/components/kit/button'
 
 // Full-height iframe on the app's own origin (spec §6.6). No sandbox attr —
 // per-app browser origins are the isolation boundary. Toolbar: back, reload,
@@ -53,60 +54,55 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
   return (
     <div className="flex h-full flex-col">
       <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={onBack}
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft />
           Apps
-        </button>
-        <span className="flex-1 truncate text-sm font-medium">{title}</span>
-        <button
-          type="button"
-          title="Reload"
+        </Button>
+        <span className="flex-1 truncate text-base font-medium">{title}</span>
+        <IconButton
+          label="Reload"
+          tooltip="Reload"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <RotateCw className="size-4" />
-        </button>
-        <button
-          type="button"
-          title="Open in browser"
+          <RotateCw />
+        </IconButton>
+        <IconButton
+          label="Open in browser"
+          tooltip="Open in browser"
           onClick={() => window.open(app.origin, '_blank')}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <ExternalLink className="size-4" />
-        </button>
+          <ExternalLink />
+        </IconButton>
         {app.kind === 'local' && (
           app.publish ? (
-            <button
-              type="button"
-              title={`Published as ${app.publish.repo} — view details`}
+            <Button
+              variant="ghost"
+              tooltip={`Published as ${app.publish.repo} — view details`}
               onClick={() => setShowDetail(true)}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--rowboat-success)] hover:bg-[var(--rowboat-success)]/10"
             >
-              <BadgeCheck className="size-4" /> Published
-            </button>
+              <BadgeCheck className="text-success" /> Published
+            </Button>
           ) : (
-            <button
-              type="button"
-              title="Publish this app"
+            <Button
+              variant="ghost"
+              tooltip="Publish this app"
               onClick={() => setShowPublish(true)}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              <UploadCloud className="size-4" /> Publish
-            </button>
+              <UploadCloud /> Publish
+            </Button>
           )
         )}
-        <button
-          type="button"
-          title="App details"
+        <IconButton
+          label="App details"
+          tooltip="App details"
+          aria-pressed={showDetail}
           onClick={() => setShowDetail((v) => !v)}
-          className={`rounded-md p-1.5 hover:bg-accent hover:text-foreground ${showDetail ? 'text-foreground' : 'text-muted-foreground'}`}
         >
-          <Info className="size-4" />
-        </button>
+          <Info />
+        </IconButton>
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
@@ -121,21 +117,20 @@ export function AppFrame({ app, onBack }: { app: rowboatApp.AppSummary; onBack: 
             className="h-full w-full border-0 bg-background"
           />
           {loadState === 'stuck' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/95 text-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/95 text-base">
               <div className="text-muted-foreground">
                 {serverDown ? 'The Rowboat apps server is still starting up.' : 'This app is taking too long to load.'}
               </div>
-              <button
-                type="button"
+              <Button
+                variant="outline"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="rounded-md border border-border px-3 py-1.5 font-medium hover:bg-accent"
               >
                 Retry
-              </button>
-              <div className="max-w-xs text-center text-xs text-muted-foreground">
+              </Button>
+              <div className="max-w-xs text-center text-sm text-muted-foreground">
                 If it still doesn&apos;t load, go back to Apps and open it again.
               </div>
-              <div className="font-mono text-xs text-muted-foreground">{app.origin}</div>
+              <div className="font-mono text-sm text-muted-foreground">{app.origin}</div>
             </div>
           )}
         </div>

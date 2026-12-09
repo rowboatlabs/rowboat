@@ -1,6 +1,6 @@
-export interface IMonotonicallyIncreasingIdGenerator {
-    next(): Promise<string>;
-}
+import type { IMonotonicallyIncreasingIdGenerator } from "@rowboat/agent-runtime/dist/runtime/id-generator.js";
+
+export type { IMonotonicallyIncreasingIdGenerator };
 
 export class IdGen implements IMonotonicallyIncreasingIdGenerator {
     private lastSecond = 0; // Track by second since ISO string drops milliseconds

@@ -5,40 +5,53 @@ import {
   LanguageDescription,
   bracketMatching,
   syntaxHighlighting,
-  defaultHighlightStyle,
 } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { tags } from '@lezer/highlight'
 
 // Shared CodeMirror setup for the Code section's read-only viewers
-// (file viewer + diff viewer). Theming keys off the app's resolved theme
-// instead of pulling in a theme package.
+// (file viewer + diff viewer). Every colour is a theme role (2026-12-07,
+// consistent-ui theme): CodeMirror takes var() strings, so one definition
+// serves both appearances and a theme switch restyles without a rebuild.
+// `isDark` only picks CodeMirror's own base defaults.
 
-const darkHighlight = HighlightStyle.define([
-  { tag: tags.keyword, color: '#c678dd' },
-  { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: '#e06c75' },
-  { tag: [tags.function(tags.variableName), tags.labelName], color: '#61afef' },
-  { tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)], color: '#d19a66' },
-  { tag: [tags.definition(tags.name), tags.separator], color: '#abb2bf' },
-  { tag: [tags.typeName, tags.className, tags.number, tags.changed, tags.annotation, tags.modifier, tags.self, tags.namespace], color: '#e5c07b' },
-  { tag: [tags.operator, tags.operatorKeyword, tags.url, tags.escape, tags.regexp, tags.link, tags.special(tags.string)], color: '#56b6c2' },
-  { tag: [tags.meta, tags.comment], color: '#7d8799', fontStyle: 'italic' },
-  { tag: [tags.atom, tags.bool, tags.special(tags.variableName)], color: '#d19a66' },
-  { tag: [tags.processingInstruction, tags.string, tags.inserted], color: '#98c379' },
-  { tag: tags.invalid, color: '#ffffff' },
+// Syntax hues are the theme's, by what they mean where that lines up: strings
+// are success, keywords progress, literals and types warning, calls and links
+// link, comments muted ink. Names stay plain ink.
+const highlight = HighlightStyle.define([
+  { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: 'var(--progress)' },
+  { tag: [tags.string, tags.special(tags.string), tags.character, tags.inserted, tags.processingInstruction], color: 'var(--success)' },
+  {
+    tag: [
+      tags.number, tags.bool, tags.atom, tags.color, tags.constant(tags.name), tags.standard(tags.name),
+      tags.special(tags.variableName), tags.typeName, tags.className, tags.namespace, tags.annotation,
+      tags.self, tags.changed, tags.regexp, tags.escape,
+    ],
+    color: 'var(--warning)',
+  },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.labelName, tags.macroName, tags.url], color: 'var(--link)' },
+  { tag: tags.link, color: 'var(--link)', textDecoration: 'underline' },
+  { tag: [tags.meta, tags.comment], color: 'var(--muted-foreground)', fontStyle: 'italic' },
+  { tag: tags.operator, color: 'var(--ink-secondary)' },
+  { tag: [tags.deleted, tags.invalid], color: 'var(--destructive)' },
+  { tag: [tags.heading, tags.strong], fontWeight: 'bold' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: tags.strikethrough, textDecoration: 'line-through' },
 ])
 
+const wash = (role: string, percent: number) => `color-mix(in srgb, var(${role}) ${percent}%, transparent)`
+
 export function cmBaseExtensions(isDark: boolean): Extension[] {
-  const bg = isDark ? '#0f1117' : '#ffffff'
-  const panelBg = isDark ? '#151821' : '#f6f8fa'
-  const text = isDark ? '#d4d4d8' : '#24292f'
-  const muted = isDark ? '#7d8590' : '#6e7781'
-  const border = isDark ? '#2f3542' : '#d0d7de'
+  const bg = 'var(--background)'
+  const panelBg = 'var(--muted)'
+  const text = 'var(--foreground)'
+  const muted = 'var(--muted-foreground)'
+  const border = 'var(--border)'
 
   return [
     lineNumbers(),
     bracketMatching(),
-    syntaxHighlighting(isDark ? darkHighlight : defaultHighlightStyle, { fallback: true }),
+    syntaxHighlighting(highlight, { fallback: true }),
     EditorView.lineWrapping,
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
@@ -47,7 +60,7 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
         '&': {
           backgroundColor: bg,
           color: text,
-          fontSize: '12px',
+          fontSize: 'var(--text-sm)',
           height: '100%',
         },
         '.cm-editor': {
@@ -58,7 +71,7 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
           caretColor: text,
         },
         '.cm-scroller': {
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontFamily: 'var(--font-code)',
           overflow: 'auto',
         },
         '.cm-line': {
@@ -70,13 +83,13 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
           color: muted,
         },
         '.cm-activeLine': {
-          backgroundColor: isDark ? 'rgba(110, 118, 129, 0.16)' : 'rgba(175, 184, 193, 0.18)',
+          backgroundColor: 'var(--accent)',
         },
         '.cm-activeLineGutter': {
-          backgroundColor: isDark ? 'rgba(110, 118, 129, 0.16)' : 'rgba(175, 184, 193, 0.18)',
+          backgroundColor: 'var(--accent)',
         },
         '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, .cm-content ::selection': {
-          backgroundColor: isDark ? 'rgba(88, 166, 255, 0.32)' : 'rgba(9, 105, 218, 0.22)',
+          backgroundColor: wash('--link', 25),
         },
         '.cm-panels, .cm-panel': {
           backgroundColor: panelBg,
@@ -94,26 +107,26 @@ export function cmBaseExtensions(isDark: boolean): Extension[] {
           borderColor: border,
         },
         '.cm-changedLine': {
-          backgroundColor: isDark ? 'rgba(56, 139, 253, 0.14)' : 'rgba(9, 105, 218, 0.08)',
+          backgroundColor: wash('--link', 10),
         },
         '.cm-deletedChunk': {
-          backgroundColor: isDark ? 'rgba(248, 81, 73, 0.14)' : 'rgba(255, 235, 233, 0.95)',
+          backgroundColor: wash('--destructive', 12),
         },
         '.cm-insertedLine, .cm-insertedChunk': {
-          backgroundColor: isDark ? 'rgba(63, 185, 80, 0.14)' : 'rgba(234, 255, 234, 0.95)',
+          backgroundColor: wash('--success', 12),
         },
         '&.cm-focused': { outline: 'none' },
         // GitHub-style expander bar for folded unchanged regions (@codemirror/merge).
         '.cm-collapsedLines': {
-          backgroundColor: isDark ? 'rgba(56, 139, 253, 0.15)' : 'rgba(9, 105, 218, 0.08)',
+          backgroundColor: wash('--link', 10),
           backgroundImage: 'none',
-          color: isDark ? '#79c0ff' : '#0969da',
+          color: 'var(--link)',
           padding: '4px 12px',
-          fontSize: '11px',
+          fontSize: 'var(--text-xs)',
           cursor: 'pointer',
         },
         '.cm-collapsedLines:hover': {
-          backgroundColor: isDark ? 'rgba(56, 139, 253, 0.25)' : 'rgba(9, 105, 218, 0.15)',
+          backgroundColor: wash('--link', 18),
         },
       },
       { dark: isDark },

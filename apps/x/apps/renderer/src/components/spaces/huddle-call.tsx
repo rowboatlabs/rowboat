@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
+import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
+import { useHuddleListener } from '@/hooks/use-huddle-listener'
+import { useHuddleClips } from '@/hooks/use-huddle-clips'
+import { answerLine, named, useHuddleWork } from '@/hooks/use-huddle-work'
+import { useVoiceTTS } from '@/hooks/useVoiceTTS'
+import { ACK_MS, NUDGE_QUIET_MS, SLOW_MS, dueNudge, wantsReply, type QuickKind } from '@/lib/huddle-quick'
+import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUpTo } from '@/lib/huddle-voice'
+import { spokenDoing } from '@/lib/huddle-ask'
+import { LatencyMeter, latencyText, type LatencyReport } from '@/lib/huddle-latency'
+import { toast } from '@/lib/toast'
+import { humanizeModelError } from '@/lib/billing-error'
+
+// Huddles phase 2 (2026-11-24, docs/huddles.md): the call. One turn: the
+// person speaks, a second of quiet ends it, the talker (a fast model speaking
+// as the agent) replies or stays quiet, and its reply is spoken sentence by
+// sentence. Talking over it stops it, and the transcript keeps only what it
+// got out. Hanging up hands the transcript to phase 1's review step. Only
+// the person ends the call; it ends itself at 30 minutes.
+//
+// Phase 3 (2026-11-24): when the talker needs the code to answer, it says so
+// and hands back a question; the agent checks it in the background (in the
+// owner's DM, read-only) while the call goes on, and the answer joins the
+// transcript at the next pause — never over the person — for the talker to tell.
+//
+// Faster (2026-11-30): the reply is streamed and spoken from its first
+// sentence, and a question that takes longer than a moment gets a quick line
+// first ("Okay, let me see", lib/huddle-quick.ts), then "still looking" while
+// a check runs. Quick lines are never in the transcript.
+//
+// Tools (2026-11-30): the talker looks things up, keeps the task list, and
+// asks the agent (core's huddle-tools.ts). What it does arrives as events,
+// as it does it; the call keeps the list and shows each one in the captions.
+//
+// By hand (2026-11-30): the person can stop a question and change the list;
+// the talker is told what was dropped or stopped, so it doesn't bring it
+// back. What it all looks like is huddle-stage.tsx.
+//
+// The list and the questions are hooks/use-huddle-work.ts since 2026-12-02,
+// shared with the GPT-Live call (huddle-live-call.tsx).
+
+// Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
+const PAUSE_MS = 1500
+// The mic can hear the tail of the agent's voice this long after it stops; short, because a
+// person's answer often repeats its words. A turn already taken for echo gets longer to finish.
+const ECHO_TAIL_MS = 700
+const ECHO_TURN_MS = 1500
+// Half-heard words older than this are a turn that never finished (a lost socket), not talking.
+const HALF_HEARD_MS = 4000
+
+// A turn left without a reply is picked up once it has been quiet this long.
+const OWED_MS = 4000
+// A turn taken back by words that never became one needs no such patience.
+const TAKEN_BACK_MS = 1500
+
+/** The reply being spoken: its line in the transcript, its sentences, and which have begun. */
+type Reply = { turn: number; line: number; queued: string[]; started: string[]; since: number; done?: boolean }
+/** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
+type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
+
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
+    orgId: string
+    /** Where lookups look; absent, the talker has none. */
+    spaceId?: string
+    agentId: string
+    agentName: string
+    briefing: string
+    /** Names for speech-to-text to spell. */
+    keyterms?: readonly string[]
+    /** `dropped`: titles taken off the list, so they aren't suggested again. */
+    onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
+    /** Set to this call's hang-up, for the window to end the call when it closes. */
+    endRef?: MutableRefObject<(() => void) | null>
+}) {
+    const itemStartRef = useRef<(text: string) => void>(() => {})
+    const tts = useVoiceTTS({ live: true, onItemStart: (text) => itemStartRef.current(text) })
+    const [lines, setLines] = useState<HuddleLine[]>([])
+    const linesRef = useRef<HuddleLine[]>([])
+    const [interim, setInterim] = useState('')
+    const interimRef = useRef('')
+    const [thinking, setThinking] = useState(false)
+    const [muted, setMuted] = useState(false)
+    const [started, setStarted] = useState(false)
+    const [elapsed, setElapsed] = useState(0)
+    // What is sounding now: a reply's sentence or a quick line.
+    const [saying, setSaying] = useState('')
+    const clip = useHuddleClips(started)
+    const turnRef = useRef(0)
+    // The turn being written by the talker, to stop it.
+    const turnIdRef = useRef<string | null>(null)
+    const replyRef = useRef<Reply | null>(null)
+    const quickRef = useRef('')
+    const ackedRef = useRef(-1)
+    const timingRef = useRef<TurnTiming | null>(null)
+    const timingsRef = useRef<TurnTiming[]>([])
+    const endedRef = useRef(false)
+    const talkerFailedRef = useRef(false)
+    const thinkingRef = useRef(false)
+    const lastHeardRef = useRef(0)
+    const lastSaidRef = useRef(0)
+    // A turn of theirs still without a reply: the talker stayed quiet, or a sound took it back (2026-11-30).
+    const owedRef = useRef<'silent' | 'taken-back' | null>(null)
+    const mutedRef = useRef(false)
+    const lastEchoRef = useRef(0)
+    // Answers back from the agent, waiting for a pause.
+    const answersRef = useRef<HuddleLine[]>([])
+    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) } })
+    const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
+    // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
+    const meterRef = useRef(new LatencyMeter())
+
+    const setHeard = useCallback((text: string) => {
+        interimRef.current = text
+        setInterim(text)
+    }, [])
+    const talkingRef = useRef(() => interimRef.current !== '' && Date.now() - lastHeardRef.current < HALF_HEARD_MS)
+    const writeLines = useCallback((next: HuddleLine[]) => {
+        linesRef.current = next
+        setLines(next)
+    }, [])
+    const push = useCallback((line: HuddleLine) => writeLines([...linesRef.current, line]), [writeLines])
+
+    const speaking = tts.state !== 'idle'
+    const audible = tts.state === 'speaking'
+    const speakingNowRef = useRef(false)
+    const audibleRef = useRef(false)
+    useEffect(() => {
+        audibleRef.current = audible
+        if (speakingNowRef.current && !speaking) {
+            lastSaidRef.current = Date.now()
+            setSaying('')
+            // Said to the end; a later cut-in is not into this one.
+            if (replyRef.current && !thinkingRef.current) replyRef.current.done = true
+        }
+        speakingNowRef.current = speaking
+    }, [speaking, audible])
+
+    useEffect(() => {
+        itemStartRef.current = (text) => {
+            const reply = replyRef.current
+            setSaying(text)
+            if (reply && reply.queued[reply.started.length] === text) {
+                quickRef.current = ''
+                reply.started.push(text)
+                reply.since = Date.now()
+                const timing = timingRef.current
+                if (timing && timing.sound === undefined) timing.sound = Date.now() - timing.heardAt
+            }
+        }
+    })
+
+    /** What the mic may be hearing back: what is being said, or was a moment ago. */
+    const echoText = () => {
+        const now = Date.now()
+        if (!speakingNowRef.current && now - lastSaidRef.current > ECHO_TAIL_MS && now - lastEchoRef.current > ECHO_TURN_MS) return ''
+        return [quickRef.current, ...(replyRef.current?.queued ?? [])].join(' ').trim()
+    }
+
+    /** Stops the turn being written: its reply is no longer wanted. */
+    const stopTurn = useCallback(() => {
+        turnRef.current++
+        const id = turnIdRef.current
+        turnIdRef.current = null
+        if (id) void window.ipc.invoke('huddle:cancelTurn', { turnId: id }).catch(() => {})
+        setThinking(false)
+        thinkingRef.current = false
+    }, [])
+
+    const cutIn = useCallback(() => {
+        tts.cancel()
+        stopTurn()
+        const reply = replyRef.current
+        replyRef.current = null
+        const quick = quickRef.current
+        quickRef.current = ''
+        if (!reply || reply.done) return
+        // The transcript keeps only the part it actually said. During a quick line the sentences before it were whole.
+        const said = quick || reply.started.length === 0 ? reply.started.join(' ') : spokenUpTo(reply.started, reply.since, Date.now())
+        const all = linesRef.current
+        if (all[reply.line]?.who !== 'agent') return
+        if (!said) setNotes((n) => n.map((x) => (x.at > reply.line ? { ...x, at: x.at - 1 } : x)))
+        writeLines(said ? all.map((l, i) => (i === reply.line ? { ...l, text: said } : l)) : all.filter((_, i) => i !== reply.line))
+    }, [tts, stopTurn, writeLines, setNotes])
+
+    /** Says a quick line now, if one is ready and nothing else is being said. */
+    const sayQuick = useCallback((kind: QuickKind): boolean => {
+        if (endedRef.current || speakingNowRef.current) return false
+        const line = clip(kind)
+        if (!line) return false
+        quickRef.current = line.text
+        tts.speakUrl(line.url, line.text)
+        return true
+    }, [clip, tts])
+    const ttsRef = useRef(tts)
+    useEffect(() => { ttsRef.current = tts })
+    const sayQuickRef = useRef(sayQuick)
+    useEffect(() => { sayQuickRef.current = sayQuick }, [sayQuick])
+
+    const sayReply = useCallback((turn: number, sentence: string) => {
+        if (turn !== turnRef.current || endedRef.current) return
+        const timing = timingRef.current
+        if (timing && timing.sentence === undefined) timing.sentence = Date.now() - timing.heardAt
+        const reply = replyRef.current
+        if (reply && reply.turn === turn) {
+            reply.queued.push(sentence)
+            reply.done = false
+            writeLines(linesRef.current.map((l, i) => (i === reply.line ? { ...l, text: `${l.text} ${sentence}` } : l)))
+        } else {
+            replyRef.current = { turn, line: linesRef.current.length, queued: [sentence], started: [], since: Date.now() }
+            push({ who: 'agent', text: sentence })
+        }
+        tts.speak(sentence)
+    }, [push, tts, writeLines])
+    const sayReplyRef = useRef(sayReply)
+    useEffect(() => { sayReplyRef.current = sayReply }, [sayReply])
+
+    // The talker's sentences, as they are written.
+    useEffect(() => window.ipc.on('huddle:sentence', ({ turnId, text }) => {
+        if (turnId === turnIdRef.current) sayReplyRef.current(turnRef.current, text)
+    }), [])
+
+    const onEvent = work.onEvent
+
+    /** One turn of the talker. `wants`: the person asked for something, so silence would feel like a dropped call. `expect`: what the talker is told about that. */
+    const takeTurn = useCallback(async (wants: boolean, expect?: 'reply' | 'waiting') => {
+        stopTurn()
+        owedRef.current = null
+        const turn = turnRef.current
+        const turnId = `${Date.now()}-${turn}`
+        turnIdRef.current = turnId
+        const timing: TurnTiming = { heardAt: Date.now() }
+        timingRef.current = timing
+        setThinking(true)
+        thinkingRef.current = true
+        const waiting = () => turn === turnRef.current && !endedRef.current && replyRef.current?.turn !== turn
+        // Only in a real gap: not once the reply has begun, nor if they have started talking again.
+        const quick = (kind: QuickKind) => {
+            if (!waiting() || talkingRef.current() || !sayQuickRef.current(kind)) return
+            ackedRef.current = turn
+            timing.quick ??= Date.now() - timing.heardAt
+        }
+        const timers = wants ? [setTimeout(() => quick('ack'), ACK_MS), setTimeout(() => quick('slow'), SLOW_MS)] : []
+        try {
+            const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
+                agentName, briefing, lines: linesRef.current, turnId,
+                ...(expect ? { expect } : {}),
+                ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
+                ...turnState(Date.now()),
+            })
+            for (const event of events ?? []) onEvent(event)
+            // The person spoke again while it thought: that newer turn answers instead.
+            if (turn !== turnRef.current || endedRef.current) return
+            const acked = ackedRef.current === turn
+            const did = (events ?? []).length > 0
+            // Its sentences were spoken as they came; this is for a reply that came whole.
+            if (reply && waiting()) for (const s of sentences(reply)) sayReplyRef.current(turn, s)
+            // It did something without a word: at least say it heard.
+            if (!reply && did && !acked) quick('ack')
+            if (!reply && !did) {
+                console.info('[huddle] stayed quiet')
+                if (acked || expect === 'reply') sayQuickRef.current('goOn')
+                // Once: a second silence is the talker's, not a lost turn.
+                else if (expect !== 'waiting') owedRef.current = 'silent'
+            }
+        } catch (err) {
+            if (turn !== turnRef.current || endedRef.current) return
+            if (!talkerFailedRef.current) toast(err instanceof Error ? humanizeModelError(err.message) : `${agentName} couldn’t answer`, 'error')
+            talkerFailedRef.current = true
+            if (wants && waiting()) sayQuickRef.current('failed')
+        } finally {
+            timers.forEach(clearTimeout)
+            if (timing.sentence !== undefined || timing.quick !== undefined) timingsRef.current.push(timing)
+            if (turn === turnRef.current) {
+                turnIdRef.current = null
+                setThinking(false)
+                thinkingRef.current = false
+            }
+        }
+    }, [agentName, briefing, onEvent, orgId, spaceId, agentId, stopTurn, turnState])
+
+    const hangUp = useCallback(() => {
+        if (endedRef.current) return
+        // Words still being said when they hung up were said all the same.
+        const last = interimRef.current.trim()
+        endedRef.current = true
+        stopTurn()
+        tts.cancel()
+        listener.stop()
+        stopAll()
+        logTimings(timingsRef.current, listener.timing?.(), meterRef.current.report())
+        // Answers that came back but weren't told yet still belong in the transcript.
+        onHangUp([...linesRef.current, ...(last ? [{ who: 'you' as const, text: last }] : []), ...answersRef.current], named(tasksRef.current), droppedRef.current.map((d) => d.title))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [onHangUp, stopTurn, tts, stopAll, tasksRef, droppedRef])
+
+    const listener = useHuddleListener({
+        onInterim: (text) => {
+            const echo = echoText()
+            if (echo && hearsEcho(text, echo)) { lastEchoRef.current = Date.now(); return }
+            lastHeardRef.current = Date.now()
+            if (speakingNowRef.current) {
+                // Before its first sound there is nothing to talk over: any words of theirs come first.
+                if (!(audibleRef.current ? isBargeIn(text, echo) : !isBackchannel(text))) return
+                cutIn()
+                owedRef.current = 'taken-back'
+            } else if (thinkingRef.current && !isBackchannel(text)) {
+                // Not finished after all: their next full turn is answered instead.
+                stopTurn()
+                owedRef.current = 'taken-back'
+            }
+            setHeard(text)
+        },
+        onUtterance: (text) => {
+            setHeard('')
+            const echo = echoText()
+            if (echo && hearsEcho(text, echo)) return
+            lastHeardRef.current = Date.now()
+            const followingAlong = isBackchannel(text) && (speakingNowRef.current || thinkingRef.current)
+            const answering = answersAgent(linesRef.current)
+            push({ who: 'you', text })
+            if (followingAlong) {
+                // "Yeah" to the question it is just finishing is an answer; otherwise it carries on.
+                const asked = replyRef.current?.queued[replyRef.current.queued.length - 1]?.endsWith('?')
+                if (thinkingRef.current || !asked) return
+            } else if (speakingNowRef.current) {
+                cutIn()
+            }
+            const wants = !followingAlong && wantsReply(text, agentName)
+            void takeTurn(wants, wants || answering ? 'reply' : undefined)
+        },
+        onStolen: () => {
+            toast('The huddle ended: something else took the microphone', 'error')
+            hangUp()
+        },
+    }, keyterms)
+
+    useEffect(() => {
+        let cancelled = false
+        void listener.start().then((result) => {
+            if (cancelled || result === 'stopped') return
+            if (result === 'ok') { setStarted(true); return }
+            toast(result === 'mic-denied' ? 'Allow the microphone to start a huddle' : 'Voice needs a Rowboat sign-in or a Deepgram key', 'error')
+            endedRef.current = true
+            onHangUp([], [], [])
+        })
+        return () => { cancelled = true }
+        // Start once, when the call opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // hangUp changes identity on renders (useVoiceTTS returns a fresh object),
+    // so the timer reads it through a ref: depending on it restarted the timer
+    // every second and the clock never moved (2026-11-25, user report).
+    const hangUpRef = useRef(hangUp)
+    useEffect(() => {
+        hangUpRef.current = hangUp
+        if (endRef) endRef.current = hangUp
+    }, [hangUp, endRef])
+
+    // Tell a waiting answer at the next pause: nobody speaking, nothing being thought.
+    // takeTurn changes identity with tts too, so it is read through a ref; a
+    // dependency would restart this check on every caption update (2026-11-25).
+    const takeTurnRef = useRef(takeTurn)
+    useEffect(() => { takeTurnRef.current = takeTurn }, [takeTurn])
+    const setHeardRef = useRef(setHeard)
+    useEffect(() => {
+        if (!started) return
+        const timer = setInterval(() => {
+            if (endedRef.current || speakingNowRef.current || thinkingRef.current || talkingRef.current()) return
+            const now = Date.now()
+            if (answersRef.current.length > 0) {
+                if (now - lastHeardRef.current < PAUSE_MS) return
+                for (const line of answersRef.current.splice(0)) push(line)
+                void takeTurnRef.current(false)
+                return
+            }
+            // Their last turn got no reply, and nothing has been said since.
+            const owed = owedRef.current
+            if (owed && checksRef.current.length === 0) {
+                if (mutedRef.current || linesRef.current.length === 0) return
+                if (now - Math.max(lastHeardRef.current, lastSaidRef.current) < (owed === 'silent' ? OWED_MS : TAKEN_BACK_MS)) return
+                setHeardRef.current('')
+                void takeTurnRef.current(false, 'waiting')
+                return
+            }
+            // Still looking, and the room has gone quiet waiting for it (2026-11-30).
+            const check = checksRef.current[0]
+            if (!check || now - Math.max(lastHeardRef.current, lastSaidRef.current) < NUDGE_QUIET_MS) return
+            const nudge = dueNudge(check.askedAt, check.nudges, now)
+            if (!nudge) return
+            // What it is really doing, when that can be said; else a ready line.
+            const doing = nudge === 'long' && check.doing ? spokenDoing(check.doing) : ''
+            if (doing && doing !== quickRef.current) {
+                quickRef.current = doing
+                ttsRef.current.speak(doing)
+                check.nudges++
+            } else if (sayQuickRef.current(nudge)) check.nudges++
+        }, 500)
+        return () => clearInterval(timer)
+    }, [started, push, checksRef])
+
+    useEffect(() => {
+        if (!started) return
+        const at = Date.now()
+        const timer = setInterval(() => {
+            const ms = Date.now() - at
+            setElapsed(ms)
+            if (ms >= HUDDLE_MAX_MS) {
+                toast('Huddles end at 30 minutes', 'info')
+                hangUpRef.current()
+            }
+        }, 1000)
+        return () => clearInterval(timer)
+    }, [started])
+
+    const toggleMute = () => {
+        const next = !muted
+        setMuted(next)
+        mutedRef.current = next
+        listener.setMuted(next)
+        if (next) setHeard('')
+    }
+
+    // Once heard, a lost socket is a reconnect; its words are kept meanwhile.
+    const [wasConnected, setWasConnected] = useState(false)
+    if (listener.connected && !wasConnected) setWasConnected(true)
+    const status: HuddleStatusName = !started || !listener.connected ? 'starting' : speaking ? 'speaking' : thinking ? 'thinking' : 'listening'
+    // Counts down to the 30-minute cap, so the limit is in view.
+    const left = Math.max(0, HUDDLE_MAX_MS - elapsed)
+    const clock = `${String(Math.floor(left / 60000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
+
+    // The orb moves with whoever is talking: the agent's voice, else the mic.
+    const ttsLevel = tts.getLevel
+    const micLevel = listener.getLevel
+    const level = useCallback(() => (audibleRef.current ? ttsLevel() : micLevel()), [ttsLevel, micLevel])
+
+    useEffect(() => {
+        if (!started) return
+        const timer = setInterval(() => meterRef.current.tick(Date.now(), micLevel(), ttsLevel()), 50)
+        return () => clearInterval(timer)
+    }, [started, micLevel, ttsLevel])
+
+    return (
+        <HuddleStage
+            agentId={agentId}
+            agentName={agentName}
+            status={status}
+            reconnecting={wasConnected}
+            started={started}
+            muted={muted}
+            clock={clock}
+            lines={lines}
+            notes={work.notes}
+            interim={interim}
+            saying={saying}
+            checks={work.checks}
+            answered={work.answered}
+            tasks={work.tasks}
+            dropped={work.dropped}
+            taskActions={work.taskActions}
+            level={level}
+            onStop={work.stopCheck}
+            onOpenThread={work.openThread}
+            onMute={toggleMute}
+            onHangUp={hangUp}
+        />
+    )
+}
+
+/** True when the agent's last line was a question, so what they say next is its answer. */
+function answersAgent(lines: readonly HuddleLine[]): boolean {
+    const back = [...lines].reverse().findIndex((l) => l.who === 'agent')
+    return back >= 0 && back <= 2 && lines[lines.length - 1 - back]!.text.trimEnd().endsWith('?')
+}
+
+/** The call's delays, for measuring (2026-11-30): numbers only, never what was said. */
+function logTimings(turns: readonly TurnTiming[], stt: { engine: string; wordLagMs: number | null } | undefined, waits: LatencyReport) {
+    const median = (key: 'sentence' | 'sound' | 'quick') => {
+        const xs = turns.map((t) => t[key]).filter((x): x is number => x !== undefined).sort((a, b) => a - b)
+        return xs.length > 0 ? `${xs[Math.floor(xs.length / 2)]}ms` : '–'
+    }
+    console.info(`[huddle] ${turns.length} turns · speech-to-text ${stt?.engine ?? '–'}, words ${stt?.wordLagMs ?? '–'}ms behind · after you stop: first sentence ${median('sentence')}, first sound ${median('sound')}, quick line ${median('quick')} · ${latencyText(waits)}`)
+}

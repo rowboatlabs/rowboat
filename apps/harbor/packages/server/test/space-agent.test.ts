@@ -1,0 +1,496 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { mentionToken, type CalendarEntry, type Member, type Message, type Space } from '@rowboat/spaces-protocol';
+import type { IModelRegistry, LlmStreamEvent, ModelStreamRequest } from '@rowboat/agent-runtime/dist/runtime/model-registry.js';
+import type { BillingAccounts } from '../src/billing.js';
+import type { SpaceAgentModels } from '../src/connectors/space-agent/models.js';
+import type { RunningHarbor } from '../src/server.js';
+import { agentClient, restClient, startTestHarbor } from './helpers.js';
+
+// The space agent (spec §8 The space agent, 2026-12-02), over the wire with a
+// scripted model: an org admin's switch on a shared space, the guards that
+// keep the agent in its space, and a mention answered by a turn of the
+// desktop's agent loop run inside Harbor, writing a space file with its tools
+// and remembering the thread on the next mention.
+
+const ISSUER = 'https://auth.example.com';
+const RAMNIQUE = '9b2f4c1e-0000-4000-8000-000000000001';
+
+class FakeBilling implements Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'> {
+  readonly keys = new Map<string, { customer: string; key: string; revoked: boolean }>();
+  accountFor(identities: Array<{ iss: string; sub: string }>) {
+    return identities.find((i) => i.iss === ISSUER)?.sub;
+  }
+  async mintGatewayKey(customer: string, input: { ref: string; name: string }) {
+    const key = `rbg_${input.ref}`;
+    this.keys.set(input.ref, { customer, key, revoked: false });
+    return { key, hint: key.slice(-4) };
+  }
+  async revokeGatewayKey(_customer: string, ref: string) {
+    const k = this.keys.get(ref);
+    if (k) k.revoked = true;
+  }
+}
+
+type Step = (request: ModelStreamRequest) => { text?: string; calls?: Array<{ name: string; args: unknown }> };
+
+/** The model: each step answers from the script, and every request is kept to read what the agent was told. */
+class ScriptedModels implements SpaceAgentModels {
+  readonly descriptor = { provider: 'rowboat', model: 'Auto' };
+  readonly requests: Array<{ key: string | undefined; request: ModelStreamRequest }> = [];
+  script: Step[] = [];
+  registry(key: string | undefined): IModelRegistry {
+    return {
+      resolve: async (descriptor) => ({
+        descriptor,
+        encodeMessages: (messages) => messages as never,
+        stream: (request) => this.step(key, request),
+      }),
+    };
+  }
+  private async *step(key: string | undefined, request: ModelStreamRequest): AsyncGenerator<LlmStreamEvent> {
+    this.requests.push({ key, request });
+    const next = this.script.shift();
+    if (!next) throw new Error('the script ran out');
+    const { text, calls } = next(request);
+    const content = [
+      ...(text ? [{ type: 'text' as const, text }] : []),
+      ...(calls ?? []).map((c, i) => ({ type: 'tool-call' as const, toolCallId: `call-${this.requests.length}-${i}`, toolName: c.name, arguments: c.args })),
+    ];
+    yield { type: 'completed', message: { role: 'assistant', content }, finishReason: calls?.length ? 'tool-calls' : 'stop', usage: {} };
+  }
+}
+
+function say(req: ModelStreamRequest, body: string) {
+  const spaceId = req.systemPrompt.match(/\(space id ([^)]+)\)/)![1];
+  const threadRoot = [...JSON.stringify(req.messages).matchAll(/Thread root id: ([^.]+)\./g)].at(-1)![1];
+  return { calls: [{ name: 'post_message', args: { spaceId, threadRoot, body } }] };
+}
+
+const end: Step = () => ({ text: 'Private runtime recap.' });
+
+let harbor: RunningHarbor;
+let billing: FakeBilling;
+let models: ScriptedModels;
+let spaceId: string;
+let otherSpaceId: string;
+let dmId: string;
+let mcp: Client;
+const admin = () => restClient(harbor, 'dev-ramnique');
+const gagan = () => restClient(harbor, 'dev-gagan');
+const turn = (enabled: boolean, client = admin(), id = spaceId) => client.post(`/v1/spaces/${id}/agent`, { enabled, actingMode: 'direct' });
+const spaceOf = async (id = spaceId): Promise<Space> => ((await admin().get('/v1/spaces')).body as { spaces: Space[] }).spaces.find((s) => s.id === id)!;
+// Events since the spaces were set up with their agents off (beforeAll).
+let baseline = 0;
+const eventsOf = async (type: string) => (await harbor.store.listEventsAfter(spaceId, baseline)).filter((e) => e.event.type === type);
+const thread = async (root: string): Promise<Message[]> => {
+  const page = (await gagan().get(`/v1/spaces/${spaceId}/threads/${root}`)).body as { root: Message; messages: Message[] };
+  return [page.root, ...page.messages];
+};
+
+async function until<T>(check: () => Promise<T | undefined | false>, what: string, ms = 8_000): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+beforeAll(async () => {
+  process.env.HARBOR_INTEGRATION_KEY = 'd'.repeat(64);
+  billing = new FakeBilling();
+  models = new ScriptedModels();
+  harbor = await startTestHarbor({
+    orgName: 'Rowboat Labs',
+    seedMembers: [
+      { id: 'ramnique', displayName: 'Ramnique' },
+      { id: 'gagan', displayName: 'Gagan' },
+    ],
+    seedSpaces: [{ name: 'Lobby', creator: 'ramnique' }],
+    spaceAgent: { models, billing, pollMs: 20, wakeMs: 30, wakeRetryMs: 50 },
+  });
+  await harbor.store.putIdentity(ISSUER, RAMNIQUE, 'ramnique');
+  spaceId = ((await admin().post('/v1/spaces', { name: 'Engineering' })).body as { space: Space }).space.id;
+  otherSpaceId = ((await admin().post('/v1/spaces', { name: 'Design' })).body as { space: Space }).space.id;
+  await admin().post(`/v1/spaces/${spaceId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
+  // Every new space starts with its agent (2026-12-02); these start off, so the switch is tested from off.
+  await turn(false);
+  await turn(false, admin(), otherSpaceId);
+  baseline = (await harbor.store.listEventsAfter(spaceId, 0)).at(-1)!.offset;
+  dmId = ((await admin().post('/v1/direct', { memberId: 'gagan' })).body as { space: Space }).space.id;
+  mcp = await agentClient(harbor, 'dev-ramnique', { agentName: 'Claude' });
+});
+
+afterAll(async () => {
+  await mcp.close();
+  await harbor.close();
+  delete process.env.HARBOR_INTEGRATION_KEY;
+});
+
+let agent: Member;
+
+describe('the switch', () => {
+  it('a new space starts with its agent, as the person who made it; one they can’t be billed for starts without', async () => {
+    const made = ((await admin().post('/v1/spaces', { name: 'Fresh' })).body as { space: Space }).space;
+    expect(made.agentId).toBeDefined();
+    const roster = (await admin().get(`/v1/spaces/${made.id}/members`)).body as { members: Member[] };
+    expect(roster.members.find((m) => m.id === made.agentId)).toMatchObject({ ownerId: 'ramnique', displayName: 'Fresh agent' });
+    const said = (await harbor.store.listEventsAfter(made.id, 0)).map((e) => e.event).filter((e): e is { type: 'message'; message: Message } => e.type === 'message');
+    expect(said.map((e) => e.message.author.memberId)).toEqual([made.agentId]);
+    // Gagan is no admin, and still gets one, billed to him; without a Rowboat account the space starts without.
+    expect(((await gagan().post('/v1/spaces', { name: 'Unbilled' })).body as { space: Space }).space.agentId).toBeUndefined();
+    await harbor.store.putIdentity(ISSUER, 'gagan-sub', 'gagan');
+    const his = ((await gagan().post('/v1/spaces', { name: 'Gagan’s' })).body as { space: Space }).space;
+    expect(his.agentId).toBeDefined();
+    expect(billing.keys.get(his.agentId!)).toMatchObject({ customer: 'gagan-sub' });
+    // Turning it off is still an admin's.
+    expect((await turn(false, gagan(), his.id)).status).toBe(403);
+  });
+
+  it('is off until an org admin turns it on; members and DMs are refused', async () => {
+    expect((await spaceOf()).agentId).toBeUndefined();
+    expect((await turn(true, gagan())).status).toBe(403);
+    expect((await turn(true, admin(), dmId)).body).toMatchObject({ code: 'invalid_request' });
+    expect(await eventsOf('space_agent_changed')).toHaveLength(0);
+  });
+
+  it('on: an agent the admin owns joins the space, a super agent, with a gateway key billed to them', async () => {
+    const res = await turn(true);
+    expect(res.status).toBe(200);
+    const space = (res.body as { space: Space }).space;
+    expect(space.agentId).toBeDefined();
+    const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
+    agent = roster.members.find((m) => m.id === space.agentId)!;
+    expect(agent).toMatchObject({ kind: 'agent', ownerId: 'ramnique', agentKind: 'rowboat', agentConnection: 'builtin', displayName: 'Engineering agent' });
+    expect(agent.superAgent).toBeDefined();
+    expect(agent.personal).toBeUndefined();
+    expect(billing.keys.get(agent.id)).toMatchObject({ customer: RAMNIQUE, revoked: false });
+    expect(await eventsOf('space_agent_changed')).toHaveLength(1);
+    // It says hello as the space's manager; with Gagan here too, it says to mention it.
+    const hello = (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).filter((m) => m.author.memberId === agent.id);
+    expect(hello).toHaveLength(1);
+    expect(hello[0]!.body).toContain('the manager for #Engineering');
+    expect(hello[0]!.body).toContain('Mention');
+  });
+
+  it('on again is a no-op: no event, the same agent', async () => {
+    expect(((await turn(true)).body as { space: Space }).space.agentId).toBe(agent.id);
+    expect(await eventsOf('space_agent_changed')).toHaveLength(1);
+    expect((await eventsOf('message')).filter((e) => (e.event as { message: Message }).message.author.memberId === agent.id)).toHaveLength(1);
+  });
+});
+
+describe('the agent stays in its space', () => {
+  it('can’t be removed, deleted, DMed, added elsewhere or made personal', async () => {
+    expect((await admin().post(`/v1/spaces/${spaceId}/members/${agent.id}/remove`, { actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    expect((await admin().delete(`/v1/agents/${agent.id}`)).body).toMatchObject({ code: 'invalid_request' });
+    expect((await gagan().post('/v1/direct', { memberId: agent.id })).body).toMatchObject({ code: 'invalid_request' });
+    expect((await admin().post(`/v1/spaces/${otherSpaceId}/members`, { memberIds: [agent.id], actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    expect((await admin().put(`/v1/agents/${agent.id}/personal`, { personal: true })).body).toMatchObject({ code: 'invalid_request' });
+  });
+});
+
+describe('a mention', () => {
+  let root: string;
+
+  it('runs a turn of the agent loop: tools act as the agent, and its answer is posted in the thread', async () => {
+    models.script = [
+      (req) => {
+        // It was told the space and the request, with tokens to mention people by.
+        expect(req.systemPrompt).toContain('the agent of the space "Engineering"');
+        expect(req.systemPrompt).toContain(mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' }));
+        expect(req.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['post_message', 'read_thread', 'create_agent', 'file_write', 'wait_for_reply']));
+        expect(req.tools.map((t) => t.name)).not.toContain('set_space_agent');
+        return { calls: [{ name: 'file_write', args: { path: 'tasks.md', content: '- [ ] Ship the web login fix\n', reason: 'Gagan asked for a task list' } }] };
+      },
+      (req) => say(req, `Added it to tasks.md, ${mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' })}.`), end,
+    ];
+    const body = `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} start a task list with the web login fix`;
+    root = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
+
+    const reply = await until(async () => (await thread(root)).find((m) => m.author.memberId === agent.id), 'the agent’s reply');
+    expect(reply.body).toContain('Added it to tasks.md');
+    expect(models.requests[0]!.key).toBe(`rbg_${agent.id}`);
+
+    const files = (await gagan().get(`/v1/spaces/${spaceId}/assets`)).body as { entries: Array<{ id: string; path: string }> };
+    const tasks = files.entries.find((a) => a.path === 'tasks.md')!;
+    expect(tasks).toBeDefined();
+    const read = (await gagan().get(`/v1/spaces/${spaceId}/assets/${tasks.id}`)).body as { content: string; recentHistory: Array<{ attribution: { memberId: string }; threadRootId?: string }> };
+    expect(read.content).toBe('- [ ] Ship the web login fix\n');
+    expect(read.recentHistory[0]).toMatchObject({ attribution: { memberId: agent.id }, threadRootId: root });
+  });
+
+  it('remembers the thread on the next mention', async () => {
+    const before = models.requests.length;
+    models.script = [(req) => say(req, 'Still one task.'), end];
+    await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} how many tasks now?`, threadRoot: root, actingMode: 'direct' });
+    await until(async () => (await thread(root)).filter((m) => m.author.memberId === agent.id).length === 2, 'the second reply');
+    const told = JSON.stringify(models.requests[before]!.request.messages);
+    expect(told).toContain('start a task list with the web login fix');
+    expect(told).toContain('how many tasks now?');
+  });
+
+  it('a model failure fails the invocation with words, not silence', async () => {
+    models.script = [];
+    const body = `${mentionToken({ kind: 'member', id: agent.id, label: agent.displayName })} anything`;
+    const id = ((await gagan().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct' })).body as { message: Message }).message.id;
+    const failed = await until(async () => {
+      const list = (await gagan().get(`/v1/spaces/${spaceId}/invocations?threadRootId=${id}`)).body as { invocations?: Array<{ state: string; error?: string }> };
+      return list.invocations?.find((i) => i.state === 'failed');
+    }, 'the failed invocation');
+    expect(failed.error).toContain('script ran out');
+  });
+});
+
+describe('a wake-up (2026-12-05)', () => {
+  const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const res = await mcp.callTool({ name, arguments: args });
+    return { isError: res.isError === true, text: (res.content as Array<{ text: string }>).map((c) => c.text).join('\n') };
+  };
+
+  /** Harbor's own record of a wake-up: its next start and latest run. Never on the wire. */
+  const read = async (id: string) => {
+    const wakeUp = (await harbor.store.listWakeUpStates(spaceId, [id])).get(id);
+    return wakeUp ? { wakeUp } : {};
+  };
+  const onCalendar = async (id: string): Promise<CalendarEntry | undefined> => {
+    const body = (await gagan().get(`/v1/spaces/${spaceId}/calendar?from=${encodeURIComponent(soon(-3_600_000))}&to=${encodeURIComponent(soon(300 * 86_400_000))}`)).body as { entries: CalendarEntry[] };
+    return body.entries.find((e) => e.id === id);
+  };
+
+  it('is a timed entry in a space that has an agent, on both faces; turned off, it is an ordinary entry again', async () => {
+    const allDay = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Digest', allDay: true, start: '2027-01-04', timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
+    expect(allDay.body).toMatchObject({ code: 'invalid_request' });
+    // Design's agent is off: there is no one to wake.
+    const none = await tool('create_calendar_entry', { spaceId: otherSpaceId, title: 'Digest', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', wakesSpaceAgent: true });
+    expect(none).toMatchObject({ isError: true });
+    expect(none.text).toContain('no agent of its own');
+
+    const made = await tool('create_calendar_entry', { spaceId, title: 'Far off', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', wakesSpaceAgent: true });
+    expect(made.isError).toBe(false);
+    const entry = (JSON.parse(made.text) as { entry: { id: string; wakesSpaceAgent?: boolean } }).entry;
+    expect(entry.wakesSpaceAgent).toBe(true);
+    // Harbor keeps when it runs next; the calendar tells the entry and nothing of its runs (2026-12-09).
+    expect((await read(entry.id)).wakeUp).toEqual({ nextRunAt: '2027-01-04T09:00:00.000Z' });
+    expect(Object.keys((await onCalendar(entry.id))!).filter((k) => /wakeUp|nextRun|lastRun/.test(k))).toEqual([]);
+    // Tagging someone posts its card, which says what it does in place of "nothing runs".
+    const tagged = (await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Weekly report', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', attendees: ['ramnique'], wakesSpaceAgent: true, actingMode: 'direct' })).body as { message: Message };
+    expect(tagged.message.body).toContain('wakes the space’s agent');
+    expect(tagged.message.body).not.toContain('nothing runs');
+    const events = (await eventsOf('calendar_entry')).length;
+    // Said again it changes nothing; made all-day it is refused; turned off the flag is gone.
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { wakesSpaceAgent: true, actingMode: 'direct' });
+    expect(await eventsOf('calendar_entry')).toHaveLength(events);
+    expect((await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { allDay: true, start: '2027-01-04', actingMode: 'direct' })).body).toMatchObject({ code: 'invalid_request' });
+    const off = (await gagan().post(`/v1/spaces/${spaceId}/calendar/${entry.id}`, { wakesSpaceAgent: false, actingMode: 'direct' })).body as { entry: Record<string, unknown> };
+    expect(off.entry).not.toHaveProperty('wakesSpaceAgent');
+    expect(await read(entry.id)).not.toHaveProperty('wakeUp');
+    expect(await eventsOf('calendar_entry')).toHaveLength(events + 1);
+  });
+
+  it('starts a turn when the entry starts: told the entry and no history, with nothing posted but what the agent posts', async () => {
+    const before = models.requests.length;
+    const messages = (await eventsOf('message')).length;
+    models.script = [
+      (req) => {
+        const told = JSON.stringify(req.messages);
+        expect(told).toContain('scheduled wake-up \\"Morning digest\\"');
+        expect(told).toContain('Post what changed in tasks.md since yesterday.');
+        expect(told).toContain(mentionToken({ kind: 'member', id: 'gagan', label: 'Gagan' }));
+        // No thread, and nothing of the turns before it.
+        expect(told).not.toContain('Thread root id');
+        expect(told).not.toContain('start a task list with the web login fix');
+        return { calls: [{ name: 'post_message', args: { spaceId, body: 'Digest: one open task, the web login fix.' } }] };
+      },
+      end,
+    ];
+    // With a length, so the entry is still going on at the next reads of the calendar: it must not start again.
+    const made = await gagan().post(`/v1/spaces/${spaceId}/calendar`, {
+      title: 'Morning digest', description: 'Post what changed in tasks.md since yesterday.', start: soon(300), end: soon(600_000), timeZone: 'UTC',
+      recurrence: { freq: 'daily' }, wakesSpaceAgent: true, actingMode: 'direct',
+    });
+    expect(made.status).toBe(200);
+    const id = (made.body as { entry: CalendarEntry }).entry.id;
+    const first = (await read(id)).wakeUp!.nextRunAt!;
+    // The entry tags no one, so making it posts nothing.
+    expect(await eventsOf('message')).toHaveLength(messages);
+
+    const posted = await until(async () => (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).find((m) => m.body.startsWith('Digest:')), 'the digest');
+    expect(posted).toMatchObject({ author: { memberId: agent.id } });
+    expect(posted.threadRoot).toBeUndefined();
+    await until(async () => models.requests.length === before + 2, 'the turn’s end');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(models.requests).toHaveLength(before + 2);
+    expect(await eventsOf('message')).toHaveLength(messages + 1);
+    // Its run is on record, and the rule has moved on to tomorrow's start.
+    const state = await until(async () => { const w = (await read(id)).wakeUp!; return w.lastRun?.status === 'completed' && w; }, 'the run’s record');
+    expect(state.lastRun).toMatchObject({ scheduledFor: first, status: 'completed' });
+    // A repeat keeps its wall-clock time to the second, so tomorrow's start is the day after, less the first one's milliseconds.
+    expect(Math.abs(Date.parse(state.nextRunAt!) - Date.parse(first) - 86_400_000)).toBeLessThan(1_000);
+  });
+
+  it('a run that fails is tried again after a wait, and given up on after three tries, with its error told', async () => {
+    const before = models.requests.length;
+    // The model fails twice, then answers: the third try ends the run well.
+    models.script = [() => { throw new Error('model down'); }, () => { throw new Error('model down'); }, end];
+    const made = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Flaky', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
+    const id = (made.body as { entry: CalendarEntry }).entry.id;
+    const retried = await until(async () => { const r = (await read(id)).wakeUp!.lastRun; return r?.status === 'pending' && !!r.error && r; }, 'a run waiting to be retried');
+    expect(retried.error).toContain('model down');
+    const messages = (await eventsOf('message')).length;
+    await until(async () => (await read(id)).wakeUp!.lastRun?.status === 'completed', 'the third try');
+    expect(models.requests).toHaveLength(before + 3);
+    // It recovered, so nobody is told anything.
+    expect(await eventsOf('message')).toHaveLength(messages);
+    // A one-off has no next run once its start has passed.
+    expect((await read(id)).wakeUp).not.toHaveProperty('nextRunAt');
+
+    // Three failures end it: failed for good, the error kept, and no fourth try.
+    models.script = [];
+    const doomed = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Doomed', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    const failed = await until(async () => { const r = (await read(doomed)).wakeUp!.lastRun; return r?.status === 'failed' && r; }, 'the run given up on');
+    expect(failed.error).toContain('the script ran out');
+    // Given up on, the agent says so in the space, once, as a new root, in fixed words.
+    const said = await until(async () => (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).filter((m) => m.body.includes('“Doomed”')), 'the agent saying it failed');
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({ author: { memberId: agent.id } });
+    expect(said[0]!.threadRoot).toBeUndefined();
+    expect(said[0]!.body).toContain('after 3 tries');
+    expect(said[0]!.body).toContain('the script ran out');
+    expect(models.requests).toHaveLength(before + 6);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(models.requests).toHaveLength(before + 6);
+  });
+
+  it('a deleted wake-up, or one turned off, is owed nothing', async () => {
+    const before = models.requests.length;
+    models.script = [];
+    const a = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Gone', start: soon(250), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    const b = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Off', start: soon(250), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${a}/delete`, { actingMode: 'direct' });
+    await gagan().post(`/v1/spaces/${spaceId}/calendar/${b}`, { wakesSpaceAgent: false, actingMode: 'direct' });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(models.requests).toHaveLength(before);
+  });
+
+  it('an entry that does not wake it starts nothing', async () => {
+    const before = models.requests.length;
+    models.script = [];
+    await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Standup', start: soon(100), timeZone: 'UTC', actingMode: 'direct' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(models.requests).toHaveLength(before);
+  });
+});
+
+describe('its name', () => {
+  const nameOf = async (id: string) => ((await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] }).members.find((m) => m.id === id)?.displayName;
+
+  it('follows the space’s renames while it is the default, and stops once its owner names it', async () => {
+    await admin().post(`/v1/spaces/${spaceId}/rename`, { name: 'Platform', actingMode: 'direct' });
+    expect(await nameOf(agent.id)).toBe('Platform agent');
+    expect((await admin().put(`/v1/agents/${agent.id}/name`, { displayName: 'Scout' })).status).toBe(200);
+    await admin().post(`/v1/spaces/${spaceId}/rename`, { name: 'Engineering', actingMode: 'direct' });
+    expect(await nameOf(agent.id)).toBe('Scout');
+  });
+});
+
+describe('off', () => {
+  it('deletes the agent over the agent face, and revokes its key', async () => {
+    const result = await mcp.callTool({ name: 'set_space_agent', arguments: { spaceId, enabled: false } });
+    expect(result.isError).toBeFalsy();
+    expect((await spaceOf()).agentId).toBeUndefined();
+    expect(billing.keys.get(agent.id)!.revoked).toBe(true);
+    const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
+    expect(roster.members.find((m) => m.id === agent.id)).toBeUndefined();
+    expect(await eventsOf('space_agent_changed')).toHaveLength(2);
+  });
+
+  it('on again with a name: the admin names the new agent', async () => {
+    const space = ((await admin().post(`/v1/spaces/${spaceId}/agent`, { enabled: true, name: '  Ops   helper ', actingMode: 'direct' })).body as { space: Space }).space;
+    const roster = (await gagan().get(`/v1/spaces/${spaceId}/members`)).body as { members: Member[] };
+    expect(roster.members.find((m) => m.id === space.agentId)!.displayName).toBe('Ops helper');
+  });
+});
+
+describe('the space agent as an autonomous space’s DRI (2026-12-02)', () => {
+  it('is the DRI when an admin makes an autonomous space and names none; others name an agent', async () => {
+    const made = await admin().post('/v1/spaces', { name: 'Growth', autonomous: { charter: 'More of the right customers.' } });
+    expect(made.body).toMatchObject({ space: { name: 'Growth' } });
+    const space = (made.body as { space: Space }).space;
+    expect(space.agentId).toBeDefined();
+    expect(space).toMatchObject({ autonomous: true, dri: space.agentId });
+    // A member who is no admin cannot turn a space's agent on, so names no DRI in vain: no space is made.
+    const before = ((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length;
+    const refused = await gagan().post('/v1/spaces', { name: 'Ops', autonomous: {} });
+    expect(refused.status).toBe(403);
+    expect(((await gagan().get('/v1/spaces')).body as { spaces: Space[] }).spaces.length).toBe(before);
+  });
+
+  it('never runs another space: a space agent is the DRI of its own space only', async () => {
+    const first = (await spaceOf()).agentId ?? ((await turn(true)).body as { space: Space }).space.agentId!;
+    const r = await admin().put(`/v1/spaces/${otherSpaceId}/autonomy`, { dri: first, actingMode: 'direct' });
+    expect(r.status).toBe(400);
+    expect((r.body as { message: string }).message).toContain('works only in its space');
+    expect((await admin().put(`/v1/spaces/${spaceId}/autonomy`, { dri: first, actingMode: 'direct' })).status).toBe(200);
+  });
+});
+
+// Meeting it without a mention (2026-12-02, "agent onboarding" in rowboat):
+// alone in a space with its own agent, a person's every message reaches it;
+// a second person ends that. And a reply in a thread an agent started goes to
+// that agent while its message is the thread's latest.
+describe('without a mention', () => {
+  let soloId: string;
+  let solo: Member;
+  const invocationsIn = async (id: string, root: string) =>
+    ((await admin().get(`/v1/spaces/${id}/invocations?threadRootId=${root}`)).body as { invocations: Array<{ agentId: string; trigger: { authorId: string } }> }).invocations;
+  const post = (client: ReturnType<typeof admin>, id: string, body: string, threadRoot?: string) =>
+    client.post(`/v1/spaces/${id}/messages`, { body, actingMode: 'direct', ...(threadRoot ? { threadRoot } : {}) }).then((r) => (r.body as { message: Message }).message);
+
+  it('alone with it: the hello says just to type, and a message in the stream reaches it', async () => {
+    soloId = ((await admin().post('/v1/spaces', { name: 'Solo' })).body as { space: Space }).space.id;
+    const space = ((await turn(true, admin(), soloId)).body as { space: Space }).space;
+    solo = ((await admin().get(`/v1/spaces/${soloId}/members`)).body as { members: Member[] }).members.find((m) => m.id === space.agentId)!;
+    const events = await harbor.store.listEventsAfter(soloId, 0);
+    const hello = events.map((e) => e.event).filter((e): e is { type: 'message'; message: Message } => e.type === 'message').find((e) => e.message.author.memberId === solo.id)!;
+    expect(hello.message.body).toContain('Just type here');
+
+    models.script = [(req) => {
+      expect(req.systemPrompt).toContain('every message they send reaches you');
+      return say(req, 'Hi! What is it for?');
+    }, end];
+    const msg = await post(admin(), soloId, 'hello there');
+    expect((await invocationsIn(soloId, msg.id)).map((i) => i.agentId)).toEqual([solo.id]);
+    await until(async () => ((await admin().get(`/v1/spaces/${soloId}/threads/${msg.id}`)).body as { messages: Message[] }).messages.some((m) => m.author.memberId === solo.id), 'its answer');
+  });
+
+  it('sent to people only, it does not', async () => {
+    const msg = (await admin().post(`/v1/spaces/${soloId}/messages`, { body: 'note to self', actingMode: 'direct', peopleOnly: true })).body as { message: Message };
+    expect(await invocationsIn(soloId, msg.message.id)).toEqual([]);
+  });
+
+  it('a second person ends it: a message in the stream reaches no one', async () => {
+    await admin().post(`/v1/spaces/${soloId}/members`, { memberIds: ['gagan'], actingMode: 'direct' });
+    const msg = await post(admin(), soloId, 'welcome Gagan');
+    expect(await invocationsIn(soloId, msg.id)).toEqual([]);
+  });
+
+  it('a reply in a thread the agent started reaches it while its message is the latest', async () => {
+    // The agent's hello is a thread root it started.
+    const hello = (await harbor.store.listEventsAfter(soloId, 0)).map((e) => e.event)
+      .filter((e): e is { type: 'message'; message: Message } => e.type === 'message')
+      .find((e) => e.message.author.memberId === solo.id && !e.message.threadRoot)!.message;
+    models.script = [(req) => say(req, 'Noted.'), end];
+    const reply = await post(gagan(), soloId, 'it is for the launch', hello.id);
+    const invs = await invocationsIn(soloId, hello.id);
+    expect(invs.filter((i) => i.trigger.authorId === 'gagan').map((i) => i.agentId)).toEqual([solo.id]);
+    await until(async () => ((await admin().get(`/v1/spaces/${soloId}/threads/${hello.id}`)).body as { messages: Message[] }).messages.some((m) => m.author.memberId === solo.id && m.offset > reply.offset), 'its answer');
+    // Once a person answers in between, a reply is to people.
+    await post(admin(), soloId, 'yes, the launch', hello.id);
+    const late = await post(gagan(), soloId, 'agreed', hello.id);
+    expect((await invocationsIn(soloId, hello.id)).filter((i) => (i as { trigger: { messageId?: string } }).trigger.messageId === late.id)).toEqual([]);
+  });
+});

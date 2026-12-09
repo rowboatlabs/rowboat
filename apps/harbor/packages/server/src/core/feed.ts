@@ -3,6 +3,10 @@ import {
   stampsEqual,
   type Attribution,
   type Approval,
+  type CalendarEntry,
+  type BrowserLoginCard,
+  type ChartProposal,
+  type Task,
   type ApprovalAction,
   type ApprovalRequest,
   type Invocation,
@@ -18,6 +22,7 @@ import {
   type SearchKind,
   type SearchResults,
   type StreamEvent,
+  type ThreadFollowState,
   type Topic,
   type TopicListing,
   type TopicRemoval,
@@ -33,6 +38,7 @@ import type { MessageWindow, StoredPollVote, StoredReaction } from '../store.js'
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
 import { Kernel, type ActorCtx } from './kernel.js';
+import { followStateOf } from './read-state.js';
 
 // The conversation (the annotation model, spec §7): one stream of root
 // messages, flat threads, topics as annotation rows, reactions, polls, edits
@@ -67,6 +73,33 @@ export type EditMessageInput = z.infer<Routes['editMessage']['request']>;
 export type VotePollInput = z.infer<Routes['votePoll']['request']>;
 
 export type EndPollInput = z.infer<Routes['endPoll']['request']>;
+
+/**
+ * What rides a post in-process, never on the wire: `finishes`, `approval`
+ * and `relayOf` (postMessage), and for a calendar entry's card (2026-11-28)
+ * `calendarEntry`, the entry it shows, and `quiet`, a card posted only to
+ * start the thread the next message replies in, which invokes and notifies
+ * no one, since that reply is the news.
+ */
+export interface PostOptions {
+  finishes?: string;
+  approval?: { invocationId: string; request: ApprovalRequest; action?: ApprovalAction };
+  relayOf?: string;
+  calendarEntry?: CalendarEntry;
+  /** A task's card (2026-12-01): the task it shows, as `calendarEntry` is an entry's. */
+  task?: Task;
+  /** A chart proposal's card (2026-12-01): built from the card's own id, as an approval's is. */
+  chartProposal?: (messageId: string) => ChartProposal;
+  /** The space's browser asking someone to sign in (2026-12-07). */
+  browserLogin?: BrowserLoginCard;
+  quiet?: boolean;
+}
+
+/** What posts made inside one space lock leave to do once it commits: invocation frames, and a notification decision per message. */
+export interface PostBatch {
+  outbox: InvocationOutbox;
+  posted: Message[];
+}
 
 /** Poll duration when the create request names none — Discord's default. */
 const DEFAULT_POLL_HOURS = 24;
@@ -109,10 +142,15 @@ export class Feed {
     return { members, here: parsed.here, rowboat: parsed.rowboat };
   }
 
-  /** A mention follows you into the thread (the org's rule; @here follows nobody). */
+  /**
+   * A mention follows you into the thread (the org's rule; @here follows
+   * nobody). Not into one you unfollowed (2026-12-07): the mention still
+   * reaches you (Activity, a push), and the thread stays out of your world.
+   */
   private async followMentioned(spaceId: string, rootMessageId: string, stamps: MentionStamps, authorId: string, at: string): Promise<void> {
     for (const id of stamps.members) {
       if (id === authorId) continue;
+      if ((await this.k.store.getThreadReadMark(spaceId, rootMessageId, id))?.unfollowed) continue;
       await this.k.store.setThreadFollowing(spaceId, rootMessageId, id, true, at);
     }
   }
@@ -144,11 +182,23 @@ export class Feed {
     const cardIds = messages.filter((m) => m.approval).map((m) => m.id);
     const approvals = new Map<string, Approval>();
     for (const a of await this.k.store.listApprovalsForMessages(spaceId, cardIds)) approvals.set(a.messageId, a);
+    // A calendar entry's card shows the entry as it stands (2026-11-28), fetched the same way.
+    const entries = new Map<string, CalendarEntry>();
+    for (const e of await this.k.store.listCalendarEntriesByIds(spaceId, [...new Set(messages.flatMap((m) => (m.calendarEntry ? [m.calendarEntry.id] : [])))])) entries.set(e.id, e);
+    // A task's card shows the task as it stands (2026-12-01), fetched the same way.
+    const tasks = new Map<string, Task>();
+    for (const t of await this.k.store.listTasksByIds(spaceId, [...new Set(messages.flatMap((m) => (m.task ? [m.task.id] : [])))])) tasks.set(t.id, t);
+    // A chart proposal's card shows the proposal as it stands (2026-12-01).
+    const proposals = new Map<string, ChartProposal>();
+    for (const p of await this.k.store.listChartProposalsByIds(spaceId, messages.flatMap((m) => (m.chartProposal ? [m.chartProposal.id] : [])))) proposals.set(p.id, p);
     return messages.map((m) => ({
       ...m,
       reactions: foldReactions(byMessage.get(m.id) ?? []),
       ...(m.poll ? { poll: foldPollVotes(m.poll, votesByMessage.get(m.id) ?? []) } : {}),
       ...(m.approval && !m.deletedAt ? { approval: approvals.get(m.id) ?? m.approval } : {}),
+      ...(m.calendarEntry ? { calendarEntry: entries.get(m.calendarEntry.id) ?? m.calendarEntry } : {}),
+      ...(m.task ? { task: tasks.get(m.task.id) ?? m.task } : {}),
+      ...(m.chartProposal ? { chartProposal: proposals.get(m.chartProposal.id) ?? m.chartProposal } : {}),
     }));
   }
 
@@ -300,6 +350,7 @@ export class Feed {
     hasMoreAfter: boolean;
     readOffset: number | null;
     following: boolean;
+    state: ThreadFollowState;
   }> {
     await this.k.requireReadableSpace(ctx, spaceId);
     const root = await this.resolveRoot(spaceId, rootMessageId);
@@ -315,6 +366,7 @@ export class Feed {
       // The mark, followed or not (null = the member never read or followed it).
       readOffset: mark?.readOffset ?? null,
       following: mark?.following ?? false,
+      state: followStateOf(mark),
     };
   }
 
@@ -338,6 +390,15 @@ export class Feed {
     if (message.approval && !message.deletedAt) {
       folded.approval = (await this.k.store.listApprovalsForMessages(spaceId, [message.id]))[0] ?? message.approval;
     }
+    if (message.calendarEntry) {
+      folded.calendarEntry = (await this.k.store.getCalendarEntry(spaceId, message.calendarEntry.id)) ?? message.calendarEntry;
+    }
+    if (message.task) {
+      folded.task = (await this.k.store.getTask(spaceId, message.task.id)) ?? message.task;
+    }
+    if (message.chartProposal) {
+      folded.chartProposal = (await this.k.store.getChartProposal(spaceId, message.chartProposal.id)) ?? message.chartProposal;
+    }
     return folded;
   }
 
@@ -352,14 +413,40 @@ export class Feed {
    * and the agents it mentions take that message's hand-off depth (spec §8
    * Jev, 2026-10-07).
    */
-  async postMessage(
-    ctx: ActorCtx,
-    spaceId: string,
-    input: NewMessage,
-    opts: { finishes?: string; approval?: { invocationId: string; request: ApprovalRequest; action?: ApprovalAction }; relayOf?: string } = {},
-  ): Promise<{ message: Message; invocations: Invocation[] }> {
+  async postMessage(ctx: ActorCtx, spaceId: string, input: NewMessage, opts: PostOptions = {}): Promise<{ message: Message; invocations: Invocation[] }> {
     const space = await this.k.requireMember(ctx, spaceId);
     this.k.guardWrite();
+    if (input.session && input.threadRoot) throw new HarborError('invalid_request', 'a reply cannot start a session: mark its thread with setSession');
+    const batch = this.newBatch();
+    const result = await this.k.lockedAs(ctx, spaceId, () => this.postWithin(ctx, space, input, opts, batch));
+    this.settle(space, batch);
+    return result;
+  }
+
+  /** Collects what posts made inside one space lock leave to do after it (settle). */
+  newBatch(): PostBatch {
+    return { outbox: [], posted: [] };
+  }
+
+  /**
+   * After the lock returns: the invocation frames leave, then the
+   * notification decisions run, never blocking the reply (notify.ts: the
+   * `notify` frame to every connection, push to phones; the notifier logs
+   * its own failures).
+   */
+  settle(space: Space, batch: PostBatch): void {
+    this.invocations?.flush(batch.outbox);
+    if (this.notifier) for (const message of batch.posted) void this.notifier.onMessage(space, message);
+  }
+
+  /**
+   * One post, inside a space lock the caller already holds (2026-11-28): how
+   * a write that also posts, a calendar entry and its card, lands whole or
+   * not at all. `postMessage` is this in a lock of its own. The caller holds
+   * `lockedAs` for this actor, and settles the batch once the lock returns.
+   */
+  async postWithin(ctx: ActorCtx, space: Space, input: NewMessage, opts: PostOptions, batch: PostBatch): Promise<{ message: Message; invocations: Invocation[] }> {
+    const spaceId = space.id;
     const author = this.k.attributionOf(ctx, input);
 
     const stamps = await this.stampsFor(spaceId, input.body);
@@ -367,10 +454,12 @@ export class Feed {
     // The agents this message invokes are decided in its transaction, so a
     // mention is never lost between the post and the queue (spec §8); their
     // frames leave with the rest, after the commit.
-    const outbox: InvocationOutbox = [];
+    const outbox = batch.outbox;
     let finishing: Invocation | undefined;
     let raising: Invocation | undefined;
     const invoke = async (message: Message): Promise<{ message: Message; invocations: Invocation[] }> => {
+      if (opts.quiet) return { message, invocations: [] };
+      batch.posted.push(message);
       if (!this.invocations) return { message, invocations: [] };
       // Recorded before the answer below finishes its turn: Jev may tag
       // someone for this message later, at this depth (spec §8 Jev, 2026-10-07).
@@ -380,8 +469,7 @@ export class Feed {
       if (finishing && this.invocations) await this.invocations.finishWithin(finishing, outbox);
       return { message, invocations: invocations.map(forPeople) };
     };
-    if (input.session && input.threadRoot) throw new HarborError('invalid_request', 'a reply cannot start a session: mark its thread with setSession');
-    const result = await this.k.lockedAs(ctx, spaceId, async () => {
+    {
       if (opts.finishes) {
         if (!this.invocations || !input.threadRoot) throw new HarborError('invalid_request', 'an answer is a reply in its invocation\'s thread');
         finishing = await this.invocations.assertFinishable(ctx, opts.finishes, spaceId, input.threadRoot);
@@ -423,6 +511,10 @@ export class Feed {
           reactions: [],
           ...(poll ? { poll } : {}),
           ...(raising && opts.approval ? { approval: this.invocations!.approvalFor(raising, id, opts.approval.request, opts.approval.action) } : {}),
+          ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
+          ...(opts.task ? { task: opts.task } : {}),
+          ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
+          ...(opts.browserLogin ? { browserLogin: opts.browserLogin } : {}),
           ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
           ...(secrets ? { secrets: secrets.card } : {}),
           ...stampFields(stamps),
@@ -437,6 +529,8 @@ export class Feed {
         // reply on (lazily — a reply-less root holds no row). The replier's
         // mark advances to the reply (posting reads). Direct acts only: an
         // agent's 3am reply must not read as you having seen the thread.
+        // Since 2026-12-07 "follows" is the bell, and replying in a thread
+        // you unfollowed brings it back (setThreadFollowing clears the unfollow).
         if (author.actingMode === 'direct') {
           await this.k.store.setThreadFollowing(spaceId, root.id, ctx.memberId, true, at);
           await this.k.store.advanceThreadReadMark(spaceId, root.id, ctx.memberId, offset, at);
@@ -467,8 +561,9 @@ export class Feed {
         if (!anchor) throw new HarborError('invalid_request', 'anchorChangeSetId does not exist in this space');
       }
       const offset = await this.k.nextOffset(spaceId);
+      const id = this.k.ulid();
       const message: Message = {
-        id: this.k.ulid(),
+        id,
         spaceId,
         author,
         body: input.body,
@@ -480,6 +575,11 @@ export class Feed {
         ...(input.anchorChangeSetId ? { anchorChangeSetId: input.anchorChangeSetId } : {}),
         reactions: [],
         ...(poll ? { poll } : {}),
+        ...(opts.calendarEntry ? { calendarEntry: opts.calendarEntry } : {}),
+        ...(opts.task ? { task: opts.task } : {}),
+        ...(opts.chartProposal ? { chartProposal: opts.chartProposal(id) } : {}),
+        // A root, too, since an unaddressed root can reach a space's agent (2026-12-02, Invocations.followedUp).
+        ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
         ...(secrets ? { secrets: secrets.card } : {}),
         ...(input.session ? { session: input.session } : {}),
         ...stampFields(stamps),
@@ -491,13 +591,7 @@ export class Feed {
       if (author.actingMode === 'direct') await this.k.store.advanceStreamReadMark(spaceId, ctx.memberId, offset, at);
       await this.followMentioned(spaceId, message.id, stamps, ctx.memberId, at);
       return invoke(message);
-    });
-    this.invocations?.flush(outbox);
-    // Notification decisions run OUTSIDE the lock and never block the reply
-    // (notify.ts: the `notify` frame to every connection, push to phones);
-    // the notifier logs its own failures.
-    if (this.notifier) void this.notifier.onMessage(space, result.message);
-    return result;
+    }
   }
 
   /**
@@ -767,7 +861,7 @@ export class Feed {
         },
       });
       // A poll is content: redacted with the body (the store already dropped it). A tombstone addresses nobody.
-      const { poll: _poll, approval: _approval, summary: _summary, ...rest } = message;
+      const { poll: _poll, approval: _approval, calendarEntry: _calendarEntry, task: _task, chartProposal: _chartProposal, browserLogin: _browserLogin, summary: _summary, ...rest } = message;
       return this.foldLive(spaceId, { ...rest, body: '', deletedAt: at, mentions: [], mentionsHere: false, mentionsRowboat: false });
     });
   }
@@ -799,6 +893,12 @@ export class Feed {
       // body is the poll's fallback rendering, and votes were cast on it.
       if (message.author.slack) throw new HarborError('invalid_request', 'Imported history cannot be edited');
       if (message.poll) throw new HarborError('invalid_request', 'poll messages cannot be edited');
+      // A calendar entry's card is Harbor's text for the entry (2026-11-28): the entry changes, and its thread says so.
+      if (message.calendarEntry) throw new HarborError('invalid_request', "a calendar entry's card cannot be edited: change the entry");
+      // A task's card is Harbor's text for the task (2026-12-01), as an entry's card is.
+      if (message.task) throw new HarborError('invalid_request', "a task's card cannot be edited: change the task");
+      if (message.chartProposal) throw new HarborError('invalid_request', "a chart proposal's card cannot be edited: propose again");
+      if (message.browserLogin) throw new HarborError('invalid_request', "a sign-in card cannot be edited");
       // The summary (2026-10-25): left out = kept, null = removed.
       const summary = input.summary === undefined ? message.summary : (input.summary ?? undefined);
       if (message.body === input.body && message.summary === summary) return this.foldLive(spaceId, message);

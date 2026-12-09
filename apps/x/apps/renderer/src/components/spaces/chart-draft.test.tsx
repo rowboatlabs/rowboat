@@ -1,0 +1,383 @@
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spaces } from '@x/shared'
+
+vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
+vi.mock('@/lib/spaces-access', () => ({ canActInSpace: () => true, isSpaceArchived: () => false }))
+vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn(async () => {}) }))
+vi.mock('@/hooks/use-space-members', () => ({ useSpaceRosters: () => new Map(), refreshMembers: vi.fn() }))
+vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => <span data-testid="avatar" />, AgentBadge: () => null }))
+vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }: { body: string }) => <div data-testid="markdown">{body}</div> }))
+
+import type { OrgWithSpaces } from '@/hooks/use-spaces'
+import { refreshSpacesOrgs } from '@/hooks/use-spaces'
+import { resetChartStore } from '@/lib/spaces-chart'
+import { getDraftSession, resetDraftSessions, startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
+import { MEMBERS, memberMap, sampleChart } from '@/lib/spaces-chart-fixtures.test-util'
+import { resetTaskStore } from '@/lib/spaces-tasks'
+import { toast } from '@/lib/toast'
+import { ChartDraft, accepts } from './chart-draft'
+
+// The chart as a draft, Plan changes (2026-12-01; positions and named teams
+// since 2026-12-02): every drop, menu and rename becomes the batch, nothing
+// is sent until Apply, and a refusal keeps the draft.
+
+// The member is in every team's channel, as whoever changes the chart must be, the default space, and one space no team is in.
+// A team's channel is `s-<team>` (spaces-chart-fixtures), never the team's own id.
+const space = (name: string) => ({ id: `s-${name}`, name, visibility: 'open' })
+const org = { id: 'org', name: 'Acme', address: 'acme.example', memberId: 'arjun', spaces: ['sales', 'product', 'frontend', 'backend', 'general', 'lobby'].map(space), directs: [], directLabels: {} } as unknown as OrgWithSpaces
+let refusal: string | null
+const invoke = vi.fn(async (channel: string, _args?: unknown): Promise<unknown> => {
+    if (refusal) throw new Error(refusal)
+    if (channel === 'spaces:applyChart') return { chart: sampleChart(), created: { pods: {}, positions: {} } }
+    if (channel === 'spaces:proposeChart') return { proposal: {}, message: {} }
+    if (channel === 'spaces:listTasks') return { tasks: [], refs: [] }
+    if (channel === 'spaces:joinSpace') return { space: {} }
+    throw new Error(`unexpected ${channel}`)
+})
+const onOpenSpace = vi.fn()
+const onOpenAgents = vi.fn()
+
+function Harness({ self, in: memberOf }: { self: { memberId: string; admin: boolean }; in?: string[] }) {
+    const session = useDraftSession('org')
+    if (!session) return <p>no draft</p>
+    const mine = { ...org, memberId: self.memberId, ...(memberOf ? { spaces: memberOf.map(space) } : {}) } as OrgWithSpaces
+    return <div className="flex flex-col"><ChartDraft org={mine} chart={sampleChart()} roster={MEMBERS} members={memberMap()} self={self} session={session} filter="everyone" onOpenSpace={onOpenSpace} onOpenAgents={onOpenAgents} /></div>
+}
+function mount(ops: spaces.ChartOp[] = [], self = { memberId: 'arjun', admin: true }, proposal?: spaces.ChartProposal, memberOf?: string[]) {
+    startDraft('org', ops, proposal)
+    return render(<Harness self={self} in={memberOf} />)
+}
+const ops = (): spaces.ChartOp[] => getDraftSession('org')!.history.ops
+const teamPanel = (name: string) => screen.getByRole('region', { name: `Team ${name}` })
+const addReport = (title: string) => screen.getByRole('button', { name: `Add a report to ${title}` })
+const box = (id: string) => document.querySelector<HTMLElement>(`[data-position="${id}"]`)!
+const tile = (memberId: string) => document.querySelector<HTMLElement>(`[data-palette-member="${memberId}"]`)!
+const block = (kind: 'position') => document.querySelector<HTMLElement>(`[data-palette-block="${kind}"]`)!
+const canvas = () => screen.getByRole('group', { name: 'Org chart canvas' })
+const count = () => document.querySelector('[data-draft-count]')!.textContent
+/** Pick `from` up and drop it on `onto`, as the browser's own drag does. */
+function drag(from: HTMLElement, onto: HTMLElement, init: { altKey?: boolean } = {}) {
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+    fireEvent.dragStart(from, { dataTransfer })
+    fireEvent.dragOver(onto, { dataTransfer })
+    // jsdom has no DragEvent, so the modifier a real drop carries is put on the event by hand.
+    const dropped = createEvent.drop(onto, { dataTransfer })
+    Object.defineProperty(dropped, 'altKey', { value: init.altKey === true })
+    fireEvent(onto, dropped)
+    fireEvent.dragEnd(from, { dataTransfer })
+}
+const menu = (label: string) => fireEvent.keyDown(screen.getByRole('button', { name: label }), { key: 'Enter' })
+const openRun = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+
+beforeEach(() => {
+    resetDraftSessions()
+    resetChartStore()
+    resetTaskStore()
+    refusal = null
+    invoke.mockClear()
+    onOpenSpace.mockClear()
+    vi.mocked(toast).mockClear()
+    vi.mocked(refreshSpacesOrgs).mockClear()
+    Object.defineProperty(window, 'ipc', { configurable: true, value: { invoke } })
+})
+afterEach(cleanup)
+
+describe('where a drag can land', () => {
+    it('follows what each thing is: members on boxes and under them, positions on boxes and the canvas, nothing on itself or in an archived channel', () => {
+        expect(accepts(null, { kind: 'canvas' })).toBe(false)
+        expect(accepts({ kind: 'new-position' }, { kind: 'canvas' })).toBe(true)
+        expect(accepts({ kind: 'position', id: 'a' }, { kind: 'canvas' })).toBe(true)
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'canvas' })).toBe(false)
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'position', id: 'p' })).toBe(true)
+        expect(accepts({ kind: 'position', id: 'p' }, { kind: 'position', id: 'p' })).toBe(false)
+        expect(accepts({ kind: 'position', id: 'p' }, { kind: 'position', id: 'q' })).toBe(true)
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'report', id: 'p' })).toBe(true)
+        expect(accepts({ kind: 'position', id: 'q' }, { kind: 'report', id: 'p' })).toBe(false)
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'run', reportsTo: 'p', title: 'SDR' })).toBe(true)
+        const archived = new Set(['p'])
+        expect(accepts({ kind: 'member', id: 'm' }, { kind: 'position', id: 'p' }, archived)).toBe(false)
+        expect(accepts({ kind: 'new-position' }, { kind: 'report', id: 'p' }, archived)).toBe(false)
+    })
+})
+
+describe('the chart as a draft', () => {
+    it('starts with no changes and sends nothing', () => {
+        mount()
+        expect(count()).toBe('No changes yet')
+        expect(screen.getByRole('button', { name: 'Review and apply' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
+    })
+
+    it('draws a draft it was opened on, marks what is pending, and counts it in the protocol’s own words', () => {
+        mount([{ op: 'create_position', ref: 'new:qa', title: 'QA Lead', reportsTo: 'p-pm', holder: 'scout' }, { op: 'name_team', position: 'new:qa', ref: 'new:t', name: 'qa' }, { op: 'update_position', position: 'p-fe-2', holder: 'priya' }])
+        expect(count()).toBe('1 position, 1 team and 1 change')
+        expect(teamPanel('qa').querySelector('header')).toHaveAttribute('data-pending', 'true')
+        expect(box('new:qa')).toHaveAttribute('data-pending', 'true')
+        expect(box('p-pm')).not.toHaveAttribute('data-pending')
+        openRun(/Frontend Engineer × 2/)
+        expect(within(box('p-fe-2')).getByText('Priya')).toBeInTheDocument()
+    })
+
+    it('fills a position a member is dropped on, and makes a filled report of one dropped under a box', () => {
+        mount()
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-sdr-2', holder: 'tushar' }])
+        drag(tile('scout'), addReport('Head of Sales'))
+        const title = screen.getByLabelText('Position title')
+        expect(title).toHaveValue('New position')
+        fireEvent.change(title, { target: { value: 'Sales Engineer' } })
+        fireEvent.keyDown(title, { key: 'Enter' })
+        expect(ops()).toEqual([
+            { op: 'create_position', ref: 'new:p001', title: 'Sales Engineer', reportsTo: 'p-sales', holder: 'scout' },
+            { op: 'update_position', position: 'p-sdr-2', holder: 'tushar' },
+        ])
+    })
+
+    it('gives a folded row’s first open position to a member dropped on the row', () => {
+        mount()
+        drag(tile('tushar'), screen.getByRole('button', { name: /SDR × 3, 2 open/ }))
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-sdr-2', holder: 'tushar' }])
+    })
+
+    it('makes an open report from the Position block dropped on a box, and a position at the top, held by you, on the canvas', () => {
+        mount()
+        drag(block('position'), box('p-be-lead'))
+        fireEvent.keyDown(screen.getByLabelText('Position title'), { key: 'Escape' })
+        expect(ops()).toEqual([{ op: 'create_position', ref: 'new:p001', title: 'New position', reportsTo: 'p-be-lead' }])
+        drag(block('position'), canvas())
+        fireEvent.keyDown(screen.getByLabelText('Position title'), { key: 'Escape' })
+        expect(ops()[1]).toEqual({ op: 'create_position', ref: 'new:p002', title: 'New position', holder: 'arjun' })
+        expect(document.querySelector('[data-draft-problems]')).toBeNull()
+        // Emptied, a root is a problem the app can see, counted on the bar and marked on the box.
+        fireEvent.keyDown(within(box('new:p002')).getByRole('button', { name: 'Options for New position' }), { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Empty' }))
+        expect(document.querySelector('[data-draft-problems]')).toHaveTextContent('1 problem')
+        expect(box('new:p002')).toHaveAttribute('data-problem', 'true')
+        // The Position block clicked is a position at the top with no drag.
+        fireEvent.click(block('position'))
+        expect(ops().filter((op) => op.op === 'create_position')).toHaveLength(3)
+    })
+
+    it('moves a position dropped on another under it, with everything under it, and duplicates it when a modifier is held', () => {
+        mount()
+        drag(box('p-fe-lead'), box('p-sales'))
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-fe-lead', reportsTo: 'p-sales' }])
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+        drag(box('p-pa'), box('p-sales'), { altKey: true })
+        expect(ops()).toEqual([{ op: 'create_position', ref: 'new:p001', title: 'Analyst', reportsTo: 'p-sales' }])
+        // Never under itself.
+        drag(box('p-pm'), box('p-fe-lead'))
+        expect(toast).toHaveBeenCalledWith('Product Manager cannot report to itself or to a position under it.', 'info')
+    })
+
+    it('does from a menu what a drag does: empty, add a report, move under, remove', async () => {
+        mount()
+        menu('Options for Head of Sales')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Empty' }))
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-sales', holder: null }])
+        menu('Options for Analyst')
+        fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Move under…' }), { key: 'ArrowRight' })
+        fireEvent.click(await screen.findByRole('menuitem', { name: /^Head of Sales/ }))
+        expect(ops()).toContainEqual({ op: 'update_position', position: 'p-pa', reportsTo: 'p-sales' })
+        menu('Options for Ops Lead')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Add a report' }))
+        fireEvent.keyDown(await screen.findByLabelText('Position title'), { key: 'Escape' })
+        expect(ops()).toContainEqual({ op: 'create_position', ref: 'new:p001', title: 'New position', reportsTo: 'p-ops' })
+        menu('Options for Backend Lead')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
+        expect(ops()).toContainEqual({ op: 'remove_position', position: 'p-be-lead' })
+        expect(screen.queryByRole('region', { name: 'Team backend' })).toBeNull()
+    })
+
+    it('names a team from a position’s menu: its own autonomous channel, a regular one, or one it shares (2026-12-02)', async () => {
+        const nameOn = async (title: string, name: string, pick: (dialog: HTMLElement) => void, id?: string) => {
+            if (id) fireEvent.keyDown(within(box(id)).getByRole('button', { name: `Options for ${title}` }), { key: 'Enter' })
+            else menu(`Options for ${title}`)
+            fireEvent.click(screen.getByRole('menuitem', { name: 'Name a team…' }))
+            const dialog = await screen.findByRole('dialog', { name: `Name a team on ${title}` })
+            fireEvent.change(within(dialog).getByPlaceholderText('Team name'), { target: { value: name } })
+            pick(dialog)
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Name team' }))
+        }
+        mount()
+        await nameOn('Ops Lead', 'ops', () => {})
+        expect(ops()).toEqual([{ op: 'name_team', position: 'p-ops', ref: 'new:t001', name: 'ops', visibility: 'open' }])
+        expect(within(teamPanel('ops')).getByRole('img', { name: 'Autonomous channel' })).toBeInTheDocument()
+        await nameOn('Analyst', 'data', (dialog) => {
+            fireEvent.click(within(dialog).getByRole('radio', { name: /^Its own regular channel/ }))
+            fireEvent.click(within(dialog).getByRole('radio', { name: /^Private/ }))
+        })
+        expect(ops()).toContainEqual({ op: 'name_team', position: 'p-pa', ref: 'new:t002', name: 'data', visibility: 'private', autonomous: false })
+        Element.prototype.scrollIntoView ??= () => {}
+        openRun(/SDR × 3/)
+        await nameOn('SDR', 'sdrs', (dialog) => {
+            fireEvent.click(within(dialog).getByRole('radio', { name: /^Share an existing channel/ }))
+            // A shared channel's settings are the space's: who can find it is not asked.
+            expect(within(dialog).queryByRole('radio', { name: /^Private/ })).toBeNull()
+            fireEvent.click(within(dialog).getByRole('combobox', { name: 'Channel to share' }))
+            fireEvent.click(screen.getByRole('option', { name: '#lobby' }))
+        }, 'p-sdr-1')
+        expect(ops()).toContainEqual({ op: 'name_team', position: 'p-sdr-1', ref: 'new:t003', name: 'sdrs', space: 's-lobby' })
+        expect(within(teamPanel('sdrs')).getByText('in #lobby')).toBeInTheDocument()
+    })
+
+    it('changes a team from its settings: renames it, moves its channel, or takes its name off', async () => {
+        Element.prototype.scrollIntoView ??= () => {}
+        mount()
+        menu('Options for Head of Sales')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Team settings…' }))
+        let dialog = await screen.findByRole('dialog', { name: 'sales: team settings' })
+        fireEvent.change(within(dialog).getByPlaceholderText('Team name'), { target: { value: 'revenue' } })
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^Move to another channel/ }))
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Channel to share' }))
+        fireEvent.click(screen.getByRole('option', { name: /^frontend/ }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+        expect(ops()).toEqual([{ op: 'update_team', team: 'sales', name: 'revenue', space: 's-frontend' }])
+        menu('Options for Head of Sales')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Team settings…' }))
+        dialog = await screen.findByRole('dialog', { name: 'revenue: team settings' })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Take the name off' }))
+        expect(ops()).toEqual([{ op: 'unname_team', team: 'sales' }])
+    })
+
+    it('renames a position where it stands', () => {
+        mount()
+        fireEvent.doubleClick(within(box('p-sales')).getByRole('button', { name: 'Head of Sales' }))
+        const title = screen.getByLabelText('Position title')
+        fireEvent.change(title, { target: { value: 'Chief Revenue Officer' } })
+        fireEvent.keyDown(title, { key: 'Enter' })
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-sales', title: 'Chief Revenue Officer' }])
+    })
+
+    it('undoes and redoes, from the bar and from the keyboard', () => {
+        mount()
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        drag(tile('scout'), box('p-sdr-3'))
+        expect(ops()).toHaveLength(2)
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+        expect(ops()).toEqual([{ op: 'update_position', position: 'p-sdr-2', holder: 'tushar' }])
+        fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+        expect(ops()).toEqual([])
+        fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true })
+        fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+        expect(ops()).toHaveLength(2)
+    })
+
+    it('loads a template into the draft, once', () => {
+        mount()
+        fireEvent.click(screen.getByRole('button', { name: 'Start from a template' }))
+        fireEvent.click(screen.getByRole('button', { name: /^Startup/ }))
+        expect(ops()).toEqual(spaces.chartTemplate('startup', 'arjun'))
+        fireEvent.click(screen.getByRole('button', { name: 'Start from a template' }))
+        fireEvent.click(screen.getByRole('button', { name: /^Startup/ }))
+        expect(toast).toHaveBeenCalledWith('That template is already in this draft.', 'info')
+        expect(ops()).toHaveLength(spaces.chartTemplate('startup', 'arjun').length)
+    })
+
+    it('links to the Agents page for a new agent, since agents are not made here', () => {
+        mount()
+        fireEvent.click(screen.getByRole('button', { name: 'New agent' }))
+        expect(onOpenAgents).toHaveBeenCalled()
+    })
+})
+
+describe('review and apply', () => {
+    it('says what will happen in words, applies the batch once, and closes the draft', async () => {
+        mount()
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-1'))
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        const dialog = screen.getByRole('dialog')
+        expect(dialog.querySelector('[data-review-summary]')).toHaveTextContent('1 change.')
+        expect(within(dialog).getByRole('region', { name: 'Positions that change hands' })).toHaveTextContent('SDR: Priya → Tushar.')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+        await waitFor(() => expect(screen.getByText('no draft')).toBeInTheDocument())
+        expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: 'org', ops: [{ op: 'update_position', position: 'p-sdr-1', holder: 'tushar' }] })
+        expect(toast).toHaveBeenCalledWith('Applied: 1 change', 'success')
+        expect(refreshSpacesOrgs).toHaveBeenCalled()
+    })
+
+    it('lists the problems it can see, and still lets Harbor be the judge: its refusal is shown and the draft is kept', async () => {
+        refusal = 'a position at the top of the chart is held by a person: New position needs one'
+        mount()
+        fireEvent.click(block('position'))
+        fireEvent.keyDown(screen.getByLabelText('Position title'), { key: 'Escape' })
+        menu('Options for New position')
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Empty' }))
+        fireEvent.click(document.querySelector<HTMLElement>('[data-draft-problems]')!)
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('region', { name: 'Problems' })).toHaveTextContent('New position is at the top of the chart, so it is held by a person: it is open.')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('a position at the top of the chart is held by a person: New position needs one')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the draft' }))
+        expect(count()).toBe('1 position')
+    })
+
+    it('asks an admin too to be in a channel before changing what is in it, and joins an open one from the review', async () => {
+        // Arjun is an admin, but not in #sales.
+        mount([], { memberId: 'arjun', admin: true }, undefined, ['product', 'frontend', 'backend'])
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        expect(document.querySelector('[data-draft-problems]')).toHaveTextContent('1 problem')
+        expect(box('p-sdr-2')).toHaveAttribute('data-problem', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('region', { name: 'Problems' })).toHaveTextContent('Join #sales first: a change to the chart is an act in its channel.')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Join #sales' }))
+        await waitFor(() => expect(refreshSpacesOrgs).toHaveBeenCalled())
+        expect(invoke).toHaveBeenCalledWith('spaces:joinSpace', { orgId: 'org', spaceId: 's-sales' })
+        expect(invoke).not.toHaveBeenCalledWith('spaces:applyChart', expect.anything())
+    })
+
+    it('sends a proposal’s id with what is applied, adjusted or not', async () => {
+        const proposal: spaces.ChartProposal = { id: 'PR1', spaceId: 's-sales', messageId: 'M1', ops: [{ op: 'create_position', reportsTo: 'p-sales', title: 'Closer', count: 2 }], state: 'open', by: { memberId: 'priya', actingMode: 'direct' }, at: '2026-12-01T10:00:00.000Z' }
+        mount(proposal.ops, { memberId: 'arjun', admin: true }, proposal)
+        expect(count()).toBe('2 positions')
+        expect(screen.getByText('from Priya’s proposal')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /Closer × 2, 2 open/ }))
+        fireEvent.keyDown(screen.getAllByRole('button', { name: 'Options for Closer' })[1]!, { key: 'Enter' })
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
+        expect(count()).toBe('1 position')
+        fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }))
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }))
+        await waitFor(() => expect(screen.getByText('no draft')).toBeInTheDocument())
+        expect(invoke).toHaveBeenCalledWith('spaces:applyChart', { orgId: 'org', ops: [{ op: 'create_position', ref: 'new:p000-00', title: 'Closer', reportsTo: 'p-sales' }], proposal: { spaceId: 's-sales', id: 'PR1' } })
+    })
+
+    it('offers Propose in place of Apply to a member who is above none of the positions the draft changes', async () => {
+        // Priya holds an SDR's position and the Ops Lead's: nothing above another SDR. She is in #lobby and #sales.
+        mount([], { memberId: 'priya', admin: false }, undefined, ['lobby', 'sales'])
+        openRun(/SDR × 3/)
+        drag(tile('tushar'), box('p-sdr-2'))
+        fireEvent.click(screen.getByRole('button', { name: 'Review and propose' }))
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByRole('region', { name: 'Propose' })).toHaveTextContent('Only an admin, or a person who holds a position above SDR, can change it.')
+        expect(within(dialog).queryByRole('button', { name: 'Apply' })).toBeNull()
+        fireEvent.change(within(dialog).getByLabelText('A note for whoever applies it'), { target: { value: 'Tushar wants to try sales.' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Propose' }))
+        await waitFor(() => expect(screen.getByText('no draft')).toBeInTheDocument())
+        // Posted in the channel of the position it changes, which she is in.
+        expect(invoke).toHaveBeenCalledWith('spaces:proposeChart', { orgId: 'org', spaceId: 's-sales', ops: [{ op: 'update_position', position: 'p-sdr-2', holder: 'tushar' }], note: 'Tushar wants to try sales.' })
+        expect(onOpenSpace).toHaveBeenCalledWith('s-sales')
+    })
+
+    it('asks before discarding a draft with changes, and drops an empty one at once', async () => {
+        mount()
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+        expect(screen.getByText('no draft')).toBeInTheDocument()
+        cleanup()
+        mount()
+        fireEvent.click(block('position'))
+        fireEvent.keyDown(screen.getByLabelText('Position title'), { key: 'Escape' })
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+        const asked = await screen.findByRole('alertdialog')
+        expect(asked).toHaveTextContent('1 position will be dropped.')
+        await act(async () => { fireEvent.click(within(asked).getByRole('button', { name: 'Discard' })) })
+        expect(screen.getByText('no draft')).toBeInTheDocument()
+    })
+})

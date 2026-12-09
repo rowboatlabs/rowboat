@@ -29,6 +29,12 @@ export interface SpaceNav {
     onOpenMessage?: (orgId: string, spaceId: string, messageId: string) => void
     /** Open (creating on first use) the DM with a member of an org the reader is signed into. */
     onOpenDirect?: (orgId: string, memberId: string) => void
+    /** Open this space's calendar, on one event when given (2026-11-28). */
+    onOpenCalendar?: (entryId?: string) => void
+    /** Open one task of this space in its Tasks tab (2026-12-01). */
+    onOpenTask?: (taskId: string) => void
+    /** Open the org chart, for a chart proposal's card to be reviewed on (2026-12-01). */
+    onOpenChart?: () => void
     /** The org id behind an address the reader is signed into — null otherwise. */
     resolveOrg?: (orgAddress: string) => string | null
     /** The org id behind an address + space the reader is in — null when the space is not in their listing. */

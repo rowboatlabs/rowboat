@@ -1,13 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CheckCircleIcon,
-  Link2Icon,
-  LoaderIcon,
-  XCircleIcon,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CheckCircleIcon, Link2Icon, XCircleIcon } from "lucide-react";
+import { Badge } from "@/components/kit/badge";
+import { Button } from "@/components/kit/button";
+import { Card } from "@/components/kit/card";
+import { Spinner } from '@/components/kit/page'
 
 interface ComposioConnectCardProps {
   toolkitSlug: string;
@@ -73,10 +71,10 @@ export function ComposioConnectCard({
   const displayName = toolkitDisplayName || toolkitSlug;
 
   return (
-    <div className="not-prose mb-4 flex items-center gap-3 rounded-lg border px-3 py-2.5">
+    <Card size="sm" className="not-prose mb-4 flex items-center gap-3">
       {/* Toolkit initial */}
-      <div className="size-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
-        <span className="text-xs font-bold text-muted-foreground">
+      <div className="size-7 rounded-xs bg-muted flex items-center justify-center flex-shrink-0">
+        <span className="text-sm font-bold text-muted-foreground">
           {displayName.charAt(0).toUpperCase()}
         </span>
       </div>
@@ -84,44 +82,44 @@ export function ComposioConnectCard({
       {/* Name & status */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-medium truncate">{displayName}</span>
+          <span className="text-base font-medium truncate">{displayName}</span>
           {connectionState === "connected" && (
-            <span className="rounded-full bg-[var(--rowboat-success)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--rowboat-success)]">
+            <Badge variant="success" pill>
               Connected
-            </span>
+            </Badge>
           )}
         </div>
         {connectionState === "error" && errorMessage && (
-          <p className="text-xs text-destructive truncate">{errorMessage}</p>
+          <p className="text-sm text-destructive truncate">{errorMessage}</p>
         )}
         {connectionState === "idle" && isToolRunning && (
-          <p className="text-xs text-muted-foreground">Waiting to connect...</p>
+          <p className="text-sm text-muted-foreground">Waiting to connect...</p>
         )}
       </div>
 
       {/* Action area */}
       {connectionState === "connected" ? (
-        <CheckCircleIcon className="size-4 text-[var(--rowboat-success)] flex-shrink-0" />
+        <CheckCircleIcon className="size-4 text-success flex-shrink-0" />
       ) : connectionState === "connecting" ? (
-        <Button size="sm" disabled className="text-xs h-7 flex-shrink-0">
-          <LoaderIcon className="size-3 animate-spin mr-1" />
+        <Button size="sm" disabled className="flex-shrink-0">
+          <Spinner size="xs" className="mr-1" />
           Connecting...
         </Button>
       ) : connectionState === "error" ? (
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <XCircleIcon className="size-3.5 text-destructive" />
-          <Button size="sm" variant="outline" onClick={handleConnect} className="text-xs h-7">
+          <Button size="sm" variant="outline" onClick={handleConnect}>
             Retry
           </Button>
         </div>
       ) : isToolRunning ? (
-        <LoaderIcon className="size-3.5 animate-spin text-muted-foreground flex-shrink-0" />
+        <Spinner size="sm" className="text-muted-foreground flex-shrink-0" />
       ) : (
-        <Button size="sm" onClick={handleConnect} className="text-xs h-7 flex-shrink-0">
+        <Button size="sm" onClick={handleConnect} className="flex-shrink-0">
           <Link2Icon className="size-3 mr-1" />
           Connect
         </Button>
       )}
-    </div>
+    </Card>
   );
 }

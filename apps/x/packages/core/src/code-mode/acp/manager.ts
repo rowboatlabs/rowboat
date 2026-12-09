@@ -1,6 +1,6 @@
 import * as os from 'os';
 import type { ApprovalPolicy, CodeRunEvent, CodingAgent, PermissionAsk, PermissionDecision, RunPromptResult } from './types.js';
-import type { McpServer } from '@agentclientprotocol/sdk';
+import type { McpServer, RequestPermissionRequest } from '@agentclientprotocol/sdk';
 import { AcpClient, type CodeAgentModelOptions } from './client.js';
 import { PermissionBroker } from './permission-broker.js';
 import { readStoredSession, writeStoredSession, clearStoredSession } from './session-store.js';
@@ -9,7 +9,7 @@ export interface RunPromptArgs {
     runId: string;
     agent: CodingAgent;
     cwd: string;
-    prompt: string;
+    prompt: string | ((sessionId: string) => Promise<string>);
     policy: ApprovalPolicy;
     /** Coding-agent model alias/id (e.g. "opus"); applied to the ACP session
      *  before the prompt. Omitted / "default" leaves the engine default. */
@@ -17,7 +17,7 @@ export interface RunPromptArgs {
     /** Reasoning-effort level (e.g. "high"); applied alongside the model. */
     effort?: string;
     /** Called when the policy needs the user to decide (the "ask" path). */
-    ask: (ask: PermissionAsk) => Promise<PermissionDecision>;
+    ask: (ask: PermissionAsk, request?: RequestPermissionRequest) => Promise<PermissionDecision>;
     /** Stream sink for this prompt's run. */
     onEvent: (event: CodeRunEvent) => void;
     /** Aborts the turn on stop; the manager cancels then force-kills the adapter. */
@@ -107,7 +107,8 @@ export class CodeModeManager {
         let graceTimer: ReturnType<typeof setTimeout> | undefined;
         let onAbort: (() => void) | undefined;
         try {
-            const promptP = run.client.prompt(run.sessionId, prompt);
+            const text = typeof prompt === 'string' ? prompt : await prompt(run.sessionId);
+            const promptP = run.client.prompt(run.sessionId, text);
             // We may stop awaiting this prompt below (force-kill on stop rejects it);
             // attach a no-op catch so the orphaned rejection isn't flagged.
             promptP.catch(() => {});

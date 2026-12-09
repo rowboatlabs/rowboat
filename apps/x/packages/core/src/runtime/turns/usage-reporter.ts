@@ -1,21 +1,2 @@
-import type { z } from "zod";
-import type { TurnAnalytics } from "@x/shared/dist/analytics.js";
-import type { ModelDescriptor, TurnUsage } from "@x/shared/dist/turns.js";
-
-// Analytics seam for the turn loop: invoked once per completed model call,
-// after the durable model_call_completed append. Implementations must never
-// throw into the loop and must not block it (fire-and-forget).
-export interface ModelUsageReport {
-    agentId: string;
-    analytics: TurnAnalytics;
-    model: z.infer<typeof ModelDescriptor>;
-    usage: z.infer<typeof TurnUsage>;
-}
-
-export interface IUsageReporter {
-    reportModelUsage(report: ModelUsageReport): void;
-}
-
-export class NoopUsageReporter implements IUsageReporter {
-    reportModelUsage(): void {}
-}
+// Moved to @rowboat/agent-runtime (2026-12-02); this path stays so core's imports do.
+export * from "@rowboat/agent-runtime/dist/runtime/usage-reporter.js";

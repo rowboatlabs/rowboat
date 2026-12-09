@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState, useCallback } from 'react'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
+import { Command, CommandGroup, CommandItem, CommandList } from '@/components/kit/command'
 import { Bot, FileTextIcon, Hash, PenTool } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -155,29 +155,29 @@ export function MentionPopover({
       >
         {target.kind === 'rowboat' ? (
           <>
-            <Bot className="mr-2 h-4 w-4 shrink-0 text-primary" />
+            <Bot className="mr-2 size-4 shrink-0 text-primary" />
             <span className="truncate font-medium">rowboat</span>
-            <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">hand off a task</span>
+            <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">hand off a task</span>
           </>
         ) : target.kind === 'file' ? (
           <>
-            <FileTextIcon className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <FileTextIcon className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
           </>
         ) : target.kind === 'space' ? (
           <>
-            <Hash className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <Hash className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
             {multiOrg && (
-              <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">{target.orgName}</span>
+              <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">{target.orgName}</span>
             )}
           </>
         ) : target.kind === 'board' ? (
           <>
-            <PenTool className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            <PenTool className="mr-2 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{entry.label}</span>
             {/* A board is named by its space: two spaces can each have a "roadmap". */}
-            <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">
+            <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">
               {multiOrg ? `${target.spaceName} · ${target.orgName}` : target.spaceName}
             </span>
           </>
@@ -185,7 +185,7 @@ export function MentionPopover({
           <>
             <MemberAvatar id={target.memberId} name={target.displayName} size="sm" className="mr-2" />
             <span className="truncate">{entry.label}</span>
-            <span className="ml-auto truncate pl-2 text-xs text-muted-foreground">
+            <span className="ml-auto truncate pl-2 text-sm text-muted-foreground">
               {multiOrg ? `DM · ${target.orgName}` : 'DM'}
             </span>
           </>

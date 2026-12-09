@@ -1,6 +1,7 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
+import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
@@ -9,6 +10,10 @@ import type {
   BlobInfo,
   ConnectorCapabilities,
   Approval,
+  CalendarEntry,
+  ChartProposal,
+  Task,
+  TaskStatus,
   ApprovalState,
   Invocation,
   InvocationOptionValues,
@@ -47,10 +52,20 @@ import {
   type StoredPollVote,
   type StoredReaction,
   type StoredSpaceBlob,
+  type StoredPosition,
+  type StoredTeam,
   type StoredOrgImage,
   type ThreadReadMark,
   type UnreadThreadRow,
+  type UnreadSpaceRow,
   type StoredGraphThread,
+  type StoredConnection,
+  type StoredWakeUpRun,
+  type WakeUpRunStatus,
+  type WakeUpState,
+  type StoredConnectionCall,
+  type StoredConnectionEvent,
+  type StoredConnectionTrigger,
   type StoredGraphTopic,
 } from './store.js';
 
@@ -229,6 +244,9 @@ interface SpaceRow {
   archived: boolean;
   graph: boolean;
   is_default: boolean;
+  autonomous: boolean;
+  dri: string | null;
+  agent_id: string | null;
 }
 
 function rowToSpace(r: SpaceRow): Space {
@@ -241,6 +259,9 @@ function rowToSpace(r: SpaceRow): Space {
     archived: r.archived,
     graph: r.graph,
     isDefault: r.is_default,
+    autonomous: r.autonomous,
+    ...(r.dri !== null ? { dri: r.dri } : {}),
+    ...(r.agent_id !== null ? { agentId: r.agent_id } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
   };
 }
@@ -324,6 +345,10 @@ interface MessageRow {
   edited_at: string | null;
   poll: Poll | null;
   approval?: Approval | null;
+  calendar_entry?: CalendarEntry | null;
+  task?: Task | null;
+  chart_proposal?: ChartProposal | null;
+  browser_login?: BrowserLoginCard | null;
   stream_offset: number;
   mentions: string[] | null;
   mentions_here: boolean | null;
@@ -344,6 +369,17 @@ function tsqueryArgs(query: SearchQuery): [string[], string[]] {
 
 function withSummary(body: string, summary: string | undefined): string {
   return summary ? `${summary}\n${body}` : body;
+}
+
+interface PositionRow { id: string; reports_to: string | null; holder: string | null; data: Omit<StoredPosition, 'id' | 'reportsTo' | 'holder'> }
+interface TeamRow { id: string; head_id: string; space_id: string; data: Omit<StoredTeam, 'id' | 'headId' | 'spaceId'> }
+
+function rowToPosition(r: PositionRow): StoredPosition {
+  return { ...r.data, id: r.id, ...(r.reports_to !== null ? { reportsTo: r.reports_to } : {}), ...(r.holder !== null ? { holder: r.holder } : {}) };
+}
+
+function rowToTeam(r: TeamRow): StoredTeam {
+  return { ...r.data, id: r.id, headId: r.head_id, spaceId: r.space_id };
 }
 
 function rowToMessage(r: MessageRow): Message {
@@ -369,6 +405,13 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.poll !== null && r.poll !== undefined ? { poll: r.poll } : {}),
     // An approval card's approval as raised; the current one folds in on reads (spec §8 part 4).
     ...(r.approval !== null && r.approval !== undefined ? { approval: r.approval } : {}),
+    // A calendar entry's card keeps the entry as posted; the current one folds in on reads (2026-11-28).
+    ...(r.calendar_entry ? { calendarEntry: r.calendar_entry } : {}),
+    // A task's card keeps the task as posted; the current one folds in on reads (2026-12-01).
+    ...(r.task ? { task: r.task } : {}),
+    // A chart proposal's card keeps the proposal as posted; the current one folds in on reads (2026-12-01).
+    ...(r.chart_proposal ? { chartProposal: r.chart_proposal } : {}),
+    ...(r.browser_login ? { browserLogin: r.browser_login } : {}),
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
@@ -428,6 +471,122 @@ interface AssetRow {
 
 /** The implicit org of every pre-multi-org deployment (migration 003 default). */
 export const DEFAULT_ORG_ID = 'org-default';
+
+interface ConnectionRow {
+  id: string;
+  space_id: string;
+  member_id: string;
+  app_slug: string;
+  app_name: string;
+  app_logo: string | null;
+  name: string;
+  status: ConnectionStatus;
+  problem: string | null;
+  account_id: string | null;
+  triggers: StoredConnectionTrigger[];
+  filter: boolean;
+  paused: boolean;
+  agent_access: ConnectionAgentAccess;
+  ask_before_changes: boolean;
+  customer: string;
+  sealed_key: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+function connectionOf(r: ConnectionRow): StoredConnection {
+  return {
+    id: r.id,
+    spaceId: r.space_id,
+    memberId: r.member_id,
+    app: { slug: r.app_slug, name: r.app_name, ...(r.app_logo !== null ? { logo: r.app_logo } : {}) },
+    name: r.name,
+    status: r.status,
+    ...(r.problem !== null ? { problem: r.problem } : {}),
+    ...(r.account_id !== null ? { accountId: r.account_id } : {}),
+    triggers: r.triggers,
+    filter: r.filter,
+    paused: r.paused,
+    agentAccess: r.agent_access,
+    askBeforeChanges: r.ask_before_changes,
+    customer: r.customer,
+    ...(r.sealed_key !== null ? { sealedKey: r.sealed_key } : {}),
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+  };
+}
+
+interface ConnectionCallRow {
+  id: string;
+  connection_id: string;
+  space_id: string;
+  tool: string;
+  tool_name: string | null;
+  read_only: boolean;
+  called_by: string;
+  asked_by: string | null;
+  decided_by: string | null;
+  approval_id: string | null;
+  status: ConnectionCallStatus;
+  successful: boolean | null;
+  result: unknown;
+  at: string;
+}
+
+function connectionCallOf(r: ConnectionCallRow): StoredConnectionCall {
+  return {
+    id: r.id,
+    connectionId: r.connection_id,
+    spaceId: r.space_id,
+    tool: r.tool,
+    ...(r.tool_name !== null ? { toolName: r.tool_name } : {}),
+    readOnly: r.read_only,
+    calledBy: r.called_by,
+    ...(r.asked_by !== null ? { askedBy: r.asked_by } : {}),
+    ...(r.decided_by !== null ? { decidedBy: r.decided_by } : {}),
+    ...(r.approval_id !== null ? { approvalId: r.approval_id } : {}),
+    status: r.status,
+    ...(r.successful !== null ? { successful: r.successful } : {}),
+    ...(r.result !== null && r.result !== undefined ? { result: r.result } : {}),
+    at: r.at,
+  };
+}
+
+interface ConnectionEventRow {
+  connection_id: string;
+  space_id: string;
+  event_id: string;
+  trigger_slug: string;
+  received_at: string;
+  outcome: ConnectionEventOutcome;
+  score: number | null;
+  title: string | null;
+  url: string | null;
+  subject: string | null;
+  message_id: string | null;
+  root_message_id: string | null;
+  payload: unknown;
+  attempts: number;
+}
+
+function connectionEventOf(r: ConnectionEventRow): StoredConnectionEvent {
+  return {
+    connectionId: r.connection_id,
+    spaceId: r.space_id,
+    eventId: r.event_id,
+    triggerSlug: r.trigger_slug,
+    receivedAt: r.received_at,
+    outcome: r.outcome,
+    ...(r.score !== null ? { score: Number(r.score) } : {}),
+    ...(r.title !== null ? { title: r.title } : {}),
+    ...(r.url !== null ? { url: r.url } : {}),
+    ...(r.subject !== null ? { subject: r.subject } : {}),
+    ...(r.message_id !== null ? { messageId: r.message_id } : {}),
+    ...(r.root_message_id !== null ? { rootMessageId: r.root_message_id } : {}),
+    ...(r.payload !== null && r.payload !== undefined ? { payload: r.payload } : {}),
+    attempts: Number(r.attempts),
+  };
+}
 
 export class PgStore implements Store {
   async recordProfileEmail(memberId: string, email: string | null) {
@@ -776,8 +935,9 @@ export class PgStore implements Store {
     // archive and visibility (2026-10-19) change; kind never does, and the
     // schema keeps a DM private.
     await this.sql.query(
-      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility`,
+      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility,
+         autonomous = excluded.autonomous, dri = excluded.dri, agent_id = excluded.agent_id`,
       [
         this.orgId,
         space.id,
@@ -788,6 +948,7 @@ export class PgStore implements Store {
         space.kind === 'direct' ? directKeyFor(space.participants ?? []) : null,
         space.archived,
         space.isDefault === true, space.graph === true,
+        space.autonomous === true, space.dri ?? null, space.agentId ?? null,
       ],
     );
   }
@@ -796,7 +957,7 @@ export class PgStore implements Store {
     // Org-scoped on purpose: this is what makes a foreign org's space ids
     // (and invite tokens, which resolve through here) not_found.
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default from spaces where org_id = $1 and id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -804,7 +965,7 @@ export class PgStore implements Store {
 
   async browseSpaces(memberId: string): Promise<Array<{ space: Space; joined: boolean }>> {
     const rows = await this.sql.query<SpaceRow & { joined: boolean }>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default,
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id,
         exists (select 1 from memberships m where m.space_id = s.id and m.member_id = $2) as joined
        from spaces s where s.org_id = $1 and s.kind = 'shared' and s.visibility = 'open'
        order by lower(s.name), s.id`,
@@ -815,7 +976,7 @@ export class PgStore implements Store {
 
   async listSpacesFor(memberId: string, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default from spaces s
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id from spaces s
        join memberships m on m.space_id = s.id
        where s.org_id = $1 and m.member_id = $2 and ($3::boolean or s.kind <> 'direct')
        order by s.created_at, s.id`,
@@ -826,7 +987,7 @@ export class PgStore implements Store {
 
   async listAllSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default from spaces where org_id = $1 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -834,7 +995,7 @@ export class PgStore implements Store {
 
   async listDefaultSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default from spaces where org_id = $1 and is_default order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces where org_id = $1 and is_default order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -851,7 +1012,7 @@ export class PgStore implements Store {
 
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default from spaces
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id from spaces
        where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
     );
@@ -1295,6 +1456,148 @@ export class PgStore implements Store {
 
   // --- the space graph ----------------------------------------------------------
 
+  // --- space connections (spec §8 Space connections, 2026-11-28) ---------------------
+  // Space-keyed like the graph's rows, so unscoped where a space id leads; a
+  // lookup by the connection's own id joins its space to stay inside the org.
+
+  async putConnection(c: StoredConnection): Promise<void> {
+    await this.sql.query(
+      `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at, agent_access, ask_before_changes)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       on conflict (id) do update set name = excluded.name, status = excluded.status, problem = excluded.problem, account_id = excluded.account_id,
+         triggers = excluded.triggers, filter = excluded.filter, paused = excluded.paused, sealed_key = excluded.sealed_key, agent_access = excluded.agent_access,
+         ask_before_changes = excluded.ask_before_changes`,
+      [c.id, c.spaceId, c.memberId, c.app.slug, c.app.name, c.app.logo ?? null, c.name, c.status, c.problem ?? null, c.accountId ?? null,
+        JSON.stringify(c.triggers), c.filter, c.paused, c.customer, c.sealedKey ?? null, c.createdBy, c.createdAt, c.agentAccess, c.askBeforeChanges],
+    );
+  }
+
+  private async connections(where: string, params: unknown[]): Promise<StoredConnection[]> {
+    const rows = await this.sql.query<ConnectionRow>(
+      `select c.* from space_connections c join spaces s on s.id = c.space_id where s.org_id = $1 and ${where} order by c.created_at, c.id`,
+      [this.orgId, ...params],
+    );
+    return rows.map(connectionOf);
+  }
+
+  async getConnection(id: string): Promise<StoredConnection | undefined> {
+    return (await this.connections('c.id = $2', [id]))[0];
+  }
+
+  async listConnections(spaceId: string): Promise<StoredConnection[]> {
+    return this.connections('c.space_id = $2', [spaceId]);
+  }
+
+  async listAllConnections(): Promise<StoredConnection[]> {
+    return this.connections('true', []);
+  }
+
+  async deleteConnection(id: string): Promise<void> {
+    await this.sql.query('delete from space_connections c using spaces s where s.id = c.space_id and s.org_id = $1 and c.id = $2', [this.orgId, id]);
+  }
+
+  async insertConnectionEvent(e: StoredConnectionEvent, keep: number): Promise<boolean> {
+    const inserted = await this.sql.query<{ event_id: string }>(
+      `insert into space_connection_events (connection_id, space_id, event_id, trigger_slug, received_at, outcome, score, title, url, subject, message_id, root_message_id, payload, attempts)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict (connection_id, event_id) do nothing returning event_id`,
+      [e.connectionId, e.spaceId, e.eventId, e.triggerSlug, e.receivedAt, e.outcome, e.score ?? null, e.title ?? null, e.url ?? null, e.subject ?? null,
+        e.messageId ?? null, e.rootMessageId ?? null, e.payload === undefined ? null : JSON.stringify(e.payload), e.attempts],
+    );
+    if (inserted.length === 0) return false;
+    // The newest `keep` stay: the list is for reviewing what the filter did lately, not an archive of an app's events.
+    await this.sql.query(
+      `delete from space_connection_events where connection_id = $1 and outcome <> 'pending' and event_id in (
+         select event_id from space_connection_events where connection_id = $1 order by received_at desc, event_id desc offset $2)`,
+      [e.connectionId, keep],
+    );
+    return true;
+  }
+
+  async listPendingConnectionEvents(limit: number): Promise<StoredConnectionEvent[]> {
+    const rows = await this.sql.query<ConnectionEventRow>(
+      `select e.* from space_connection_events e join spaces s on s.id = e.space_id
+       where s.org_id = $1 and e.outcome = 'pending' order by e.received_at, e.event_id limit $2`,
+      [this.orgId, limit],
+    );
+    return rows.map(connectionEventOf);
+  }
+
+  async settleConnectionEvent(e: Pick<StoredConnectionEvent, 'connectionId' | 'eventId' | 'outcome' | 'attempts'> & Partial<Pick<StoredConnectionEvent, 'score' | 'messageId' | 'rootMessageId'>>): Promise<void> {
+    await this.sql.query(
+      `update space_connection_events set outcome = $3, attempts = $4, score = coalesce($5, score), message_id = coalesce($6, message_id),
+         root_message_id = coalesce($7, root_message_id), payload = case when $3 = 'pending' then payload else null end
+       where connection_id = $1 and event_id = $2`,
+      [e.connectionId, e.eventId, e.outcome, e.attempts, e.score ?? null, e.messageId ?? null, e.rootMessageId ?? null],
+    );
+  }
+
+  async listConnectionEvents(connectionId: string, opts: { outcome?: ConnectionEventOutcome; limit: number }): Promise<StoredConnectionEvent[]> {
+    const rows = await this.sql.query<ConnectionEventRow>(
+      `select * from space_connection_events where connection_id = $1 and ($2::text is null or outcome = $2)
+       order by received_at desc, event_id desc limit $3`,
+      [connectionId, opts.outcome ?? null, opts.limit],
+    );
+    return rows.map(connectionEventOf);
+  }
+
+  async connectionCounts(connectionIds: string[], since: string): Promise<Map<string, { posted: number; skipped: number; lastEventAt?: string }>> {
+    const counts = new Map<string, { posted: number; skipped: number; lastEventAt?: string }>();
+    if (connectionIds.length === 0) return counts;
+    const rows = await this.sql.query<{ connection_id: string; posted: string | number; skipped: string | number; last_event_at: string | null }>(
+      `select connection_id,
+         count(*) filter (where outcome = 'posted' and received_at >= $2) as posted,
+         count(*) filter (where outcome = 'skipped' and received_at >= $2) as skipped,
+         max(received_at) as last_event_at
+       from space_connection_events where connection_id = any($1::text[]) group by connection_id`,
+      [connectionIds, since],
+    );
+    for (const r of rows) {
+      counts.set(r.connection_id, { posted: Number(r.posted), skipped: Number(r.skipped), ...(r.last_event_at ? { lastEventAt: r.last_event_at } : {}) });
+    }
+    return counts;
+  }
+
+  async findConnectionThread(connectionId: string, subject: string): Promise<string | undefined> {
+    const rows = await this.sql.query<{ root_message_id: string }>(
+      `select root_message_id from space_connection_events
+       where connection_id = $1 and subject = $2 and outcome = 'posted' and root_message_id is not null
+       order by received_at desc, event_id desc limit 1`,
+      [connectionId, subject],
+    );
+    return rows[0]?.root_message_id;
+  }
+
+  async putConnectionCall(c: StoredConnectionCall, keep: number): Promise<void> {
+    await this.sql.query(
+      `insert into space_connection_calls (id, connection_id, space_id, tool, tool_name, read_only, called_by, asked_by, decided_by, approval_id, status, successful, result, at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       on conflict (id) do update set decided_by = excluded.decided_by, status = excluded.status, successful = excluded.successful, result = excluded.result`,
+      [c.id, c.connectionId, c.spaceId, c.tool, c.toolName ?? null, c.readOnly, c.calledBy, c.askedBy ?? null, c.decidedBy ?? null, c.approvalId ?? null,
+        c.status, c.successful ?? null, c.result === undefined ? null : JSON.stringify(c.result), c.at],
+    );
+    await this.sql.query(
+      `delete from space_connection_calls where connection_id = $1 and status <> 'pending' and id in (
+         select id from space_connection_calls where connection_id = $1 order by at desc, id desc offset $2)`,
+      [c.connectionId, keep],
+    );
+  }
+
+  async getConnectionCallByApproval(approvalId: string): Promise<StoredConnectionCall | undefined> {
+    const rows = await this.sql.query<ConnectionCallRow>(
+      `select k.* from space_connection_calls k join spaces s on s.id = k.space_id where s.org_id = $1 and k.approval_id = $2`,
+      [this.orgId, approvalId],
+    );
+    return rows[0] ? connectionCallOf(rows[0]) : undefined;
+  }
+
+  async listConnectionCalls(connectionId: string, limit: number): Promise<StoredConnectionCall[]> {
+    const rows = await this.sql.query<ConnectionCallRow>(
+      'select * from space_connection_calls where connection_id = $1 order by at desc, id desc limit $2',
+      [connectionId, limit],
+    );
+    return rows.map(connectionCallOf);
+  }
+
   async listGraphThreads(spaceId: string): Promise<StoredGraphThread[]> {
     const rows = await this.sql.query<{ root_message_id: string; fingerprint: string; last_offset: string | number; judged_at: string; judgment: ThreadJudgment }>(
       'select root_message_id, fingerprint, last_offset, judged_at, judgment from graph_threads where space_id = $1 order by root_message_id',
@@ -1420,8 +1723,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb)`,
       [
         message.id,
         message.spaceId,
@@ -1445,6 +1748,10 @@ export class PgStore implements Store {
         message.session?.title ?? null,
         message.editedAt ?? null,
         message.deletedAt ?? null,
+        message.calendarEntry ? JSON.stringify(message.calendarEntry) : null,
+        message.task ? JSON.stringify(message.task) : null,
+        message.chartProposal ? JSON.stringify(message.chartProposal) : null,
+        message.browserLogin ? JSON.stringify(message.browserLogin) : null,
       ],
     );
   }
@@ -1556,7 +1863,7 @@ export class PgStore implements Store {
 
   async markMessageDeleted(spaceId: string, messageId: string, deletedAt: string): Promise<void> {
     await this.sql.query(
-      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
+      `update messages set body = '', summary = null, deleted_at = $3, poll = null, approval = null, calendar_entry = null, task = null, chart_proposal = null, browser_login = null, secrets = null, mentions = '[]'::jsonb, mentions_here = false, mentions_rowboat = false, search_text = ''
        where space_id = $1 and id = $2`,
       [spaceId, messageId, deletedAt],
     );
@@ -1567,7 +1874,7 @@ export class PgStore implements Store {
     // Redact the stored message event too — replay must never resurrect the
     // body (nor a poll, which is content the same way).
     await this.sql.query(
-      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
+      `update events set event = jsonb_set(event, '{message}', ((event->'message') #- '{poll}' #- '{approval}' #- '{calendarEntry}' #- '{task}' #- '{chartProposal}' #- '{browserLogin}' #- '{summary}' #- '{secrets}') || jsonb_build_object(
          'body', '', 'deletedAt', $3::text, 'mentions', '[]'::jsonb, 'mentionsHere', false, 'mentionsRowboat', false))
        where space_id = $1 and event->>'type' = 'message' and event->'message'->>'id' = $2`,
       [spaceId, messageId, deletedAt],
@@ -1756,12 +2063,12 @@ export class PgStore implements Store {
   }
 
   async getThreadReadMark(spaceId: string, rootMessageId: string, memberId: string): Promise<ThreadReadMark | undefined> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      'select following, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      'select following, unfollowed, read_offset from thread_read_marks where space_id = $1 and root_message_id = $2 and member_id = $3',
       [spaceId, rootMessageId, memberId],
     );
     const r = rows[0];
-    return r ? { following: r.following, readOffset: r.read_offset } : undefined;
+    return r ? { following: r.following, unfollowed: r.unfollowed, readOffset: r.read_offset } : undefined;
   }
 
   async setThreadFollowing(
@@ -1771,15 +2078,48 @@ export class PgStore implements Store {
     following: boolean,
     at: string,
   ): Promise<ThreadReadMark> {
-    const rows = await this.sql.query<{ following: boolean; read_offset: number }>(
-      `insert into thread_read_marks (space_id, root_message_id, member_id, following, read_offset, updated_at)
-       values ($1, $2, $3, $4, 0, $5)
+    // The bell on clears an unfollow (a thread you are belled on is in your world).
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, false, 0, $5)
        on conflict (space_id, root_message_id, member_id) do update set
-         following = excluded.following, updated_at = excluded.updated_at
-       returning following, read_offset`,
+         following = excluded.following,
+         unfollowed = thread_read_marks.unfollowed and not excluded.following,
+         updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
       [spaceId, rootMessageId, memberId, following, at],
     );
-    return { following: rows[0]!.following, readOffset: rows[0]!.read_offset };
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async setThreadFollowState(
+    spaceId: string,
+    rootMessageId: string,
+    memberId: string,
+    state: { following: boolean; unfollowed: boolean },
+    at: string,
+  ): Promise<ThreadReadMark> {
+    const following = state.following && !state.unfollowed;
+    const rows = await this.sql.query<{ following: boolean; unfollowed: boolean; read_offset: number }>(
+      `insert into thread_read_marks (space_id, root_message_id, member_id, following, unfollowed, read_offset, updated_at)
+       values ($1, $2, $3, $4, $5, 0, $6)
+       on conflict (space_id, root_message_id, member_id) do update set
+         following = excluded.following, unfollowed = excluded.unfollowed, updated_at = excluded.updated_at
+       returning following, unfollowed, read_offset`,
+      [spaceId, rootMessageId, memberId, following, state.unfollowed, at],
+    );
+    return { following: rows[0]!.following, unfollowed: rows[0]!.unfollowed, readOffset: rows[0]!.read_offset };
+  }
+
+  async listUnfollowedThreads(memberId: string, spaceIds: string[]): Promise<Array<{ spaceId: string; rootMessageId: string }>> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ space_id: string; root_message_id: string }>(
+      `select space_id, root_message_id from thread_read_marks
+        where member_id = $1 and space_id = any($2::text[]) and unfollowed
+        order by space_id, updated_at desc`,
+      [memberId, spaceIds],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, rootMessageId: r.root_message_id }));
   }
 
   async advanceThreadReadMark(
@@ -1804,25 +2144,42 @@ export class PgStore implements Store {
     return rows[0]!.read_offset;
   }
 
-  async countUnreadRoots(spaceId: string, memberId: string, afterOffset: number): Promise<number> {
-    const rows = await this.sql.query<{ n: number }>(
-      `select count(*)::int as n from messages
-       where space_id = $1 and thread_root is null and deleted_at is null
-         and stream_offset > $2 and author_member_id <> $3`,
-      [spaceId, afterOffset, memberId],
+  async listUnreadSpaceCounts(memberId: string, spaceIds: string[]): Promise<UnreadSpaceRow[]> {
+    if (spaceIds.length === 0) return [];
+    // One statement for every space (2026-12-07): the per-space loop cost five
+    // round trips a space, ~150ms for a member in 100 spaces on a local
+    // database. Each lateral is the same indexed lookup the loop made.
+    const rows = await this.sql.query<{
+      space_id: string;
+      head: number;
+      read_offset: number;
+      unread_roots: number;
+      unread_root_mentions: number;
+    }>(
+      `select s.space_id, h.head, coalesce(rm.read_offset, 0) as read_offset,
+              c.unread_roots, c.unread_root_mentions
+         from unnest($1::text[]) with ordinality as s(space_id, ord)
+         left join space_read_marks rm on rm.space_id = s.space_id and rm.member_id = $2
+         cross join lateral (
+           select coalesce(max(e.stream_offset), 0) as head from events e where e.space_id = s.space_id
+         ) h
+         cross join lateral (
+           select count(*)::int as unread_roots,
+                  count(*) filter (where m.mentions_here or m.mentions @> $3::jsonb)::int as unread_root_mentions
+             from messages m
+            where m.space_id = s.space_id and m.thread_root is null and m.deleted_at is null
+              and m.stream_offset > coalesce(rm.read_offset, 0) and m.author_member_id <> $2
+         ) c
+        order by s.ord`,
+      [spaceIds, memberId, JSON.stringify([memberId])],
     );
-    return rows[0]?.n ?? 0;
-  }
-
-  async countUnreadRootMentions(spaceId: string, memberId: string, afterOffset: number): Promise<number> {
-    const rows = await this.sql.query<{ n: number }>(
-      `select count(*)::int as n from messages
-       where space_id = $1 and thread_root is null and deleted_at is null
-         and stream_offset > $2 and author_member_id <> $3
-         and (mentions_here or mentions @> $4::jsonb)`,
-      [spaceId, afterOffset, memberId, JSON.stringify([memberId])],
-    );
-    return rows[0]?.n ?? 0;
+    return rows.map((r) => ({
+      spaceId: r.space_id,
+      head: r.head,
+      readOffset: r.read_offset,
+      unreadRoots: r.unread_roots,
+      unreadRootMentions: r.unread_root_mentions,
+    }));
   }
 
   // --- activity (2026-09-10) -------------------------------------------------
@@ -1946,34 +2303,35 @@ export class PgStore implements Store {
     return rows.map((r) => r.member_id);
   }
 
-  async listUnreadFollowedThreads(spaceId: string, memberId: string): Promise<UnreadThreadRow[]> {
+  async listUnreadFollowedThreads(memberId: string, spaceIds: string[]): Promise<UnreadThreadRow[]> {
+    if (spaceIds.length === 0) return [];
     const rows = await this.sql.query<{
+      space_id: string;
       root_message_id: string;
       read_offset: number;
       last_reply_offset: number;
       unread_replies: number;
       unread_mentions: number;
     }>(
-      `select * from (
-         select t.root_message_id, t.read_offset, r.last_reply_offset,
-                (select count(*)::int from messages m
-                  where m.space_id = t.space_id and m.thread_root = t.root_message_id
-                    and m.deleted_at is null and m.stream_offset > t.read_offset
-                    and m.author_member_id <> t.member_id) as unread_replies,
-                (select count(*)::int from messages m
-                  where m.space_id = t.space_id and m.thread_root = t.root_message_id
-                    and m.deleted_at is null and m.stream_offset > t.read_offset
-                    and m.author_member_id <> t.member_id
-                    and (m.mentions_here or m.mentions @> jsonb_build_array(t.member_id))) as unread_mentions
-           from thread_read_marks t
-           join messages r on r.space_id = t.space_id and r.id = t.root_message_id
-          where t.space_id = $1 and t.member_id = $2 and t.following
-            and r.last_reply_offset is not null and r.last_reply_offset > t.read_offset
-       ) u where u.unread_replies > 0
-       order by u.last_reply_offset desc`,
-      [spaceId, memberId],
+      `select t.space_id, t.root_message_id, t.read_offset, r.last_reply_offset, c.unread_replies, c.unread_mentions
+         from thread_read_marks t
+         join messages r on r.space_id = t.space_id and r.id = t.root_message_id
+         cross join lateral (
+           select count(*)::int as unread_replies,
+                  count(*) filter (where m.mentions_here or m.mentions @> jsonb_build_array(t.member_id))::int as unread_mentions
+             from messages m
+            where m.space_id = t.space_id and m.thread_root = t.root_message_id
+              and m.deleted_at is null and m.stream_offset > t.read_offset
+              and m.author_member_id <> t.member_id
+         ) c
+        where t.space_id = any($1::text[]) and t.member_id = $2 and t.following
+          and r.last_reply_offset is not null and r.last_reply_offset > t.read_offset
+          and c.unread_replies > 0
+        order by t.space_id, r.last_reply_offset desc`,
+      [spaceIds, memberId],
     );
     return rows.map((r) => ({
+      spaceId: r.space_id,
       rootMessageId: r.root_message_id,
       readOffset: r.read_offset,
       lastReplyOffset: r.last_reply_offset,
@@ -2211,6 +2569,299 @@ export class PgStore implements Store {
     return rows.map((r) => r.data);
   }
 
+  // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
+
+  async putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void> {
+    await this.sql.query(
+      `insert into space_agent_wake_ups (org_id, space_id, entry_id, next_run_at, updated_at) values ($1, $2, $3, $4, $5)
+       on conflict (space_id, entry_id) do update set next_run_at = excluded.next_run_at, updated_at = excluded.updated_at`,
+      [this.orgId, spaceId, entryId, nextRunAt, at],
+    );
+  }
+  async deleteWakeUp(spaceId: string, entryId: string): Promise<void> {
+    await this.sql.query('delete from space_agent_wake_ups where space_id = $1 and entry_id = $2', [spaceId, entryId]);
+    // Runs not yet started go with it; one that ran stays as its record until the space goes.
+    await this.sql.query(`delete from space_agent_wake_runs where space_id = $1 and entry_id = $2 and status = 'pending'`, [spaceId, entryId]);
+  }
+  async listDueWakeUps(now: string, limit: number): Promise<Array<{ spaceId: string; entryId: string; nextRunAt: string }>> {
+    const rows = await this.sql.query<{ space_id: string; entry_id: string; next_run_at: string }>(
+      `select w.space_id, w.entry_id, w.next_run_at from space_agent_wake_ups w join spaces s on s.id = w.space_id
+       where w.org_id = $1 and w.next_run_at is not null and w.next_run_at <= $2 and s.agent_id is not null and not s.archived
+       order by w.next_run_at limit $3`,
+      [this.orgId, now, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, entryId: r.entry_id, nextRunAt: r.next_run_at }));
+  }
+  async advanceWakeUp(input: { spaceId: string; entryId: string; expected: string; next: string | null; runId: string | null; at: string }): Promise<boolean> {
+    const rows = await this.sql.query<{ taken: number }>(
+      `with taken as (
+         update space_agent_wake_ups set next_run_at = $4, updated_at = $6
+         where space_id = $1 and entry_id = $2 and next_run_at = $3 returning 1
+       ), run as (
+         insert into space_agent_wake_runs (id, org_id, space_id, entry_id, scheduled_for, status, not_before, created_at, updated_at)
+         select $5, $7, $1, $2, $3, 'pending', $6, $6, $6 from taken where $5::text is not null
+         on conflict (space_id, entry_id, scheduled_for) do nothing
+       )
+       select count(*)::int as taken from taken`,
+      [input.spaceId, input.entryId, input.expected, input.next, input.runId, input.at, this.orgId],
+    );
+    return (rows[0]?.taken ?? 0) > 0;
+  }
+  async claimWakeUpRun(workerId: string, now: string): Promise<StoredWakeUpRun | undefined> {
+    const rows = await this.sql.query<{ id: string; space_id: string; entry_id: string; scheduled_for: string; attempts: number }>(
+      `update space_agent_wake_runs set status = 'running', worker_id = $2, locked_at = $3, attempts = attempts + 1, updated_at = $3
+       where id = (
+         select r.id from space_agent_wake_runs r
+         where r.org_id = $1 and r.status = 'pending' and r.not_before <= $3
+           and not exists (select 1 from space_agent_wake_runs o where o.space_id = r.space_id and o.entry_id = r.entry_id and o.status = 'running')
+         order by r.not_before, r.id limit 1 for update skip locked
+       ) and status = 'pending'
+       returning id, space_id, entry_id, scheduled_for, attempts`,
+      [this.orgId, workerId, now],
+    );
+    const r = rows[0];
+    return r ? { id: r.id, spaceId: r.space_id, entryId: r.entry_id, scheduledFor: r.scheduled_for, attempts: r.attempts } : undefined;
+  }
+  async settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void> {
+    await this.sql.query(
+      `update space_agent_wake_runs set status = $2, error = $3, turn_id = coalesce($4, turn_id), not_before = coalesce($5, not_before),
+         worker_id = null, locked_at = null, updated_at = $6
+       where id = $1 and org_id = $7`,
+      [id, patch.status, patch.error ?? null, patch.turnId ?? null, patch.notBefore ?? null, at, this.orgId],
+    );
+  }
+  async failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number> {
+    const rows = await this.sql.query<{ id: string }>(
+      `update space_agent_wake_runs set status = 'failed', error = $3, worker_id = null, locked_at = null, updated_at = $4
+       where org_id = $1 and status = 'running' and locked_at < $2 returning id`,
+      [this.orgId, lockedBefore, error, at],
+    );
+    return rows.length;
+  }
+  async listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>> {
+    const states = new Map<string, WakeUpState>();
+    if (entryIds.length === 0) return states;
+    const rules = await this.sql.query<{ entry_id: string; next_run_at: string | null }>(
+      'select entry_id, next_run_at from space_agent_wake_ups where space_id = $1 and entry_id = any($2::text[])',
+      [spaceId, entryIds],
+    );
+    for (const r of rules) states.set(r.entry_id, r.next_run_at ? { nextRunAt: r.next_run_at } : {});
+    const runs = await this.sql.query<{ entry_id: string; scheduled_for: string; status: WakeUpRunStatus; error: string | null; updated_at: string }>(
+      `select distinct on (entry_id) entry_id, scheduled_for, status, error, updated_at from space_agent_wake_runs
+       where space_id = $1 and entry_id = any($2::text[]) order by entry_id, scheduled_for desc`,
+      [spaceId, entryIds],
+    );
+    for (const r of runs) {
+      states.set(r.entry_id, { ...states.get(r.entry_id), lastRun: { scheduledFor: r.scheduled_for, status: r.status, ...(r.error ? { error: r.error } : {}), updatedAt: r.updated_at } });
+    }
+    return states;
+  }
+
+  // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ------------
+
+  async putCalendarEntry(entry: CalendarEntry): Promise<void> {
+    await this.sql.query(
+      `insert into calendar_entries (space_id, id, starts, ends, repeats, repeats_until, deleted, data)
+       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       on conflict (space_id, id) do update set
+         starts = excluded.starts, ends = excluded.ends, repeats = excluded.repeats,
+         repeats_until = excluded.repeats_until, deleted = excluded.deleted, data = excluded.data`,
+      [
+        entry.spaceId,
+        entry.id,
+        entry.start,
+        // An entry with no end (2026-11-30) is over when it starts, as far as the range cut goes.
+        entry.end ?? entry.start,
+        entry.recurrence !== undefined,
+        entry.recurrence?.until ?? null,
+        entry.deletedAt !== undefined,
+        JSON.stringify(entry),
+      ],
+    );
+  }
+
+  async getCalendarEntry(spaceId: string, id: string): Promise<CalendarEntry | undefined> {
+    const rows = await this.sql.query<{ data: CalendarEntry }>('select data from calendar_entries where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listCalendarEntries(spaceId: string, onOrAfter: string, before: string): Promise<CalendarEntry[]> {
+    const rows = await this.sql.query<{ data: CalendarEntry }>(
+      `select data from calendar_entries
+       where space_id = $1 and not deleted and starts < $3
+         and case when repeats then repeats_until is null or repeats_until >= $2 else ends >= $2 end
+       order by starts, id`,
+      [spaceId, onOrAfter, before],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listCalendarEntriesByIds(spaceId: string, ids: string[]): Promise<CalendarEntry[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: CalendarEntry }>('select data from calendar_entries where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  // --- tasks (2026-12-01, "pods, org charts and tasks" in rowboat) ----------------
+
+  async putTask(task: Task): Promise<void> {
+    await this.sql.query(
+      `insert into tasks (space_id, id, status, assignee, reviewer, parent_space, parent_id, position, data)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+       on conflict (space_id, id) do update set
+         status = excluded.status, assignee = excluded.assignee, reviewer = excluded.reviewer,
+         parent_space = excluded.parent_space, parent_id = excluded.parent_id, position = excluded.position, data = excluded.data`,
+      [task.spaceId, task.id, task.status, task.assignee ?? null, task.reviewer ?? null, task.parent?.spaceId ?? null, task.parent?.taskId ?? null, task.position ?? null, JSON.stringify(task)],
+    );
+  }
+
+  async getTask(spaceId: string, id: string): Promise<Task | undefined> {
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]> {
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = $1 and ($2::text[] is null or status = any($2::text[])) and ($3::text is null or assignee = $3)
+       order by id desc limit $4`,
+      [spaceId, filter.statuses ? [...filter.statuses] : null, filter.assignee ?? null, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksByIds(spaceId: string, ids: string[]): Promise<Task[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async listTaskChildren(parentSpaceId: string, parentTaskId: string, limit: number): Promise<Task[]> {
+    // Org-scoped through the space, as getSpace is: another org's task can never name this one into view.
+    const rows = await this.sql.query<{ data: Task }>(
+      `select t.data from tasks t join spaces s on s.id = t.space_id
+       where s.org_id = $1 and t.parent_space = $2 and t.parent_id = $3
+       order by t.id limit $4`,
+      [this.orgId, parentSpaceId, parentTaskId, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksForMember(memberId: string, spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = any($2::text[])
+         and ((assignee = $1 and status not in ('done', 'cancelled')) or (reviewer = $1 and status = 'in_review'))
+       order by id desc limit $3`,
+      [memberId, spaceIds, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  async listTasksByPositions(spaceId: string, positionIds: string[]): Promise<Task[]> {
+    if (positionIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>('select data from tasks where space_id = $1 and position = any($2::text[]) order by id', [spaceId, positionIds]);
+    return rows.map((r) => r.data);
+  }
+
+  async countLiveTasks(spaceIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (spaceIds.length === 0) return out;
+    const rows = await this.sql.query<{ space_id: string; n: string | number }>(
+      `select space_id, count(*) as n from tasks where space_id = any($1::text[]) and status not in ('done', 'cancelled') group by space_id`,
+      [spaceIds],
+    );
+    for (const r of rows) out.set(r.space_id, Number(r.n));
+    return out;
+  }
+
+  async listLiveTasksWithPosition(spaceIds: string[], limit: number): Promise<Task[]> {
+    if (spaceIds.length === 0) return [];
+    const rows = await this.sql.query<{ data: Task }>(
+      `select data from tasks
+       where space_id = any($1::text[]) and position is not null and status not in ('done', 'cancelled')
+       order by id desc limit $2`,
+      [spaceIds, limit],
+    );
+    return rows.map((r) => r.data);
+  }
+
+  // --- the org chart (2026-12-01, "pods, org charts and tasks" in rowboat; positions and teams 2026-12-02) ---
+
+  async listPositions(): Promise<StoredPosition[]> {
+    const rows = await this.sql.query<PositionRow>('select id, reports_to, holder, data from positions where org_id = $1 order by id', [this.orgId]);
+    return rows.map(rowToPosition);
+  }
+
+  async putPosition(position: StoredPosition): Promise<void> {
+    const { id, reportsTo, holder, ...data } = position;
+    await this.sql.query(
+      `insert into positions (id, org_id, reports_to, holder, data) values ($1, $2, $3, $4, $5::jsonb)
+       on conflict (id) do update set reports_to = excluded.reports_to, holder = excluded.holder, data = excluded.data`,
+      [id, this.orgId, reportsTo ?? null, holder ?? null, JSON.stringify(data)],
+    );
+  }
+
+  async deletePosition(id: string): Promise<void> {
+    await this.sql.query('delete from positions where org_id = $1 and id = $2', [this.orgId, id]);
+  }
+
+  async listTeams(): Promise<StoredTeam[]> {
+    // Org-scoped through the space, as getSpace is.
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 order by t.id', [this.orgId]);
+    return rows.map(rowToTeam);
+  }
+
+  async listTeamsIn(spaceId: string): Promise<StoredTeam[]> {
+    const rows = await this.sql.query<TeamRow>('select t.id, t.head_id, t.space_id, t.data from teams t join spaces s on s.id = t.space_id where s.org_id = $1 and t.space_id = $2 order by t.id', [this.orgId, spaceId]);
+    return rows.map(rowToTeam);
+  }
+
+  async putTeam(team: StoredTeam): Promise<void> {
+    const { id, headId, spaceId, ...data } = team;
+    await this.sql.query(
+      `insert into teams (id, head_id, space_id, data) values ($1, $2, $3, $4::jsonb)
+       on conflict (id) do update set space_id = excluded.space_id, data = excluded.data`,
+      [id, headId, spaceId, JSON.stringify(data)],
+    );
+  }
+
+  async deleteTeam(id: string): Promise<void> {
+    await this.sql.query('delete from teams where id = $1', [id]);
+  }
+
+  async putChartProposal(proposal: ChartProposal): Promise<void> {
+    await this.sql.query(
+      `insert into chart_proposals (space_id, id, data) values ($1, $2, $3::jsonb)
+       on conflict (space_id, id) do update set data = excluded.data`,
+      [proposal.spaceId, proposal.id, JSON.stringify(proposal)],
+    );
+  }
+
+  async getChartProposal(spaceId: string, id: string): Promise<ChartProposal | undefined> {
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = $2', [spaceId, id]);
+    return rows[0]?.data;
+  }
+
+  async listChartProposalsByIds(spaceId: string, ids: string[]): Promise<ChartProposal[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql.query<{ data: ChartProposal }>('select data from chart_proposals where space_id = $1 and id = any($2::text[])', [spaceId, ids]);
+    return rows.map((r) => r.data);
+  }
+
+  async withChartLock<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.withTransaction(async (tx) => {
+      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`chart:${this.orgId}`]);
+      return this.als.run(tx, fn);
+    });
+  }
+
+  async lockSpaces(spaceIds: string[]): Promise<void> {
+    // The same lock withSpaceLock takes, in one order for every chart change.
+    for (const spaceId of [...new Set(spaceIds)].sort()) await this.sql.query('select pg_advisory_xact_lock(hashtext($1))', [spaceId]);
+  }
+
   async getMessageHops(spaceId: string, messageId: string): Promise<number> {
     const rows = await this.sql.query<{ depth: number }>(
       'select depth from message_hops where space_id = $1 and message_id = $2',
@@ -2350,6 +3001,35 @@ export class PgStore implements Store {
        on conflict (org_id, agent_id, space_id, thread_root_id) do update set data = excluded.data, updated_at = excluded.updated_at`,
       [this.orgId, agentId, spaceId, threadRootId, JSON.stringify(data), at],
     );
+  }
+  // --- the space agent's turns (spec §8 The space agent, 2026-12-02) -------------
+  async createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean> {
+    const rows = await this.sql.query<{ turn_id: string }>(
+      `insert into space_agent_turns (org_id, space_id, turn_id, seq, event) values ($1, $2, $3, 0, $4)
+       on conflict (org_id, turn_id, seq) do nothing returning turn_id`,
+      [this.orgId, spaceId, turnId, JSON.stringify(event)],
+    );
+    return rows.length > 0;
+  }
+  async readAgentTurn(turnId: string): Promise<unknown[]> {
+    const rows = await this.sql.query<{ event: unknown }>('select event from space_agent_turns where org_id = $1 and turn_id = $2 order by seq', [this.orgId, turnId]);
+    return rows.map((r) => r.event);
+  }
+  async appendAgentTurn(turnId: string, events: unknown[]): Promise<boolean> {
+    if (events.length === 0) return true;
+    // One statement: the next positions follow the turn's last, in the turn's own space. No rows = no such turn.
+    const rows = await this.sql.query<{ seq: number }>(
+      `insert into space_agent_turns (org_id, space_id, turn_id, seq, event)
+       select $1, t.space_id, $2, t.last + e.ord, e.event
+       from (select space_id, max(seq) as last from space_agent_turns where org_id = $1 and turn_id = $2 group by space_id) t,
+            jsonb_array_elements($3::jsonb) with ordinality as e(event, ord)
+       returning seq`,
+      [this.orgId, turnId, JSON.stringify(events)],
+    );
+    return rows.length > 0;
+  }
+  async deleteAgentTurn(turnId: string): Promise<void> {
+    await this.sql.query('delete from space_agent_turns where org_id = $1 and turn_id = $2', [this.orgId, turnId]);
   }
   async getAgentHosting(agentId: string): Promise<StoredAgentHosting | undefined> {
     const rows = await this.sql.query<AgentHostingRow>(`select ${HOSTING_COLUMNS} from agent_hosting where org_id = $1 and agent_id = $2`, [this.orgId, agentId]);

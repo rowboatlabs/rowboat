@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 import * as analytics from "@/lib/analytics"
-import { ArrowLeft, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { ArrowLeft, CheckCircle2, Plus, RefreshCw } from "lucide-react"
+import { Button, Pressable } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/kit/dialog"
+import { Input } from "@/components/kit/input"
+import { Switch } from "@/components/kit/switch"
 import { cn } from "@/lib/utils"
 import { providerDisplayNames, type ModelRef } from "@/components/model-selector"
 import { selectInitialModel, selectInitialTaskModels } from "@x/shared/dist/initial-selection.js"
@@ -22,6 +23,7 @@ import {
   OpenRouterIcon,
   VercelIcon,
 } from "@/components/onboarding/provider-icons"
+import { Spinner } from '@/components/kit/page'
 
 // Provider lifecycle: connected-provider cards (status + model counts), the
 // add-provider flow, per-provider manage (replace key / endpoint / refresh
@@ -165,21 +167,22 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
     <div className="space-y-4">
       <div className="space-y-2">
         {cards.length === 0 && (
-          <div className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          // Exception (kit/card): the empty list's dashed placeholder, where the providers will be.
+          <div className="rounded-md border border-dashed px-4 py-6 text-center text-base text-muted-foreground">
             Connect Rowboat, use your own API key, or choose a local provider to start using the Assistant.
           </div>
         )}
         {cards.map((c) => (
-          <div key={c.id} className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+          <Card key={c.id} size="sm" className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{c.name}</span>
+                <span className="text-base font-medium">{c.name}</span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+              <div className="flex items-center gap-1.5 text-sm text-muted-foreground mt-0.5">
                 <span
                   className={cn(
                     "size-2 rounded-full shrink-0",
-                    c.status === "ok" ? "bg-[var(--rowboat-success)]" : "bg-destructive",
+                    c.status === "ok" ? "bg-success" : "bg-destructive",
                   )}
                 />
                 {c.status === "ok"
@@ -197,7 +200,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
                 Manage
               </Button>
             )}
-          </div>
+          </Card>
         ))}
       </div>
 
@@ -208,15 +211,15 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
 
       {/* Defer background tasks while chatting */}
       {variant === "settings" && (
-        <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+        <Card size="sm" className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-sm font-medium">Defer background tasks while chatting</div>
-            <div className="text-xs text-muted-foreground mt-0.5">
+            <div className="text-base font-medium">Defer background tasks while chatting</div>
+            <div className="text-sm text-muted-foreground mt-0.5">
               Background agents wait until no chat is running. Recommended for local models.
             </div>
           </div>
           <Switch checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
-        </div>
+        </Card>
       )}
 
       <AddProviderDialog
@@ -447,12 +450,13 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "choose" && (
           <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Connect Rowboat, add your own API key, or run models locally. Each provider&apos;s models appear alongside the others in every picker.
             </p>
             <div className="grid grid-cols-2 gap-2">
               {chooseEntries.map((e) => (
-                <button
+                // Exception (kit/button): a card in a two-column picker grid, its border is the card's design.
+                <Pressable
                   key={e.id}
                   type="button"
                   onClick={e.onChoose}
@@ -460,10 +464,10 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
                 >
                   <div className="flex items-center gap-2">
                     {e.icon && <e.icon className="size-4 shrink-0" />}
-                    <span className="text-sm font-medium">{e.name}</span>
+                    <span className="text-base font-medium">{e.name}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">{e.tagline}</div>
-                </button>
+                  <div className="text-sm text-muted-foreground mt-0.5">{e.tagline}</div>
+                </Pressable>
               ))}
             </div>
           </div>
@@ -471,17 +475,18 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "creds" && credsMeta && (
           <div className="space-y-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setStep({ kind: "choose" })}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
-              <ArrowLeft className="size-3.5" />
+              <ArrowLeft />
               All providers
-            </button>
+            </Button>
             {credsMeta.needsKey && (
               <div className="space-y-1.5">
-                <span className="text-[13px] text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   API key{credsMeta.optionalKey ? " (optional)" : ""}
                 </span>
                 <Input
@@ -494,7 +499,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
             )}
             {credsMeta.needsEndpoint && (
               <div className="space-y-1.5">
-                <span className="text-[13px] text-muted-foreground">Endpoint URL</span>
+                <span className="text-sm text-muted-foreground">Endpoint URL</span>
                 <Input
                   value={baseURL}
                   onChange={(e) => setBaseURL(e.target.value)}
@@ -504,7 +509,7 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
             )}
             {credsMeta.manualModel && (
               <div className="space-y-1.5">
-                <span className="text-[13px] text-muted-foreground">Model id (optional)</span>
+                <span className="text-sm text-muted-foreground">Model id (optional)</span>
                 <Input
                   value={manualModel}
                   onChange={(e) => setManualModel(e.target.value)}
@@ -520,8 +525,8 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "authwait" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
-            <div className="text-sm font-medium">Complete sign-in in your browser…</div>
+            <Spinner size="xl" className="text-muted-foreground" />
+            <div className="text-base font-medium">Complete sign-in in your browser…</div>
             <Button variant="ghost" size="sm" onClick={() => setStep({ kind: "choose" })}>
               Cancel
             </Button>
@@ -530,28 +535,28 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "loading" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
-            <div className="text-sm font-medium">Loading available models…</div>
-            <div className="text-xs text-muted-foreground">Validating the connection and fetching the model list.</div>
+            <Spinner size="xl" className="text-muted-foreground" />
+            <div className="text-base font-medium">Loading available models…</div>
+            <div className="text-sm text-muted-foreground">Validating the connection and fetching the model list.</div>
           </div>
         )}
 
         {step.kind === "result" && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-[var(--rowboat-success)]">
+            <div className="flex items-center gap-2 text-base font-medium text-success">
               <CheckCircle2 className="size-4" />
               {step.name} connected
             </div>
             {step.first && step.pickedModel && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 We selected <span className="font-medium text-foreground">{step.pickedModel}</span> as your Assistant model to get you started. You can change it any time above.
               </p>
             )}
             {step.first && !step.pickedModel && (
-              <p className="text-xs text-muted-foreground">Your Assistant model has been set. You can change it any time above.</p>
+              <p className="text-sm text-muted-foreground">Your Assistant model has been set. You can change it any time above.</p>
             )}
             {!step.first && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {step.modelCount ? `${step.modelCount} models are now available. ` : ""}Your Assistant model is unchanged — pick a model from {step.name} for any task whenever you like.
               </p>
             )}
@@ -563,11 +568,11 @@ function AddProviderDialog({ open, onOpenChange, connectedIds, isRowboatConnecte
 
         {step.kind === "error" && credsMeta && (
           <div className="space-y-3">
-            <div className="text-sm font-medium text-destructive">Couldn&apos;t connect</div>
-            <p className="text-xs text-muted-foreground break-words">{step.message}</p>
+            <div className="text-base font-medium text-destructive">Couldn&apos;t connect</div>
+            <p className="text-sm text-muted-foreground break-words">{step.message}</p>
             {credsMeta.manualModel && (
               <div className="space-y-1.5">
-                <span className="text-[13px] text-muted-foreground">Model id</span>
+                <span className="text-sm text-muted-foreground">Model id</span>
                 <Input
                   value={manualModel}
                   onChange={(e) => setManualModel(e.target.value)}
@@ -660,8 +665,8 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
           <DialogTitle>{card.name}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className={cn("size-2 rounded-full shrink-0", card.status === "ok" ? "bg-[var(--rowboat-success)]" : "bg-destructive")} />
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <span className={cn("size-2 rounded-full shrink-0", card.status === "ok" ? "bg-success" : "bg-destructive")} />
             {card.status === "ok"
               ? `Connected · ${card.modelCount} model${card.modelCount === 1 ? "" : "s"} available`
               : (card.error || "Could not load models")}
@@ -669,7 +674,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
 
           {!isAuthDerived && meta?.needsKey && (
             <div className="space-y-1.5">
-              <span className="text-[13px] text-muted-foreground">API key</span>
+              <span className="text-sm text-muted-foreground">API key</span>
               {replacingKey ? (
                 <div className="flex gap-2">
                   <Input
@@ -684,7 +689,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono text-xs" />
+                  <Input readOnly value={card.meta?.hasApiKey ? "••••••••••••••••" : "No key saved"} className="font-mono" />
                   <Button variant="outline" size="sm" onClick={() => setReplacingKey(true)}>
                     Replace
                   </Button>
@@ -695,7 +700,7 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
 
           {!isAuthDerived && meta?.needsEndpoint && (
             <div className="space-y-1.5">
-              <span className="text-[13px] text-muted-foreground">Endpoint URL</span>
+              <span className="text-sm text-muted-foreground">Endpoint URL</span>
               <div className="flex gap-2">
                 <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} />
                 <Button
@@ -710,22 +715,22 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-            <div className="text-xs text-muted-foreground">Refresh to pull the latest models from {card.name}.</div>
+          <Card size="sm" className="flex items-center justify-between gap-3">
+            <div className="text-sm text-muted-foreground">Refresh to pull the latest models from {card.name}.</div>
             <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void handleRefreshModels()}>
               <RefreshCw className={cn("size-3.5 mr-1", refreshing && "animate-spin")} />
               {refreshing ? "Refreshing…" : "Refresh models"}
             </Button>
-          </div>
+          </Card>
 
           <div className="space-y-1.5">
-            <span className="text-[13px] text-muted-foreground">Used by</span>
+            <span className="text-sm text-muted-foreground">Used by</span>
             {usedBy.length === 0 ? (
-              <div className="text-xs text-muted-foreground">No model selections currently use this provider.</div>
+              <div className="text-sm text-muted-foreground">No model selections currently use this provider.</div>
             ) : (
               <div className="space-y-1">
                 {usedBy.map((u) => (
-                  <div key={u.label} className="flex items-center justify-between text-xs">
+                  <div key={u.label} className="flex items-center justify-between text-sm">
                     <span className="font-medium">{u.label}</span>
                     <span className="text-muted-foreground truncate ml-3">{u.model}</span>
                   </div>
@@ -737,19 +742,19 @@ function ManageProviderDialog({ card, usedBy, onClose, onRefreshModels }: {
           <div className="border-t pt-3">
             {!confirmDisconnect ? (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {card.flavor === "rowboat"
                     ? "Sign out of your Rowboat account."
                     : `Remove ${card.name} and its models from Rowboat.`}
                 </span>
-                <Button variant="outline" size="sm" className="text-destructive" onClick={() => setConfirmDisconnect(true)}>
+                <Button variant="destructive-ghost" size="sm" onClick={() => setConfirmDisconnect(true)}>
                   Disconnect
                 </Button>
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="text-sm font-medium">Disconnect {card.name}?</div>
-                <p className="text-xs text-muted-foreground">
+                <div className="text-base font-medium">Disconnect {card.name}?</div>
+                <p className="text-sm text-muted-foreground">
                   {usedBy.length > 0
                     ? `${usedBy.length} model selection${usedBy.length === 1 ? "" : "s"} use${usedBy.length === 1 ? "s" : ""} this provider. Task overrides will reset to the Assistant model${assistantAffected ? ", and you'll need to pick a new Assistant model" : ""}.`
                     : "Its models will no longer be available in Rowboat."}

@@ -1,38 +1,14 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+/* Tailwind, the theme and the base styles: styles/theme.css is the one entry. */
+@import "./styles/theme.css";
 
 /* Required for Streamdown markdown rendering (bullet points, lists, etc.) */
 @source "../node_modules/streamdown/dist/*.js";
-
-@custom-variant dark (&:is(.dark *));
 
 #root {
   width: 100%;
   height: 100vh;
   margin: 0;
   padding: 0;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
-}
-
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* Radix Collapsible expand/collapse — animate height (via the radix CSS var)
@@ -59,29 +35,6 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
-}
-
-.card {
-  padding: 2em;
-}
-
-.read-the-docs {
-  color: #888;
-}
-
-/* Onboarding dot grid background */
-.onboarding-dot-grid {
-  background-image: radial-gradient(circle, oklch(0.5 0 0 / 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-.dark .onboarding-dot-grid {
-  background-image: radial-gradient(circle, oklch(0.7 0 0 / 0.06) 1px, transparent 1px);
-}
-
 /* Inbox surface — mapped onto the app's design tokens so it follows the same
    palette, accent, and theme switching as the rest of Rowboat. Light/dark is
    handled by the app tokens (:root / .dark), so no separate .light override. */
@@ -90,23 +43,22 @@
   --gm-bg-card: var(--card-surface);
   --gm-bg-input: var(--muted);
   --gm-bg-row-hover: var(--accent);
-  --gm-bg-row-selected: var(--rowboat-wash);
+  --gm-bg-row-selected: var(--muted);
   --gm-bg-row-selected-hover: color-mix(in oklab, var(--primary) 18%, var(--background));
-  --gm-bg-iframe: #ffffff;
+  /* White in both appearances: a sender's styled HTML assumes white paper
+     (2026-12-07, theme migration), so this is the email's colour, not ours. */
+  --gm-bg-iframe: var(--content-paper);
   --gm-bg-pill: var(--background);
   --gm-bg-pill-hover: var(--accent);
   --gm-text: var(--foreground);
   --gm-text-strong: var(--foreground);
   --gm-text-muted: var(--muted-foreground);
   --gm-text-faint: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
-  --gm-text-body: color-mix(in oklab, var(--foreground) 88%, var(--background));
   --gm-border: var(--border);
-  --gm-border-strong: var(--rowboat-hairline);
   --gm-accent: var(--primary);
   --gm-accent-hover: color-mix(in oklab, var(--primary) 90%, transparent);
   --gm-accent-glow: color-mix(in oklab, var(--primary) 40%, transparent);
   --gm-accent-fg: var(--primary-foreground);
-  --gm-icon-hover-bg: var(--accent);
   --gm-placeholder: var(--muted-foreground);
 
   display: flex;
@@ -143,69 +95,10 @@
   margin-left: auto;
 }
 
-.gmail-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(520px, 100%);
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: var(--gm-bg-input);
-  color: var(--gm-text-muted);
-}
 
-.gmail-search input {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--gm-text);
-  font-size: 13px;
-  letter-spacing: 0.01em;
-}
 
-.gmail-search input::placeholder {
-  color: var(--gm-placeholder);
-}
 
-.gmail-search-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
 
-.gmail-search-clear:hover {
-  background: var(--gm-icon-hover-bg);
-  color: var(--gm-text);
-}
-
-.gmail-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-icon-button:hover {
-  background: var(--gm-icon-hover-bg);
-  color: var(--gm-text);
-}
 
 .gmail-list {
   display: flex;
@@ -276,7 +169,7 @@
   background: var(--gm-bg);
   border-bottom: 1px solid var(--gm-border);
   color: var(--gm-text-faint);
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -288,7 +181,7 @@
   gap: 10px;
   padding: 12px 24px 4px;
   color: var(--gm-text-faint);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -384,29 +277,6 @@
   visibility: hidden;
 }
 
-.gmail-row-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--gm-text-muted);
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-row-action:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-row-action-danger:hover {
-  color: var(--destructive);
-}
-
 .gmail-row-shell:hover .gmail-row {
   background: var(--gm-bg-row-hover);
   box-shadow: none;
@@ -454,7 +324,7 @@
 .gmail-row-sender,
 .gmail-row-content strong,
 .gmail-row-date {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   letter-spacing: -0.005em;
 }
@@ -482,7 +352,7 @@
   display: flex;
   gap: 8px;
   color: var(--gm-text-faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* The bold lead (summary or subject) may shrink — with ellipsis — but only
@@ -518,7 +388,7 @@
   border: 1px solid var(--gm-border);
   border-radius: 999px;
   color: var(--gm-text-faint);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -547,7 +417,7 @@
 .gmail-caughtup {
   padding: 18px 24px;
   color: var(--gm-text-faint);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Category filter pills under the "Everything else" header. */
@@ -560,62 +430,9 @@
   border-bottom: 1px solid var(--gm-border);
 }
 
-.gmail-category-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 1px solid var(--gm-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--gm-text-muted);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.gmail-category-pill:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-category-pill-active {
-  background: var(--gm-bg-row-selected);
-  border-color: var(--gm-accent);
-  color: var(--gm-text-strong);
-}
-
 .gmail-category-pill-count {
   color: var(--gm-text-faint);
   font-variant-numeric: tabular-nums;
-}
-
-.gmail-category-pill-archive {
-  margin-left: auto;
-  border-color: transparent;
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-}
-
-.gmail-category-pill-archive:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-/* The category chip in the thread-detail toolbar is a button (dropdown trigger). */
-.gmail-category-chip {
-  flex-shrink: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gmail-category-chip:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
 }
 
 .gmail-detail {
@@ -692,7 +509,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--gm-text-strong);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 500;
   letter-spacing: -0.01em;
 }
@@ -712,7 +529,7 @@
   display: block;
   margin-bottom: 6px;
   color: var(--gm-text-faint);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -721,7 +538,7 @@
 .gmail-thread-summary-text {
   display: block;
   color: var(--gm-text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.55;
 }
 
@@ -731,27 +548,6 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 16px;
-}
-
-.gmail-thread-person {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border: 1px solid var(--gm-border);
-  border-radius: 999px;
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-.gmail-thread-person:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-  border-color: var(--gm-border-strong);
 }
 
 .gmail-message-stack {
@@ -773,30 +569,13 @@
   padding-top: 4px;
 }
 
-.gmail-message-header {
-  display: block;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .gmail-message-snippet {
   margin-top: 2px;
   color: var(--gm-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.gmail-message:not(.gmail-message-expanded) .gmail-message-header:hover .gmail-message-from strong {
-  color: var(--gm-accent);
 }
 
 .gmail-message-avatar {
@@ -806,9 +585,9 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  color: #fafafa;
+  color: var(--on-color);
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0.02em;
 }
 
@@ -838,7 +617,7 @@
 }
 
 .gmail-message-from strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--gm-text-strong);
   letter-spacing: -0.005em;
@@ -849,7 +628,7 @@
 .gmail-message-cc,
 .gmail-message-date {
   color: var(--gm-text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .gmail-message-date {
@@ -864,7 +643,7 @@
   margin-top: 12px;
   border: 0;
   background: var(--gm-bg-iframe);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .gmail-message-iframe-adaptive {
@@ -875,8 +654,10 @@
   max-width: 820px;
   margin-top: 12px;
   padding: 10px 14px;
-  background: var(--gm-bg-iframe);
-  border-radius: 6px;
+  /* Plain text has no sender styling, so it sits on the theme's card like an
+     adaptive email (2026-12-07): on white it was near-white ink in dark mode. */
+  background: var(--gm-bg-card);
+  border-radius: var(--radius-sm);
   color: var(--gm-text);
 }
 
@@ -892,64 +673,12 @@
   color: var(--gm-text-muted);
 }
 
-.gmail-quote-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 8px;
-  height: 22px;
-  padding: 0 10px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: 4px;
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-muted);
-  font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.gmail-quote-toggle:hover {
-  background: var(--gm-bg-pill-hover);
-  color: var(--gm-text-strong);
-  border-color: var(--gm-border-strong);
-}
-
-.gmail-quote-toggle[aria-expanded="true"] {
-  background: var(--gm-bg-row-selected);
-  color: var(--gm-accent);
-  border-color: var(--gm-accent);
-}
-
 .gmail-message-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
   max-width: 820px;
-}
-
-.gmail-attachment {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 320px;
-  padding: 6px 10px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: 6px;
-  background: var(--gm-bg-pill);
-  color: var(--gm-text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.gmail-attachment:hover {
-  background: var(--gm-bg-pill-hover);
-  border-color: var(--gm-accent);
-  color: var(--gm-accent);
 }
 
 .gmail-attachment-name {
@@ -962,7 +691,7 @@
 .gmail-attachment-size {
   flex-shrink: 0;
   color: var(--gm-text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -972,27 +701,6 @@
   margin: 20px 0 12px 40px;
 }
 
-.gmail-thread-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--gm-border-strong);
-  border-radius: 6px;
-  background: var(--gm-bg-pill);
-  color: var(--gm-text-body);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.gmail-thread-actions button:hover {
-  background: var(--gm-bg-pill-hover);
-  border-color: var(--gm-border-strong);
-}
-
 /* Email composer body — Tiptap content, styled to the app's design system. */
 .compose-content {
   outline: none;
@@ -1000,7 +708,7 @@
   padding: 12px;
   background: transparent;
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--text-base);
   line-height: 1.6;
 }
 
@@ -1051,10 +759,10 @@
 
 .compose-content code {
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
 }
 
 .compose-content p.is-editor-empty:first-child::before {
@@ -1073,220 +781,7 @@
   min-height: 0;
   background: transparent;
   color: var(--gm-text-faint);
-  font-size: 13px;
-}
-
-@theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-}
-
-/* Design language tokens — see DESIGN_LANGUAGE.md.
-   Layering: canvas (#fff) is the floor; the sidebar sits beside it one step
-   darker with no border (the value shift is the border); floating surfaces are
-   raised white with hairline ring + shadow; inputs recess with no border.
-   Black is the action color; blue is links/toggles/focus only. */
-:root {
-  --radius: 0.625rem; /* 10px — shadcn xl→18 popovers, 2xl→24 composer */
-  --background: #ffffff;
-  --foreground: #0d0d0d;
-  --card: #ffffff;
-  --card-foreground: #0d0d0d;
-  --popover: #ffffff;
-  --popover-foreground: #0d0d0d;
-  --primary: #0d0d0d;
-  --primary-foreground: #ffffff;
-  --secondary: #f0f0f0;
-  --secondary-foreground: #0d0d0d;
-  --muted: #f1f1f1;
-  --muted-foreground: #8f8f8f;
-  --accent: rgba(0, 0, 0, 0.05);
-  --accent-foreground: #0d0d0d;
-  --destructive: #e5484d;
-  --border: rgba(0, 0, 0, 0.07);
-  --input: rgba(0, 0, 0, 0.12);
-  --ring: #3478f6;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: #f4f4f4;
-  --sidebar-foreground: #0d0d0d;
-  --sidebar-primary: #0d0d0d;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(0, 0, 0, 0.06);
-  --sidebar-accent-foreground: #0d0d0d;
-  --sidebar-border: transparent;
-  --sidebar-ring: #3478f6;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
-  /* Subtle raised-card surface: tints toward foreground, so it reads a hair
-     darker than the background in light mode and a hair lighter in dark mode.
-     Shared by the web search card and tool-call group. */
-  --card-surface: color-mix(in oklab, var(--background) 98.5%, var(--foreground));
-  /* The header row every section draws directly under the titlebar: toolbars,
-     rail headers, pane headers, the chat header. One height so the rules line
-     up across adjacent panes; the Spaces header set the standard. */
-  --rowboat-header: 56px;
-  --rowboat-panel: #f4f4f4;
-  /* Second-level rail (e.g. the Spaces topics rail): one step lighter than
-     the main sidebar so adjacent rails read as distinct layers. */
-  --rowboat-panel-soft: #fafafa;
-  --rowboat-raised: #ffffff;
-  --rowboat-wash: #ebebeb;
-  --rowboat-hairline: rgba(0, 0, 0, 0.12);
-  --rowboat-command: #0d0d0d;
-  --rowboat-attention: #e5484d;
-  --rowboat-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.05);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
-  /* Language extensions */
-  --rowboat-link: #3478f6;
-  --rowboat-success: #1ea446;
-  --rowboat-git: #8b5cf6;
-  --rowboat-bubble: #0d0d0d;
-  --rowboat-bubble-foreground: #ffffff;
-  --rowboat-ink-secondary: #5d5d5d;
-  /* Spaces stream — the multiplayer dialect (team chat only). Its link ink
-     is a teal-leaning navy, not the app-wide blue. */
-  --stream-link: #1264a3;
-  --stream-mention-wash: rgba(29, 155, 209, 0.13);
-  --stream-you-wash: rgba(242, 199, 68, 0.3);
-  --stream-you-ink: #97620f;
-  /* The unread badge's dot when something is for you (sidebar, rail). Red is
-     the one hue reserved for "someone wants you"; nothing else in Spaces uses it. */
-  --stream-alert: #d5382b;
-}
-
-.dark {
-  --background: #212121;
-  --foreground: #ececec;
-  --card: #2a2a2a;
-  --card-foreground: #ececec;
-  --popover: #2a2a2a;
-  --popover-foreground: #ececec;
-  --primary: #ececec;
-  --primary-foreground: #0d0d0d;
-  --secondary: #303030;
-  --secondary-foreground: #ececec;
-  --muted: #2e2e2e;
-  --muted-foreground: #8a8a8a;
-  --accent: rgba(255, 255, 255, 0.06);
-  --accent-foreground: #ececec;
-  --destructive: #f2555a;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.14);
-  --ring: #5b94ff;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: #171717;
-  --sidebar-foreground: #ececec;
-  --sidebar-primary: #ececec;
-  --sidebar-primary-foreground: #0d0d0d;
-  --sidebar-accent: rgba(255, 255, 255, 0.09);
-  --sidebar-accent-foreground: #ececec;
-  --sidebar-border: transparent;
-  --sidebar-ring: #5b94ff;
-  --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
-  --card-surface: #2a2a2a;
-  --rowboat-panel: #171717;
-  --rowboat-panel-soft: #1c1c1c;
-  --rowboat-raised: #2a2a2a;
-  --rowboat-wash: #303030;
-  --rowboat-hairline: rgba(255, 255, 255, 0.14);
-  --rowboat-command: #ececec;
-  --rowboat-attention: #f2555a;
-  --rowboat-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
-  --rowboat-shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
-  --rowboat-link: #5b94ff;
-  --rowboat-success: #3dcb70;
-  --rowboat-git: #a78bfa;
-  --rowboat-bubble: #303030;
-  --rowboat-bubble-foreground: #ececec;
-  --rowboat-ink-secondary: #a6a6a6;
-  --stream-link: #1d9bd1;
-  --stream-mention-wash: rgba(29, 155, 209, 0.2);
-  --stream-you-wash: rgba(242, 199, 68, 0.22);
-  --stream-you-ink: #e8c25e;
-  --stream-alert: #f0665b;
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-    scrollbar-width: thin;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    /* The system font is the identity — SF Pro on macOS. */
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
+  font-size: var(--text-sm);
 }
 
 .rowboat-shell {
@@ -1307,10 +802,10 @@
   flex-direction: column;
   box-sizing: border-box;
   background: var(--sidebar);
-  border-radius: 16px;
+  border-radius: var(--radius-2xl);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 8%, transparent),
-    0 4px 16px rgb(0 0 0 / .08);
+    0 4px 16px color-mix(in srgb, var(--shadow-color) 8%, transparent);
 }
 
 .rowboat-dock-badge {
@@ -1319,10 +814,10 @@
   right: -3px;
   min-width: 15px;
   height: 15px;
-  border-radius: 8px;
-  background: var(--rowboat-attention);
-  color: #fff;
-  font-size: 9.5px;
+  border-radius: var(--radius-md);
+  background: var(--destructive);
+  color: var(--on-color);
+  font-size: var(--text-2xs);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -1334,7 +829,8 @@
 }
 
 .rowboat-dock-badge-amber {
-  background: #d97706;
+  background: var(--warning);
+  color: var(--warning-foreground);
 }
 
 .rowboat-dock-notification {
@@ -1360,14 +856,14 @@
 .rowboat-dock-tip {
   position: fixed;
   transform: translateY(-50%);
-  background: var(--rowboat-bubble);
-  color: var(--rowboat-bubble-foreground);
-  border-radius: 9px;
-  font-size: 12px;
+  background: var(--bubble);
+  color: var(--bubble-foreground);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
   z-index: 40;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 25%, transparent);
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -1375,14 +871,16 @@
 }
 
 .rowboat-dock-tip-status {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 400;
-  color: color-mix(in oklab, var(--rowboat-bubble-foreground) 72%, transparent);
+  color: color-mix(in oklab, var(--bubble-foreground) 72%, transparent);
   white-space: nowrap;
 }
 
 .rowboat-dock-tip-status-alert {
-  color: #ff9d94;
+  /* Lifted toward the bubble's ink so it reads on the dark bubble in either
+     appearance (2026-12-07, theme migration). */
+  color: color-mix(in oklab, var(--destructive) 55%, var(--bubble-foreground));
 }
 
 .rowboat-dock-flyout {
@@ -1392,10 +890,10 @@
   width: 296px;
   max-height: 70%;
   overflow: auto;
-  background: var(--rowboat-raised);
+  background: var(--raised);
   border: 1px solid transparent;
-  border-radius: 18px;
-  box-shadow: var(--rowboat-shadow);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-lg);
   padding: 12px;
   z-index: 35;
   animation: rowboat-dock-flyin 0.18s ease-out;
@@ -1418,9 +916,9 @@
   display: flex;
   flex-direction: column;
   padding: 8px 10px;
-  background: var(--rowboat-bubble);
-  border-radius: 14px;
-  box-shadow: var(--rowboat-shadow);
+  background: var(--bubble);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
 }
 
 /* The sidebar carries no internal borders — spacing does the separating. */
@@ -1428,29 +926,6 @@
   gap: 0.625rem;
   border-bottom: none;
   background: var(--sidebar);
-}
-
-.rowboat-section-switcher {
-  border: none;
-  background: var(--rowboat-wash);
-  box-shadow: none;
-}
-
-.rowboat-section-switcher button {
-  letter-spacing: 0;
-}
-
-.rowboat-section-switcher button[class*="shadow-sm"] {
-  background: var(--rowboat-raised);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.rowboat-quick-actions button {
-  min-height: 2rem;
-}
-
-.rowboat-quick-actions button svg {
-  color: color-mix(in oklab, var(--rowboat-command) 72%, var(--sidebar-foreground) 28%);
 }
 
 .rowboat-tabbar {
@@ -1461,6 +936,13 @@
   background: var(--background);
   border-bottom-color: var(--border);
 }
+/* In Spaces the window is the warm canvas (2026-12-07): the title bar and the
+   pane under it share it, so the sheet is the only white. */
+.rowboat-shell[data-app-mode="spaces"] .rowboat-titlebar {
+  background: var(--ground);
+  border-bottom-color: transparent;
+}
+.rowboat-shell[data-app-mode="spaces"] [data-slot="sidebar-inset"] { background: var(--ground); }
 
 /* A section's header row (see --rowboat-header). min-height, like the Spaces
    header, so a row whose content wraps can still grow. */
@@ -1475,7 +957,7 @@
 
 .rowboat-tab[class*="bg-background"] {
   border-bottom-color: var(--primary);
-  background: var(--rowboat-raised);
+  background: var(--raised);
   box-shadow: none;
 }
 
@@ -1488,13 +970,13 @@
    blur. No blue focus ring — the caret is the focus signal. */
 .rowboat-chat-input {
   border-color: var(--border);
-  background: var(--rowboat-raised);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.06);
+  background: var(--raised);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 6%, transparent);
 }
 
 .rowboat-chat-input:focus-within {
   border-color: var(--border);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.06);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 6%, transparent);
 }
 
 [data-slot="message-content"] {
@@ -1511,7 +993,7 @@
    purpose: Streamdown puts bg-muted on inline code as a utility class, which
    outranks any @layer components rule. */
 .is-user [data-slot="message-content"] code:not(pre code) {
-  background: rgba(255, 255, 255, 0.09);
+  background: color-mix(in srgb, var(--bubble-foreground) 9%, transparent);
   color: inherit;
 }
 
@@ -1535,13 +1017,13 @@
     @apply my-2 first:mt-0 last:mb-0;
   }
   [data-slot="message-content"] h1 {
-    @apply my-4 text-2xl font-bold first:mt-0;
+    @apply my-4 text-3xl font-bold first:mt-0;
   }
   [data-slot="message-content"] h2 {
-    @apply my-3 text-xl font-semibold first:mt-0;
+    @apply my-3 text-2xl font-semibold first:mt-0;
   }
   [data-slot="message-content"] h3 {
-    @apply my-3 text-lg font-semibold first:mt-0;
+    @apply my-3 text-xl font-semibold first:mt-0;
   }
   [data-slot="message-content"] h4,
   [data-slot="message-content"] h5,
@@ -1549,7 +1031,7 @@
     @apply my-2 font-semibold first:mt-0;
   }
   [data-slot="message-content"] code:not(pre code) {
-    @apply rounded-[6px] bg-muted px-1.5 py-0.5 font-mono text-[13px];
+    @apply rounded-sm bg-muted px-1.5 py-0.5 font-mono text-sm;
   }
   [data-slot="message-content"] pre {
     @apply my-3 overflow-x-auto rounded-lg;
@@ -1561,7 +1043,7 @@
     @apply my-4 border-border;
   }
   [data-slot="message-content"] a {
-    color: var(--rowboat-link);
+    color: var(--link);
     @apply no-underline underline-offset-2 hover:underline;
   }
   [data-slot="message-content"] table {
@@ -1586,7 +1068,7 @@
 }
 
 .graph-view {
-  background-color: var(--rowboat-panel-soft);
+  background-color: var(--ground-soft);
   user-select: none;
 }
 
@@ -1594,7 +1076,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(#1f2937 1px, transparent 1px);
+  background-image: radial-gradient(var(--muted-foreground) 1px, transparent 1px);
   background-size: 40px 40px;
   opacity: 1;
   pointer-events: none;
@@ -1613,59 +1095,6 @@
 .graph-view text {
   pointer-events: none;
   user-select: none;
-}
-
-/* Upgrade button: grainy gradient sweep on hover */
-.upgrade-btn {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-
-.upgrade-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.25'/%3E%3C/svg%3E"),
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      rgba(168, 85, 247, 0.35) 20%,
-      rgba(236, 72, 153, 0.4) 40%,
-      rgba(251, 146, 60, 0.35) 60%,
-      rgba(168, 85, 247, 0.3) 80%,
-      transparent 100%
-    );
-  background-size: 100px 100px, 100% 100%;
-  transform: translateX(-120%);
-  opacity: 0;
-  z-index: 1;
-  pointer-events: none;
-  border-radius: inherit;
-}
-
-.upgrade-btn:hover::before {
-  animation: grain-sweep 2.4s ease-in-out infinite;
-}
-
-@keyframes grain-sweep {
-  0% {
-    opacity: 1;
-    transform: translateX(-120%);
-  }
-  45% {
-    opacity: 1;
-    transform: translateX(120%);
-  }
-  55% {
-    opacity: 1;
-    transform: translateX(120%);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(-120%);
-  }
 }
 
 /* Issue #749: BiDi. unicode-bidi:plaintext resolves direction PER BLOCK from
@@ -1694,14 +1123,14 @@
    swelling off the dot and fading, with a quiet beat between pulses — so
    the live session reads at a glance without lighting its card. */
 @keyframes code-dot-ripple {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--rowboat-git) 45%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--progress) 45%, transparent); }
   60%, 100% { box-shadow: 0 0 0 5px transparent; }
 }
-.code-working-dot {
+.working-dot {
   animation: code-dot-ripple 2.4s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .code-working-dot { animation: none; }
+  .working-dot { animation: none; }
 }
 
 

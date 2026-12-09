@@ -11,6 +11,7 @@ import { friendlyError } from '@/lib/spaces/errors';
 import { archiveLabel, threadLabelOf, withArchived } from '@/lib/spaces/threads';
 import { useColors } from '@/theme/colors';
 import { type } from '@/theme/type';
+import { sessionKind } from '@/lib/spaces/session';
 
 // A thread's options (2026-11-13, the web thread pane's ⋯ menu): copy its
 // link; a discussion renames, links or unlinks its one file, archives, or
@@ -138,7 +139,7 @@ export function ThreadOptionsSheet({ visible, onClose, client, org, space, root,
       {page.kind === 'menu' ? (
         <>
           <View style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 10, gap: 1 }}>
-            <Text style={{ ...type.caption, color: colors.secondaryLabel }}>{topic ? 'Discussion' : session ? (root.archived ? 'Session, ended' : 'Session') : 'Thread'}</Text>
+            <Text style={{ ...type.caption, color: colors.secondaryLabel }}>{topic ? 'Discussion' : session ? (root.archived ? `${sessionKind(session)}, ended` : sessionKind(session)) : 'Thread'}</Text>
             <Text numberOfLines={2} style={{ fontSize: 16, fontWeight: '600', color: colors.label }}>
               {topic?.title ?? session?.title ?? threadLabelOf(root.body)}
             </Text>
@@ -200,7 +201,7 @@ function SheetRow({ icon, label, disabled, onPress, trailing }: { icon: string; 
 }
 
 /** Lifts its page over the keyboard: the sheet is a modal, outside the screen's keyboard handling. */
-function useKeyboardHeight(): number {
+export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     const ios = process.env.EXPO_OS === 'ios';

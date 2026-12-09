@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { IconButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Input } from '@/components/kit/input'
 
 interface ChatInputBarProps {
   onSubmit: (message: string) => void
@@ -32,30 +33,27 @@ export function ChatInputBar({ onSubmit, onOpen }: ChatInputBarProps) {
 
   return (
     <div className="fixed bottom-6 right-6 z-50">
-      <div className="flex items-center gap-2 bg-background border border-border rounded-lg shadow-none px-4 py-2.5 w-80">
-        <input
+      <Card variant="floating" size="none" className="flex w-80 items-center gap-2 px-4 py-2.5">
+        <Input
+          variant="bare"
           type="text"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
           placeholder="Ask anything..."
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="flex-1 text-base"
         />
-        <Button
-          size="icon"
+        <IconButton
+          label="Send"
+          variant={message.trim() ? 'default' : 'secondary'}
+          round
           onClick={handleSubmit}
           disabled={!message.trim()}
-          className={cn(
-            "h-7 w-7 rounded-full shrink-0 transition-all",
-            message.trim()
-              ? "bg-primary text-primary-foreground hover:bg-primary/90"
-              : "bg-muted text-muted-foreground"
-          )}
         >
-          <ArrowUp className="h-4 w-4" />
-        </Button>
-      </div>
+          <ArrowUp />
+        </IconButton>
+      </Card>
     </div>
   )
 }

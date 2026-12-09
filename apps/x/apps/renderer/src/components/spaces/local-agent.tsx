@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { CheckCircle2, Download, Folder, Laptop, Loader2, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Download, Folder, Laptop, TriangleAlert } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { kindInfo } from '@/lib/agent-kinds'
 import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/code-mode-provisioning'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { SectionTitle, Spinner } from '@/components/kit/page'
 
 // Local agents (Harbor spec §4 Agent members, 2026-10-28): the owner's own
 // Claude Code or Codex, run by this computer as a Spaces agent. Main holds
@@ -148,7 +150,8 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
         title = `Sign in to ${label}`
         note = (
             <>
-                Run <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
+                {/* Exception (kit/badge): inline code, the command to run. */}
+                Run <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
             </>
         )
         action = <Button type="button" size="sm" variant="outline" onClick={engine.recheck}>Check again</Button>
@@ -158,28 +161,28 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
         note = status.account?.email ? `Signed in as ${status.account.email}` : 'Enabled and signed in.'
     }
     return (
-        <div
+        <Card
+            variant={tone === 'todo' ? 'soft' : 'outline'}
+            tone={tone === 'error' ? 'danger' : 'none'}
+            size="sm"
             role={tone === 'error' ? 'alert' : 'status'}
             aria-label={`${label} on this computer`}
-            className={cn(
-                'flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5',
-                tone === 'error' ? 'border-destructive/40 bg-destructive/5' : tone === 'ok' ? 'border-border' : 'border-border bg-muted/40',
-            )}
+            className="flex min-w-0 items-center gap-3"
         >
-            <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-                {engine.installing || !status ? <Loader2 className="size-4 animate-spin" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
+            <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+                {engine.installing || !status ? <Spinner size="md" /> : tone === 'ok' ? <CheckCircle2 className="size-4" /> : tone === 'error' ? <TriangleAlert className="size-4" /> : <Download className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-foreground">{title}</div>
-                {note && <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{note}</div>}
+                <div className="text-sm font-medium text-foreground">{title}</div>
+                {note && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{note}</div>}
                 {engine.installing && (
-                    <div role="progressbar" aria-label={`Enabling ${label}`} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded bg-muted">
+                    <div role="progressbar" aria-label={`Enabling ${label}`} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded-xs bg-muted">
                         <div className={cn('h-full bg-foreground/60 transition-[width]', engine.pct === null && 'w-1/3 animate-pulse')} style={engine.pct !== null ? { width: `${engine.pct}%` } : undefined} />
                     </div>
                 )}
             </div>
             {action}
-        </div>
+        </Card>
     )
 }
 
@@ -191,10 +194,10 @@ async function pickFolder(current: string): Promise<string | null> {
 function FolderField({ value, onChange, disabled }: { value: string; onChange: (path: string) => void; disabled?: boolean }) {
     return (
         <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 text-xs">
+            <Card variant="soft" size="none" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
                 <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate font-mono" title={value}>{value || 'No folder chosen'}</span>
-            </div>
+            </Card>
             <Button
                 type="button"
                 size="sm"
@@ -214,23 +217,20 @@ function PolicyField({ value, onChange, disabled }: { value: Policy; onChange: (
         <div className="flex flex-col gap-1.5">
             <div role="radiogroup" aria-label="Approvals" className="flex flex-wrap gap-1.5">
                 {POLICIES.map((p) => (
-                    <button
+                    <Button
                         key={p.value}
-                        type="button"
+                        variant="outline"
+                        size="sm"
                         role="radio"
                         aria-checked={p.value === value}
                         disabled={disabled}
                         onClick={() => onChange(p.value)}
-                        className={cn(
-                            'rounded-lg border px-2.5 py-1.5 text-xs',
-                            p.value === value ? 'border-foreground/50 bg-accent font-medium text-foreground' : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                        )}
                     >
                         {p.label}
-                    </button>
+                    </Button>
                 ))}
             </div>
-            {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
+            {note && <span className="text-xs text-muted-foreground">{note}</span>}
         </div>
     )
 }
@@ -245,12 +245,12 @@ export function LocalAgentFields({ cwd, onCwd, policy, onPolicy }: {
     return (
         <>
             <div className="mt-4 flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Works in</span>
+                <span className="text-sm font-medium text-foreground">Works in</span>
                 <FolderField value={cwd} onChange={onCwd} />
-                <span className="text-[11px] text-muted-foreground">The folder it opens on this computer. You can change it later from its page.</span>
+                <span className="text-xs text-muted-foreground">The folder it opens on this computer. You can change it later from its page.</span>
             </div>
             <div className="mt-4 flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Approvals</span>
+                <span className="text-sm font-medium text-foreground">Approvals</span>
                 <PolicyField value={policy} onChange={onPolicy} />
             </div>
         </>
@@ -304,25 +304,25 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
     return (
         <section aria-label="This computer" className="flex min-w-0 flex-col gap-3">
             <div>
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Laptop className="size-4" /> On {mine ? 'your' : `${ownerName}’s`} computer</h3>
-                <p role="status" className={cn('mt-0.5 text-xs leading-snug', here?.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><Laptop className="size-4" /> On {mine ? 'your' : `${ownerName}’s`} computer</SectionTitle>
+                <p role="status" className={cn('mt-0.5 text-sm leading-snug', here?.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
                     {mine && !here && LOCAL_RUNTIME ? 'Not running on this computer. Run it here to have it answer from this one.' : statusLine(here, mine ? 'your' : `${ownerName}’s`)}
                 </p>
             </div>
             {mine && LOCAL_RUNTIME && here && (
                 <>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-foreground">Works in</span>
+                        <span className="text-sm font-medium text-foreground">Works in</span>
                         <FolderField value={here.cwd} disabled={busy} onChange={(path) => update({ cwd: path })} />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-foreground">Approvals</span>
+                        <span className="text-sm font-medium text-foreground">Approvals</span>
                         <PolicyField value={here.policy} disabled={busy} onChange={(next) => update({ policy: next })} />
                     </div>
                     {here.status === 'error' && (
                         <div>
                             <Button size="sm" disabled={busy} onClick={() => void run(() => window.ipc.invoke('spaces:connectLocalAgent', { orgId, agentId: agent.id, cwd: here.cwd, policy: here.policy }), `${agent.displayName} runs on this computer again`)}>
-                                {busy && <Loader2 className="size-3.5 animate-spin" />} Reconnect
+                                {busy && <Spinner size="sm" />} Reconnect
                             </Button>
                         </div>
                     )}
@@ -332,11 +332,11 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
             {mine && LOCAL_RUNTIME && !here && local && (
                 <>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-foreground">Works in</span>
+                        <span className="text-sm font-medium text-foreground">Works in</span>
                         <FolderField value={cwd} disabled={busy} onChange={setCwd} />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-foreground">Approvals</span>
+                        <span className="text-sm font-medium text-foreground">Approvals</span>
                         <PolicyField value={policy} disabled={busy} onChange={setPolicy} />
                     </div>
                     <EngineCard engine={engine} />
@@ -352,10 +352,10 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
                                 }, `${agent.displayName} runs on this computer now`)
                             }
                         >
-                            {(busy || engine.installing) && <Loader2 className="size-3.5 animate-spin" />}
+                            {(busy || engine.installing) && <Spinner size="sm" />}
                             {engine.status && !engine.status.installed ? `Enable ${engine.label} and run it here` : 'Run on this computer'}
                         </Button>
-                        <p className="mt-1 text-[11px] text-muted-foreground">Any other computer running it stops: one computer answers for it.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Any other computer running it stops: one computer answers for it.</p>
                     </div>
                 </>
             )}

@@ -46,6 +46,25 @@ const CODEX_SIGN_IN_STATUS = 'CODEX_HOME=/data/.codex codex login status 2>&1';
 const CODEX_SIGNED_IN = /Logged in using ChatGPT/;
 const CODEX_CONFIG_OWN_PROVIDER = `f=/data/.codex/config.toml; if [ -f "$f" ] && head -n 1 "$f" | grep -q 'managed-by: maritime'; then sed -i '/^model_provider = /d; /^model = /d' "$f"; fi; true`;
 const CODEX_SIGN_OUT = 'CODEX_HOME=/data/.codex codex logout 2>&1; true';
+// One-click sign-in (2026-12-05): Codex's device login run on the VM, detached, its output in a file Harbor reads for
+// the page and the code. A login already waiting is ended first, so pressing the button again starts afresh; `[l]`
+// keeps pkill from matching its own shell. Codex's device codes last fifteen minutes, and so does the execution.
+export const CODEX_LOGIN_LOG = '/data/rowboat/codex-login.log';
+const DEVICE_SIGN_IN_S = 15 * 60;
+const CODEX_DEVICE_LOGIN = `mkdir -p /data/rowboat; pkill -f 'codex [l]ogin --device-auth' 2>/dev/null; : > ${CODEX_LOGIN_LOG}; CODEX_HOME=/data/.codex codex login --device-auth > ${CODEX_LOGIN_LOG} 2>&1`;
+/** How long Harbor waits for Codex to print its code, and how often it looks. */
+const DEVICE_CODE_WAIT_MS = 30_000;
+const DEVICE_CODE_POLL_MS = 1_000;
+
+/** The page and one-time code in Codex's device-login output, its colours stripped; nothing until both are there. */
+export function readDeviceSignIn(output: string): { url: string; code: string } | undefined {
+  // eslint-disable-next-line no-control-regex
+  const text = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+  const url = text.match(/https:\/\/[^\s)\]>"']+/)?.[0]?.replace(/[.,;:]+$/, '');
+  const code = text.match(/\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/)?.[0];
+  return url && code ? { url, code } : undefined;
+}
+
 /** A sign-in command is a process on the VM, not a model call: seconds, more when the VM has to wake first. */
 const SIGN_IN_TIMEOUT_S = 60;
 
@@ -144,22 +163,23 @@ function shapeEnv(rows: Array<{ key: string; value: string; isSecret: boolean; w
   return rows.map((r) => ({ key: r.key, secret: r.isSecret, ...(r.isSecret ? {} : { value: r.value }), ...(r.warning ? { warning: r.warning } : {}) }));
 }
 
+/** Environment variables set or replaced, after one listing. */
+async function environmentWriter(api: MaritimeApi, agentId: string) {
+  const have = new Set((await api.listEnv(agentId)).map((v) => v.key));
+  return async (key: string, value: string, isSecret: boolean) => {
+    if (have.has(key)) await api.updateEnv(agentId, key, { value, isSecret });
+    else {
+      await api.createEnv(agentId, { key, value, isSecret });
+      have.add(key);
+    }
+  };
+}
+
 /** The management calls on one Maritime agent, in the protocol's shapes. */
 export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: string): HostingOps {
   const machine = async () => {
     const a = await api.agent(agentId);
     return { status: a.status, ...(a.tier ? { tier: a.tier } : {}) };
-  };
-  /** Environment variables set or replaced, after one listing. */
-  const putter = async () => {
-    const have = new Set((await api.listEnv(agentId)).map((v) => v.key));
-    return async (key: string, value: string, isSecret: boolean) => {
-      if (have.has(key)) await api.updateEnv(agentId, key, { value, isSecret });
-      else {
-        await api.createEnv(agentId, { key, value, isSecret });
-        have.add(key);
-      }
-    };
   };
   /** The gateway and the templates read the new environment without waiting for a restart; asleep, the next start reads it anyway. */
   const reload = async () => {
@@ -244,7 +264,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     setLlm: ({ provider, apiKey, model }) =>
       refusing(async () => {
         if (provider === 'chatgpt') throw new MaritimeError(0, undefined, 'a ChatGPT plan takes no key');
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         const { keyVar, baseUrl } = LLM_SETUP[provider];
         await put(keyVar, apiKey, true);
         if (provider === 'openai') await put('OPENAI_BASE_URL', baseUrl, false);
@@ -260,7 +280,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     // billed to Rowboat's platform account, and the cap is lifted for the same reason as there.
     useGateway: ({ baseUrl, apiKey, model }) =>
       refusing(async () => {
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         await put('OPENROUTER_API_KEY', apiKey, true);
         await put('OPENAI_API_KEY', PROXY_TOKEN_DUD, true);
         await put('ROWBOAT_LLM_PROVIDER', 'rowboat', false);
@@ -271,7 +291,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
       }),
     useComposio: ({ url, apiKey }) =>
       refusing(async () => {
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         await put('ROWBOAT_COMPOSIO_MCP_URL', url, false);
         if (apiKey) await put('ROWBOAT_GATEWAY_KEY', apiKey, true);
         await reload();
@@ -280,7 +300,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     // token is a dud from the start and the agent runs once its owner signs in or adds a key.
     withoutPlatformLlm: () =>
       refusing(async () => {
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         await put('OPENAI_API_KEY', PROXY_TOKEN_DUD, true);
         await api.setSpendLimit(agentId, null);
         await reload();
@@ -325,9 +345,27 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
         const run = await api.exec(agentId, ['sh', '-c', CODEX_SIGN_IN_STATUS], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
         return CODEX_SIGNED_IN.test(`${run.stdout ?? ''}\n${run.stderr ?? ''}`) ? 'chatgpt' : undefined;
       }),
+    startSignIn: (kind) =>
+      refusing(async () => {
+        if (kind !== 'codex') throw new PlatformRefusal(`${kind} has no device sign-in`);
+        const started = Date.now();
+        const run = await api.exec(agentId, ['sh', '-c', CODEX_DEVICE_LOGIN], { detached: true, timeoutSeconds: DEVICE_SIGN_IN_S });
+        let output = '';
+        for (;;) {
+          output = (await api.readFile(agentId, CODEX_LOGIN_LOG).catch(() => undefined)) ?? '';
+          const found = readDeviceSignIn(output);
+          if (found) return { ...found, expiresAt: new Date(started + DEVICE_SIGN_IN_S * 1000).toISOString() };
+          const state = await api.execution(agentId, run.executionId).catch(() => undefined);
+          if (state && state.status !== 'running') break;
+          if (Date.now() - started > DEVICE_CODE_WAIT_MS) break;
+          await new Promise((r) => setTimeout(r, DEVICE_CODE_POLL_MS));
+        }
+        const said = output.trim().split('\n').slice(-3).join(' ').slice(0, 300);
+        throw new PlatformRefusal(`Codex did not give a sign-in code${said ? `: ${said}` : ''}`);
+      }),
     useSignIn: ({ kind }) =>
       refusing(async () => {
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         await put('OPENAI_API_KEY', PROXY_TOKEN_DUD, true);
         await put('ROWBOAT_LLM_PROVIDER', 'chatgpt', false);
         await put('ROWBOAT_LLM_MODEL', '', false);
@@ -338,7 +376,7 @@ export function maritimeOps(api: MaritimeApi, agentId: string, externalUserId: s
     signOut: (kind) =>
       refusing(async () => {
         if (kind === 'codex') await api.exec(agentId, ['sh', '-c', CODEX_SIGN_OUT], { detached: false, timeoutSeconds: SIGN_IN_TIMEOUT_S });
-        const put = await putter();
+        const put = await environmentWriter(api, agentId);
         await put('ROWBOAT_LLM_PROVIDER', '', false);
         await reload();
       }),
@@ -352,7 +390,11 @@ export function creationFor(kind: string, input: { name: string; anthropicApiKey
   if (kind === 'hermes') {
     // Rowboat's own Hermes image as a Maritime "custom" container (2026-11-11): no web UI for Maritime to wait for,
     // and no PATH variable, since the image names its program by its full path. Maritime's proxy funds the trial as before.
-    return { name: input.name, framework: 'custom', imageName: HERMES_IMAGE, useMaritimeLlm: true, hasWebUi: false, env, ...idle };
+    // 2026-11-27: only the member created after the VM can supply its gateway identity.
+    const reserved = ['ROWBOAT_MANAGED_HERMES', 'ROWBOAT_URL', 'ROWBOAT_AGENT_KEY', 'ROWBOAT_HOME_CHANNEL'];
+    const hermesEnv = env.filter(v => !reserved.includes(v.key));
+    hermesEnv.push({ key: 'ROWBOAT_MANAGED_HERMES', value: '1', secret: false });
+    return { name: input.name, framework: 'custom', imageName: HERMES_IMAGE, useMaritimeLlm: true, hasWebUi: false, env: hermesEnv, ...idle };
   }
   if (kind === 'codex') return { name: input.name, templateId: 'codex', env, ...idle };
   if (kind === 'claude-code') {
@@ -403,6 +445,18 @@ export function maritimeProvisioner(options: MaritimeProvisionerOptions): Hostin
       if (agent.status === 'deploying') return 'deploying';
       if (agent.status === 'error') return 'error';
       return 'up';
+    },
+    async connectHermes(externalId, url, key, home) {
+      const put = await environmentWriter(api, externalId);
+      await put('ROWBOAT_URL', url, false);
+      await put('ROWBOAT_HOME_CHANNEL', home, false);
+      await put('ROWBOAT_AGENT_KEY', key, true);
+      try {
+        await api.start(externalId);
+      } catch (err) {
+        if (!(err instanceof MaritimeError && err.alreadyRunning)) throw err;
+      }
+      await api.reloadEnv(externalId);
     },
     async check(externalId) {
       try {

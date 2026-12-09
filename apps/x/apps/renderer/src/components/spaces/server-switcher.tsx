@@ -1,21 +1,23 @@
 import { useMemo, useState } from 'react'
 import { orgUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
-import { Bot, Check, ChevronsUpDown, FileInput, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Bot, Check, ChevronDown, FileInput, Image as ImageIcon, Link as LinkIcon, LogIn, Plus, Trash2, UserPlus } from 'lucide-react'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
     DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@/components/kit/dropdown-menu'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { setInvitePolicy, useOrgSettings } from '@/hooks/use-org-settings'
 import { toast } from '@/lib/toast'
+import { RowButton } from '@/components/kit/button'
 import { useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { serverLandingSpaceId } from '@/lib/spaces-navigation'
 import { openServerDialog } from '@/lib/server-dialog'
 import { AgentsDialog } from './agents-dialog'
 import { SlackImportDialog } from './slack-import-preview'
 import { RemoveServerDialog } from './remove-server-dialog'
+import { OrgLogoDialog } from './org-logo-dialog'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
     org: OrgWithSpaces
@@ -29,6 +31,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const [confirmRemove, setConfirmRemove] = useState(false)
     const [importOpen, setImportOpen] = useState(false)
     const [agentsOpen, setAgentsOpen] = useState(false)
+    const [logoOpen, setLogoOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
@@ -47,20 +50,22 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     return <>
         <DropdownMenu open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); onMenuOpenChange?.(open) }}>
             <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={`Switch server: ${org.name}`} title={orgs.length > 1 ? 'Switch server · more servers available' : 'Switch server'}
-                    className="flex h-9 min-w-0 max-w-64 shrink items-center gap-2 rounded-md px-1.5 text-left hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <RowButton type="button" aria-label={`Switch server: ${org.name}`} title={orgs.length > 1 ? 'Switch server · more servers available' : 'Switch server'}
+                    // The rail's heading (2026-12-07, "no distinction" from the rows below in rowboat): a step bigger and heavier than them.
+                    className="flex h-10 w-auto min-w-0 max-w-64 shrink items-center gap-2 px-1.5">
                     <span className="relative isolate flex size-7 shrink-0 items-start justify-start">
                         {orgs.length > 1 && <span aria-hidden="true" className="pointer-events-none absolute inset-0">
                             <span className="absolute left-1 top-1 size-6 rounded-md border border-foreground/20 bg-muted" />
                             <span className="absolute left-0.5 top-0.5 size-6 rounded-md border border-foreground/25 bg-muted" />
                         </span>}
-                        <OrgMonogram org={org} className="relative size-6 rounded-md text-[10px] font-medium" />
+                        <OrgMonogram org={org} className="relative size-6 rounded-md text-2xs font-medium" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{org.name}</span>
-                    <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-                </button>
+                    <span className="min-w-0 flex-1 truncate text-lg font-bold tracking-[-0.01em]">{org.name}</span>
+                    {/* A menu opens below: a down caret says so (2026-12-07, "a down caret only" in rowboat). */}
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </RowButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -76,6 +81,12 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     setAgentsOpen(true)
                     onMenuOpenChange?.(true)
                 }}><Bot className="size-4" /> Agents and bots</DropdownMenuItem>
+                {isAdmin && <DropdownMenuItem onSelect={(event) => {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    setLogoOpen(true)
+                    onMenuOpenChange?.(true)
+                }}><ImageIcon className="size-4" /> Organization logo</DropdownMenuItem>}
                 {isAdmin && <DropdownMenuSub>
                     <DropdownMenuSubTrigger><UserPlus className="size-4" /> Who can invite</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
@@ -104,6 +115,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
+        {logoOpen && <OrgLogoDialog org={org} onClose={() => { setLogoOpen(false); onMenuOpenChange?.(false) }} />}
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
         {isAdmin && <SlackImportDialog orgId={org.id} selectAll open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />}
         <RemoveServerDialog org={org} open={confirmRemove} onOpenChange={(open) => { setConfirmRemove(open); onMenuOpenChange?.(open) }} onRemoved={() => void refresh()} />

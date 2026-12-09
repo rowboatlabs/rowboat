@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ChatInputWithMentions } from './chat-input-with-mentions'
-import { TooltipProvider } from './ui/tooltip'
+import { TooltipProvider } from '@/components/kit/tooltip'
 
 vi.mock('@/hooks/use-models', () => ({ useModels: () => ({ isRowboatConnected: false, defaultModel: null, defaultEffort: null, refresh: vi.fn() }) }))
 vi.mock('@/components/model-selector', () => ({ ModelSelector: () => null }))

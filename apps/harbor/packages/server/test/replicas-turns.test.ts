@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseServerSentEvents } from '../src/connectors/replicas/api.js';
 import { attachmentLinks } from '../src/connectors/common/prompt.js';
-import { activityOf, answerOf, failureOf, readsAnswers } from '../src/connectors/common/agent-events.js';
+import { activityOf, answerOf, failureOf } from '../src/connectors/common/agent-events.js';
 
 // Reading Replicas's streams and its coding agents' events (spec §8
 // Connectors, 2026-09-30): the documented shapes, and nothing guessed.
@@ -43,7 +43,6 @@ describe('what a turn says', () => {
 
   it('guesses nothing for coding agents whose events are undocumented', () => {
     for (const kind of ['cursor', 'opencode', 'pi', 'muse-code']) {
-      expect(readsAnswers(kind)).toBe(false);
       expect(answerOf(kind, [{ type: `${kind}-assistant`, payload: { text: 'hi' } }])).toBeUndefined();
       expect(activityOf(kind, { type: `${kind}-tool_call`, payload: {} })).toBeUndefined();
     }

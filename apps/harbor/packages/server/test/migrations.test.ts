@@ -26,7 +26,7 @@ describe('schema migrations', () => {
   it('converts a pending email authorization into an unapproved suggestion and recovers its latest imported roster', async () => {
     const db = await pgliteDb();
     try {
-      await migrate(db, { upTo: '070-slack-email-links' });
+      await migrate(db, { upTo: '081-slack-email-links' });
       const store = new PgStore(db);
       await store.putMember({ id: 'admin', displayName: 'Admin', role: 'admin', kind: 'human' });
       await store.putMember({ id: 'person', displayName: 'Person', role: 'member', kind: 'human' });

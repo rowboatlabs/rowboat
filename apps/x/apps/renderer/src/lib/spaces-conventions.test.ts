@@ -9,6 +9,7 @@ import {
     mergeMessages,
     stripThreadRef,
     threadLabelOf,
+    threadTitleOf,
     threadRefOf,
     threadRootOf,
     withThreadRef,
@@ -52,10 +53,20 @@ describe('thread identity', () => {
     })
     it('labels a plain thread by its root’s first line, markdown scaffolding stripped', () => {
         expect(threadLabelOf('# Ship it\ndetails')).toBe('Ship it')
+        // A thread's name: topic, then session, then first line (2026-12-08).
+        expect(threadTitleOf({ title: 'Goal' }, { body: 'first', session: { title: 'Sess' } })).toBe('Goal')
+        expect(threadTitleOf(null, { body: 'Session: the long ask', session: { title: 'sessions vs threads' } })).toBe('sessions vs threads')
+        expect(threadTitleOf(undefined, { body: 'first line\nmore' })).toBe('first line')
         expect(threadLabelOf('\n\n- first bullet\nmore')).toBe('first bullet')
         expect(threadLabelOf('![shot](https://x/b/abc)')).toBe('Thread')
         expect(threadLabelOf('   ')).toBe('Thread')
         expect(threadLabelOf('x'.repeat(100))).toBe(`${'x'.repeat(79)}…`)
+        // Plain text (2026-12-07): emphasis, ticks and link addresses go; mention tokens stay for resolveMentions.
+        expect(threadLabelOf('**Fewer phone pings** while you’re _active_')).toBe('Fewer phone pings while you’re active')
+        expect(threadLabelOf('**Fewer phone pings while you’re on the desktop, and')).toBe('Fewer phone pings while you’re on the desktop, and')
+        expect(threadLabelOf('See [the PR](https://github.com/x/y/pull/1) for `syncAll`')).toBe('See the PR for syncAll')
+        expect(threadLabelOf('[@Arjun](#member:arjun) can you look at snake_case_name?')).toBe('[@Arjun](#member:arjun) can you look at snake_case_name?')
+        expect(threadLabelOf('> quoted ~~old~~ line')).toBe('quoted old line')
     })
 })
 

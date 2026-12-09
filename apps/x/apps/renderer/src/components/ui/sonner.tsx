@@ -29,9 +29,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast:
-            "bg-popover/90! backdrop-blur-xl! text-popover-foreground! border-border/60! rounded-xl! shadow-xl! shadow-black/10! gap-3! p-4!",
+            "bg-popover/90! backdrop-blur-xl! text-popover-foreground! border-border/60! rounded-xl! shadow-xl! gap-3! p-4!",
           closeButton:
-            "size-6! rounded-full! bg-popover! border-border! text-muted-foreground! shadow-md! shadow-black/10! hover:text-foreground! hover:bg-muted! transition-colors! [&>svg]:size-3.5!",
+            "size-6! rounded-full! bg-popover! border-border! text-muted-foreground! shadow-md! hover:text-foreground! hover:bg-muted! transition-colors! [&>svg]:size-3.5!",
           description: "text-muted-foreground! leading-relaxed! mt-0.5!",
           actionButton:
             "bg-primary! text-primary-foreground! rounded-md! font-medium! px-3! transition-colors! hover:bg-primary/85!",

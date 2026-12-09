@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CreditCard, LogIn, LogOut, Settings } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/components/kit/toast'
 import { Keys } from '@/components/keys'
+import { RowButton } from '@/components/kit/button'
 import { SpacesAccountMenu } from '@/components/spaces/account-menu'
 import { useRowboatConfig } from '@/hooks/use-rowboat-config'
 import { ACCOUNT_ROW, tokenEmail } from '@/lib/spaces-account'
@@ -47,18 +48,18 @@ export function SpacesAccount({ onOpenSettings }: { onOpenSettings: () => void }
             <CreditCard className="size-4 text-muted-foreground" /> Plan &amp; usage
           </a>
         )}
-        <button type="button" onClick={onOpenSettings} className={ACCOUNT_ROW}>
+        <RowButton type="button" onClick={onOpenSettings} className="flex items-center gap-2 px-2 py-1.5 text-base">
           <Settings className="size-4 text-muted-foreground" /> Settings
           <Keys keys={SHORTCUTS.settings} className="ml-auto" />
-        </button>
+        </RowButton>
         {signedIn ? (
-          <button type="button" onClick={signOut} className={ACCOUNT_ROW}>
+          <RowButton type="button" onClick={signOut} className="flex items-center gap-2 px-2 py-1.5 text-base">
             <LogOut className="size-4 text-muted-foreground" /> Sign out
-          </button>
+          </RowButton>
         ) : (
-          <button type="button" onClick={signIn} className={ACCOUNT_ROW}>
+          <RowButton type="button" onClick={signIn} className="flex items-center gap-2 px-2 py-1.5 text-base">
             <LogIn className="size-4 text-muted-foreground" /> Sign in to Rowboat
-          </button>
+          </RowButton>
         )}
       </SpacesAccountMenu>
   )

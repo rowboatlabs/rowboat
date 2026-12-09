@@ -1,4 +1,4 @@
-import { BUILT_IN_CONNECTION, HARBOR_RUN_CONNECTIONS, type Member } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, COMPOSIO_CONNECTION, HARBOR_RUN_CONNECTIONS, type Member } from '@rowboat/spaces-protocol';
 import type { Kernel } from './kernel.js';
 
 /**
@@ -26,6 +26,10 @@ export class AgentPresence {
   /** Agents (among `members`) whose connector is connected, or reconnecting within the grace. */
   online(members: readonly Member[]): string[] {
     return members.filter((m) => this.hasPresence(m) && this.isOnline(m.id)).map((m) => m.id);
+  }
+
+  connected(agentId: string): boolean {
+    return (this.connections.get(agentId) ?? 0) > 0;
   }
 
   private isOnline(agentId: string): boolean {
@@ -72,8 +76,8 @@ export class AgentPresence {
 
   private hasPresence(member: Member | undefined): member is Member {
     const connection = member?.kind === 'agent' ? member.agentConnection : undefined;
-    // Ro is Harbor itself, like an agent Harbor runs: always there.
-    return connection !== undefined && connection !== BUILT_IN_CONNECTION && !HARBOR_RUN_CONNECTIONS.includes(connection);
+    // Ro is Harbor itself, like an agent Harbor runs: always there. So is a space connection's member, which Harbor posts as (2026-11-28).
+    return connection !== undefined && connection !== BUILT_IN_CONNECTION && connection !== COMPOSIO_CONNECTION && !HARBOR_RUN_CONNECTIONS.includes(connection);
   }
 
   private async announce(memberId: string, online: boolean): Promise<void> {

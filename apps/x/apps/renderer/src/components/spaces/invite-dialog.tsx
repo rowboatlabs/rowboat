@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Hash, Lock } from 'lucide-react'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Button } from '@/components/kit/button'
+import { Checkbox } from '@/components/kit/input'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import { listNames } from '@/lib/spaces-invites'
 import { useSpaceDirectory } from '@/hooks/use-space-directory'
@@ -59,8 +60,8 @@ export function InviteDialog({ org, open, onOpenChange }: {
                     <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-auto">
                         <legend className="sr-only">Spaces to add</legend>
                         {listable.map((space) => (
-                            <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50">
-                                <input type="checkbox" checked={chosen.includes(space.id)} onChange={() => toggle(space.id)} />
+                            <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-base hover:bg-accent/50">
+                                <Checkbox checked={chosen.includes(space.id)} onChange={() => toggle(space.id)} />
                                 {space.visibility === 'open'
                                     ? <Hash className="size-3.5 shrink-0 text-muted-foreground" />
                                     : <Lock aria-label="Private space" className="size-3.5 shrink-0 text-muted-foreground" />}

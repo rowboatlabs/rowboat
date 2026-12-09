@@ -120,7 +120,7 @@ describe('the Conductor connector', () => {
     expect(caps.options.map((o: { key: string }) => o.key)).toEqual(['model', 'effort', 'fast_mode']); // one project: no choice to offer
   });
 
-  it('a first mention creates the thread’s workspace with Spaces access, shows progress, and answers in the thread', async () => {
+  it('a first mention creates the thread’s workspace with Spaces access, shows progress, and keeps its transcript private', async () => {
     const reports = vi.spyOn(org.harbor.service, 'updateInvocation');
     fake.nextTurn = claudeTurn('Fixed the login bug: https://github.com/acme/web/pull/42');
     const { message, invocations } = await org.post(`${mention(claude)} fix the login bug`);
@@ -140,8 +140,7 @@ describe('the Conductor connector', () => {
     expect(prompt.startsWith(`${mention(claude)} fix the login bug`)).toBe(true);
     expect(prompt.endsWith(`[Spaces request ${message.id}]`)).toBe(true);
 
-    const reply = (await org.thread(message.id)).find((m) => m.author.memberId === claude.id)!;
-    expect(reply.body).toBe('Fixed the login bug: https://github.com/acme/web/pull/42');
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === claude.id)).toEqual([]);
     const trigger = (await org.as('dev-harsh').get(`/v1/spaces/${org.spaceId}/threads/${message.id}`)).body.root as Message;
     expect(trigger.reactions).toEqual([expect.objectContaining({ emoji: '👀', memberIds: [claude.id] })]);
     const updates = reports.mock.calls.map(([, , update]) => update);
@@ -162,9 +161,10 @@ describe('the Conductor connector', () => {
     expect(fake.creates()).toHaveLength(creates);
     const prompt = String(fake.sends().at(-1)!.body!.message);
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
+    expect(prompt).not.toContain('Once per session');
     expect(prompt).not.toContain('fix checkout');
     const replies = (await org.thread(message.id)).filter((m) => m.author.memberId === claude.id).map((m) => m.body);
-    expect(replies).toEqual(['Done.', 'Added the test.']); // each turn answers with its own reply, not the last one's
+    expect(replies).toEqual([]);
   });
 
   it('reuses its workspace key, and mints a new one when the owner revokes it', async () => {
@@ -259,7 +259,7 @@ describe('the Conductor connector after a restart', () => {
     org.spaceId = spaceId;
     await org.start();
     expect((await org.ended(invocations[0]!.id)).state).toBe('done');
-    expect((await org.thread(message.id)).filter((m) => m.author.memberId === claude.id).map((m) => m.body)).toEqual(['Done while you were away.']);
+    expect((await org.thread(message.id)).filter((m) => m.author.memberId === claude.id).map((m) => m.body)).toEqual([]);
     expect(fake.received.slice(calls).filter((r) => r.method === 'POST')).toEqual([]);
     await org.harbor.close();
     await store.db.close();

@@ -16,6 +16,7 @@ import { downloadLine, leadingMentionOf, namingAttachments, requestMarker, stand
 export function buildPrompt(input: {
   invocation: Invocation;
   agentId: string;
+  continuingSession?: boolean;
   /** Earlier messages the session has not seen, oldest first (never the trigger itself). */
   context: Message[];
   names: ReadonlyMap<string, string>;

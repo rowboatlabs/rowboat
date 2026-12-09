@@ -17,6 +17,8 @@ interface RemoteConfig {
     websocketApiUrl: string;
     /** Rowboat Spaces managed apex (org creation) — null until a fleet exists for this environment. */
     spacesApexUrl: string | null;
+    /** The websocket service starts GPT-Live huddle calls (/openai/live, 2026-12-02). */
+    liveVoice: boolean;
 }
 
 let _cached: Promise<RemoteConfig> | null = null;
@@ -35,6 +37,7 @@ async function fetchRemoteConfig(): Promise<RemoteConfig> {
         supabaseUrl: body.supabaseUrl ?? "",
         websocketApiUrl: body.websocketApiUrl ?? "",
         spacesApexUrl: body.spacesApexUrl ?? null,
+        liveVoice: body.liveVoice === true,
     };
 }
 

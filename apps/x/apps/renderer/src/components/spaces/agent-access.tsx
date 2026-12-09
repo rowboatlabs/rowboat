@@ -1,6 +1,7 @@
 import { Lock, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Pressable } from '@/components/kit/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
 
 // Who can use an agent (Harbor spec §4 Agent members): a channel agent is
@@ -40,7 +41,7 @@ export function AccessBadge({ agent, ownerName, className }: {
                     aria-label={`${label}: ${explain}`}
                     className={cn(
                         'relative z-10 flex size-6 shrink-0 cursor-default items-center justify-center rounded-md',
-                        personal ? 'text-[var(--rowboat-link)]' : 'text-muted-foreground',
+                        personal ? 'text-link' : 'text-muted-foreground',
                         className,
                     )}
                 >
@@ -70,10 +71,11 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
 }) {
     return (
         <div className={cn('flex flex-col gap-1.5', className)}>
-            <span className="text-xs font-medium text-foreground">Who can use it</span>
+            <span className="text-sm font-medium text-foreground">Who can use it</span>
             <div role="radiogroup" aria-label="Who can use it" className="grid grid-cols-2 gap-2">
                 {OPTIONS.map((o) => (
-                    <button
+                    // Exception (kit/button): a bordered radio card in a two-card grid; the border marks the choice.
+                    <Pressable
                         key={o.label}
                         type="button"
                         role="radio"
@@ -86,12 +88,12 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
                             o.value === personal ? 'border-foreground/50 bg-accent' : 'border-border hover:bg-accent/50',
                         )}
                     >
-                        <span className="text-xs font-medium text-foreground">{o.label}</span>
-                        <span className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{o.description}</span>
-                    </button>
+                        <span className="text-sm font-medium text-foreground">{o.label}</span>
+                        <span className="mt-0.5 text-xs leading-snug text-muted-foreground">{o.description}</span>
+                    </Pressable>
                 ))}
             </div>
-            {note && <span className="text-[11px] text-muted-foreground">{note}</span>}
+            {note && <span className="text-xs text-muted-foreground">{note}</span>}
         </div>
     )
 }

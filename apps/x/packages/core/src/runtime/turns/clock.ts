@@ -1,11 +1,2 @@
-// Deterministic timestamp seam. No IClock existed in the codebase before the
-// turn runtime; production uses SystemClock, tests inject fixed clocks.
-export interface IClock {
-    now(): string; // ISO-8601 timestamp
-}
-
-export class SystemClock implements IClock {
-    now(): string {
-        return new Date().toISOString();
-    }
-}
+// Moved to @rowboat/agent-runtime (2026-12-02); this path stays so core's imports do.
+export * from "@rowboat/agent-runtime/dist/runtime/clock.js";

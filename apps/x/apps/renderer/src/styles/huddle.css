@@ -1,0 +1,44 @@
+/* The huddle window's look (2026-12-01): the app's roles, so the orb is the
+   one colour in it. Its own cool palette is folded into the theme (2026-12-07,
+   "consistent-ui" in rowboat); what is left here are three role remaps the
+   window needs: its panels are recessed into it rather than floating, its
+   secondary words are read (the transcript), so they take the stronger ink,
+   and its pills (a pressed chip, a hovered control, a spinner's track) are
+   drawn at a control's strength. */
+.huddle-window {
+  --card: var(--muted);
+  --muted-foreground: var(--ink-secondary);
+  --huddle-pill: var(--input);
+}
+
+/* The accent is the agent's identity hue, set on .huddle-agent by whoever
+   shows one (huddleAccent, lib/huddle-orb.ts). */
+.huddle-agent {
+  --huddle-accent-ink: var(--on-color);
+}
+
+/* One curve for everything that moves in the window. */
+.huddle-move {
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Older words fade out under the orb. */
+.huddle-words {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 8px, black 60px);
+  mask-image: linear-gradient(to bottom, transparent 8px, black 60px);
+  scrollbar-width: none;
+}
+.huddle-words::-webkit-scrollbar { display: none; }
+
+/* The task an agent is on, in a huddle's task card: light runs along its segment. */
+@keyframes huddle-seg {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(270%); }
+}
+.huddle-seg { animation: huddle-seg 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .huddle-move { transition-duration: 0s; }
+  .huddle-seg { animation: none; }
+}

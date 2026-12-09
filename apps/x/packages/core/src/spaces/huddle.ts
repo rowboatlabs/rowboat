@@ -1,0 +1,154 @@
+import { HuddleExtract, type HuddleExtract as HuddleExtractT, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
+import { isStepCount, streamText } from 'ai';
+import { isSignedIn } from '../account/account.js';
+import { createLanguageModel } from '../models/models.js';
+import { getDefaultModelAndProvider, resolveProviderConfig, type ModelSelection } from '../models/defaults.js';
+import { listGatewayModels } from '../models/gateway.js';
+import { directCallReasoningOptions } from '../models/reasoning.js';
+import { generateObjectSafe } from '../models/structured.js';
+import { captureLlmUsage } from '../analytics/usage.js';
+import { EXTRACTOR_SYSTEM, MAX_STEPS, TALKER_MAX_TOKENS, TalkerStream, extracted, extractorPrompt, pickExtractor, pickFlash, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
+import { huddleTools } from './huddle-tools.js';
+import { getClient } from './orgs.js';
+import { withUseCase } from '../analytics/use_case.js';
+
+// What the talker and the extractor are told, shared with the browser (2026-12-01).
+export { TalkerStream, fromThePerson, pickExtractor, pickFlash, pickSonnet, spoken } from '@x/spaces-client/dist/huddle-talker.js';
+
+// Huddles phase 1 (2026-11-24, docs/huddles.md): the extractor. One call
+// reads a standup transcript and returns the summary and the tasks the person
+// then reviews. GPT 5.6 Terra through Rowboat's gateway since 2026-11-25: the
+// gateway sent Sonnet 5's structured-output calls to a broken Azure key
+// (error 1016), so the user moved it. Without Terra, the newest Sonnet the
+// gateway serves; without a Rowboat sign-in, the assistant model. It picks
+// its model here rather than through a task-model slot (getCategoryModel),
+// because a slot inherits the assistant model and wouldn't guarantee this one.
+
+// The gateway's ids are read once per process run: a huddle asks for a
+// model on every turn, and the list changes far less often than that.
+let gatewayIds: Promise<string[]> | null = null;
+async function gatewayModelIds(): Promise<string[]> {
+    gatewayIds ??= listGatewayModels()
+        .then(({ providers }) => providers.flatMap((p) => p.models.map((m) => m.id)))
+        .catch((err) => { gatewayIds = null; throw err; });
+    return gatewayIds;
+}
+
+/** The gateway model `pick` chooses when signed in to Rowboat, else the assistant model. */
+async function gatewayModel(pick: (ids: readonly string[]) => string | null): Promise<ModelSelection> {
+    if (await isSignedIn()) {
+        try {
+            const id = pick(await gatewayModelIds());
+            if (id) return { provider: 'rowboat', model: id };
+        } catch {
+            // The listing failed: fall through to the assistant model.
+        }
+    }
+    return getDefaultModelAndProvider();
+}
+
+const huddleModel = () => gatewayModel(pickExtractor);
+
+export async function extractHuddle(input: { agentName: string; transcript: string; tasks?: readonly HuddleLiveTask[] }): Promise<HuddleExtractT> {
+    const asked = extractorPrompt(input);
+    if (!asked) throw new Error('There is nothing to read.');
+
+    const { model: modelId, provider: providerName, effort } = await huddleModel();
+    const providerConfig = await resolveProviderConfig(providerName);
+    const model = createLanguageModel(providerConfig, modelId);
+    const reasoning = await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low');
+
+    const result = await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_extract' }, () =>
+        generateObjectSafe({ model, system: EXTRACTOR_SYSTEM, prompt: asked.prompt, schema: HuddleExtract, retry: true, generateOptions: reasoning }),
+    );
+    captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_extract', model: modelId, provider: providerName, usage: result.usage });
+    return extracted(result.object, asked.transcript, input.tasks);
+}
+
+const talkerModel = () => gatewayModel(pickFlash);
+
+/**
+ * Gets the talker's model ready before the first turn needs it (2026-12-02,
+ * GPT-Live phase 2): the gateway's model list is fetched once per run, and the
+ * first handover otherwise waits for it. Errors are the first turn's to report.
+ */
+export async function warmHuddle(): Promise<void> {
+    await talkerModel().catch(() => {});
+}
+
+/** The org's client, or none: a huddle talks on without lookups. */
+function clientOf(orgId: string): ReturnType<typeof getClient> | undefined {
+    try {
+        return getClient(orgId);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * One turn. The reply is streamed (2026-11-30) and handed over a sentence at
+ * a time, so the first is spoken while the rest are still being written. It
+ * can use its tools on the way (huddle-tools.ts); each is reported as it
+ * happens, and all of them with the result. A stopped turn (the person
+ * talked over it) resolves with what it got out and what it did.
+ */
+export async function huddleTurn(
+    input: HuddleTurnRequest,
+    opts: { onSentence?: (text: string) => void; onEvent?: (event: HuddleToolEvent) => void; signal?: AbortSignal } = {},
+): Promise<HuddleTurnResult> {
+    const turn = talkerTurn(input);
+    if (!turn) return { reply: '' };
+    const { model: modelId, provider: providerName, effort } = await talkerModel();
+    const providerConfig = await resolveProviderConfig(providerName);
+    const model = createLanguageModel(providerConfig, modelId);
+    const reasoning = await directCallReasoningOptions(providerConfig.flavor, modelId, effort ?? 'low');
+    const talk = new TalkerStream();
+    const said: string[] = [];
+    const say = (sentences: string[]) => {
+        for (const s of sentences) {
+            said.push(s);
+            opts.onSentence?.(s);
+        }
+    };
+    const events: HuddleToolEvent[] = [];
+    const tools = huddleTools({
+        input,
+        lines: turn.lines,
+        ...(input.where ? { client: clientOf(input.where.orgId) } : {}),
+        emit: (event) => {
+            // A turn that was taken back does nothing more.
+            if (opts.signal?.aborted) return;
+            const full = { ...event, id: `${input.turnId ?? 'turn'}:${events.length}` } as HuddleToolEvent;
+            events.push(full);
+            opts.onEvent?.(full);
+        },
+    });
+    await withUseCase({ useCase: 'copilot_chat', subUseCase: 'huddle_talker' }, async () => {
+        const result = streamText({
+            model,
+            instructions: turn.system,
+            messages: turn.messages,
+            tools,
+            stopWhen: isStepCount(MAX_STEPS),
+            maxOutputTokens: TALKER_MAX_TOKENS,
+            ...(opts.signal ? { abortSignal: opts.signal } : {}),
+            ...reasoning,
+            // Errors are read off the stream below; the default prints them.
+            onError: () => {},
+        });
+        for await (const part of result.stream) {
+            if (part.type === 'text-delta') say(talk.push(part.text));
+            // "Sure, let me look" is said before the lookup, not after it.
+            else if (part.type === 'tool-call' || part.type === 'finish-step') say(talk.flush());
+            // streamText reports a failed call on the stream rather than throwing it.
+            else if (part.type === 'error') {
+                if (opts.signal?.aborted) return;
+                throw part.error instanceof Error ? part.error : new Error(String(part.error));
+            }
+            else if (part.type === 'abort') return;
+        }
+        captureLlmUsage({ useCase: 'copilot_chat', subUseCase: 'huddle_talker', model: modelId, provider: providerName, usage: await result.usage });
+    });
+    if (!opts.signal?.aborted) say(talk.flush());
+    return { reply: said.join(' '), ...(events.length > 0 ? { events } : {}) };
+}

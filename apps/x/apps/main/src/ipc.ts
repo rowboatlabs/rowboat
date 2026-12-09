@@ -105,6 +105,7 @@ import { notifyIfEnabled } from '@x/core/dist/application/notification/notifier.
 import { consumePendingToggleMeetingNotes, setTrayRecordingState } from './tray.js';
 import { setMenuRecordingState } from './menu.js';
 import { closeMeetingPopup, getMeetingPopupPayload, handleMeetingPopupAction } from './meeting-popup.js';
+import { getHuddlePayload, huddlePosted, openHuddleThread, openHuddleWindow, setHuddleExpanded, setHuddleLayout } from './huddle-window.js';
 
 // Ambient meeting detection must ignore Rowboat's own mic use: meeting
 // capture and assistant voice/video calls both hold the mic. Either being
@@ -118,6 +119,7 @@ import * as composioHandler from '@x/core/dist/composio/flows.js';
 import { oauthConnectBus, composioConnectBus, chatgptStatusBus } from '@x/core/dist/auth/connector-events.js';
 import { subscribeTtsChunks } from '@x/core/dist/voice/tts-bus.js';
 import { formatDictation } from '@x/core/dist/voice/format_dictation.js';
+import { endLiveSession, liveAvailability, liveVoices, onLiveGatewayEnd, prepareLiveSession, startLiveSession } from '@x/core/dist/voice/live.js';
 import * as typesafeClient from '@x/core/dist/typesafe/client.js';
 import { routeSpaceMessage } from '@x/core/dist/typesafe/route_message.js';
 import { findSpaceMessage } from '@x/core/dist/typesafe/find_message.js';
@@ -626,6 +628,8 @@ export function startConnectorEventsWatcher(): void {
   composioConnectBus.subscribe((event) => broadcastToWindows('composio:didConnect', event));
   chatgptStatusBus.subscribe((event) => broadcastToWindows('chatgpt:statusChanged', event));
   subscribeTtsChunks((event) => broadcastToWindows('voice:tts-chunk', event));
+  // GPT-Live through Rowboat's gateway (2026-12-02): the huddle window hears when the gateway ends its call.
+  onLiveGatewayEnd((event) => broadcastToWindows('huddle:liveClosed', event));
 }
 
 async function requireCodeSession(sessionId: string): Promise<CodeSession> {
@@ -1159,6 +1163,41 @@ export function setupIpcHandlers() {
       // Captured here because the popup window runs without PostHog.
       capture('meeting_popup_action', { action: args.action });
       handleMeetingPopupAction(args.action);
+      return {};
+    },
+    // The huddle window (2026-11-25, huddle-window.ts).
+    'huddle:open': async (_event, args) => {
+      openHuddleWindow(args);
+      return {};
+    },
+    'huddle:getPayload': async () => ({ payload: getHuddlePayload() }),
+    'huddle:setLayout': async (_event, args) => {
+      setHuddleLayout(args.layout);
+      return {};
+    },
+    'huddle:setExpanded': async (_event, args) => {
+      setHuddleExpanded(args.expanded);
+      return {};
+    },
+    'huddle:clip': async (_event, args) => voice.synthesizeCachedClip(args.text),
+    // Huddles on GPT-Live (2026-12-02, exp/huddles-gpt-live): the key is read and used here only.
+    'huddle:liveAvailable': async () => liveAvailability(),
+    'huddle:liveVoices': async (_event, args) => liveVoices(args.agents),
+    'huddle:livePrepare': async () => {
+      await prepareLiveSession().catch(() => {});
+      return {};
+    },
+    'huddle:liveSession': async (_event, args) => startLiveSession(args),
+    'huddle:liveEnd': async (_event, args) => {
+      endLiveSession(args.sessionId);
+      return {};
+    },
+    'huddle:posted': async (_event, args) => {
+      huddlePosted(args);
+      return {};
+    },
+    'huddle:openThread': async (_event, args) => {
+      openHuddleThread(args);
       return {};
     },
     'analytics:bootstrap': async () => {
@@ -2690,7 +2729,7 @@ export function setupIpcHandlers() {
       return voice.synthesizeSpeech(args.text);
     },
     'voice:synthesizeStreamStart': async (event, args) => {
-      const { requestId, text } = args;
+      const { requestId, text, live } = args;
       const sender = event.sender;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
@@ -2709,6 +2748,7 @@ export function setupIpcHandlers() {
             }
           },
           controller.signal,
+          { live },
         )
         .then(() => {
           if (!sender.isDestroyed()) {

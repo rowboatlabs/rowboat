@@ -638,6 +638,10 @@ function wireBus(): void {
             const { rootMessageId, session } = frame.event
             const root = state.messages.find((m) => m.id === rootMessageId)
             if (root) updateStreamMessage(event.orgId, frame.spaceId, withSession(root, session))
+            // A root older than the loaded window lives in threadRoots; the rail
+            // labels it from there, so a rename must land there too (2026-12-08).
+            const folded = state.threadRoots.get(rootMessageId)
+            if (folded) setStream(k, { threadRoots: withThreadRoots(streamState.get(k)?.threadRoots ?? state.threadRoots, [withSession(folded, session)]) })
         } else if (frame.event.type === 'reaction') {
             // Fold the toggle into the message in place (thread panes refetch on
             // their own tick; the stream keeps its messages live here). The

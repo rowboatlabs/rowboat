@@ -93,6 +93,34 @@ describe('Message body line breaks', () => {
     })
 })
 
+describe('Image rows (2026-12-07)', () => {
+    const wide = blobWireUrl(refs, firstHash, 'wide.png', { width: 2360, height: 1506 })
+    const tall = blobWireUrl(refs, secondHash, 'tall.png', { width: 1256, height: 986 })
+
+    it('puts attachments written one per line on one justified row, no breaks between them', async () => {
+        const { container } = render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`look\n\n![wide](${wide})\n![tall](${tall})`} /></SpaceRefsProvider>)
+        const first = await screen.findByRole('button', { name: 'Preview wide' })
+        const second = screen.getByRole('button', { name: 'Preview tall' })
+        expect(first.closest('p')).toBe(second.closest('p'))
+        expect(first.closest('p')!.querySelector('br')).not.toBeInTheDocument()
+        // Each tile's share is its aspect ratio; the row's max-width is the
+        // tiles side by side at 200px tall plus the gap — wider columns stop
+        // there, narrower ones shrink every tile together instead of wrapping.
+        const row = first.closest('p')!
+        expect(row.style.maxWidth).toBe(`${Math.round((2360 / 1506) * 200 + (1256 / 986) * 200 + 6)}px`)
+        expect((first.parentElement!.parentElement as HTMLElement).style.flex).toContain(String(2360 / 1506))
+        expect(first.style.width).toBe('100%')
+        expect(container.querySelectorAll('br')).toHaveLength(0)
+    })
+
+    it('keeps a single image at the full 480x360 box, and text paragraphs keep their breaks', async () => {
+        const { container } = render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={`line one\nline two\n\n![wide](${wide})`} /></SpaceRefsProvider>)
+        const image = await screen.findByRole('button', { name: 'Preview wide' })
+        expect(image.style.width).toBe('480px')
+        expect(container.querySelector('p br')).toBeInTheDocument()
+    })
+})
+
 describe('External link gate', () => {
     // Tunnel and preview hosts are long enough to blow a button's width out
     // past the dialog card, which is what this shape guards.
@@ -108,7 +136,7 @@ describe('External link gate', () => {
         const dialog = screen.getByRole('dialog')
         expect(within(dialog).getByText(`https://${tunnel}/session/abcdef`)).toBeVisible()
         const trust = within(dialog).getByRole('button', { name: `Trust ${tunnel}` })
-        expect(trust).toHaveAttribute('title', tunnel)
+        expect(trust).toHaveAttribute('aria-description', tunnel)
         expect(trust.textContent).not.toContain(tunnel)
         expect(trust.textContent).toMatch(/^Trust ….*\.ngrok-free\.app$/)
         // Enter on a warning must not mean "trust this domain forever".
@@ -418,7 +446,7 @@ describe('Space file links', () => {
     it('opens a canonical /a/<assetId> link to this space by id, titled with the file\u2019s current path', async () => {
         const { onOpenFile } = mount(`see [the decision](${assetWireUrl(refs, ASSET)})`)
         const link = await screen.findByRole('button', { name: 'the decision' })
-        expect(link).toHaveAttribute('title', 'decisions/sso.md')
+        expect(link).toHaveAttribute('aria-description', 'decisions/sso.md')
         fireEvent.click(link)
         expect(onOpenFile).toHaveBeenCalledWith(ASSET)
     })
@@ -455,5 +483,26 @@ describe('Space file links', () => {
         expect(screen.getByText('secret').closest('span[title]')).toHaveAttribute('title', 'Not available to you')
         expect(onOpenFile).not.toHaveBeenCalled()
         expect(onOpenSpaceFile).not.toHaveBeenCalled()
+    })
+})
+
+// 2026-12-05: Streamdown's own mermaid block zoomed on the wheel and its
+// fullscreen was trapped in the pane; Spaces draws mermaid itself.
+vi.mock('@/components/mermaid-renderer', () => ({ MermaidRenderer: ({ source }: { source: string }) => <svg data-testid="diagram"><title>{source}</title></svg> }))
+
+describe('Spaces mermaid block', () => {
+    beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} }) })
+    afterEach(() => { vi.unstubAllGlobals() })
+    it('draws a mermaid fence in its own frame and expands it in an app-wide dialog', async () => {
+        render(<SpaceRefsProvider refs={refs}><SpaceMarkdown body={'Flow:\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n```ts\nconst x = 1\n```'} /></SpaceRefsProvider>)
+        const frame = (await screen.findByTestId('diagram')).closest('[data-space-mermaid]')
+        expect(frame).not.toBeNull()
+        expect(document.querySelector('[data-streamdown="mermaid-block"]')).toBeNull()
+        // Other fences keep Streamdown's code block.
+        await waitFor(() => expect(document.body.textContent).toContain('const x = 1'))
+        fireEvent.click(screen.getByRole('button', { name: 'Expand diagram' }))
+        const dialog = await screen.findByRole('dialog')
+        expect(within(dialog).getByTestId('diagram')).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
     })
 })

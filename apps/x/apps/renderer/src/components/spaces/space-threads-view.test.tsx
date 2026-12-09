@@ -53,6 +53,15 @@ describe('threads view', () => {
         fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:archiveThread', { orgId: 'org', spaceId: 'dm', rootMessageId: 'root-session', archived: true }))
     })
+    it('Huddles lists only the sessions a huddle started; Sessions still has them', () => {
+        const session = { ...root('root-session', 'me', 'fix thread nav', 0), session: { title: 'fix thread nav' } }
+        const huddle = { ...root('root-huddle', 'me', 'summary', 1, '2026-09-17T10:00:00Z'), session: { title: 'Huddle with Atlas · Nov 25' } }
+        mount(vi.fn(), [...roots, session, huddle])
+        fireEvent.click(screen.getByRole('button', { name: 'Huddles' }))
+        expect(screen.getAllByRole('button', { name: / repl(y|ies)/ }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^Huddle with Atlas/)])
+        fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
+        expect(screen.getAllByRole('button', { name: / repl(y|ies)/ })).toHaveLength(2)
+    })
     it('lists every thread with replies, named or not, newest activity first', () => {
         const onOpen = mount()
         const rows = screen.getAllByRole('button', { name: / replies/ }).map((row) => row.textContent)
@@ -126,19 +135,20 @@ describe('threads view', () => {
         expect(screen.getAllByRole('menuitemcheckbox').map((item) => item.textContent)).toEqual(['Everyone', 'ANAna', 'ARArjun', 'BOBo'])
         fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Bo$/ }))
         expect(screen.getAllByRole('button', { name: / replies/, hidden: true }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^Plan the release/)])
-        // The menu stays open for a second pick; a thread shows when any chosen person is in it.
+        // The menu stays open for a second pick; a thread shows when every chosen person is in it.
         fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Arjun$/ }))
         expect(screen.getByRole('menuitemcheckbox', { name: /Bo$/ })).toHaveAttribute('aria-checked', 'true')
         fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-        expect(screen.getAllByRole('button', { name: / replies/ })).toHaveLength(2)
+        expect(screen.getAllByRole('button', { name: / replies/ }).map((row) => row.textContent)).toEqual([expect.stringMatching(/^Plan the release/)])
         expect(window.localStorage.getItem('spaces:threads-participant:org:dm')).toBe('bo,me')
         cleanup()
         mount()
-        expect(screen.getByRole('button', { name: 'Participants: Bo or Arjun' })).toBeInTheDocument()
-        expect(screen.getAllByRole('button', { name: / replies/ })).toHaveLength(2)
-        fireEvent.pointerDown(screen.getByRole('button', { name: 'Participants: Bo or Arjun' }), { button: 0, ctrlKey: false })
+        expect(screen.getByRole('button', { name: 'Participants: Bo and Arjun' })).toBeInTheDocument()
+        expect(screen.getAllByRole('button', { name: / replies/ })).toHaveLength(1)
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'Participants: Bo and Arjun' }), { button: 0, ctrlKey: false })
         fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Bo$/ }))
         expect(screen.getByRole('button', { name: 'Participants: Arjun', hidden: true })).toBeInTheDocument()
+        expect(screen.getAllByRole('button', { name: / replies/, hidden: true })).toHaveLength(2)
         fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Everyone' }))
         expect(screen.getAllByRole('button', { name: / replies/ })).toHaveLength(3)
         expect(window.localStorage.getItem('spaces:threads-participant:org:dm')).toBeNull()

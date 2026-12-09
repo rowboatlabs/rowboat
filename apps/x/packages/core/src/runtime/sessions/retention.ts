@@ -109,8 +109,10 @@ async function collectReferencedTurnIds(
             // Corrupt session — its turns stay untouched (conservative).
         }
     }
-    while (queue.length > 0) {
-        const turnId = queue.shift()!;
+    // 2026-12-03: retain the traversal order without shifting the remaining
+    // references on every visit. Child references can extend the queue.
+    for (let index = 0; index < queue.length; index++) {
+        const turnId = queue[index]!;
         if (referenced.has(turnId)) continue;
         referenced.add(turnId);
         if (idDate(turnId) >= taskCutoff) continue;

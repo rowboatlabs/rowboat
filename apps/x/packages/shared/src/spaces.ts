@@ -1,13 +1,38 @@
 export { MAX_SLACK_ZIP_BYTES, type SlackSuggestion, type ReviewSlackSuggestion, type SlackPeoplePreview, type SlackImportJob, type SlackImportPreview } from '@rowboat/spaces-protocol';
 export { blobDownloadName } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
-import { JEV_KIND, addressesRowboat, mapMentionTokens, mentionsAsText, parseMentions } from '@rowboat/spaces-protocol';
+import { JEV_KIND, addressesRowboat, aloneWithSpaceAgent, mapMentionTokens, mentionsAsText, parseMentions, takesUnaddressed } from '@rowboat/spaces-protocol';
+export { aloneWithSpaceAgent, takesUnaddressed } from '@rowboat/spaces-protocol';
 export { Availability, NotificationSchedule, currentStatus, notificationsPaused } from '@rowboat/spaces-protocol';
-export { LLM_PROVIDERS, ownerSetsUp } from '@rowboat/spaces-protocol';
+export { LLM_PROVIDERS, ownerSetsUp, setupTakesKeyInChat } from '@rowboat/spaces-protocol';
 // The space graph (harbor spec §8 Space graph, 2026-11-12): the one computation of an edge's weight, so the app and the server agree.
 export { weighGraph, GRAPH_HALF_LIFE_DAYS } from '@rowboat/spaces-protocol';
+// The space calendar (harbor spec §7 The space calendar, 2026-11-28): the one computation of a repeat's occurrences, so the grid and the server agree.
+export { expandOccurrences, describeCalendarWhen, describeRecurrence, dateInZone, nextDate, zonedToUtc } from '@rowboat/spaces-protocol';
+export type { CalendarEntry, CalendarRecurrence, CalendarOccurrence, NewCalendarEntry, CalendarEntryPatch } from '@rowboat/spaces-protocol';
+// Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): the one computation of whether a task still waits, so the app and the server agree.
+export { taskWaitsOn, taskIsLive } from '@rowboat/spaces-protocol';
+export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskPatch } from '@rowboat/spaces-protocol';
+// The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree of positions with named teams since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
+export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
+export type { Chart, Position, PositionId, Team, TeamId, ChartOp, ChartRef, ManualSpec, ChartProposal, ChartTemplateId, ChartTemplateInfo } from '@rowboat/spaces-protocol';
+// Autonomous spaces (harbor spec §5 Autonomous spaces, 2026-12-02, "autonomous channels").
+export { CHARTER_PATH, CHARTER_MAX } from '@rowboat/spaces-protocol';
+export type { SetAutonomy } from '@rowboat/spaces-protocol';
 export type { SpaceGraph, GraphThread, GraphEntity, GraphEdge, GraphThreadKind, GraphEntityKind, GraphRelation, WeighedEdge, GraphWeightOptions } from '@rowboat/spaces-protocol';
+// Space connections (harbor spec §8 Space connections, 2026-11-28): the one test of whether a member is a connection's, so every picker and label agrees with the server.
+export { isConnectionMember, CONNECTION_KIND, CONNECTION_NAME_MAX, CONNECTION_TRIGGERS_MAX } from '@rowboat/spaces-protocol';
+// The space agent's default name (2026-12-02): what the settings field shows before it is turned on.
+export { defaultSpaceAgentName, isSpaceAgent } from '@rowboat/spaces-protocol';
+export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionTrigger, ConnectionTriggerInput, ConnectionEvent, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
+// Tools (harbor spec §8 Space connections, tools, 2026-12-01): what agents may do with a connected app, its actions, and the record of their use.
+export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction, BrowserLoginCard } from '@rowboat/spaces-protocol';
 import type {
+  CalendarEntry,
+  Chart,
+  ChartProposal,
+  Task,
+  TaskRefInfo,
   AcceptInviteResult,
   AgentCredential,
   AgentHook,
@@ -15,6 +40,7 @@ import type {
   PlatformInstance,
   HostingEnvVar,
   HostingConsole,
+  HostingDeviceSignIn,
   HostingExecution,
   HostingFileEntry,
   HostingLogLine,
@@ -99,6 +125,7 @@ export type {
   PlatformInstance,
   HostingEnvVar,
   HostingConsole,
+  HostingDeviceSignIn,
   HostingExecution,
   HostingFileEntry,
   HostingLogLine,
@@ -238,12 +265,49 @@ export interface SpacesThreadPage {
   hasMoreAfter?: boolean;
   /** The caller's mark in this thread; null = not following (no mark is kept). */
   readOffset: number | null;
+  /** The bell (since 2026-12-07); before, the only follow there was. */
   following: boolean;
+  /** Follow and the bell together (2026-12-07); absent from older orgs. */
+  state?: 'unfollowed' | 'followed' | 'notify';
 }
 
 export interface SpacesPostResult {
   message: Message;
   /** The agents the message invoked, or was refused to (Harbor spec §8, 2026-09-30); absent from older orgs. */
+  invocations?: Invocation[];
+}
+
+/** What a calendar write answers (harbor createCalendarEntry, 2026-11-28): the entry, and the message Harbor posted about it, if any. */
+export interface SpacesCalendarWrite {
+  entry: CalendarEntry;
+  message?: Message;
+  invocations?: Invocation[];
+}
+
+/** What a task write answers (harbor createTask, 2026-12-01): the task, and the message Harbor posted about it, if any. */
+export interface SpacesTaskWrite {
+  task: Task;
+  message?: Message;
+  invocations?: Invocation[];
+}
+
+/** Tasks as a reader is given them (harbor listTasks, myTasks, 2026-12-01): `refs` is what they may know of the tasks those name. */
+export interface SpacesTaskList {
+  tasks: Task[];
+  refs: TaskRefInfo[];
+}
+
+
+/** What applying chart changes answers (harbor applyChart, 2026-12-01): the chart afterwards, and the id each `new:<name>` in the batch was given, positions' and teams' apart (2026-12-02). */
+export interface SpacesChartApplied {
+  chart: Chart;
+  created: { positions: Record<string, string>; teams: Record<string, string> };
+}
+
+/** What proposing chart changes answers (harbor proposeChart, 2026-12-01): the proposal, and its card in the space. */
+export interface SpacesChartProposed {
+  proposal: ChartProposal;
+  message: Message;
   invocations?: Invocation[];
 }
 
@@ -448,21 +512,32 @@ export function mentionsAnyone(body: string): boolean {
 }
 
 /**
- * The agent a person's reply in this thread goes to when it mentions nobody
- * (Harbor spec §8, 2026-10-27): the one they most recently invoked there, a
- * refused invocation and Ro aside. Harbor decides; the composer shows the same
- * answer so the person can see it and send to people only instead. Amended
- * 2026-11-05 ("reply ux" in Main): only while that conversation is the
- * thread's latest, so `thread` (its messages oldest first, root included)
- * must end, Ro's cc lines aside, in the agent's message or the person's to it.
+ * The agent a person's message goes to when it mentions nobody (Harbor spec
+ * §8, 2026-10-27; Invocations.followedUp is the same rule). Harbor decides;
+ * the composer shows the same answer so the person can see it and send to
+ * people only instead.
+ *
+ * - Alone in a shared space with its own agent (2026-12-02, "agent
+ *   onboarding" in rowboat): that agent, root or reply. Pass the space, and
+ *   the space's roster as `members`.
+ * - In a thread (`threadRootId`): the agent the person most recently invoked
+ *   there, a refused invocation and Ro aside, else (2026-12-02) the agent
+ *   that wrote the root, if it takes unaddressed messages. Amended
+ *   2026-11-05 ("reply ux" in Main): only while that conversation is the
+ *   thread's latest, so `thread` (its messages oldest first, root included)
+ *   must end, Ro's cc lines aside, in the agent's message or the person's to
+ *   it.
  */
 export function followUpAgentId(
   invocations: Iterable<Invocation>,
-  threadRootId: string,
+  threadRootId: string | undefined,
   memberId: string,
-  members: ReadonlyMap<string, Pick<Member, 'agentKind'>>,
+  members: ReadonlyMap<string, Partial<Pick<Member, 'kind' | 'agentKind' | 'agentConnection' | 'personal' | 'ownerId' | 'deactivatedAt' | 'removedAt'>>>,
   thread: ReadonlyArray<{ id: string; author: { memberId: string } }>,
+  space?: { kind?: string; agentId?: string | undefined },
 ): string | undefined {
+  if (space?.agentId && aloneWithSpaceAgent(space, [...members].map(([id, m]) => ({ ...m, id })), memberId)) return space.agentId;
+  if (threadRootId === undefined) return undefined;
   const mine: Invocation[] = [];
   let latest: Invocation | undefined;
   for (const i of invocations) {
@@ -472,8 +547,9 @@ export function followUpAgentId(
     if (members.get(i.agentId)?.agentKind === JEV_KIND) continue;
     if (!latest || i.createdAt > latest.createdAt) latest = i;
   }
-  if (!latest) return undefined;
-  const agentId = latest.agentId;
+  const rootAuthor = thread[0]?.id === threadRootId ? thread[0].author.memberId : undefined;
+  const agentId = latest?.agentId ?? (rootAuthor && takesUnaddressed(members.get(rootAuthor), memberId) ? rootAuthor : undefined);
+  if (!agentId) return undefined;
   let previous: (typeof thread)[number] | undefined;
   for (let n = thread.length - 1; n >= 0 && !previous; n--) {
     if (members.get(thread[n]!.author.memberId)?.agentKind !== JEV_KIND) previous = thread[n];

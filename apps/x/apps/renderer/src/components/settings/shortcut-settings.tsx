@@ -9,8 +9,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+} from "@/components/kit/dialog"
+import { Button, TextButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
 import { cn } from "@/lib/utils"
 import { useQuickAskShortcut } from "@/hooks/use-quick-ask-shortcut"
 import {
@@ -51,13 +52,14 @@ function Keycap({
   size?: "md" | "lg"
 }) {
   return (
+    // Exception (kit/card): a keycap in the shortcut recorder, not a card.
     <kbd
       className={cn(
         "inline-flex items-center justify-center rounded-md font-medium",
-        size === "lg" ? "h-11 min-w-11 px-3 text-lg" : "h-8 min-w-8 px-2 text-[13px]",
+        size === "lg" ? "h-11 min-w-11 px-3 text-xl" : "h-8 min-w-8 px-2 text-sm",
         ghost
           ? "border border-dashed border-muted-foreground/40 text-muted-foreground/60"
-          : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.08)] dark:shadow-[inset_0_-1.5px_0_rgba(255,255,255,0.06)]",
+          : "border border-border bg-muted text-foreground shadow-[inset_0_-1.5px_0_var(--border)]",
       )}
     >
       {children}
@@ -218,21 +220,21 @@ export function ShortcutSettings() {
       <Keycap size="lg">{KEY_GLYPHS[pending.key] ?? pending.key}</Keycap>
     </>
   ) : (
-    <span className="animate-pulse text-sm text-muted-foreground">Press a key combination…</span>
+    <span className="animate-pulse text-base text-muted-foreground">Press a key combination…</span>
   )
 
   return (
     <div className="space-y-6">
       <div>
-        <h4 className="text-sm font-medium mb-3">Quick Ask</h4>
-        <p className="text-xs text-muted-foreground mb-4">
+        <h4 className="text-base font-medium mb-3">Quick Ask</h4>
+        <p className="text-sm text-muted-foreground mb-4">
           Summon your Skipper from anywhere — press the shortcut in any app to talk or type; press it again to tuck the text away.
         </p>
-        <div className="rounded-lg border border-border p-4">
+        <Card>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-sm font-medium">Keyboard shortcut</div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
+              <div className="text-base font-medium">Keyboard shortcut</div>
+              <div className="mt-0.5 text-sm text-muted-foreground">
                 One or two modifiers plus a key
               </div>
             </div>
@@ -241,43 +243,43 @@ export function ShortcutSettings() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 gap-1.5 text-xs text-muted-foreground"
                   onClick={() => void apply(null)}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw />
                   Reset to {formatShortcut(DEFAULT_QUICK_ASK_SHORTCUT, isMac)}
                 </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="lg"
                 onClick={openModal}
-                className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 transition-colors hover:bg-muted/60"
                 aria-label="Change shortcut"
               >
                 {currentParts.map((part, i) => (
                   <Keycap key={i}>{part}</Keycap>
                 ))}
-              </button>
+              </Button>
             </div>
           </div>
           {!current.registered && (
-            <div className="mt-3 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-500">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <div className="mt-3 flex items-center gap-2 text-sm text-warning">
+              <AlertTriangle className="size-3.5 shrink-0" />
               <span>
                 Not active — another app is using {formatShortcut(current.accelerator, isMac)}.
                 Pick a different shortcut, or free it up in the other app and{" "}
-                <button
+                <TextButton
                   type="button"
-                  className="underline underline-offset-2 hover:text-foreground"
+                  variant="inherit"
                   onClick={() => void apply(current.accelerator)}
                 >
                   try again
-                </button>
+                </TextButton>
                 .
               </span>
             </div>
           )}
-        </div>
+        </Card>
       </div>
 
       <Dialog open={open} onOpenChange={(next) => { if (!next) closeModal() }}>
@@ -292,7 +294,7 @@ export function ShortcutSettings() {
             className={cn(
               "flex h-24 items-center justify-center gap-2 rounded-lg border transition-colors",
               pending && heldMods.length === 0
-                ? "border-primary/60 bg-primary/5"
+                ? "border-primary/60 bg-selected"
                 : "border-dashed border-border bg-muted/30",
             )}
           >
@@ -300,19 +302,19 @@ export function ShortcutSettings() {
           </div>
           <div className="min-h-4 -mt-1">
             {error ? (
-              <p className="text-xs text-destructive">{error}</p>
+              <p className="text-sm text-destructive">{error}</p>
             ) : hint ? (
-              <p className="text-xs text-amber-600 dark:text-amber-500">{hint}</p>
+              <p className="text-sm text-warning">{hint}</p>
             ) : pendingIsCurrent ? (
-              <p className="text-xs text-amber-600 dark:text-amber-500">
+              <p className="text-sm text-warning">
                 This is already your current shortcut — press a different combination.
               </p>
             ) : pending ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Press another combination to replace it, or save.
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">Esc to cancel</p>
+              <p className="text-sm text-muted-foreground">Esc to cancel</p>
             )}
           </div>
           <DialogFooter>

@@ -1,12 +1,9 @@
 import { z } from "zod";
 
-// Canonical reasoning-effort ladder, used everywhere effort appears: the
-// per-provider default in models.json, the per-turn override on turn
-// creation, and the persisted per-call parameters. Absence means "auto" —
-// send nothing and let the provider default apply. Provider-specific
-// syntax (OpenAI reasoningEffort, Anthropic thinking budgets, Gemini
-// thinkingLevel, OpenRouter reasoning.effort) is mapped at invoke time.
-export const ReasoningEffort = z.enum(["low", "medium", "high"]);
+// The reasoning-effort ladder is the agent loop's (2026-12-02): it rides on
+// every turn, so it lives with the turn types.
+import { ReasoningEffort } from "@rowboat/agent-runtime/dist/reasoning.js";
+export { ReasoningEffort };
 
 // A provider entry: its TYPE (flavor) plus credentials and connection
 // preferences. Deliberately carries NO model fields — model lists are always

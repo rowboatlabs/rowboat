@@ -154,6 +154,14 @@ container.register({
     toolRegistry: asFunction<IToolRegistry>(() => new RealToolRegistry()).singleton(),
     permissionChecker: asFunction<IPermissionChecker>(() => new RealPermissionChecker()).singleton(),
     permissionClassifier: asFunction<IPermissionClassifier>(() => new RealPermissionClassifier()).singleton(),
+    // The default model-call budget is the user's configured global limit
+    // (config/turn_limits.json). Imported lazily so the container doesn't
+    // statically pull in the fs-backed config; the loop falls back to the
+    // built-in default on any load problem.
+    defaultMaxModelCalls: asValue(async (): Promise<number> => {
+        const { loadTurnLimitsSettings } = await import("../config/turn_limits.js");
+        return (await loadTurnLimitsSettings()).maxModelCalls;
+    }),
     turnRuntime: asClass<ITurnRuntime>(TurnRuntime).singleton(),
     sessionRepo: asClass<ISessionRepo>(FSSessionRepo).singleton(),
     sessionBus: asClass<ISessionBus>(EmitterSessionBus).singleton(),

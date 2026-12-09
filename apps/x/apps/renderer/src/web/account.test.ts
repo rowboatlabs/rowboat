@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { sessionEmail } from './account'
+import { providerStartUrl, sessionEmail } from './account'
 
 // Who you are, for the account menu (2026-10-13): the email claim in the
 // stored access token, read for display only.
@@ -26,5 +26,15 @@ describe('the signed-in email', () => {
         expect(sessionEmail()).toBeNull()
         store('opaque-token')
         expect(sessionEmail()).toBeNull()
+    })
+})
+
+describe('the one-click provider start (2026-12-01)', () => {
+    it('sends the provider and the whole authorize URL to the account app', () => {
+        const authorize = 'https://proj.supabase.co/auth/v1/oauth/authorize?client_id=c&state=s&code_challenge=x'
+        const url = new URL(providerStartUrl('google', authorize))
+        expect(url.pathname).toBe('/auth/start')
+        expect(url.searchParams.get('provider')).toBe('google')
+        expect(url.searchParams.get('authorize')).toBe(authorize)
     })
 })

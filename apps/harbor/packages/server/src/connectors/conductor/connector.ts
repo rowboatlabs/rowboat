@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpdate, Message, ServerFrame } from '@rowboat/spaces-protocol';
+import type { ConnectorCapabilities, Invocation, InvocationOption, InvocationUpdate, ServerFrame } from '@rowboat/spaces-protocol';
 import { HarborError } from '../../errors.js';
 import type { ConnectorEnv, RunningConnector } from '../platforms.js';
 import { environmentTag, requestMarker } from '../common/prompt.js';
 import { quietly, requestPrompt, sleep } from '../common/request.js';
 import { ConductorError, type ConductorApi, type ConductorProject, type TranscriptMessage } from './api.js';
-import { endsTurn, isRequest, mentions, transcriptActivity, transcriptAnswer, transcriptFailure, turnOf } from './turns.js';
+import { endsTurn, isRequest, mentions, transcriptActivity, transcriptFailure, turnOf } from './turns.js';
 
 // The Conductor connector (spec §8 Connectors, 2026-10-06): one per agent
 // whose connection is `conductor`, run by Harbor (connectors/host.ts), the
@@ -200,30 +200,33 @@ export class ConductorConnector implements RunningConnector {
     }
     if (this.stops.has(invocation.id)) return this.cancelled(invocation);
     await this.report(invocation, { state: 'working', activity: record.workspaceId ? 'Sending to Conductor' : 'Starting a workspace' });
-    const message = await requestPrompt(this.env, invocation, record.deliveredOffset);
     record = {
       ...record,
       ...(projectId ? { projectId } : {}),
       turn: { invocationId: invocation.id, triggerMessageId: invocation.trigger.messageId, sending: true, conductorMessageId: randomUUID() },
     };
     await this.save(spaceId, threadRootId, record);
-    await this.send(invocation, record, message);
+    await this.send(invocation, record);
   }
 
   /** Into the thread's workspace (made first if it has none, or found by name after a lost answer), with the turn's id. */
-  private async send(invocation: Invocation, start: ThreadRecord, message: string): Promise<void> {
+  private async send(invocation: Invocation, start: ThreadRecord): Promise<void> {
     const { spaceId, threadRootId } = invocation.conversation;
     let record = start;
     const sent = await this.withConductor(invocation, async (api) => {
       if (!record.workspaceId) record = await this.workspace(api, invocation, record);
-      try {
+      const sendMessage = async () => {
+        const message = await requestPrompt(this.env, invocation, record.deliveredOffset);
         await api.send(record.sessionId!, { messageId: record.turn!.conductorMessageId, message });
+      };
+      try {
+        await sendMessage();
       } catch (err) {
         if (!(err instanceof ConductorError && err.gone)) throw err;
         // The workspace was archived away: start a new one for the thread.
         this.env.log('workspace gone; replacing it', { workspaceId: record.workspaceId });
-        record = await this.workspace(api, invocation, { ...record, workspaceId: undefined, sessionId: undefined, readTo: undefined }, true);
-        await api.send(record.sessionId!, { messageId: record.turn!.conductorMessageId, message });
+        record = await this.workspace(api, invocation, { ...record, workspaceId: undefined, sessionId: undefined, readTo: undefined, deliveredOffset: undefined }, true);
+        await sendMessage();
       }
       return true;
     });
@@ -395,22 +398,11 @@ export class ConductorConnector implements RunningConnector {
   }
 
   private async finish(invocation: Invocation, record: ThreadRecord, turn: TranscriptMessage[], error: string | undefined): Promise<void> {
-    const answer = transcriptAnswer(turn);
     const failure = transcriptFailure(turn) ?? error;
+    // Commit the cursor before freeing the queue. Recovery can find this request again by its message id (2026-12-03).
     const { spaceId, threadRootId } = invocation.conversation;
-    let posted: Message | undefined;
-    if (failure) {
-      if (answer) posted = (await this.env.service.postMessage(this.env.ctx, spaceId, { body: answer, threadRoot: threadRootId, actingMode: 'direct' })).message;
-      await this.fail(invocation, failure);
-    } else {
-      const body = answer ?? ['Finished in Conductor.', ...(record.link ? [`Workspace: ${record.link}`] : [])].join('\n\n');
-      try {
-        posted = (await this.env.service.answerInvocation(this.env.ctx, invocation.id, body)).message;
-      } catch (err) {
-        if (!(err instanceof HarborError)) throw err; // already finished: a replay posts nothing
-      }
-    }
-    await this.save(spaceId, threadRootId, { ...record, ...(posted ? { deliveredOffset: posted.offset } : {}), turn: undefined });
+    await this.save(spaceId, threadRootId, record);
+    await this.report(invocation, failure ? { state: 'failed', error: failure.slice(0, 1000) } : { state: 'done' });
   }
 
   private async cancelled(invocation: Invocation, record?: ThreadRecord): Promise<void> {
@@ -428,10 +420,9 @@ export class ConductorConnector implements RunningConnector {
     const record = await this.record(spaceId, threadRootId);
     const turn = record.turn?.invocationId === invocation.id ? record.turn : undefined;
     if (!turn) return this.run(invocation); // acknowledged, but nothing was sent yet
-    if (!turn.sending) return this.follow(invocation, record);
+    if (!turn.sending) return this.follow(invocation, { ...record, readTo: undefined });
     // The send may or may not have arrived: Conductor drops a repeat of the same id.
-    const message = await requestPrompt(this.env, invocation, record.deliveredOffset);
-    await this.send(invocation, record, message);
+    await this.send(invocation, record);
   }
 
   // --- what the connector tells Harbor --------------------------------------------------------
@@ -445,7 +436,7 @@ export class ConductorConnector implements RunningConnector {
     options.push({ type: 'select', key: 'model', label: 'Model', choices: CLAUDE_MODELS });
     options.push({ type: 'select', key: 'effort', label: 'Effort', choices: CLAUDE_EFFORTS });
     options.push({ type: 'toggle', key: 'fast_mode', label: 'Fast mode' });
-    const capabilities: ConnectorCapabilities = { stop: true, options };
+    const capabilities: ConnectorCapabilities = { stop: true, steer: false, options };
     const signature = JSON.stringify(capabilities);
     if (signature === this.declared) return;
     this.declared = signature;

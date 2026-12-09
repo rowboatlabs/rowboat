@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { spaces } from '@x/shared'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/kit/button'
+import { SectionTitle } from '@/components/kit/page'
 
 export function SlackSuggestionQueue({ orgId }: { orgId: string }) {
     const [rows, setRows] = useState<spaces.SlackSuggestion[]>([])
@@ -40,7 +41,7 @@ export function SlackSuggestionQueue({ orgId }: { orgId: string }) {
     const pending = rows.filter(row => !row.dismissed)
     const dismissed = rows.filter(row => row.dismissed)
     return <section className="space-y-2 border-b border-border py-5">
-        <div className="flex items-center justify-between"><h2 className="font-semibold">Suggested profile links</h2>
+        <div className="flex items-center justify-between"><SectionTitle size="sm">Suggested profile links</SectionTitle>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setError(''); setRevision(n => n + 1) }}>Refresh</Button></div>
         {error && <p role="alert">{error}</p>}
         {pending.length ? <ul>{pending.map(renderRow)}</ul> : <p className="text-sm text-muted-foreground">No pending email matches.</p>}

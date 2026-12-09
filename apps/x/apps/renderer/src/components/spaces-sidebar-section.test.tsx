@@ -2,16 +2,18 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerSpaceNavigation } from './spaces-sidebar-section'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
-import { SidebarProvider } from '@/components/ui/sidebar'
+import { SidebarProvider } from '@/components/kit/sidebar'
 import { forgetOrg } from '@/lib/spaces-read-state'
 import { applyMemberPresence } from '@/hooks/use-space-members'
+import { resetChartStore } from '@/lib/spaces-chart'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 
 // The sidebar (spec §10, 2026-11-09, sections since the evening's design
-// pass): New space leads, Activity and Threads above, then Agents (highlighted),
-// Groups and People, each newest first with its own +; your link at the foot.
+// pass): New space leads, Activity and Threads above, then Spaces, Agents
+// (highlighted, five at most then View all) and People (2026-12-01: Spaces first), each newest first with its own +; your link at the foot.
 
-const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
+const { org, other, topics, activity, permissions, stream } = vi.hoisted(() => ({
+    stream: { messages: [] as unknown[], threadRoots: new Map<string, unknown>() },
     org: {
         id: 'server', name: 'Our server', memberId: 'me', directLabels: {},
         spaces: [{ id: 'main', name: 'main', createdAt: '2026-09-01' }, { id: 'founders', name: 'founders', createdAt: '2026-09-02' }],
@@ -25,13 +27,14 @@ const { org, other, topics, activity, permissions } = vi.hoisted(() => ({
     activity: {} as Record<string, string>,
     permissions: { role: 'admin' },
 }))
-vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), openSelfDirect: vi.fn() }))
+vi.mock('@/hooks/use-spaces', () => ({ useSpacesOrgs: vi.fn(() => ({ orgs: [org], loading: false, refresh: vi.fn() })), useSpaceFeed: () => ({ topics, loaded: true }), useSpaceNames: () => new Map(), openSelfDirect: vi.fn() }))
 // The unread map is the ONE thing both surfaces read; here it is built from the
 // real org-owned read state, so a mark moving in the store must move both.
 vi.mock('@/hooks/use-space-chat', async () => {
     const read = await vi.importActual<typeof import('@/lib/spaces-read-state')>('@/lib/spaces-read-state')
     return {
         prefetchStream: vi.fn(),
+        useStream: () => stream,
         spaceLastActivityAt: (_orgId: string, spaceId: string) => activity[spaceId] ?? null,
         useSpacesUnreadCounts: () => {
             read.useReadStateVersion()
@@ -51,7 +54,7 @@ vi.mock('@/hooks/use-space-members', async importOriginal => ({
     useOrgRoster: () => [{ id: 'me', kind: 'human', displayName: 'Me', role: permissions.role }, { id: 'p0', displayName: 'Person 0', kind: 'human' }, { id: 'p1', displayName: 'Person 1', kind: 'human' }, { id: 'claude', displayName: 'Claude', kind: 'agent', ownerId: 'me', agentKind: 'claude-code' }],
 }))
 vi.mock('@/components/spaces-view', () => ({}))
-vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null }))
+vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: ({ name, online }: { name: string; online?: boolean }) => <span data-testid={`avatar-${name}`} data-online={online} />, MemberStatus: () => null, AgentBadge: () => null }))
 vi.mock('@/components/spaces/new-direct-dialog', () => ({ NewDirectDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="New message" /> : null }))
 vi.mock('@/components/spaces/personal-link-dialog', () => ({ PersonalLinkDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Your link" /> : null }))
 vi.mock('@/components/spaces/remove-server-dialog', () => ({ RemoveServerDialog: () => null }))
@@ -69,6 +72,7 @@ beforeEach(() => {
 })
 afterEach(() => {
     cleanup()
+    resetChartStore()
     sessionStorage.clear()
     localStorage.clear()
     forgetOrg(org.id)
@@ -93,7 +97,7 @@ describe('the chat list', () => {
         expect(screen.queryByRole('button', { name: 'Import from Slack' })).toBeNull()
     })
 
-    it('splits chats into Agents, Groups and People, each newest activity first, the self row last among people', () => {
+    it('splits chats into Spaces, Agents and People, each newest activity first, the self row last among people', () => {
         activity.dm1 = '2026-10-03'
         activity.founders = '2026-10-02'
         activity.main = '2026-10-01'
@@ -101,6 +105,23 @@ describe('the chat list', () => {
         expect(names('Agents')).toEqual(['Claude', 'Add an agent'])
         expect(names('Spaces')).toEqual(['founders', 'main', 'New space'])
         expect(names('People')).toEqual(['Person 1', 'Person 0', 'Me', 'New message'])
+        expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Spaces', 'Agents', 'People'])
+    })
+
+    it('lists five agents, newest first, keeps the open one, and ends with View all', () => {
+        const bots = Array.from({ length: 7 }, (_, i) => ({ id: `bot${i}`, name: `Bot ${i}`, createdAt: `2026-09-1${i}`, participants: ['me', `b${i}`] }))
+        const many = { ...org, directs: bots, directKinds: Object.fromEntries(bots.map((b) => [b.id, 'agent'])) }
+        vi.mocked(useSpacesOrgs).mockImplementation(() => ({ orgs: [many] as unknown as OrgWithSpaces[], loading: false, refresh: vi.fn() }))
+        const openAgents = vi.fn()
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="main" onOpenSpace={vi.fn()} onOpenAgents={openAgents} showDiscussions={false} /></SidebarProvider>)
+        expect(names('Agents')).toEqual(['Bot 6', 'Bot 5', 'Bot 4', 'Bot 3', 'Bot 2', 'Add an agent'])
+        const rows = within(screen.getByRole('region', { name: 'Agents' })).getAllByRole('button')
+        expect(rows.at(-1)).toHaveAccessibleName('View all agents')
+        fireEvent.click(rows.at(-1)!)
+        expect(openAgents).toHaveBeenCalledWith(org.id)
+        cleanup()
+        render(<SidebarProvider><ServerSpaceNavigation org={many as unknown as OrgWithSpaces} spaceId="bot0" onOpenSpace={vi.fn()} onOpenAgents={openAgents} showDiscussions={false} /></SidebarProvider>)
+        expect(names('Agents')).toContain('Bot 0')
     })
 
     it.each(['deactivated', 'removed'])('keeps a %s agent missing from contacts under Agents', (status) => {
@@ -110,18 +131,91 @@ describe('the chat list', () => {
         expect(names('People')).not.toContain(gone.name)
     })
 
-    it('leads with New space, then Activity, Threads and the Agents section, and pins your link to the foot', () => {
+    it('leads with Activity and Threads, then the Agents section, and pins your link to the foot (2026-12-07: no New space button)', () => {
         const openActivity = vi.fn()
         const openAgents = vi.fn()
         nav({ onOpenActivity: openActivity, onOpenAgents: openAgents, onOpenThreads: vi.fn() })
-        const order = [/^New space$/, 'Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
+        const order = ['Activity', 'Threads', 'View all agents', 'Invite people'].map((name) => screen.getAllByRole('button', { name })[0])
         for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        fireEvent.click(order[1])
+        // New space and New message are their sections' last rows, once each; the button above and its "…" went.
+        expect(screen.getAllByRole('button', { name: /New space/ })).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Spaces options' })).toBeNull()
+        expect(screen.getByRole('region', { name: 'Spaces' })).toContainElement(screen.getByRole('button', { name: /New space/ }))
+        fireEvent.click(order[0])
         expect(openActivity).toHaveBeenCalledWith(org.id)
-        fireEvent.click(order[3])
+        fireEvent.click(order[2])
         expect(openAgents).toHaveBeenCalledWith(org.id)
         fireEvent.click(screen.getByRole('button', { name: 'Add an agent' }))
         expect(openAgents).toHaveBeenCalledTimes(2)
+    })
+
+    it('puts Browse on the Spaces heading, always shown (2026-12-07)', () => {
+        const openBrowse = vi.fn()
+        nav({ onOpenBrowse: openBrowse })
+        const browse = within(screen.getByRole('region', { name: 'Spaces' })).getByRole('button', { name: 'Browse spaces' })
+        expect(browse).toHaveAttribute('data-always')
+        fireEvent.click(browse)
+        expect(openBrowse).toHaveBeenCalledWith(org.id)
+    })
+
+    it('lists the open space\'s five most active threads under it, and its Threads page (2026-12-07)', () => {
+        stream.messages = [
+            { id: 'hot', body: 'Hot plain thread\nmore', replyCount: 2, lastReplyAt: '2026-09-09T00:00:00.000Z', postedAt: '2026-09-08T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+            { id: 'lonely', body: 'No replies', replyCount: 0, postedAt: '2026-09-09T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } },
+        ]
+        // A renamed session shows its title, not its first line (2026-12-08).
+        stream.threadRoots = new Map([['sess', { id: 'sess', body: 'Session: the long original ask', session: { title: 'sessions vs threads' }, replyCount: 1, lastReplyAt: '2026-09-10T00:00:00.000Z', postedAt: '2026-09-01T00:00:00.000Z', author: { memberId: 'p0', actingMode: 'direct' } }]])
+        const openThread = vi.fn()
+        const openAll = vi.fn()
+        try {
+            nav({ onOpenThread: openThread, onOpenSpaceThreads: openAll })
+            const tree = () => [...document.querySelectorAll('.spaces-thread-tree button')].map((b) => b.textContent)
+            // A plain root counts once it has replies; the archived discussion and a root without replies don't.
+            expect(tree()).toEqual(['sessions vs threads', 'Hot plain thread', 'Discussion 3', 'Discussion 2', 'Discussion 1', 'All threads'])
+            // Only the open space has a tree.
+            expect(document.querySelectorAll('.spaces-thread-tree')).toHaveLength(1)
+            fireEvent.click(screen.getByRole('button', { name: 'Discussion 2' }))
+            expect(openThread).toHaveBeenCalledWith('main', 'root2')
+            fireEvent.click(screen.getByRole('button', { name: 'All threads' }))
+            expect(openAll).toHaveBeenCalledWith('main')
+            cleanup()
+            // The thread in the main pane is the lit row, and its space steps back.
+            nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
+            expect(screen.getByRole('button', { name: 'Discussion 1' })).toHaveAttribute('aria-current', 'page')
+            expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
+        } finally {
+            stream.messages = []
+            stream.threadRoots = new Map()
+        }
+    })
+
+    it('has no My tasks or Org chart rows (2026-12-07): those views open from their cards', () => {
+        nav({ onOpenActivity: vi.fn(), onOpenThreads: vi.fn() })
+        expect(screen.queryByRole('button', { name: /My tasks/ })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    })
+
+    it('makes a space regular or autonomous, and an autonomous one is not made without its DRI (2026-12-02)', () => {
+        nav()
+        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
+        const dialog = screen.getByRole('dialog', { name: 'Create a space' })
+        expect(within(dialog).getByRole('radio', { name: /^Regular/ })).toBeChecked()
+        fireEvent.change(within(dialog).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^Autonomous/ }))
+        expect(within(dialog).getByRole('button', { name: 'DRI' })).toBeInTheDocument()
+        expect(within(dialog).getByLabelText('Charter')).toBeInTheDocument()
+        // An admin's default DRI is the space's own agent, turned on with the space (2026-12-02).
+        expect(within(dialog).getByRole('button', { name: 'DRI' })).toHaveTextContent('This space’s own agent')
+        expect(within(dialog).getByRole('button', { name: 'Create autonomous space' })).toBeEnabled()
+        cleanup()
+        // Anyone else picks a team agent: nothing is picked for them.
+        permissions.role = 'member'
+        nav()
+        fireEvent.click(screen.getAllByRole('button', { name: /^New space$/ })[0])
+        const theirs = screen.getByRole('dialog', { name: 'Create a space' })
+        fireEvent.change(within(theirs).getByPlaceholderText('Space name'), { target: { value: 'growth' } })
+        fireEvent.click(within(theirs).getByRole('radio', { name: /^Autonomous/ }))
+        expect(within(theirs).getByRole('button', { name: 'Create autonomous space' })).toBeDisabled()
     })
 
     it('opens the new-chat sheet on the screen the click meant: New space on the space form, New message on the picker', () => {

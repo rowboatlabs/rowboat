@@ -1280,7 +1280,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
       return await processRowboatInstruction(args.instruction, args.noteContent, args.notePath);
     },
     'voice:synthesizeStreamStart': async (args) => {
-      const { requestId, text } = args;
+      const { requestId, text, live } = args;
       const controller = new AbortController();
       activeTtsStreams.set(requestId, controller);
       void voice
@@ -1288,6 +1288,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
           text,
           (chunk: Buffer) => publishTtsChunk({ requestId, chunkBase64: chunk.toString('base64'), done: false }),
           controller.signal,
+          { live },
         )
         .then(() => publishTtsChunk({ requestId, done: true }))
         .catch((err: unknown) => {

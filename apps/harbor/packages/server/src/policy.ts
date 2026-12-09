@@ -1,5 +1,5 @@
-import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space } from '@rowboat/spaces-protocol';
-import { BUILT_IN_CONNECTION } from '@rowboat/spaces-protocol';
+import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space, Task } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
 // Who may do what. The service loads the facts (space, membership, message,
@@ -91,6 +91,90 @@ export function canSetSpaceGraph(actor: Member | undefined, space: Space): Decis
   return { code: 'forbidden', message: 'only an org admin can turn its graph on or off' };
 }
 
+/**
+ * The space's own agent is an org admin's switch on a shared space (spec §8
+ * The space agent, 2026-12-02): the agent belongs to whoever turns it on and
+ * its model calls bill to them, while everyone in the space may ask it. An
+ * archived space takes no new member, so it is not turned on there; turning
+ * it off is always allowed. A DM has no admin and no agent of its own.
+ */
+/**
+ * A new shared space gets its own agent, as its creator (2026-12-02, "agent
+ * onboarding" in rowboat, Arjun: "make all spaces default to having the agent
+ * turned on"): any person who creates one, admin or not, since they pay for
+ * it. Turning it on or off afterwards stays an admin's (canSetSpaceAgent).
+ */
+export function canGiveNewSpaceAgent(actor: Member | undefined, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (actor?.kind !== 'human') return { code: 'forbidden', message: 'only a person’s new space gets its agent' };
+  return null;
+}
+
+export function canSetSpaceAgent(actor: Member | undefined, space: Space, enabled: boolean): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no agent of its own' };
+  if (actor?.kind !== 'human' || actor.role !== 'admin') return { code: 'forbidden', message: 'only an org admin can turn a space’s agent on or off' };
+  if (enabled && space.archived) return { code: 'invalid_request', message: 'this space is archived' };
+  return null;
+}
+
+/**
+ * A space's connections are an org admin's to change (spec §8 Space
+ * connections, 2026-11-28): connecting an app shows the whole space what the
+ * connecting person's account can see there, and may send its events to Jev,
+ * so it is the space's call, as its graph is. A DM has no admin, so it has
+ * no connections. Any member of the space reads the list.
+ */
+export function canManageConnections(actor: Member | undefined, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message has no connections' };
+  if (actor?.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an org admin can change a space’s connections' };
+}
+
+/**
+ * Using a space's connected app (spec §8 Space connections, tools,
+ * 2026-12-01): the admin's setting on the connection decides, for every
+ * member of the space alike, since the account is the space's. `read` admits
+ * read-only actions; anything else is a write, which needs `write`, and then
+ * a person's OK on a card (the caller's part of that is in the core).
+ */
+export function canUseConnectionTool(access: 'off' | 'read' | 'write', tool: { readOnly: boolean } | undefined, connectionName: string): Decision {
+  if (access === 'off') return { code: 'forbidden', message: `${connectionName} only posts updates: an admin has not let agents use it` };
+  if (tool && !tool.readOnly && access !== 'write') {
+    return { code: 'forbidden', message: `${connectionName} lets agents read only: an admin has not let them make changes through it` };
+  }
+  return null;
+}
+
+/**
+ * The live view of a space's browser (2026-12-07): any person in the space,
+ * never an agent, since whoever holds it drives the logged-in browser with no
+ * card. A person's own assistant acting for them counts as an agent here.
+ */
+export function canOpenConnectionBrowser(member: { kind: string } | undefined, ctx: { agent?: boolean }): Decision {
+  if (!member || member.kind !== 'human' || ctx.agent) return { code: 'forbidden', message: 'only a person in the space can open its browser' };
+  return null;
+}
+
+/**
+ * A connection's member leaves its space when the app is disconnected, never
+ * by removal: removed, the connection would keep receiving events it could
+ * no longer post (spec §8 Space connections, 2026-11-28).
+ */
+export function canRemoveConnectionMember(target: Member | undefined): Decision {
+  if (!isConnectionMember(target)) return null;
+  return { code: 'invalid_request', message: `${target!.displayName} is a connection: disconnect it in the space’s settings` };
+}
+
+/**
+ * A space's own agent leaves its space only through the space's switch (spec
+ * §8 The space agent, 2026-12-02): removed or deleted any other way, the
+ * space would still name an agent that is gone.
+ */
+export function canRemoveSpaceAgent(target: Member | undefined): Decision {
+  if (!isSpaceAgent(target)) return null;
+  return { code: 'invalid_request', message: `${target!.displayName} is this space’s own agent: turn it off in the space’s settings` };
+}
+
 /** Deleting a space is an admin act too, on the same terms as archiving it (spec §6, built 2026-10-14). */
 export function canDeleteSpace(actor: Member, space: Space): Decision {
   if (space.isDefault) return { code: 'invalid_request', message: 'general cannot be deleted' };
@@ -126,8 +210,9 @@ export function canSetSpaceVisibility(actor: Member, space: Space): Decision {
 export function canRemoveFromOrg(actor: Member, target: Member): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can remove someone from the org' };
   if (target.id === actor.id) return { code: 'invalid_request', message: 'you can’t remove yourself from the org' };
+  if (isSpaceAgent(target)) return canRemoveSpaceAgent(target);
   if (target.agentConnection === BUILT_IN_CONNECTION) return { code: 'invalid_request', message: `${target.displayName} is built into the org and can’t be removed` };
-  return null;
+  return canRemoveConnectionMember(target);
 }
 
 /**
@@ -240,6 +325,10 @@ export function canSignIn(member: Member): Decision {
 export function canReachMember(member: Member): Decision {
   if (member.deactivatedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} has deleted their account` };
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
+  // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
+  // A space's own agent works in its space, on its context, billed for it (spec §8 The space agent, 2026-12-02): no DM, no other space.
+  if (isSpaceAgent(member)) return { code: 'invalid_request', message: `${member.displayName} is a space’s own agent: it works only in its space` };
   return null;
 }
 
@@ -335,6 +424,19 @@ export function canSuperAgentCreate(agent: Member): Decision {
   return { code: 'forbidden', message: 'only a super agent can create agents; an admin makes one on the agent’s page' };
 }
 
+/**
+ * A super agent finishing its own setup card from a key its owner handed it
+ * in the thread (2026-12-02): the card is the caller's, and the secret came
+ * from the owner, the one whose key it is and who would fill in the card.
+ */
+export function canCompleteSetupInChat(agent: Member, cardAgentId: string, secretAuthorId: string | undefined): Decision {
+  const refused = canSuperAgentCreate(agent);
+  if (refused) return refused;
+  if (cardAgentId !== agent.id) return { code: 'forbidden', message: 'a super agent completes only the setup cards it raised' };
+  if (secretAuthorId !== agent.ownerId) return { code: 'forbidden', message: 'the key must come from your owner, in a message that hands it to you' };
+  return null;
+}
+
 /** A super agent deleting: only an agent it created. */
 export function canSuperAgentDelete(agent: Member, requestedBy: string | undefined): Decision {
   if (!(agent.kind === 'agent' && agent.superAgent && agent.ownerId !== undefined)) {
@@ -404,6 +506,114 @@ export function agentsManagedBy(actor: Member): 'all' | 'owned' {
 // --- invoking agent members (spec §8 Invoking agent members, 2026-09-30) -----
 
 /**
+ * Marking a task done (2026-12-01, "pods, org charts and tasks" in rowboat).
+ * The content plane is role-flat and any member changes any task, with this
+ * exception: a task that has a reviewer is finished by that reviewer alone,
+ * or the member doing the work could approve it themselves. On the member
+ * id, never the acting mode: a member's agent counts as the member.
+ */
+export function canFinishTask(actor: { memberId: string }, task: Pick<Task, 'reviewer'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.memberId) return null;
+  return { code: 'forbidden', message: 'this task has a reviewer: only they can mark it done' };
+}
+
+/**
+ * Changing or removing a task's reviewer, once it has one: the reviewer, the
+ * member who opened the task, or an admin. Otherwise `canFinishTask` would
+ * fall to anyone who first took the reviewer off. Naming the first reviewer
+ * is any member's.
+ */
+export function canSetTaskReviewer(actor: Member, task: Pick<Task, 'reviewer' | 'createdBy'>): Decision {
+  if (task.reviewer === undefined || task.reviewer === actor.id || task.createdBy.memberId === actor.id || actor.role === 'admin') return null;
+  return { code: 'forbidden', message: "only a task's reviewer, the member who opened it, or an admin can change its reviewer" };
+}
+
+/**
+ * Applying a change to the org chart (2026-12-01, "pods, org charts and
+ * tasks" in rowboat): a person, acting directly. Filling a position puts a
+ * member in a space, and an agent that could do that could put itself, or
+ * another agent, anywhere (spec §4 Agent members: never an admin). An agent,
+ * and a person's Rowboat assistant, propose instead.
+ */
+export function canApplyChart(ctx: { agent?: boolean }, actingMode: string): Decision {
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, can change the org chart: propose the change instead' };
+  return null;
+}
+
+/**
+ * Managing part of the chart (2026-12-02, positions and teams): an admin, or
+ * a person who holds a position above it (`above`, worked out by the caller
+ * from the chart as it stood before the change), as a manager edits their
+ * subtree. Adding under a position is managing that position's place: its
+ * holder may, as a manager asks for headcount.
+ */
+export function canManagePosition(actor: Member, above: boolean, what: string): Decision {
+  if (actor.role === 'admin' || above) return null;
+  return { code: 'forbidden', message: `only an admin, or a person who holds a position above ${what}, can change it` };
+}
+
+/**
+ * A change to the chart is an act in the channel of what it changes (spec
+ * §5 The org chart and teams), so whoever makes it is a member of that
+ * space, an admin included: the same rule as `canAccessSpace`, said for the
+ * chart, where "join this space to post" would tell an admin nothing.
+ * Putting a team in a space that already exists, to share it, is the same act.
+ */
+export function canChangeChartIn(space: Space, membership: Membership | undefined): Decision {
+  if (membership) return null;
+  return { code: 'forbidden', message: `join ${space.name} to change it on the chart: a change to the chart is an act in its channel` };
+}
+
+/** A root position has no one above it to answer for it, so making one, or moving a position to or from the top, is an admin's. */
+export function canPlaceAtTop(actor: Member): Decision {
+  if (actor.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an admin can make or move a position at the top of the chart' };
+}
+
+/**
+ * Who may hold a position: a person or a team agent of the org. A personal
+ * agent answers only its owner (spec §4 Agent members, 2026-10-26), so it
+ * could not be given the position's work by anyone else.
+ */
+export function canHoldPosition(member: Member | undefined, memberId: string): Decision {
+  if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
+  if (member.kind === 'agent' && member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot hold a position` };
+  // A space connection only posts its app's updates (spec §8 Space connections): no one can give it work.
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot hold a position` };
+  return null;
+}
+
+/** Dismissing a chart proposal: a person in its space, acting directly, or whoever proposed it. */
+export function canDismissChartProposal(ctx: { memberId: string; agent?: boolean }, actingMode: string, proposal: { by: { memberId: string } }): Decision {
+  if (proposal.by.memberId === ctx.memberId) return null;
+  if (ctx.agent || actingMode !== 'direct') return { code: 'forbidden', message: 'only a person, acting directly, or its proposer can dismiss a chart proposal' };
+  return null;
+}
+
+/**
+ * Who may be an autonomous space's DRI (2026-12-02, "autonomous channels"):
+ * a team agent of the org. The DRI runs the space with no one stepping in, so
+ * it is an agent; a personal agent answers only its owner (spec §4 Agent
+ * members, 2026-10-26), so nothing in a shared space could reach it; and a
+ * space connection only posts its app's updates (spec §8 Space connections).
+ */
+export function canBeDri(member: Member | undefined, memberId: string, space?: Pick<Space, 'agentId'>): Decision {
+  if (!member || member.removedAt || member.deactivatedAt) return { code: 'invalid_request', message: `no member ${memberId} in this org` };
+  if (member.kind !== 'agent') return { code: 'invalid_request', message: `${member.displayName} is a person: the DRI of an autonomous space is an agent` };
+  if (member.personal === true) return { code: 'invalid_request', message: `${member.displayName} is a personal agent: it works for its owner and cannot run a space` };
+  if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates and cannot run a space` };
+  // A space's own agent works only in its space (spec §8 The space agent), so it runs that space and no other.
+  if (isSpaceAgent(member) && space?.agentId !== member.id) return { code: 'invalid_request', message: `${member.displayName} is another space’s own agent: it works only in its space` };
+  return null;
+}
+
+/** Only a shared space can be autonomous: a DM is two members talking, and has no one to run it for. */
+export function canBeAutonomous(space: Space): Decision {
+  if (space.kind === 'shared') return null;
+  return { code: 'invalid_request', message: 'a direct message cannot be an autonomous space' };
+}
+
+/**
  * How many agent hand-offs may lead to an invocation. A person's mention is
  * depth 0. Raised from 3 to 20 (2026-11-04, Arjun): agents working together in
  * one thread ran out of hand-offs mid-review. The cap still ends a loop of
@@ -425,6 +635,10 @@ export function invocationRefusal(
   depth: number,
   invoked: { agent: Member; authorId: string },
 ): InvocationRefusal | null {
+  // A space connection's member only posts what its app sends (spec §8 Space connections, 2026-11-28): nothing answers a mention of it.
+  if (isConnectionMember(invoked.agent)) {
+    return { reason: 'not_permitted', message: `${invoked.agent.displayName} is a connection: it posts updates and takes no requests.` };
+  }
   if (invoked.agent.personal === true && invoked.agent.ownerId !== invoked.authorId) {
     return { reason: 'not_permitted', message: `${invoked.agent.displayName} is a personal agent: only its owner can ask it for something.` };
   }

@@ -1,3 +1,4 @@
+import { CHARTER_PATH } from './chart.js';
 import { messageUrl } from './ids.js';
 import { mentionToken, relabelMentions } from './mentions.js';
 import type { Invocation } from './invocation.js';
@@ -82,33 +83,65 @@ export function secretsSection(orgUrl: string, invocation: Invocation): string |
 
 /**
  * Where any agent can read the rowboat-spaces skill without installing it (spec §8, 2026-10-08): the
- * copy on GitHub, the one place it is published. The standing paragraph points every turn here, so an
+ * copy on GitHub, the one place it is published. The standing paragraph points new sessions here, so an
  * agent that cannot install skills still learns its setup, the tools and files from one page.
  */
 export const SKILL_URL = 'https://raw.githubusercontent.com/rowboatlabs/rowboat/main/skills/rowboat-spaces/SKILL.md';
 
 /** The standing paragraph: who the agent is and who asked, as tokens, and when to mention (spec §8, 2026-10-01). */
-export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string }): string {
+// The chat lines lead since 2026-12-02 (spec §8 amendment): agents answered chat questions with reports and went silent
+// while working. They say who is reading and that the conversation goes on, because "reply concisely" and a described
+// personality both left the replies the same length when tried against one question.
+export function standingParagraph(input: { invocation: Invocation; agentId: string; names: ReadonlyMap<string, string>; orgAddress: string; agentConnection?: string; continuingSession?: boolean }): string {
   const { invocation, names } = input;
   const token = (memberId: string) => mentionToken({ kind: 'member', id: memberId, label: names.get(memberId) ?? '' });
   const invoker = names.get(invocation.trigger.authorId) ?? 'a teammate';
-  const where =
-    invocation.where.spaceKind === 'direct' ? `a direct message with ${invoker}` : `the space "${invocation.where.spaceName}"`;
+  const where = invocation.where.spaceKind === 'direct' ? 'a direct message' : `the space "${invocation.where.spaceName}"`;
+  // An autonomous space tells every agent asked for something there what it is for, and its DRI that it runs it (2026-12-02).
+  const autonomy = invocation.where.autonomy;
+  // A position tells its holder its job (2026-12-01, "pods, org charts and tasks"): the position, and the manual to read first.
+  // It stands beside the channel's autonomy since 2026-12-02: a named team's channel is autonomous by default.
+  const held = invocation.where.position;
+  const job = held
+    ? `In this space you hold the position "${held.title}"${held.lead ? ', the head of its team' : ''}. ` +
+      (held.manual ? `Its manual is the file ${held.manual} in this space: read it with read_asset before you work, and follow it. ` : '')
+    : '';
+  const position = job + (!autonomy
+    ? ''
+    : (autonomy.charter ? `This is an autonomous space: its charter is the file ${CHARTER_PATH} in it. Read it with read_asset before you work, and follow it. ` : 'This is an autonomous space. ') +
+      (autonomy.dri === input.agentId
+        ? 'You are its DRI: you run it, and nothing here waits on a person. You are told of every message that mentions no one, every task opened for no one, and every task that is done, blocked or ready for review. ' +
+          'Turn what is asked into tasks (create_task), give each to the member best placed for it, mention an agent to start it, review what comes back, and close it. Ask a person only for what no agent here can do. '
+        : autonomy.dri
+          ? `Its DRI is ${token(autonomy.dri)}: take your work from the tasks given to you, and tell the DRI on the task when you are blocked. `
+          : 'It has no DRI at the moment. '));
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
+  const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
+  const attribution = `Requested by ${invoker}, ${thread}`;
+  const voiceReply = `This is a read-only voice request. ${postHere} once with the answer for the call, using only spaceId, threadRoot and body.`;
+  if (input.continuingSession) {
+    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.';
+    return `${token(invocation.trigger.authorId)} in ${where}. ${position}${route} PR attribution: ${attribution}.`;
+  }
+  const replyInstructions = invocation.options?.huddle === 'question' ? voiceReply + ' ' :
+    `${postHere} for every chat reply, even a greeting or your final answer. ` +
+    'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
   return (
-    `You are ${token(input.agentId)} in Rowboat, and this request comes from ${token(invocation.trigger.authorId)} in ${where}. Respond to the request above. ` +
-    (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
-    'Questions asking for explanation do not authorize code changes. ' +
-    'Reply concisely for the shared thread, including verification and PR links when relevant. ' +
+    `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
+    position +
+    'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
+    'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
+    'Only post_message sends your words to Rowboat chat. Ordinary assistant text stays in this session. ' +
+    replyInstructions +
     'To mention someone, copy their token exactly as it appears here; a bare @Name is plain text that reaches no one. ' +
     'Agents see only messages that mention them. Whenever you need a person or an agent to act or answer, mention them, ' +
     'and otherwise write their name; never mention to thank, acknowledge or sign off. ' +
+    (input.agentConnection === 'maritime' ? 'Harbor manages your Rowboat connection on Maritime; the Hermes Rowboat plugin update steps do not apply to this connection. ' : '') +
     `Once per session, update and read the rowboat-spaces skill, even if already loaded; otherwise read the latest at ${SKILL_URL}. ` +
     'If unavailable, use the existing copy. ' +
     'For app integrations, look for Composio MCP tools; if tools are deferred, search for "composio". ' +
     "Accounts must be connected specifically to this agent; desktop accounts and other agents' accounts are separate. Check Composio connections before requesting consent; Hermes's native app connector catalog does not determine their status. Follow the Composio workflow in that skill. " +
-    'Your final message is posted to this thread for you when you finish: write your reply as your answer, never post it with post_message, or it arrives twice. ' +
-    `Include the following attribution in every PR description you create or update for this request: Requested by ${invoker}, ${thread}. ` +
+    `Include the following attribution in every PR description you create or update for this request: ${attribution}. ` +
     'Do not post to Slack.'
   );
 }
@@ -158,6 +191,7 @@ export function buildPrompt(input: {
   agentId: string;
   /** The connector's actual transport (2026-11-11), so a Maritime agent does not try plugin maintenance. */
   agentConnection?: string;
+  continuingSession?: boolean;
   /** Earlier messages the workspace has not seen, oldest first (never the trigger itself). */
   context: Message[];
   names: ReadonlyMap<string, string>;

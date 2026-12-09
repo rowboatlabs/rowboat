@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
-import { Copy, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { toast } from "sonner"
+import { Copy } from "lucide-react"
+import { Button, IconButton } from "@/components/kit/button"
+import { Card } from "@/components/kit/card"
+import { Switch } from "@/components/kit/switch"
+import { toast } from "@/components/kit/toast"
+import { Spinner } from '@/components/kit/page'
 
 type PairingInfo = {
   running: boolean
@@ -60,8 +62,8 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
+      <div className="flex items-center gap-2 text-base text-muted-foreground">
+        <Spinner size="md" />
         Loading...
       </div>
     )
@@ -69,7 +71,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info.running || !info.token) {
     return (
-      <div className="text-sm text-muted-foreground">
+      <div className="text-base text-muted-foreground">
         The connection server isn&apos;t running. Restart Rowboat and try again.
       </div>
     )
@@ -87,66 +89,67 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+      <Card size="sm" className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-sm font-medium">Allow connections from your network</div>
-          <div className="text-xs text-muted-foreground mt-0.5">
+          <div className="text-base font-medium">Allow connections from your network</div>
+          <div className="text-sm text-muted-foreground mt-0.5">
             Lets your phone reach this Mac over Wi-Fi or Tailscale. Anyone with the
             pairing code below can read your notes and chat as you — only turn this
             on for networks you trust.
           </div>
         </div>
         <Switch checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />
-      </div>
+      </Card>
 
       {info.lanEnabled ? (
         <div className="space-y-3">
           <div>
-            <h4 className="text-sm font-medium">Pair your phone</h4>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <h4 className="text-base font-medium">Pair your phone</h4>
+            <p className="text-sm text-muted-foreground mt-0.5">
               Open the Rowboat app on your phone and scan this code. Both devices need
               to be on the same network.
             </p>
           </div>
-          <div className="inline-block rounded-lg border bg-white p-3">
+          {/* The quiet zone stays light in either appearance so a phone can read the code (2026-12-07, consistent-ui theme). */}
+          {/* Exception (kit/card): the QR code's frame, an image frame that must stay light. */}
+          <div className="inline-block rounded-lg border bg-content-paper p-3">
             <QRCodeSVG value={qrPayload} size={192} />
           </div>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Turn on network access to show the pairing code.
         </p>
       )}
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium">Manual pairing</h4>
-        <p className="text-xs text-muted-foreground">
+        <h4 className="text-base font-medium">Manual pairing</h4>
+        <p className="text-sm text-muted-foreground">
           For the iOS simulator or if scanning fails, enter these in the phone app.
         </p>
-        <div className="flex items-center gap-2 text-xs">
-          <code className="rounded bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Server address", primaryUrl)}>
+        <div className="flex items-center gap-2 text-sm">
+          <code className="rounded-xs bg-muted px-2 py-1 font-mono">{primaryUrl}</code>
+          <IconButton label="Copy server address" onClick={() => copy("Server address", primaryUrl)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <code className="rounded bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => copy("Pairing token", token)}>
+        <div className="flex items-center gap-2 text-sm">
+          <code className="rounded-xs bg-muted px-2 py-1 font-mono truncate max-w-[280px]">{token}</code>
+          <IconButton label="Copy pairing token" onClick={() => copy("Pairing token", token)}>
             <Copy className="size-3.5" />
-          </Button>
+          </IconButton>
         </div>
       </div>
 
       <div className="space-y-2">
-        <h4 className="text-sm font-medium">Reset pairing</h4>
-        <p className="text-xs text-muted-foreground">
+        <h4 className="text-base font-medium">Reset pairing</h4>
+        <p className="text-sm text-muted-foreground">
           Creates a new pairing code. Every paired phone is disconnected and has to
           pair again — use this if the code may have leaked.
         </p>
         <Button
-          variant="outline"
+          variant="destructive-ghost"
           size="sm"
-          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
           disabled={rotating}
           onClick={handleRotate}
         >

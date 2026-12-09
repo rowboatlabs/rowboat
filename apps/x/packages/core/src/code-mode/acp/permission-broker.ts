@@ -49,7 +49,7 @@ function memoryKey(ask: PermissionAsk): string {
 export interface PermissionBrokerOptions {
     policy: ApprovalPolicy;
     // Called only when the policy can't decide on its own (the "ask" path).
-    ask: (ask: PermissionAsk) => Promise<PermissionDecision>;
+    ask: (ask: PermissionAsk, request?: RequestPermissionRequest) => Promise<PermissionDecision>;
     // Notified of every resolved request so the engine can emit a stream event.
     onResolved?: (ask: PermissionAsk, decision: PermissionDecision, auto: boolean) => void;
 }
@@ -72,9 +72,7 @@ export class PermissionBroker {
             if (decision === 'allow_always') this.alwaysAllow.add(key);
             this.opts.onResolved?.(ask, decision, auto);
             const opt = pickOption(request.options, decision);
-            // If the agent offered no matching option we fall back to its first one
-            // (don't deadlock the turn); decision precedence above keeps this rare.
-            return selected(opt?.optionId ?? request.options[0]?.optionId ?? '');
+            return opt ? selected(opt.optionId) : { outcome: { outcome: 'cancelled' } };
         };
 
         // 1. Sticky "always allow" from earlier this session.
@@ -85,7 +83,7 @@ export class PermissionBroker {
         if (this.opts.policy === 'auto-approve-reads' && ask.isRead) return finish('allow_once', true);
 
         // 3. Ask the user.
-        const decision = await this.opts.ask(ask);
+        const decision = await this.opts.ask(ask, request);
         return finish(decision, false);
     }
 }

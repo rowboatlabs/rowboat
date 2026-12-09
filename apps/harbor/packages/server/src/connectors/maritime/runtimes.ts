@@ -1,5 +1,5 @@
 import type { InvocationOption } from '@rowboat/spaces-protocol';
-import { activityOf, answerOf, failureOf, type AgentEvent } from '../common/agent-events.js';
+import { activityOf, failureOf, type AgentEvent } from '../common/agent-events.js';
 
 // The runtimes the Maritime connector drives (spec §8 Connectors, Maritime,
 // 2026-10-26): each turn is the runtime's own CLI, run once in the agent's VM
@@ -32,7 +32,7 @@ export interface TurnInput {
 
 /** What a finished turn's files say. */
 export interface TurnReading {
-  answer?: string;
+  completed?: boolean;
   failure?: string;
   /** The session the next turn in this thread resumes. */
   session?: string;
@@ -194,7 +194,7 @@ const GATEWAY_RETRIES = 24;
  * gateway up itself. Maritime's template is Hermes 0.14, too old for `hermes chat --format stream-json`.
  */
 export const HERMES_IMAGE_REPO = 'ghcr.io/rowboatlabs/hermes-maritime';
-export const HERMES_IMAGE = `${HERMES_IMAGE_REPO}:0.22.5-6`;
+export const HERMES_IMAGE = `${HERMES_IMAGE_REPO}:0.22.5-8`;
 /** The model Maritime's own Hermes template configures for its proxy: the trial's choice when nothing else named one. */
 const MARITIME_PROXY_MODEL = 'gpt-5.4';
 
@@ -256,14 +256,13 @@ const hermes: Runtime = {
   read(out, _last, err, exitCode) {
     const all = events(out);
     const result = [...all].reverse().find((e) => e.type === 'result');
-    const text = str(result?.text)?.trim();
     const failed = (typeof result?.exit_code === 'number' && result.exit_code !== 0) || (exitCode !== undefined && exitCode !== null && exitCode !== 0);
     if (failed) {
       const code = typeof result?.exit_code === 'number' ? result.exit_code : exitCode;
-      return { ...(text ? { answer: text } : {}), failure: str(result?.error) || stderrTail(err) || stoppedSilently('Hermes', code) };
+      return { failure: str(result?.error) || stderrTail(err) || stoppedSilently('Hermes', code) };
     }
-    if (!result) return { failure: stderrTail(err) || 'Hermes ended without a result' };
-    return text ? { answer: text } : {};
+    if (!result) return exitCode == null ? {} : { failure: stderrTail(err) || 'Hermes ended without a result' };
+    return { completed: true };
   },
   activity(out) {
     for (const e of events(out).reverse()) {
@@ -326,15 +325,13 @@ const codex: Runtime = {
     const started = all.find((e) => e.type === 'thread.started');
     const session = str(started?.thread_id);
     const failed = all.find((e) => e.type === 'turn.failed' || e.type === 'error');
-    const messages = all.filter((e) => e.type === 'item.completed' && obj(e.item)?.type === 'agent_message');
-    const answer = (last ?? str(obj(messages.at(-1)?.item)?.text) ?? '').trim();
     const signIn = signInOf(err);
     const seen = { ...(session ? { session } : {}), ...(signIn ? { signIn } : {}) };
     if (failed || (exitCode !== undefined && exitCode !== null && exitCode !== 0)) {
       const reason = str(obj(failed?.error)?.message) || str(failed?.message) || stderrTail(err) || stoppedSilently('Codex', exitCode);
-      return { ...(answer ? { answer } : {}), failure: reason, ...seen };
+      return { failure: reason, ...seen };
     }
-    return { ...(answer ? { answer } : {}), ...seen };
+    return { ...(all.some((e) => e.type === 'turn.completed') || last !== undefined ? { completed: true } : {}), ...seen };
   },
   activity(out) {
     for (const e of events(out).reverse()) {
@@ -417,11 +414,7 @@ const claudeCode: Runtime = {
     const result = [...all].reverse().find((e) => e.type === 'result');
     const session = str(result?.session_id) ?? str(all.find((e) => str(e.session_id))?.session_id);
     const failure = failureOf('claude-code', asEvents) ?? (exitCode !== undefined && exitCode !== null && exitCode !== 0 ? stderrTail(err) || stoppedSilently('Claude Code', exitCode) : undefined);
-    // A failed result's `result` is the error, now the failure's reason (2026-11-13): not an answer to post.
-    const said = ((failure ? undefined : str(result?.result)) ?? answerOf('claude-code', asEvents) ?? '').trim();
-    // Claude writes a failed call's error as its last message too: posting it would say the failure twice (2026-11-13).
-    const answer = failure && said === failure.trim() ? '' : said;
-    return { ...(answer ? { answer } : {}), ...(failure ? { failure } : {}), ...(session ? { session } : {}) };
+    return { ...(result ? { completed: true } : {}), ...(failure ? { failure } : {}), ...(session ? { session } : {}) };
   },
   activity(out) {
     for (const e of events(out).reverse()) {

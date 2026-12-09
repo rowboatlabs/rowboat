@@ -3,7 +3,7 @@ import { Calendar, Copy, FileText, Mic, Video } from 'lucide-react'
 import { toast } from '@/lib/toast'
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
-} from '@/components/ui/context-menu'
+} from '@/components/kit/context-menu'
 
 async function copy(value: string) {
   try {

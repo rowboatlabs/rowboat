@@ -1,6 +1,6 @@
 import { FolderOpen, Info, Pause, Play, Trash2 } from 'lucide-react'
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { ContextMenuItem, ContextMenuSeparator } from '@/components/kit/context-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/kit/dropdown-menu'
 
 export function BgTaskMenuItems({ context = false, active, busy, updating, onOpen, onDetails, onToggleActive, onRun, onDelete }: {
     context?: boolean

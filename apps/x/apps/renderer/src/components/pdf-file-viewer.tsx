@@ -1,6 +1,8 @@
 import { useFileViewerSource } from './file-viewer-source'
 import { useState } from 'react'
-import { ExternalLinkIcon, FileTextIcon, Loader2Icon } from 'lucide-react'
+import { ExternalLinkIcon, FileTextIcon } from 'lucide-react'
+import { Button } from '@/components/kit/button'
+import { Spinner } from '@/components/kit/page'
 
 interface PdfFileViewerProps {
   path: string
@@ -23,17 +25,18 @@ function PdfPreview({ path }: PdfFileViewerProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
         <FileTextIcon className="size-6" />
-        <p className="text-sm font-medium text-foreground">Cannot preview this PDF</p>
-        <button
+        <p className="text-base font-medium text-foreground">Cannot preview this PDF</p>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void source.open({ path })
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
         >
-          <ExternalLinkIcon className="size-3.5" />
+          <ExternalLinkIcon />
           Open in system
-        </button>
+        </Button>
       </div>
     )
   }
@@ -42,15 +45,15 @@ function PdfPreview({ path }: PdfFileViewerProps) {
     <div className="relative h-full w-full">
       <iframe
         src={src}
-        className="h-full w-full border-0 bg-white"
+        className="h-full w-full border-0 bg-background"
         title="PDF preview"
         onLoad={() => setState('ready')}
         onError={() => setState('error')}
       />
       {state === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
-          <Loader2Icon className="size-6 animate-spin" />
-          <p className="text-sm">Loading PDF…</p>
+          <Spinner size="xl" />
+          <p className="text-base">Loading PDF…</p>
         </div>
       )}
     </div>

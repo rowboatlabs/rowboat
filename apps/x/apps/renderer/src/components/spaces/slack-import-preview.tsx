@@ -1,12 +1,16 @@
-import { ArrowRight, Check, CircleCheck, FileArchive, Hash, Loader2, LockKeyhole, Search, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Check, CircleCheck, FileArchive, Hash, Loader2, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { SlackImportGuide } from './slack-import-guide'
 import { SlackIcon } from '@/components/onboarding/provider-icons'
 import { useEffect, useRef, useState } from 'react'
 import { spaces } from '@x/shared'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/kit/dialog'
+import { Badge } from '@/components/kit/badge'
+import { Button, TextButton } from '@/components/kit/button'
+import { Card } from '@/components/kit/card'
+import { Checkbox, Input, NativeSelect, Radio } from '@/components/kit/input'
+import { SectionTitle, Spinner } from '@/components/kit/page'
+import { Progress } from '@/components/kit/progress'
+import { SearchField } from '@/components/kit/search-field'
 import { refreshSpacesOrgs, useSpacesOrgs } from '@/hooks/use-spaces'
 
 function readBase64(file: File): Promise<string> {
@@ -39,10 +43,7 @@ function ChannelRow({ channel, selected, notice, onToggle }: {
     const dates = historyRange(channel.firstTimestamp, channel.lastTimestamp)
     return <label className={`${channelColumns} group relative cursor-pointer px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring sm:px-4 ${selected ? 'bg-[color-mix(in_srgb,var(--rowboat-link)_9%,transparent)]' : 'hover:bg-muted/40'}`}>
         <span className="flex min-w-0 items-center gap-2.5">
-            <input type="checkbox" className="peer sr-only" aria-label={`Select ${channel.name}`} checked={selected} onChange={() => onToggle(channel.id)} />
-            <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-[5px] border border-muted-foreground/60 bg-background text-white peer-checked:border-[var(--rowboat-link)] peer-checked:bg-[var(--rowboat-link)]">
-                {selected && <Check className="size-3" strokeWidth={3} />}
-            </span>
+            <Checkbox className="shrink-0" aria-label={`Select ${channel.name}`} checked={selected} onChange={() => onToggle(channel.id)} />
             <span aria-hidden className="hidden size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground sm:grid"><Icon className="size-4" /></span>
             <span className="min-w-0">
                 <span className="block text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{channel.name}</span>
@@ -83,11 +84,11 @@ function ImportJob({ job, retry, onOpenSpace }: {
     return <article className="min-w-0 overflow-hidden rounded-xl border border-border bg-background text-sm">
         <div className="space-y-3 p-4">
             <div className="flex items-start gap-3">
-                <span className={`grid size-9 shrink-0 place-items-center rounded-full ${job.status === 'failed' ? 'bg-destructive/10 text-destructive' : active ? 'bg-muted' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>
+                <span className={`grid size-9 shrink-0 place-items-center rounded-full ${job.status === 'failed' ? 'bg-destructive/10 text-destructive' : active ? 'bg-muted' : 'bg-success/10 text-success'}`}>
                     <Icon aria-hidden className={`size-4 ${active ? 'motion-safe:animate-spin' : ''}`} />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h3 className="font-medium">{status} <span className="font-normal text-muted-foreground">· {title.channels}</span></h3>
+                    <SectionTitle as="h3" size="sm">{status} <span className="font-normal text-muted-foreground">· {title.channels}</span></SectionTitle>
                     <p className="break-all text-xs text-muted-foreground">{[job.workspace, title.started, !active && imported > 0 ? `${imported.toLocaleString()} of ${countLabel(job.channels.length, 'channel')} imported` : ''].filter(Boolean).join(' · ')}</p>
                 </div>
                 {active && <span className="text-sm font-medium tabular-nums">{percent}%</span>}
@@ -104,10 +105,10 @@ function ImportJob({ job, retry, onOpenSpace }: {
                 return <li key={c.id} className="flex items-center gap-3 px-4 py-2">
                     <Hash aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${{ done: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', active: 'bg-muted text-foreground', error: 'bg-destructive/10 text-destructive', muted: 'text-muted-foreground' }[state.tone]}`}>
-                        {state.tone === 'active' && <Loader2 aria-hidden className="size-3 motion-safe:animate-spin" />}{state.tone === 'done' && <Check aria-hidden className="size-3" />}{state.label}
-                    </span>
-                    {c.status !== 'pending' && onOpenSpace && <Button variant="link" size="sm" className="h-auto px-0" aria-label={`Open space for #${c.name}`} onClick={() => onOpenSpace(c.spaceId)}>Open</Button>}
+                    <Badge pill size="md" variant={({ done: 'success', active: 'neutral', error: 'danger', muted: 'outline' } as const)[state.tone]} className="gap-1">
+                        {state.tone === 'active' && <Spinner size="xs" />}{state.tone === 'done' && <Check aria-hidden className="size-3" />}{state.label}
+                    </Badge>
+                    {c.status !== 'pending' && onOpenSpace && <TextButton variant="link" className="text-sm" aria-label={`Open space for #${c.name}`} onClick={() => onOpenSpace(c.spaceId)}>Open</TextButton>}
                 </li>
             })}</ul>
         </details>
@@ -128,7 +129,7 @@ export function SlackImportDialog({ orgId, open, onOpenChange, onOpenSpace, sele
 }) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden p-3 sm:max-w-4xl sm:p-5">
-            <DialogHeader><DialogTitle className="flex items-center gap-3"><span className="rounded-xl border border-border bg-background p-2 shadow-sm"><SlackIcon className="size-5" /></span>Import from Slack</DialogTitle><DialogDescription className="sr-only">Choose a Slack export and the channels to import.</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle className="flex items-center gap-3"><Card asChild size="none" className="p-2"><span><SlackIcon className="size-5" /></span></Card>Import from Slack</DialogTitle><DialogDescription className="sr-only">Choose a Slack export and the channels to import.</DialogDescription></DialogHeader>
             <SlackImportPreviewPanel orgId={orgId} selectAll={selectAll} onFinish={() => onOpenChange(false)} onOpenSpace={spaceId => { onOpenChange(false); onOpenSpace(orgId, spaceId) }} />
         </DialogContent>
     </Dialog>
@@ -257,15 +258,16 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
         <ol aria-label="Import steps" className="flex shrink-0 border-b border-border">
             {steps.map((title, index) => <li key={title} aria-current={step === index ? 'step' : undefined}
                 className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-1 py-2 text-xs font-medium sm:text-sm ${index === step ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`}>
-                <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] tabular-nums ${index === step ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
-                    {index < step ? <Check className="size-3" /> : index + 1}
-                </span>{title}
+                <Badge aria-hidden pill size="md" variant={index === step ? 'solid' : 'neutral'} className="shrink-0 tabular-nums">
+                    {index < step ? <Check /> : index + 1}
+                </Badge>{title}
             </li>)}
         </ol>
-        {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+        {error && <Card tone="danger" size="sm" role="alert" className="text-sm text-destructive">{error}</Card>}
         {step === 0 && <>
         <div className="min-h-0 space-y-3 overflow-y-auto p-0.5">
             <SlackImportGuide />
+            {/* Exception (kit/card): a drop zone, its dashed edge and its highlight while a file is over it are its states. */}
             <div role="group" aria-label="ZIP drop area"
                 className={`flex min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-center transition-colors ${dragging ? 'border-primary bg-accent' : 'border-border bg-muted/20'}`}
                 onDragOver={event => {
@@ -297,7 +299,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                         if (file) void upload(file)
                     }} />
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>{preview ? 'Replace ZIP' : 'Browse files'}</Button>
-                {busy && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" aria-hidden />Checking {filename}…</p>}
+                {busy && <p role="status" className="flex items-center gap-2 text-sm"><Spinner size="md" />Checking {filename}…</p>}
             </div>
             {preview && <ImportNotes warnings={preview.warnings} />}
         </div>
@@ -316,10 +318,8 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                 {preview.channels.length === 0 ? <p>No supported channels were found in this export.</p> : <>
                     <div className="flex min-h-36 flex-col overflow-hidden rounded-xl border border-border bg-background [&>*:not([data-channel-list])]:shrink-0">
                         <div className="flex items-center gap-1 border-b border-border px-2 py-2 sm:px-3">
-                            <label className="relative mr-auto min-w-0 flex-1">
-                                <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                                <Input aria-label="Search Slack channels" placeholder="Find channels…" className="bg-transparent pl-8" value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} />
-                            </label>
+                            <SearchField aria-label="Search Slack channels" placeholder="Find channels…" className="mr-auto flex-1" value={query}
+                                onChange={e => { setQuery(e.target.value); setPage(0) }} onClear={() => { setQuery(''); setPage(0) }} />
                             <Button variant="ghost" size="sm" disabled={!channels.length} onClick={toggleShown}>{allShown ? (query ? 'Deselect matches' : 'Deselect all') : (query ? 'Select matches' : 'Select all')}</Button>
                         </div>
                         <div data-channel-list className="min-h-0 max-h-80 overflow-y-auto overscroll-contain">
@@ -345,7 +345,7 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                     </div>
                 </>}
                 {chosen.length > 0 && <div className="shrink-0 space-y-1 text-muted-foreground">
-                    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={append} onChange={e => setAppend(e.target.checked)} />Append new messages to channels I previously imported</label>
+                    <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5 shrink-0" checked={append} onChange={e => setAppend(e.target.checked)} />Append new messages to channels I previously imported</label>
                     {chosen.length > 100 && <p role="alert" className="text-sm text-destructive">Select 100 channels or fewer to start this import.</p>}
                     {append && <p className="text-xs text-muted-foreground">An organization admin can append new messages to a space they previously imported.</p>}
                 </div>}
@@ -358,14 +358,14 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
         </fieldset>}
         {step === 2 && <>
             <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
-                <header className="shrink-0"><h3 className="text-xl font-semibold tracking-tight">People</h3>
+                <header className="shrink-0"><SectionTitle as="h3" size="md">People</SectionTitle>
                     <p className="mt-1 text-sm text-muted-foreground">Choose how the Slack authors in these channels appear in Rowboat.</p></header>
                 <fieldset className="shrink-0">
                     <legend className="mb-1 text-sm font-semibold">Profiles for this import</legend>
                     <div className="flex flex-wrap gap-x-5 gap-y-1">
                         {[{ title: 'Keep Slack profiles', link: false }, { title: 'Link Rowboat profiles', link: true }].map(({ title, link }) =>
                             <label key={title} className="flex cursor-pointer items-center gap-2 py-1 text-sm">
-                                <input type="radio" name="slack-profile-mode" checked={linkProfiles === link} onChange={() => setLinkProfiles(link)} />
+                                <Radio name="slack-profile-mode" checked={linkProfiles === link} onChange={() => setLinkProfiles(link)} />
                                 {title}
                             </label>)}
                     </div>
@@ -386,11 +386,11 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                                 {person.email && <span className="block break-all text-xs text-muted-foreground">{person.email}</span>}</div>
                             <div className="min-w-0 max-w-[48%] text-sm">
                                 {match && <p className="mb-1 break-words">Email match · {match.name}</p>}
-                                <select aria-label={`Rowboat profile for ${person.name}`} className="w-full rounded-md border bg-background p-2"
+                                <NativeSelect aria-label={`Rowboat profile for ${person.name}`} className="w-full"
                                     value={links[person.id] ?? ''} onChange={e => setLinks({ ...links, [person.id]: e.target.value })}>
                                     <option value="">Keep Slack profile</option>
                                     {roster.map(m => <option key={m.id} value={m.id}>{m.displayName} · {m.id}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                         </li>
                     })}
@@ -407,10 +407,10 @@ export function SlackImportPreviewPanel({ orgId, onOpenSpace, onFinish, selectAl
                 const earlier = jobs.filter(job => job.id !== current.id)
                 return <>
                     <ImportJob job={current} retry={retry} onOpenSpace={onOpenSpace} />
-                    {earlier.length > 0 && <details className="rounded-xl border border-border px-4 py-2.5 text-sm">
+                    {earlier.length > 0 && <Card asChild size="none" className="px-4 py-2.5 text-sm"><details>
                         <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Earlier imports ({earlier.length})</summary>
                         <div className="mt-2.5 space-y-2">{earlier.map(job => <ImportJob key={job.id} job={job} retry={retry} onOpenSpace={onOpenSpace} />)}</div>
-                    </details>}
+                    </details></Card>}
                 </>
             })()}</div>
             <div className="flex shrink-0 items-center justify-between border-t border-border pt-2">

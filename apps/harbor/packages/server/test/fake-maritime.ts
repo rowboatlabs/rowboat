@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { Invocation, ServerFrame } from '@rowboat/spaces-protocol';
+import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
 
 // A stand-in for Maritime's API, built from its OpenAPI and what was measured
@@ -61,6 +63,9 @@ export class FakeMaritime {
   readonly spend = new Map<string, { limit: number | null; spent: number; reached: boolean }>();
   /** Agents whose Codex holds a ChatGPT sign-in (2026-10-30): what `codex login status` answers; `codex logout` takes it away. */
   readonly signIns = new Set<string>();
+  /** Device logins started on a VM, and what Codex prints for one (2026-12-05). */
+  deviceLogins = 0;
+  deviceLoginOutput = '\x1b[1mWelcome to Codex\x1b[0m\n1. Open this link in your browser and sign in to your account\n   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n2. Enter this one-time code (expires in 15 minutes)\n   \x1b[94mABCD-12EFG\x1b[0m\n';
   /** End users by external id, with what was last put and whether a policy was set. */
   readonly endUsers = new Map<string, { body: Record<string, unknown>; policy?: Record<string, unknown>; agentId?: string }>();
   /** What each end user's agents cost (2026-11-04, `GET /api/v1/usage`), by external id; every read is kept. */
@@ -91,7 +96,49 @@ export class FakeMaritime {
     return this;
   }
 
+  readonly adapters = new Map<string, WebSocket>();
+  simulateAdapters = true;
+
+  private connectAdapter(vm: string): void {
+    const env = this.env.get(vm);
+    const url = env?.get('ROWBOAT_URL')?.value;
+    const key = env?.get('ROWBOAT_AGENT_KEY')?.value;
+    const previous = this.adapters.get(vm);
+    if (!this.simulateAdapters || !url || !key || !url.startsWith('http://localhost:')) return;
+    if (previous && (previous.readyState === WebSocket.OPEN || previous.readyState === WebSocket.CONNECTING)) return;
+    const post = (path: string, body: unknown) => fetch(url + path, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const ws = new WebSocket(url.replace('http:', 'ws:') + '/v1/live', { headers: { Authorization: 'Bearer ' + key } });
+    this.adapters.set(vm, ws);
+    const seen = new Set<string>();
+    const deliver = async (i: Invocation) => {
+      if (i.state !== 'pending' || seen.has(i.id)) return;
+      seen.add(i.id);
+      const base = '/v1/agent/invocations/' + i.id;
+      if (!(await post(base + '/ack', {})).ok) return;
+      const turn = this.nextTurn;
+      this.nextTurn = undefined;
+      if (turn?.exitCode) {
+        await post(base + '/update', { state: 'failed', error: turn.stderr });
+      } else {
+        await post(base + '/update', { state: 'done' });
+      }
+    };
+    ws.on('open', () => {
+      void (async () => {
+        await post('/v1/agent/capabilities', { stop: true, options: [] });
+        const response = await fetch(url + '/v1/agent/invocations', { headers: { Authorization: 'Bearer ' + key } });
+        if (response.ok) for (const i of (await response.json()).invocations) await deliver(i);
+      })().catch(() => {});
+    });
+    ws.on('message', raw => {
+      const frame: ServerFrame = JSON.parse(raw.toString());
+      if (frame.kind === 'invocation') void deliver(frame.invocation).catch(() => {});
+    });
+    ws.on('error', () => {});
+  }
+
   async close(): Promise<void> {
+    for (const ws of this.adapters.values()) ws.terminate();
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
   }
 
@@ -233,6 +280,8 @@ export class FakeMaritime {
     };
     if (req.method === 'POST' && (rest === 'restart' || rest === 'sleep' || rest === 'stop' || rest === 'reload-env')) {
       this.power.push({ agentId: agentId!, action: rest });
+      if (rest === 'reload-env') this.connectAdapter(agentId!);
+      if (rest === 'sleep') this.adapters.get(agentId!)?.close();
       if (rest === 'sleep') setStatus('sleeping');
       else if (rest === 'stop') setStatus('stopped');
       else setStatus('active');
@@ -398,6 +447,7 @@ export class FakeMaritime {
       // Maritime refuses to start an agent that is awake (seen live 2026-10-26).
       if (record.status === 'active') return send(409, { detail: `Agent ${record.id} is already running` });
       record.status = 'active';
+      this.connectAdapter(agentId!);
       return send(200, managed ? { ...managed, reads: undefined, endUser: undefined } : this.agent);
     }
     if (req.method === 'POST' && rest === 'exec') {
@@ -433,6 +483,11 @@ export class FakeMaritime {
           // Codex's own words on its sign-in (2026-10-30).
           const signedIn = this.signIns.has(agentId!);
           Object.assign(execution, { status: 'completed', exitCode: signedIn ? 0 : 1, stdout: signedIn ? 'Logged in using ChatGPT\n' : 'Not logged in\n', stderr: '' });
+        } else if (/codex login --device-auth/.test(script)) {
+          // Codex's device login (2026-12-05): its page and code in the log Harbor reads, then it waits for the owner.
+          this.deviceLogins++;
+          this.files.set('/data/rowboat/codex-login.log', this.deviceLoginOutput);
+          Object.assign(execution, { status: 'running', exitCode: null, stdout: '', stderr: '' });
         } else if (/codex logout/.test(script)) {
           this.signIns.delete(agentId!);
           Object.assign(execution, { status: 'completed', exitCode: 0, stdout: 'Successfully logged out\n', stderr: '' });

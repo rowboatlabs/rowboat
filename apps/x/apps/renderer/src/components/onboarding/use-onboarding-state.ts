@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react"
-import { toast } from "sonner"
+import { toast } from "@/components/kit/toast"
 
 export interface ProviderState {
   isConnected: boolean

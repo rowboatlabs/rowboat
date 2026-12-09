@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { ChevronDown, FileText } from 'lucide-react'
 import { blocks } from '@x/shared'
 import { useState, useMemo } from 'react'
+import { RowButton } from '@/components/kit/button'
 
 interface TranscriptEntry {
   speaker: string
@@ -27,22 +28,14 @@ function parseTranscript(raw: string): TranscriptEntry[] {
   return entries
 }
 
+// A speaker is a person: one of the theme's identity hues, by a hash of the
+// name so it holds across the transcript (2026-12-07, consistent-ui theme).
 function speakerColor(speaker: string): string {
-  // Simple hash to pick a consistent color per speaker
   let hash = 0
   for (let i = 0; i < speaker.length; i++) {
     hash = speaker.charCodeAt(i) + ((hash << 5) - hash)
   }
-  const colors = [
-    '#3b82f6',  // blue
-    '#06b6d4',  // cyan
-    '#6366f1',  // indigo
-    '#8b5cf6',  // purple
-    '#0ea5e9',  // sky
-    '#2563eb',  // blue darker
-    '#7c3aed',  // violet
-  ]
-  return colors[Math.abs(hash) % colors.length]
+  return `var(--identity-${(Math.abs(hash) % 8) + 1}-ink)`
 }
 
 function TranscriptBlockView({ node, getPos, editor }: {
@@ -96,15 +89,15 @@ function TranscriptBlockView({ node, getPos, editor }: {
   return (
     <NodeViewWrapper className="transcript-block-wrapper" data-type="transcript-block">
       <div className="transcript-block-card" onMouseDown={(e) => e.stopPropagation()}>
-        <button
-          className="transcript-block-toggle"
+        <RowButton
+          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
           onClick={(e) => { e.stopPropagation(); setExpanded(!expanded) }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <ChevronDown size={14} className={`transcript-block-chevron ${expanded ? 'transcript-block-chevron-open' : ''}`} />
           <FileText size={14} />
           <span>Raw transcript</span>
-        </button>
+        </RowButton>
         {expanded && (
           <div className="transcript-block-content">
             {entries.length > 0 ? (

@@ -2,6 +2,7 @@ import { mergeAttributes, Node } from '@tiptap/react'
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import { Globe, X } from 'lucide-react'
 import { blocks } from '@x/shared'
+import { IconButton } from '@/components/kit/button'
 import { useEffect, useRef, useState } from 'react'
 
 const IFRAME_HEIGHT_MESSAGE = 'rowboat:iframe-height'
@@ -158,13 +159,15 @@ function IframeBlockView({ node, deleteNode }: { node: { attrs: Record<string, u
   return (
     <NodeViewWrapper className="iframe-block-wrapper" data-type="iframe-block">
       <div className="iframe-block-card">
-        <button
+        <IconButton
+          label="Delete iframe block"
+          variant="destructive-ghost"
+          size="sm"
           className="iframe-block-delete"
           onClick={deleteNode}
-          aria-label="Delete iframe block"
         >
           <X size={14} />
-        </button>
+        </IconButton>
         {visibleTitle && <div className="iframe-block-title">{visibleTitle}</div>}
         <div
           className={`iframe-block-frame-shell${frameReady ? ' iframe-block-frame-shell-ready' : ' iframe-block-frame-shell-loading'}`}

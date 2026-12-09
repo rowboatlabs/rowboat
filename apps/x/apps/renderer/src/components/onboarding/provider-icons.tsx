@@ -148,3 +148,35 @@ export function GenericApiIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** Google Docs and Drive, as the files and pickers that open them show them. */
+export function GoogleDocsIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <path fill="#4285F4" d="M6 2h8l5 5v15H6V2Z" />
+      <path fill="#AECBFA" d="M14 2v5h5l-5-5Z" />
+      <path fill="#FFFFFF" d="M8.5 11h7v1.2h-7V11Zm0 2.6h7v1.2h-7v-1.2Zm0 2.6h5.2v1.2H8.5v-1.2Z" />
+    </svg>
+  )
+}
+
+export function GoogleDriveIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+      <path fill="#1FA463" d="M8.52 3.5h6.96l6.95 12.04h-6.96L8.52 3.5Z" />
+      <path fill="#FFD04B" d="M1.57 15.54 8.52 3.5l3.48 6.02-3.48 6.02H1.57Z" />
+      <path fill="#4688F1" d="M8.52 15.54h13.91L18.95 21H5.05l3.47-5.46Z" />
+    </svg>
+  )
+}
+
+export function MicrosoftIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-5", className)} aria-hidden="true">
+      <path d="M1 1h10.5v10.5H1z" fill="#F25022" />
+      <path d="M12.5 1H23v10.5H12.5z" fill="#7FBA00" />
+      <path d="M1 12.5h10.5V23H1z" fill="#00A4EF" />
+      <path d="M12.5 12.5H23V23H12.5z" fill="#FFB900" />
+    </svg>
+  )
+}

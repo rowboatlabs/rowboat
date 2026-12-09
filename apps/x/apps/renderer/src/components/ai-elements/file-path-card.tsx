@@ -1,9 +1,11 @@
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, FolderOpen, Download, FileIcon, FileSpreadsheet, FileText, Image, Maximize2, Music, Pause, Play, Video } from 'lucide-react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { ImageLightbox, ImageOverlayButton } from '@/components/image-lightbox'
+import { toast } from '@/components/kit/toast'
+import { Button, IconButton } from '@/components/kit/button'
+import { ButtonGroup } from '@/components/kit/button-group'
+import { Card } from '@/components/kit/card'
+import { ImageLightbox, ImageOverlayButton } from '@/components/kit/image-lightbox'
 import { useFileCard } from '@/contexts/file-card-context'
 import { useSidebarSection } from '@/contexts/sidebar-context'
 import { isImageFilePath } from '@/lib/file-utils'
@@ -93,17 +95,17 @@ function useOpenFilePath(filePath: string): () => Promise<void> {
 }
 
 function OpenFileActions({ filePath, onOpen }: { filePath: string; onOpen: () => void }) {
-  return <div className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-    <Button variant="outline" size="sm" className="h-8 rounded-r-none border-r-0 text-xs" onClick={onOpen}>Open</Button>
+  return <ButtonGroup className="shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+    <Button variant="outline" size="sm" onClick={onOpen}>Open</Button>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-8 w-7 rounded-l-none px-0" aria-label="File open options"><ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><IconButton variant="outline" label="File open options"><ChevronDown className="size-3.5" /></IconButton></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => { void window.ipc.invoke('shell:showItemInFolder', { path: filePath }).catch((error) => toast.error(error instanceof Error ? error.message : 'Could not open Finder')) }}>
           <FolderOpen className="size-4" />Open in Finder
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  </div>
+  </ButtonGroup>
 }
 
 // Shared card shell used by all variants
@@ -121,22 +123,23 @@ function CardShell({
   action?: React.ReactNode
 }) {
   return (
-    <div
+    <Card interactive
+      size="sm"
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick() } } : undefined}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 pr-4 text-left transition-colors hover:bg-accent/50 cursor-pointer w-full my-2"
+      className="flex items-center gap-3 text-left cursor-pointer w-full my-2"
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
         {icon}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="truncate text-sm font-medium">{title}</div>
-        <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+        <div className="truncate text-base font-medium">{title}</div>
+        <div className="truncate text-sm text-muted-foreground">{subtitle}</div>
       </div>
       {action}
-    </div>
+    </Card>
   )
 }
 
@@ -151,7 +154,7 @@ function KnowledgeFileCard({ filePath }: { filePath: string }) {
 
   return (
     <CardShell
-      icon={<BookOpen className="h-5 w-5 text-muted-foreground" />}
+      icon={<BookOpen className="size-5 text-muted-foreground" />}
       title={label}
       subtitle={extLabel ? `Knowledge \u00b7 ${extLabel}` : 'Knowledge'}
       onClick={() => { setActiveSection('knowledge'); onOpenKnowledgeFile(filePath) }}
@@ -213,16 +216,17 @@ function AudioFileCard({ filePath }: { filePath: string }) {
   return (
     <CardShell
       icon={
-        <button
+        <IconButton
+          label={isPlaying ? 'Pause' : 'Play'}
+          size="xl"
           onClick={handlePlayPause}
           disabled={isLoading}
-          className="flex h-full w-full items-center justify-center"
         >
           {isPlaying
-            ? <Pause className="h-5 w-5 text-muted-foreground" />
-            : <Play className="h-5 w-5 text-muted-foreground" />
+            ? <Pause />
+            : <Play />
           }
-        </button>
+        </IconButton>
       }
       title={getFileNameWithoutExt(filePath)}
       subtitle={`Audio \u00b7 ${extLabel}`}
@@ -243,7 +247,7 @@ function SpreadsheetFileCard({ filePath }: { filePath: string }) {
 
   return (
     <CardShell
-      icon={<FileSpreadsheet className="h-5 w-5 text-muted-foreground" />}
+      icon={<FileSpreadsheet className="size-5 text-muted-foreground" />}
       title={getFileNameWithoutExt(filePath)}
       subtitle={`Spreadsheet · ${extLabel}`}
       onClick={() => { void handleOpen() }}
@@ -377,10 +381,10 @@ function InlineImageFile({ filePath }: { filePath: string }) {
         />
         <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           <ImageOverlayButton label={`Download ${name}`} onClick={() => { void handleDownload() }}>
-            <Download className="h-3.5 w-3.5" />
+            <Download className="size-3.5" />
           </ImageOverlayButton>
           <ImageOverlayButton label={`Expand ${name}`} onClick={() => setExpanded(true)}>
-            <Maximize2 className="h-3.5 w-3.5" />
+            <Maximize2 className="size-3.5" />
           </ImageOverlayButton>
         </div>
       </div>
