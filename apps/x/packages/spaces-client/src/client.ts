@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityPage, ThreadListing } from '@rowboat/spaces-protocol';
+import type { ActivityKind, ActivityPage, LinkPreview, ThreadListing } from '@rowboat/spaces-protocol';
 import {
   routes,
   type AcceptInviteResult,
@@ -786,6 +786,12 @@ export class SpacesClient {
   /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
   async getOrgSettings(): Promise<OrgSettings> {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
+  }
+
+  /** A link's card, fetched by Harbor for a browser that can't (api.ts linkPreview, 2026-12-09). */
+  async linkPreview(url: string): Promise<LinkPreview | null> {
+    const query = new URLSearchParams({ url });
+    return (await this.request('GET', `${routes.linkPreview.path}?${query}`, routes.linkPreview.response)).preview;
   }
 
   /** Set who may invite, admin only (api.ts updateOrgSettings, 2026-10-19). */

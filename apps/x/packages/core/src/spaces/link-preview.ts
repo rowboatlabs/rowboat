@@ -1,21 +1,16 @@
 // OpenGraph unfurling for link cards in Spaces chat. Lives in core so both
 // hosts serve it — the Electron main handler and the rowboat-server RPC
 // handler call the same fetcher (the renderer can't cross-origin either way).
-// Failures are nulls, never errors: a card is decoration.
+// Failures are nulls, never errors: a card is decoration. Reading a page into
+// a card is the protocol's (link-preview.ts, 2026-12-09), shared with Harbor,
+// which fetches for the web app, and with the phone.
 
-export interface LinkPreview {
-  url: string;
-  title?: string;
-  description?: string;
-  imageUrl?: string;
-  siteName?: string;
-  /** Absolute https favicon address (falls back to /favicon.ico on the final origin). */
-  favicon?: string;
-}
+import { LINK_PREVIEW_MAX_HTML_BYTES, readLinkPreview, readTweetOembed, tweetOembedUrl, type LinkPreview } from '@rowboat/spaces-protocol';
+
+export type { LinkPreview };
 
 const FETCH_TIMEOUT_MS = 8_000;
-/** Read at most this much of the page — og tags live in <head>. */
-const MAX_HTML_BYTES = 512 * 1024;
+const MAX_JSON_BYTES = 64 * 1024;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX = 200;
 
@@ -40,63 +35,12 @@ function cachePut(url: string, preview: LinkPreview | null) {
   cache.set(url, { at: Date.now(), preview });
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
-}
-
-/** content of the first matching <meta property|name=... content=...> — attribute order varies in the wild. */
-function metaContent(html: string, key: string): string | null {
-  const attr = `(?:property|name)\\s*=\\s*["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`;
-  const m =
-    new RegExp(`<meta\\s[^>]*${attr}[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<meta\\s[^>]*?content\\s*=\\s*["']([^"']*)["'][^>]*${attr}[^>]*>`, 'i').exec(html);
-  const value = m?.[1] ? decodeEntities(m[1]).trim() : '';
-  return value.length > 0 ? value : null;
-}
-
-/** The page's declared icon (either attribute order), else /favicon.ico on the final origin. https only. */
-function faviconFor(html: string, base: string): string | undefined {
-  const rel = `rel\\s*=\\s*["'](?:shortcut icon|icon|apple-touch-icon)["']`;
-  const m =
-    new RegExp(`<link\\s[^>]*${rel}[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*>`, 'i').exec(html) ??
-    new RegExp(`<link\\s[^>]*?href\\s*=\\s*["']([^"']+)["'][^>]*${rel}[^>]*>`, 'i').exec(html);
-  const href = m?.[1] ? decodeEntities(m[1]).trim() : null;
-  if (href) {
-    try {
-      const abs = new URL(href, base);
-      if (abs.protocol === 'https:') return abs.href;
-    } catch {
-      // unusable icon address — fall through to the well-known path
-    }
-  }
-  try {
-    const origin = new URL(base);
-    if (origin.protocol === 'https:') return new URL('/favicon.ico', origin).href;
-  } catch {
-    // no usable base
-  }
-  return undefined;
-}
-
-function clip(text: string | null, max: number): string | undefined {
-  if (!text) return undefined;
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-async function readCapped(res: Response): Promise<string> {
+async function readCapped(res: Response, maxBytes: number): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (total < MAX_HTML_BYTES) {
+  while (total < maxBytes) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);
@@ -129,40 +73,21 @@ export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | nu
     });
     const type = res.headers.get('content-type') ?? '';
     if (res.ok && /text\/html|application\/xhtml/i.test(type)) {
-      const html = await readCapped(res);
-      const title =
-        metaContent(html, 'og:title') ??
-        metaContent(html, 'twitter:title') ??
-        (() => {
-          const t = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1];
-          return t ? decodeEntities(t).trim() || null : null;
-        })();
-      const description = metaContent(html, 'og:description') ?? metaContent(html, 'twitter:description') ?? metaContent(html, 'description');
-      const image = metaContent(html, 'og:image') ?? metaContent(html, 'twitter:image');
-      // Redirects may have landed elsewhere; resolve relative addresses there.
-      const base = res.url || target.href;
-      let imageUrl: string | undefined;
-      if (image) {
-        try {
-          const abs = new URL(image, base);
-          if (abs.protocol === 'https:') imageUrl = abs.href;
-        } catch {
-          // unusable image address — card renders without one
-        }
-      }
-      if (title || description) {
-        preview = {
-          url: target.href,
-          title: clip(title, 200),
-          description: clip(description, 300),
-          imageUrl,
-          siteName: clip(metaContent(html, 'og:site_name'), 100),
-          favicon: faviconFor(html, base),
-        };
-      }
+      // Redirects may have landed elsewhere; relative addresses resolve there.
+      preview = readLinkPreview(await readCapped(res, LINK_PREVIEW_MAX_HTML_BYTES), target.href, res.url || target.href);
     }
   } catch {
     preview = null;
+  }
+  // A post on X whose page reads as nothing (2026-12-09): X's oEmbed instead.
+  const oembed = preview ? null : tweetOembedUrl(target.href);
+  if (oembed) {
+    try {
+      const res = await fetch(oembed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { accept: 'application/json' } });
+      if (res.ok) preview = readTweetOembed(JSON.parse(await readCapped(res, MAX_JSON_BYTES)), target.href);
+    } catch {
+      preview = null;
+    }
   }
   cachePut(target.href, preview);
   return preview;
