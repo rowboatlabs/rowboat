@@ -99,13 +99,6 @@ function parseItem(line: string): TodoItem | null {
     return { raw: line, done: m[2] !== ' ', text: text.trim(), assignee, extra: [] }
 }
 
-/** A blank line is the item's when the next non-blank line is indented, so it is more of the details. */
-function continuesDetails(lines: string[], i: number): boolean {
-    let j = i + 1
-    while (j < lines.length && lines[j]!.trim() === '') j += 1
-    return j < lines.length && /^\s/.test(lines[j]!)
-}
-
 export function parseTodoList(content: string): TodoDoc {
     const trailingNewline = content.endsWith('\n')
     const lines = content === '' ? [] : (trailingNewline ? content.slice(0, -1) : content).split('\n')
@@ -154,9 +147,14 @@ export function parseTodoList(content: string): TodoDoc {
             lastItem.extra.push(line)
             continue
         }
-        if (lastItem && line.trim() === '' && continuesDetails(lines, i)) {
-            lastItem.extra.push(line)
-            continue
+        if (lastItem && line.trim() === '') {
+            let end = i + 1
+            while (end < lines.length && lines[end]!.trim() === '') end += 1
+            if (end < lines.length && /^\s/.test(lines[end]!)) {
+                for (; i < end; i += 1) lastItem.extra.push(lines[i]!)
+                i -= 1
+                continue
+            }
         }
         lastItem = null
         current.entries.push({ kind: 'raw', line })
