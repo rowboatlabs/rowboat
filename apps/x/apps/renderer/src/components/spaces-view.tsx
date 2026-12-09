@@ -1207,7 +1207,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </Popover>
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
-                <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect} graph={space.graph === true || selection.kind === 'graph'}
+                <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
                     entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
                     searchRef={searchBoxRef} titleRef={titleRef} onCompact={setHeaderCompact} />
 
@@ -1360,7 +1360,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 taskId={taskId}
                             />
                         )} />}
-                    {selection.kind === 'graph' && <SpaceGraphView orgId={org.id} space={space} members={members} admin={canAdminSpace} refreshTick={refreshTick}
+                    {selection.kind === 'graph' && <SpaceGraphView orgId={org.id} space={space} members={members} selfId={org.memberId} admin={canAdminSpace} refreshTick={refreshTick}
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>
                         {filesError && <div role="alert" className="flex items-center gap-3 px-5 py-2 text-sm text-destructive">

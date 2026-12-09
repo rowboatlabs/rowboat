@@ -3,6 +3,7 @@ import {
   CHARTER_PATH,
   ConnectorCapabilities,
   JEV_KIND,
+  TEAM_DAYS_DEFAULT,
   aloneWithSpaceAgent,
   takesUnaddressed,
   type ActingMode,
@@ -19,6 +20,7 @@ import {
   type Message,
   type ServerFrame,
   type Space,
+  type SpaceTeam,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
@@ -481,6 +483,13 @@ export class Invocations {
   async listForSpace(ctx: ActorCtx, spaceId: string, threadRootId?: string): Promise<Invocation[]> {
     await this.k.requireReadableSpace(ctx, spaceId);
     return (await this.k.store.listSpaceInvocations(spaceId, threadRootId ?? null, LIST_LIMIT)).map((i) => this.withActivityHistory(i));
+  }
+
+  /** Who asked which agent for work in a space over the last `days` (getSpaceTeam, 2026-12-09): whoever may read the space. */
+  async teamOfSpace(ctx: ActorCtx, spaceId: string, days: number = TEAM_DAYS_DEFAULT): Promise<SpaceTeam> {
+    await this.k.requireReadableSpace(ctx, spaceId);
+    const since = new Date(Date.parse(this.k.now()) - days * 86_400_000).toISOString();
+    return { since, links: await this.k.store.countSpaceInvocations(spaceId, since) };
   }
 
   /**

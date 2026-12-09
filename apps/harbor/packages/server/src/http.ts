@@ -464,6 +464,12 @@ export function buildHttpApp(deps: {
     });
   });
 
+  app.get(routes.getSpaceTeam.path, async (c) => {
+    const { spaceId } = parseWith(routes.getSpaceTeam.params, c.req.param());
+    const q = parseWith(routes.getSpaceTeam.query, c.req.query());
+    return reply(c, routes.getSpaceTeam.response, await service.getSpaceTeam(actor(c), spaceId, q.days));
+  });
+
   app.get(routes.listInvocations.path, async (c) => {
     const { spaceId } = parseWith(routes.listInvocations.params, c.req.param());
     const q = parseWith(routes.listInvocations.query, c.req.query());

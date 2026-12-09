@@ -40,7 +40,7 @@ export const PALETTE_SECTIONS: readonly PaletteSection[] = [
     { key: 'spaces', label: 'Spaces', keywords: ['servers', 'channels', 'messages'], digit: 9 },
     { key: 'chat-history', label: 'Chat history', keywords: ['chats', 'conversations', 'history'] },
     { key: 'live-notes', label: 'Live notes', keywords: ['live'] },
-    { key: 'graph', label: 'Graph', keywords: ['knowledge graph'] },
+    { key: 'graph', label: 'Graph', keywords: ['knowledge graph', 'team', 'agents'] },
     { key: 'settings', label: 'Settings', keywords: ['preferences', 'account', 'config'] },
 ]
 

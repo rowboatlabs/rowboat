@@ -135,6 +135,25 @@ export const Invocation = z.object({
 });
 export type Invocation = z.infer<typeof Invocation>;
 
+/** How far back a space's team goes when no span is asked for, and the furthest it can be asked for. */
+export const TEAM_DAYS_DEFAULT = 30;
+export const TEAM_DAYS_MAX = 365;
+
+/**
+ * Who asked which agent for work in a space (2026-12-09, Arjun, "agents
+ * shortcut" in rowboat: "which other agents are they connected to. Like
+ * oss-pm always invokes claude code"). One link per pair that happened:
+ * `fromId` is the invoker, a person or an agent, `agentId` the agent
+ * invoked, `count` how many invocations since `since`, `lastAt` the newest.
+ * Counted from what happened, never from the org chart or from who is in
+ * the space: an agent beside another reports to no one by being there.
+ */
+export const SpaceTeam = z.object({
+  since: z.iso.datetime(),
+  links: z.array(z.object({ fromId: MemberId, agentId: MemberId, count: z.number().int().positive(), lastAt: z.iso.datetime() })),
+});
+export type SpaceTeam = z.infer<typeof SpaceTeam>;
+
 /**
  * What a connector reports about an invocation it acknowledged. Every
  * connector reports `working` and an end state; `waiting` says what it needs
