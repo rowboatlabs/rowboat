@@ -1,4 +1,4 @@
-import type { ActivityKind, WakeUpRunStatus, WakeUpState } from '@rowboat/spaces-protocol';
+import type { ActivityKind } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -387,6 +387,15 @@ export interface StoredTeam {
   createdAt: string;
   updatedBy?: Attribution;
   updatedAt?: string;
+}
+
+/** Where one run of a wake-up is: waiting (or waiting to be retried), running, or ended. */
+export type WakeUpRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+/** A wake-up's next start and latest run: Harbor's own bookkeeping, read by the worker's tests and never sent to a client. */
+export interface WakeUpState {
+  nextRunAt?: string;
+  lastRun?: { scheduledFor: string; status: WakeUpRunStatus; error?: string; updatedAt: string };
 }
 
 /** One start of a wake-up that came due, as the worker carries it out (migration 078). */
@@ -829,7 +838,7 @@ export interface Store {
   settleWakeUpRun(id: string, patch: { status: WakeUpRunStatus; error?: string; turnId?: string; notBefore?: string }, at: string): Promise<void>;
   /** End the runs whose worker went away mid-turn (locked before `lockedBefore`): never run again, since they may have half-acted. */
   failStaleWakeUpRuns(lockedBefore: string, error: string, at: string): Promise<number>;
-  /** Each entry's next start and latest run, for a calendar read. */
+  /** Each entry's next start and latest run. */
   listWakeUpStates(spaceId: string, entryIds: string[]): Promise<Map<string, WakeUpState>>;
 
   // --- the space calendar (2026-11-28, "channel calendar" in rowboat) ---

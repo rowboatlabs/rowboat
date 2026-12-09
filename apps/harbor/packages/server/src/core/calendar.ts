@@ -35,7 +35,9 @@ import type { ActorCtx, Kernel } from './kernel.js';
 // is a flag with two preconditions, and a rule row kept in the entry's own
 // write (store.putWakeUp, 2026-12-07): the next start it is owed, which the
 // org's worker reads (connectors/space-agent/wake-ups.ts). The entry is the
-// definition; the rule and its runs are machinery and never on the log.
+// definition; the rule and its runs are machinery, never on the log and
+// never told by a calendar read (2026-12-09, Arjun: "the calendar's job is
+// not to store the outcomes. It just like any other calendar").
 //
 // Every write that posts does so in its own transaction (Feed.postWithin),
 // so an entry and the message about it land together or not at all, and two
@@ -109,9 +111,7 @@ export class Calendar {
       occurrences.push(...times);
     }
     occurrences.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-    // A wake-up is told with when it runs next and how its latest run went (2026-12-07).
-    const states = await this.k.store.listWakeUpStates(spaceId, entries.filter((e) => e.wakesSpaceAgent).map((e) => e.id));
-    return { entries: entries.map((e) => (states.has(e.id) ? { ...e, wakeUp: states.get(e.id)! } : e)), occurrences };
+    return { entries, occurrences };
   }
 
   async create(ctx: ActorCtx, spaceId: string, input: NewCalendarEntry): Promise<CalendarWrite> {

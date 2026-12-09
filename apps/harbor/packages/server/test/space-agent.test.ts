@@ -251,8 +251,12 @@ describe('a wake-up (2026-12-05)', () => {
     return { isError: res.isError === true, text: (res.content as Array<{ text: string }>).map((c) => c.text).join('\n') };
   };
 
-  /** The entry as a calendar read tells it, with its wake-up's next run and latest run. */
-  const read = async (id: string): Promise<CalendarEntry | undefined> => {
+  /** Harbor's own record of a wake-up: its next start and latest run. Never on the wire. */
+  const read = async (id: string) => {
+    const wakeUp = (await harbor.store.listWakeUpStates(spaceId, [id])).get(id);
+    return wakeUp ? { wakeUp } : {};
+  };
+  const onCalendar = async (id: string): Promise<CalendarEntry | undefined> => {
     const body = (await gagan().get(`/v1/spaces/${spaceId}/calendar?from=${encodeURIComponent(soon(-3_600_000))}&to=${encodeURIComponent(soon(300 * 86_400_000))}`)).body as { entries: CalendarEntry[] };
     return body.entries.find((e) => e.id === id);
   };
@@ -269,9 +273,9 @@ describe('a wake-up (2026-12-05)', () => {
     expect(made.isError).toBe(false);
     const entry = (JSON.parse(made.text) as { entry: { id: string; wakesSpaceAgent?: boolean } }).entry;
     expect(entry.wakesSpaceAgent).toBe(true);
-    // A read tells when it runs next; the write and its event carry only the entry.
-    expect((await read(entry.id))!.wakeUp).toEqual({ nextRunAt: '2027-01-04T09:00:00.000Z' });
-    expect(entry).not.toHaveProperty('wakeUp');
+    // Harbor keeps when it runs next; the calendar tells the entry and nothing of its runs (2026-12-09).
+    expect((await read(entry.id)).wakeUp).toEqual({ nextRunAt: '2027-01-04T09:00:00.000Z' });
+    expect(Object.keys((await onCalendar(entry.id))!).filter((k) => /wakeUp|nextRun|lastRun/.test(k))).toEqual([]);
     // Tagging someone posts its card, which says what it does in place of "nothing runs".
     const tagged = (await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Weekly report', start: '2027-01-04T09:00:00Z', timeZone: 'UTC', attendees: ['ramnique'], wakesSpaceAgent: true, actingMode: 'direct' })).body as { message: Message };
     expect(tagged.message.body).toContain('wakes the space’s agent');
@@ -310,7 +314,7 @@ describe('a wake-up (2026-12-05)', () => {
     });
     expect(made.status).toBe(200);
     const id = (made.body as { entry: CalendarEntry }).entry.id;
-    const first = (await read(id))!.wakeUp!.nextRunAt!;
+    const first = (await read(id)).wakeUp!.nextRunAt!;
     // The entry tags no one, so making it posts nothing.
     expect(await eventsOf('message')).toHaveLength(messages);
 
@@ -322,7 +326,7 @@ describe('a wake-up (2026-12-05)', () => {
     expect(models.requests).toHaveLength(before + 2);
     expect(await eventsOf('message')).toHaveLength(messages + 1);
     // Its run is on record, and the rule has moved on to tomorrow's start.
-    const state = await until(async () => { const w = (await read(id))!.wakeUp!; return w.lastRun?.status === 'completed' && w; }, 'the run’s record');
+    const state = await until(async () => { const w = (await read(id)).wakeUp!; return w.lastRun?.status === 'completed' && w; }, 'the run’s record');
     expect(state.lastRun).toMatchObject({ scheduledFor: first, status: 'completed' });
     // A repeat keeps its wall-clock time to the second, so tomorrow's start is the day after, less the first one's milliseconds.
     expect(Math.abs(Date.parse(state.nextRunAt!) - Date.parse(first) - 86_400_000)).toBeLessThan(1_000);
@@ -334,18 +338,28 @@ describe('a wake-up (2026-12-05)', () => {
     models.script = [() => { throw new Error('model down'); }, () => { throw new Error('model down'); }, end];
     const made = await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Flaky', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' });
     const id = (made.body as { entry: CalendarEntry }).entry.id;
-    const retried = await until(async () => { const r = (await read(id))!.wakeUp!.lastRun; return r?.status === 'pending' && !!r.error && r; }, 'a run waiting to be retried');
+    const retried = await until(async () => { const r = (await read(id)).wakeUp!.lastRun; return r?.status === 'pending' && !!r.error && r; }, 'a run waiting to be retried');
     expect(retried.error).toContain('model down');
-    await until(async () => (await read(id))!.wakeUp!.lastRun?.status === 'completed', 'the third try');
+    const messages = (await eventsOf('message')).length;
+    await until(async () => (await read(id)).wakeUp!.lastRun?.status === 'completed', 'the third try');
     expect(models.requests).toHaveLength(before + 3);
+    // It recovered, so nobody is told anything.
+    expect(await eventsOf('message')).toHaveLength(messages);
     // A one-off has no next run once its start has passed.
-    expect((await read(id))!.wakeUp).not.toHaveProperty('nextRunAt');
+    expect((await read(id)).wakeUp).not.toHaveProperty('nextRunAt');
 
     // Three failures end it: failed for good, the error kept, and no fourth try.
     models.script = [];
     const doomed = ((await gagan().post(`/v1/spaces/${spaceId}/calendar`, { title: 'Doomed', start: soon(200), timeZone: 'UTC', wakesSpaceAgent: true, actingMode: 'direct' })).body as { entry: CalendarEntry }).entry.id;
-    const failed = await until(async () => { const r = (await read(doomed))!.wakeUp!.lastRun; return r?.status === 'failed' && r; }, 'the run given up on');
+    const failed = await until(async () => { const r = (await read(doomed)).wakeUp!.lastRun; return r?.status === 'failed' && r; }, 'the run given up on');
     expect(failed.error).toContain('the script ran out');
+    // Given up on, the agent says so in the space, once, as a new root, in fixed words.
+    const said = await until(async () => (await eventsOf('message')).map((e) => (e.event as { message: Message }).message).filter((m) => m.body.includes('“Doomed”')), 'the agent saying it failed');
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({ author: { memberId: agent.id } });
+    expect(said[0]!.threadRoot).toBeUndefined();
+    expect(said[0]!.body).toContain('after 3 tries');
+    expect(said[0]!.body).toContain('the script ran out');
     expect(models.requests).toHaveLength(before + 6);
     await new Promise((r) => setTimeout(r, 200));
     expect(models.requests).toHaveLength(before + 6);

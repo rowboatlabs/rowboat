@@ -1,6 +1,6 @@
-import { nextOccurrenceStart, type CalendarEntry, type WakeUpRunStatus } from '@rowboat/spaces-protocol';
+import { nextOccurrenceStart, type CalendarEntry } from '@rowboat/spaces-protocol';
 import { ulid } from 'ulid';
-import type { Store, StoredWakeUpRun } from '../../store.js';
+import type { Store, StoredWakeUpRun, WakeUpRunStatus } from '../../store.js';
 
 // The space agents' wake-ups (spec §8 The space agent, 2026-12-05, "space
 // agent schedule" in rowboat; Arjun: "I should be able to ask the space agent
@@ -22,8 +22,11 @@ import type { Store, StoredWakeUpRun } from '../../store.js';
 //    worker that died in between left locked.
 // 2. Runs. A run is one start that came due. A worker locks one, runs the
 //    turn, and records how it ended. A run is the record a wake-up otherwise
-//    lacks, having no invocation: its status, error and turn are what a
-//    calendar read tells of the entry (CalendarEntry.wakeUp).
+//    lacks, having no invocation. It is Harbor's own bookkeeping: the
+//    calendar tells none of it (2026-12-09, Arjun: "the calendar's job is not
+//    to store the outcomes ... The wake-up is just like a notification that
+//    calendar sends"). What people hear of is a run given up on, which the
+//    agent says in the space, in fixed words: the model may be what failed.
 //
 // Nothing here assumes one Harbor instance: every claim is a single
 // statement, so a second instance's worker shares the load safely (spec §4
@@ -78,6 +81,8 @@ export class WakeUps {
     private readonly store: Store,
     /** Runs the agent's turn for the entry, or undefined when Harbor isn't running that agent now. */
     private readonly wake: (agentId: string, entry: CalendarEntry, signal: AbortSignal) => Promise<WakeUpOutcome> | undefined,
+    /** Says in the space, as the agent, that a wake-up was given up on. */
+    private readonly gaveUp: (agentId: string, entry: CalendarEntry, error: string) => Promise<void>,
     private readonly options: WakeUpsOptions = {},
   ) {}
 
@@ -164,8 +169,19 @@ export class WakeUps {
     if (outcome.status !== 'failed') return settle(outcome.status, turn);
     const error = (outcome.error ?? 'the turn failed').slice(0, 1000);
     console.log('[harbor] wake-ups: run failed', { id: run.id, entry: run.entryId, attempt: run.attempts, error });
-    if (run.attempts >= MAX_ATTEMPTS) return settle('failed', { error, ...turn });
+    if (run.attempts >= MAX_ATTEMPTS) {
+      await settle('failed', { error, ...turn });
+      // Once, after the last try: one that recovers on a retry says nothing.
+      await this.gaveUp(space.agentId, entry, error).catch((err) => console.log('[harbor] wake-ups: could not say a run failed', { id: run.id, error: (err as Error).message }));
+      return;
+    }
     // Pending again, tried after the backoff; its error stays to say why it waits.
     return settle('pending', { error, ...turn, notBefore: new Date(Date.now() + (this.options.retryAfterMs ?? RETRY_AFTER_MS)).toISOString() });
   }
+}
+
+/** What the agent says in the space when a wake-up was given up on: fixed words, no model. */
+export function wakeUpFailedBody(entry: Pick<CalendarEntry, 'title'>, error: string): string {
+  const title = entry.title.replace(/\s+/g, ' ').trim();
+  return `I couldn’t run my scheduled wake-up “${title}” after ${MAX_ATTEMPTS} tries. ${error.replace(/\s+/g, ' ').trim()}`;
 }

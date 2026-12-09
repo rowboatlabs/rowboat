@@ -1,4 +1,4 @@
-import type { ActivityKind, Attribution, WakeUpRunStatus, WakeUpState } from '@rowboat/spaces-protocol';
+import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
@@ -61,6 +61,8 @@ import {
   type StoredGraphThread,
   type StoredConnection,
   type StoredWakeUpRun,
+  type WakeUpRunStatus,
+  type WakeUpState,
   type StoredConnectionCall,
   type StoredConnectionEvent,
   type StoredConnectionTrigger,
