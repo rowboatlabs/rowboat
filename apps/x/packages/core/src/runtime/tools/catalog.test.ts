@@ -303,6 +303,10 @@ const HISTORICAL_KEY_ORDER = [
     "authorize_connection",
     "update_connection",
     "delete_connection",
+    "get_slack_mirror",
+    "list_slack_channels",
+    "set_slack_mirror",
+    "remove_slack_mirror",
     "list_connection_events",
     "list_connection_tools",
     "call_connection_tool",
@@ -424,6 +428,10 @@ describe("BuiltinTools permission audit", () => {
             authorize_connection: "prompt",
             update_connection: "prompt",
             delete_connection: "prompt",
+            // Slack channels (2026-12-10): mirroring sends a space's messages to a Slack channel
+            // outside the org, so setting or removing a mirror is asked; reading which one is not.
+            set_slack_mirror: "prompt",
+            remove_slack_mirror: "prompt",
             // Tools (2026-12-01, spec §8 Space connections, tools): running an action acts as the
             // space's connected account and bills whoever connected it, so the person is asked.
             // The two lists (the app's actions, how they were used) only read.

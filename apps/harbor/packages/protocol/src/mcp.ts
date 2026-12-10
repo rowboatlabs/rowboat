@@ -1496,6 +1496,8 @@ export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,
   previewSlackPeople.name, previewSlackImport.name,
+  // Slack channels (2026-12-10): which channel a space mirrors, and the channels an admin can pick, only read.
+  getSlackMirror.name, listSlackChannels.name,
   whoami.name,
   listMembers.name,
   listSpaces.name,
