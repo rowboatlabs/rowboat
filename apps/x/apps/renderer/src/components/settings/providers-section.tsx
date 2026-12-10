@@ -218,7 +218,7 @@ export function ProvidersSection({ dialogOpen, variant = "settings" }: {
               Background agents wait until no chat is running. Recommended for local models.
             </div>
           </div>
-          <Switch checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
+          <Switch aria-label="Defer background tasks while chatting" checked={deferBackgroundTasks} onCheckedChange={handleDeferToggle} />
         </Card>
       )}
 

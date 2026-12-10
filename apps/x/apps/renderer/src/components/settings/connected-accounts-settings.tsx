@@ -420,7 +420,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
                     </span>
                   </div>
                 </div>
-                <Switch
+                <Switch aria-label="Slack to knowledge"
                   checked={c.slackKnowledgeEnabled}
                   onCheckedChange={c.setSlackKnowledgeEnabled}
                   disabled={c.slackKnowledgeSaving}

@@ -165,7 +165,7 @@ export const PermissionRequest = ({
       tone="warning"
       size="sm"
       className={cn(
-        "not-prose my-1 w-full text-sm",
+        "my-1 w-full text-sm",
         className
       )}
       {...props}

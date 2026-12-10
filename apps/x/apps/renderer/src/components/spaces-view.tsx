@@ -592,12 +592,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         return () => ro.disconnect()
     }, [])
 
-    // ⌘4 toggles the board; stable listener, the handler re-derives per render.
+    // ⌘⇧B toggles the board (B for board); stable listener, the handler re-derives per render.
+    // It was ⌘4 until 2026-12-10, which the Go menu gives Todo (lib/shortcuts.ts), so the
+    // desktop on Windows and Linux opened Todo instead, and a browser switches to its fourth tab.
     const toggleWhiteboardRef = useRef<() => void>(() => {})
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if ((!e.metaKey && !e.ctrlKey) || e.altKey || e.shiftKey) return
-            if (e.key === '4') { e.preventDefault(); toggleWhiteboardRef.current() }
+            if ((!e.metaKey && !e.ctrlKey) || e.altKey || !e.shiftKey) return
+            if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleWhiteboardRef.current() }
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
@@ -1314,7 +1316,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     size="lg"
                     label="Whiteboard"
                     aria-pressed={isWhiteboard}
-                    tooltip={isWhiteboard ? `Close the board ${chord('4')}` : `Whiteboard — draw together, live ${chord('4')}`}
+                    tooltip={isWhiteboard ? `Close the board ${chord('B', { shift: true })}` : `Whiteboard — draw together, live ${chord('B', { shift: true })}`}
                     onClick={toggleWhiteboard}
                 >
                     <PenTool />

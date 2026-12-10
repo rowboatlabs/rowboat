@@ -217,7 +217,8 @@ export const appNavigationTools: z.infer<typeof BuiltinToolsSchema> = {
                                     error: `No background task named "${taskName}". Known tasks: ${tasks.map((t) => t.name).join(', ') || '(none)'}`,
                                 };
                             }
-                            return { success: true, action: 'open-item', kind, taskName: match.name };
+                            // The slug is what the Background tasks page opens a task by (2026-12-10).
+                            return { success: true, action: 'open-item', kind, taskName: match.name, taskSlug: match.slug };
                         }
                         case 'session': {
                             const sessionId = input.sessionId as string | undefined;

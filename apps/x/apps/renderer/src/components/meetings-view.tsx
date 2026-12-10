@@ -533,7 +533,7 @@ function InlineMeetingPrep({ event, onOpenNote }: { event: UpcomingEvent; onOpen
     <div className="bg-muted/10">
       {prep.prepNote && prep.prepNote.brief ? (
         <div className="border-b px-5 pb-3 pt-3 text-sm">
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
+          <Streamdown className="max-w-none text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_p]:text-sm [&_li]:text-sm">
             {prep.prepNote.brief}
           </Streamdown>
           <TextButton

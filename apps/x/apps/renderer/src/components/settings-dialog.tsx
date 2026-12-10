@@ -423,7 +423,7 @@ function LaunchAtLoginSetting() {
           Keeps Rowboat in your menu bar so meeting notes and notifications work without opening the app
         </div>
       </div>
-      <Switch checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
+      <Switch aria-label="Start Rowboat when you log in" checked={openAtLogin} onCheckedChange={handleToggle} disabled={!loaded} />
     </Card>
   )
 }
@@ -462,7 +462,7 @@ function TelemetryOptOutSetting() {
           Send anonymous product telemetry to help improve Rowboat. Disable to opt out.
         </div>
       </div>
-      <Switch checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
+      <Switch aria-label="Anonymous usage analytics" checked={!optOut} onCheckedChange={handleToggle} disabled={!loaded} />
     </Card>
   )
 }
@@ -984,7 +984,7 @@ function TagGroupTable({
                 />
                 {isEmail && (
                   <div className="flex justify-center">
-                    <Switch
+                    <Switch aria-label={`Skip notes for ${tag.tag || "this label"}`}
                       checked={tag.noteEffect === "skip"}
                       onCheckedChange={checked => onUpdate(globalIdx, "noteEffect", checked ? "skip" : "create")}
                       className="scale-75"
@@ -1468,7 +1468,7 @@ function CodeModeSettings({ dialogOpen }: { dialogOpen: boolean }) {
             Shows the code mode chip in the composer and lets the assistant delegate to your installed agents.
           </div>
         </div>
-        <Switch
+        <Switch aria-label="Enable code mode"
           checked={enabled}
           onCheckedChange={handleToggle}
           disabled={saving}
@@ -1670,7 +1670,7 @@ function NotificationSettings({ dialogOpen }: { dialogOpen: boolean }) {
               <div className="text-base font-medium">{cat.label}</div>
               <div className="text-sm text-muted-foreground mt-0.5">{cat.description}</div>
             </div>
-            <Switch
+            <Switch aria-label={cat.label}
               checked={categories[cat.key]}
               onCheckedChange={(next) => handleToggle(cat.key, next)}
               disabled={saving}
@@ -2085,11 +2085,13 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
       >
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
-          <div className="w-48 border-r bg-muted/30 p-2 flex flex-col">
+          <div className="w-48 border-r bg-muted/30 p-2 flex min-h-0 flex-col">
             <div className="px-2 pt-3.5 pb-3 mb-2">
               <SectionTitle>Settings</SectionTitle>
             </div>
-            <nav className="flex flex-col">
+            {/* It scrolls (2026-12-10): the dialog is a fixed height, and the last section (Help)
+                fell below its edge, out of reach. */}
+            <nav aria-label="Settings sections" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {NAV_SECTIONS.map((section) => {
                 const sectionTabs = visibleTabs.filter((tab) => section.ids.includes(tab.id))
                 if (sectionTabs.length === 0) return null

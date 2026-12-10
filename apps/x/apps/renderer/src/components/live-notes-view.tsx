@@ -310,7 +310,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                             ) : (
                               <span className="size-4 shrink-0" aria-hidden="true" />
                             )}
-                            <Switch
+                            <Switch aria-label={`Live: ${wikiLabel(note.path)}`}
                               checked={note.isActive}
                               onCheckedChange={(checked) => { void handleToggleState(note, checked) }}
                               disabled={isUpdating}

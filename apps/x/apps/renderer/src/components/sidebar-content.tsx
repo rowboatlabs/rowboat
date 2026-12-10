@@ -1184,7 +1184,7 @@ export function SidebarContentPanel({
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive text-on-color hover:bg-destructive/90"
+                variant="destructive"
                 onClick={() => {
                   if (deleteChatTarget) onDeleteRun?.(deleteChatTarget.id)
                   setDeleteChatTarget(null)

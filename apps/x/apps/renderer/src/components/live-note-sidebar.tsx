@@ -540,7 +540,7 @@ function ObjectiveTab({
   return (
     <div className="flex-1 overflow-auto px-5 py-5">
       {draft.objective.trim() ? (
-        <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
           {draft.objective}
         </Streamdown>
       ) : (
@@ -694,7 +694,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </Card>
         )}
         {live.lastRunSummary && (
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+          <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
             {live.lastRunSummary}
           </Streamdown>
         )}

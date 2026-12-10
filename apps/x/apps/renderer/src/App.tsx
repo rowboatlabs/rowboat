@@ -5978,9 +5978,18 @@ function App() {
           case 'note':
             navigateToFile(result.path as string)
             break
-          case 'bg-task':
-            void navigateToView({ type: 'task', name: result.taskName as string })
+          case 'bg-task': {
+            // A background task opens on the Background tasks page (2026-12-10): the 'task' view
+            // looks it up in the old agent-schedule list, where a task made since is not, so it
+            // fell back to the chat. A result from before taskSlug existed is matched by name.
+            const slug = (result.taskSlug as string | undefined)
+              ?? bgTaskSummaries.find((t) => t.name === result.taskName)?.slug
+              ?? null
+            setBgTaskInitialSlug(slug)
+            setBgTaskSlugVersion((v) => v + 1)
+            openBgTasksView()
             break
+          }
           case 'session':
             void navigateToView({ type: 'chat', runId: result.sessionId as string })
             break
@@ -6074,7 +6083,7 @@ function App() {
         break
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigateToFile, navigateToView, openAppsGrid, openProjects, openSpaces, selectedPath])
+  }, [bgTaskSummaries, navigateToFile, navigateToView, openAppsGrid, openBgTasksView, openProjects, openSpaces, selectedPath])
 
   // Legacy runs:events path: handleRunEvent stashes the result in a ref;
   // polled every render (the triggering event always causes one).

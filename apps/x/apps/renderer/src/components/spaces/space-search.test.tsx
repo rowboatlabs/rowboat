@@ -41,12 +41,21 @@ afterEach(cleanup)
 
 const mount = () => {
     render(<SpaceSearch orgId="org-1" spaceId="S1" selfMemberId="me1" onNavigate={() => {}} />)
-    const input = screen.getByPlaceholderText('Search messages, discussions, files')
+    const input = screen.getByRole('textbox', { name: 'Search this space' })
     fireEvent.focus(input)
     return input
 }
 
 describe('SpaceSearch', () => {
+    // At rest the box is too narrow for the long placeholder beside its keycap (2026-12-10).
+    it('says "Search" at rest and what it searches once focused', () => {
+        render(<SpaceSearch orgId="org-1" spaceId="S1" selfMemberId="me1" onNavigate={() => {}} />)
+        const input = screen.getByRole('textbox', { name: 'Search this space' })
+        expect(input).toHaveAttribute('placeholder', 'Search')
+        fireEvent.focus(input)
+        expect(input).toHaveAttribute('placeholder', 'Search messages, discussions, files')
+    })
+
     it('lists the filters on focus, and picking one types it', () => {
         const input = mount()
         expect(screen.getByText('Messages from a person')).toBeTruthy()

@@ -330,6 +330,27 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // A switch has a name (2026-12-10, "pain points" in rowboat): a screen
+    // reader says "switch, on" and nothing else for one without, and 14 of the
+    // app's 28 had none. Its label is aria-label, aria-labelledby, an id a
+    // <label htmlFor> points at, or a <label> around it.
+    it('names every switch', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                return [...text.matchAll(/<Switch\b/g)].flatMap((m) => {
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/(?:^|\s)(?:aria-label|aria-labelledby|id)=/.test(attrs)) return []
+                    const before = text.slice(Math.max(0, m.index! - 600), m.index!)
+                    if (before.lastIndexOf('<label') > before.lastIndexOf('</label>')) return []
+                    return [`${file}:${text.slice(0, m.index!).split('\n').length}  a Switch with no name (give it aria-label)`]
+                })
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()

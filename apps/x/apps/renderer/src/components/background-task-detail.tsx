@@ -120,7 +120,7 @@ export function BackgroundTaskDetail({
                   {enabled ? "This agent will run according to its schedule" : "This agent is paused and will not run"}
                 </p>
               </div>
-              <Switch
+              <Switch aria-label="Enabled"
                 checked={enabled}
                 onCheckedChange={onToggleEnabled}
               />

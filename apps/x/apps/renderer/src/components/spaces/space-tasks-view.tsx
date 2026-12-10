@@ -190,8 +190,10 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
             ) : layout === 'columns' ? (
                 <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-5 pb-4">
                     {TASK_COLUMNS.map((column) => (
+                        // The column is on the ground, a step below the cards in both themes (2026-12-10):
+                        // on muted it matched the cards' raised surface in the dark theme, and they vanished.
                         <section key={column.id} aria-label={column.label} data-drop={dropOn === column.id}
-                            className="space-task-column flex min-h-0 min-w-[184px] flex-1 basis-0 flex-col rounded-xl bg-muted/50 transition-colors"
+                            className="space-task-column flex min-h-0 min-w-[184px] flex-1 basis-0 flex-col rounded-xl bg-ground-soft transition-colors"
                             {...(writable ? {
                                 onDragOver: (event: React.DragEvent) => { if (dragged.current) { event.preventDefault(); if (dropOn !== column.id) setDropOn(column.id) } },
                                 onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropOn((current) => (current === column.id ? null : current)) },

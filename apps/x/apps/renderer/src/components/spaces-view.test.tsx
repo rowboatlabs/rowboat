@@ -155,3 +155,14 @@ it('does not show an online dot just because a member is viewing the space', () 
     render(<App />)
     expect(screen.getByRole('button', { name: 'Members — 1' })).toBeInTheDocument()
 })
+
+// The board's shortcut is ⌘⇧B (Ctrl+Shift+B), not ⌘4, which the Go menu gives Todo (2026-12-10).
+it('opens the whiteboard on mod+shift+B, and leaves mod+4 to the Go menu', async () => {
+    const analytics = await import('@/lib/analytics')
+    render(<App />)
+    vi.mocked(analytics.spacesTabViewed).mockClear()
+    fireEvent.keyDown(window, { key: '4', ctrlKey: true })
+    expect(analytics.spacesTabViewed).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true })
+    expect(analytics.spacesTabViewed).toHaveBeenCalledWith('whiteboard')
+})
