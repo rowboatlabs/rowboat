@@ -25,7 +25,7 @@ import {
 import { Input } from '@/components/kit/input'
 import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
-import { EmptyState, PageHeader } from '@/components/kit/page'
+import { EmptyState, Page } from '@/components/kit/page'
 import { VoiceNoteButton } from '@/components/voice-note-button'
 import { getViewerType } from '@/lib/file-types'
 import { formatRelativeTime } from '@/lib/relative-time'
@@ -175,51 +175,44 @@ export function KnowledgeView({
   // back to the root overview rather than holding a dangling drill-down.
   const currentFolder = folderPath ? findNode(tree, folderPath) : null
 
-  return (
-    <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <PageHeader
-          title="Brain"
-          description={
-            <>
-              {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
-              {folders.length === 1 ? 'folder' : 'folders'}
-            </>
-          }
-          actions={
-            <>
-              <Segmented
-                label="View"
-                value={mode}
-                onChange={onModeChange}
-                options={[
-                  { value: 'graph', label: 'Graph', icon: Network },
-                  { value: 'basis', label: 'Base', icon: Table2 },
-                  { value: 'files', label: 'Files', icon: FileText },
-                ]}
-              />
-              <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
-            </>
-          }
-        />
-      </div>
-
+  // The page every page is (2026-12-10, "pages look the same"): the graph edge
+  // to edge, the base filling the column, the files scrolling in it.
+  const page = (
+    <Page
+      title="Brain"
+      description={
+        <>
+          {totalNotes} {totalNotes === 1 ? 'note' : 'notes'} across {folders.length}{' '}
+          {folders.length === 1 ? 'folder' : 'folders'}
+        </>
+      }
+      actions={
+        <>
+          <Segmented
+            label="View"
+            value={mode}
+            onChange={onModeChange}
+            options={[
+              { value: 'graph', label: 'Graph', icon: Network },
+              { value: 'basis', label: 'Base', icon: Table2 },
+              { value: 'files', label: 'Files', icon: FileText },
+            ]}
+          />
+          <VoiceNoteButton onNoteCreated={onVoiceNoteCreated} />
+        </>
+      }
+      body={mode === 'graph' ? 'bleed' : mode === 'basis' ? 'fill' : 'scroll'}
+    >
       {mode === 'graph' ? (
         <div className="flex-1 min-h-0 overflow-hidden">
           {graphContent}
         </div>
       ) : mode === 'basis' ? (
-        <div className="mx-auto flex w-full max-w-[1120px] flex-1 min-h-0 flex-col overflow-hidden px-[30px] pb-6">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {basisContent}
         </div>
       ) : (
-      <FileListContextMenu actions={[
-        { label: 'New note', onSelect: () => actions.createNote(currentFolder?.path) },
-        { label: 'New folder', onSelect: () => { void actions.createFolder(currentFolder?.path).then(setRenameTarget).catch(() => {}) } },
-        { label: 'Add Google Doc', onSelect: () => actions.addGoogleDoc(currentFolder?.path) },
-      ]}>
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-[30px] py-6">
+        <>
           {currentFolder ? (
             <FolderDetail
               folder={currentFolder}
@@ -283,11 +276,20 @@ export function KnowledgeView({
             onOpenSearch={onOpenSearch}
             onFolderCreated={setRenameTarget}
           />
-        </div>
-      </div>
-      </FileListContextMenu>
+        </>
       )}
-    </div>
+    </Page>
+  )
+  if (mode !== 'files') return page
+  // A right-click anywhere on the page offers what the quick actions do.
+  return (
+    <FileListContextMenu actions={[
+      { label: 'New note', onSelect: () => actions.createNote(currentFolder?.path) },
+      { label: 'New folder', onSelect: () => { void actions.createFolder(currentFolder?.path).then(setRenameTarget).catch(() => {}) } },
+      { label: 'Add Google Doc', onSelect: () => actions.addGoogleDoc(currentFolder?.path) },
+    ]}>
+      {page}
+    </FileListContextMenu>
   )
 }
 

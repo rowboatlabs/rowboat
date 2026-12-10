@@ -15,7 +15,7 @@ import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { useAgentRunTranscript } from '@/hooks/use-agent-run-transcript'
 import { TurnConversation } from '@/components/turn-conversation'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, PaneHeader, Spinner } from '@/components/kit/page'
 
 export type OpenLiveNotePanelDetail = {
   filePath: string
@@ -271,7 +271,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
   if (!loading && !live) {
     return (
       <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
-        <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+        <PaneHeader className="gap-2.5">
           <RadioIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-base font-semibold">{noteTitle}</span>
           <span className="ml-auto" />
@@ -282,7 +282,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
           >
             <X />
           </IconButton>
-        </div>
+        </PaneHeader>
         {error && (
           <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
             {error}
@@ -306,7 +306,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
   return (
     <aside className="flex w-[440px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
       {/* Header */}
-      <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+      <PaneHeader className="gap-2.5">
         <RadioIcon
           className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
         />
@@ -329,7 +329,7 @@ export function LiveNoteSidebar({ filePath, onClose }: LiveNoteSidebarProps) {
         >
           <X />
         </IconButton>
-      </div>
+      </PaneHeader>
 
       {error && (
         <Card tone="danger" size="sm" className="mx-4 mt-3 text-sm text-destructive">
@@ -540,7 +540,7 @@ function ObjectiveTab({
   return (
     <div className="flex-1 overflow-auto px-5 py-5">
       {draft.objective.trim() ? (
-        <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+        <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
           {draft.objective}
         </Streamdown>
       ) : (
@@ -694,7 +694,7 @@ function LastRunTab({ live }: { live: LiveNote }) {
           </Card>
         )}
         {live.lastRunSummary && (
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+          <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
             {live.lastRunSummary}
           </Streamdown>
         )}

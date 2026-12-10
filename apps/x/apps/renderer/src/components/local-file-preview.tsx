@@ -6,7 +6,7 @@ import { createLocalFileSource, type LocalFilePreview as Preview } from '@/lib/l
 import { getViewerType } from '@/lib/file-types'
 import { toast } from '@/components/kit/toast'
 import { IconButton } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 /** Same document column and format viewers as Spaces attachments. */
 export function LocalFilePreview({ path, onClose }: { path: string; onClose: () => void }) {
@@ -25,11 +25,11 @@ export function LocalFilePreview({ path, onClose }: { path: string; onClose: () 
   }, [path])
   const source = useMemo(() => file ? createLocalFileSource(file) : null, [file])
   return <section aria-label="File preview" className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
-    <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
+    <PaneHeader className="gap-2 px-3 text-sm text-muted-foreground">
       <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={path}>{file?.name ?? path.split(/[\\/]/).pop()}</span>
       <IconButton type="button" label="Open in Finder" size="sm" onClick={() => { void window.ipc.invoke('shell:showItemInFolder', { path }).catch((e) => toast.error(String(e))) }}><FolderOpen /></IconButton>
       <IconButton type="button" label="Close file preview" size="sm" onClick={onClose}><X /></IconButton>
-    </div>
+    </PaneHeader>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
       {error ? <p role="alert" className="p-6 text-base text-muted-foreground">{error}</p> : source && file ?
         <FileViewerSourceContext.Provider value={source}>{getViewerType(file.name)

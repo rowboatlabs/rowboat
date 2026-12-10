@@ -116,7 +116,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
             </span>
           </div>
         </div>
-        <Switch
+        <Switch aria-label="Caffeinate"
           checked={caffeinated}
           onCheckedChange={(enabled) => {
             setCaffeinated(enabled)
@@ -166,7 +166,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
                 Unlink
               </Button>
             )}
-            <Switch
+            <Switch aria-label="WhatsApp"
               checked={config.whatsapp.enabled}
               disabled={saving}
               onCheckedChange={(enabled) =>
@@ -242,7 +242,7 @@ export function MobileChannelsSettings({ dialogOpen }: { dialogOpen: boolean }) 
               </span>
             </div>
           </div>
-          <Switch
+          <Switch aria-label="Telegram"
             checked={config.telegram.enabled}
             disabled={saving}
             onCheckedChange={(enabled) =>

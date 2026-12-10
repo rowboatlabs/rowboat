@@ -5,7 +5,6 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { useSpaceNames } from '@/hooks/use-spaces'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
-import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { TaskRow } from '@/components/spaces/task-card'
 import { TextButton } from '@/components/kit/button'
@@ -13,7 +12,7 @@ import { Badge } from '@/components/kit/badge'
 import { memberLabel } from '@/lib/spaces-direct'
 import { tasksBySpace, useMyTasks } from '@/lib/spaces-my-tasks'
 import { useTaskRefs } from '@/lib/spaces-tasks'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { SectionTitle, Spinner, EmptyState, Page } from '@/components/kit/page'
 
 /**
  * Your tasks across the server (2026-12-01, "pods, org charts and tasks";
@@ -44,13 +43,13 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
     const refsOf = useMemo(() => ({ orgId: org.id, orgAddress: org.address, spaceId: '' }), [org.id, org.address])
 
     return (
-        <SpacesPage label="My tasks" title="My tasks" count={tasks.length}
-            subtitle="The tasks you have, and the ones waiting for your review, in every space you are in.">
+        <Page label="My tasks" title="My tasks" count={tasks.length}
+            description="The tasks you have, and the ones waiting for your review, in every space you are in.">
             {!loaded && <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>}
             {loaded && tasks.length === 0 && (
-                <SpacesEmpty icon={<ListTodo />} title="Nothing is waiting on you">
+                <EmptyState icon={<ListTodo />} title="Nothing is waiting on you">
                     Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.
-                </SpacesEmpty>
+                </EmptyState>
             )}
             <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
                 <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}>
@@ -77,6 +76,6 @@ export function MyTasksView({ org, active = true, onOpenTask, onOpenSpaceTasks }
                     </SpaceRefsProvider>
                 </SpaceProfilesProvider>
             </SpaceMembersProvider>
-        </SpacesPage>
+        </Page>
     )
 }

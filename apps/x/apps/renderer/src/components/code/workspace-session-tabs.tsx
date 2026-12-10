@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { useCodeSessions } from './use-code-sessions'
 import { useUnreadCodeSessions } from './session-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { PaneHeader } from '@/components/kit/page'
 
 export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSession; onSelect: (id: string) => void }) {
   const { sessions, statusOf, refresh } = useCodeSessions()
@@ -31,7 +32,7 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to create session') }
     finally { creatingRef.current = false; setCreating(false) }
   }
-  return <div className="rowboat-header flex min-w-0 shrink-0 border-b border-border">
+  return <PaneHeader className="min-w-0 items-stretch px-0">
     <div role="tablist" aria-label="Thread sessions" className="flex min-w-0 flex-1 overflow-x-auto">
       {members.map((member) => <RowButton key={member.id} type="button" role="tab" aria-selected={member.id === session.id}
         selected={member.id === session.id}
@@ -44,5 +45,5 @@ export function WorkspaceSessionTabs({ session, onSelect }: { session: CodeSessi
     </div>
     <IconButton variant="ghost" size="xl" className="shrink-0 self-center" disabled={creating || !!session.worktree?.removedAt}
       label="New session in this thread" tooltip="New session in this thread" onClick={() => void create()}><Plus className="size-4" /></IconButton>
-  </div>
+  </PaneHeader>
 }

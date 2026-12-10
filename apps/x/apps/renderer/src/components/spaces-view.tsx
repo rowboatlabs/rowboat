@@ -73,7 +73,7 @@ import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -595,12 +595,14 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         return () => ro.disconnect()
     }, [])
 
-    // ⌘4 toggles the board; stable listener, the handler re-derives per render.
+    // ⌘⇧B toggles the board (B for board); stable listener, the handler re-derives per render.
+    // It was ⌘4 until 2026-12-10, which the Go menu gives Todo (lib/shortcuts.ts), so the
+    // desktop on Windows and Linux opened Todo instead, and a browser switches to its fourth tab.
     const toggleWhiteboardRef = useRef<() => void>(() => {})
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if ((!e.metaKey && !e.ctrlKey) || e.altKey || e.shiftKey) return
-            if (e.key === '4') { e.preventDefault(); toggleWhiteboardRef.current() }
+            if ((!e.metaKey && !e.ctrlKey) || e.altKey || !e.shiftKey) return
+            if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleWhiteboardRef.current() }
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
@@ -1098,7 +1100,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 menu for details, pins, admin), its three views, then search,
                 people and the board. The old Invite button, bookmark icon and ⋯
                 menu folded into those — every action is still one or two clicks. */}
-            <header className="spaces-header flex shrink-0 items-center gap-3 border-b border-border">
+            <PaneHeader as="header" className="spaces-header gap-3">
                 {/* With the rail tucked away, this is the way back (2026-10-22),
                     replacing the hidden 10px edge sliver: hover previews the
                     rail, click docks it. It carries the sliver's unread dot. */}
@@ -1317,12 +1319,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     size="lg"
                     label="Whiteboard"
                     aria-pressed={isWhiteboard}
-                    tooltip={isWhiteboard ? `Close the board ${chord('4')}` : `Whiteboard — draw together, live ${chord('4')}`}
+                    tooltip={isWhiteboard ? `Close the board ${chord('B', { shift: true })}` : `Whiteboard — draw together, live ${chord('B', { shift: true })}`}
                     onClick={toggleWhiteboard}
                 >
                     <PenTool />
                 </IconButton>
-            </header>
+            </PaneHeader>
 
             <div ref={paneRef} className="flex-1 min-h-0 flex">
                 <div className="flex min-w-0 min-h-0 flex-1 flex-col">

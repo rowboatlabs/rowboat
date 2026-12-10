@@ -24,7 +24,8 @@ export function useThreadsScroll(key: string, { loaded, hasMore, loadingOlder, o
     onLoadOlder: () => void
     rowCount: number
 }) {
-    const ref = useRef<HTMLElement>(null)
+    // The list's scroller is its Page's body, a div (2026-12-10, the kit's Page).
+    const ref = useRef<HTMLDivElement>(null)
     const restore = useRef<{ key: string; top: number; pending: boolean } | null>(null)
     useLayoutEffect(() => {
         const el = ref.current

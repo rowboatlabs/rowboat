@@ -19,8 +19,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { IconButton, Pressable } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { SectionTitle } from '@/components/kit/page'
-import { SpacesPage } from '@/components/spaces/page-shell'
+import { SectionTitle, Page } from '@/components/kit/page'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 // Agents (2026-10-21): every agent in the org on one page — how many there
@@ -105,11 +104,11 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
     )
 
     return (
-        <SpacesPage
+        <Page
             label="Agents"
             title="Agents"
             count={agents.length}
-            subtitle={`Every agent in ${org.name}, what it runs on, and who added it.`}
+            description={`Every agent in ${org.name}, what it runs on, and who added it.`}
             actions={
                 <Segmented
                     label="Show"
@@ -136,13 +135,13 @@ export function AgentsView({ org }: { org: OrgWithSpaces }) {
                 onOpenChange={(open) => { if (!open) setDialog(null) }}
                 {...(dialog ? { start: dialog } : {})}
             />
-        </SpacesPage>
+        </Page>
     )
 }
 
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
-        // The first group stays 40px under the title (2026-12-08): SpacesPage's body already starts mt-4 below it.
+        // The first group stays 40px under the title (2026-12-08): the Page's body starts mt-4 below it, and the two add up.
         <section aria-label={title} className="mt-10 first:mt-6">
             <SectionTitle size="label" className="mb-3 flex items-baseline gap-2">
                 {title}

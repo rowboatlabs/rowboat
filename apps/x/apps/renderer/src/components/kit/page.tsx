@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactNode, Ref, UIEventHandler } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -6,11 +6,15 @@ import { cn } from '@/lib/utils'
 // How a page is put together (2026-12-08, "standardised components" in
 // rowboat): the same header on every page, the same few heading sizes, the
 // same empty state and the same spinner. The page header is the Spaces pages'
-// (page-shell.tsx, 2026-10-21), which Agents, Activity and Files already shared.
+// (SpacesPage, 2026-10-21, which Agents, Activity and Files shared); Page is
+// that page, now every page's (2026-12-10).
 // className carries layout only; kit.test.ts enforces it.
 //
+//   Page          a whole page: the header in the page's column, a filter row, the
+//                 body (2026-12-10); PageColumn lines a row up with that column
 //   PageHeader    a page's title (text-3xl), its count, one line on what the page
-//                 is, and the buttons at its right
+//                 is, and the buttons at its right; only Page draws it
+//   PaneHeader    the bar at the top of a pane, at one of two heights
 //   SectionTitle  a heading inside a page: lg (text-2xl) a detail pane's title, md (text-lg) a section, sm (text-base) a
 //                 group in a card or a dialog, label (text-xs, muted) a small label;
 //                 tone muted or destructive for its state
@@ -38,6 +42,77 @@ export function PageHeader({ title, count, description, actions, className }: {
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
     )
+}
+
+// The page's column (2026-12-10, "pages look the same" in rowboat): every page
+// had its own (1120px at 30px, 720px, max-w-4xl, max-w-5xl, the pane's edge),
+// so the title moved as you switched pages, even between one space's tabs.
+// `list` is the column the Spaces pages set; `narrow` a page you read or fill
+// in (the to-do list, a space's settings).
+const pageColumn = cva('mx-auto w-full px-4 sm:px-8', {
+    variants: { width: { list: 'max-w-5xl', narrow: 'max-w-3xl' } },
+    defaultVariants: { width: 'list' },
+})
+
+/** A row inside a `bleed` body that lines up with the page's column (a canvas's own bar). */
+export function PageColumn({ width, className, ...props }: ComponentProps<'div'> & VariantProps<typeof pageColumn>) {
+    return <div data-slot="page-column" className={cn(pageColumn({ width }), className)} {...props} />
+}
+
+/**
+ * A whole page: its header in the column, a filter row under it, then the body.
+ * The header stays put; the body scrolls (`scroll`), fills the rest of the pane
+ * in the column (`fill`: a board, a calendar, which scroll themselves), or fills
+ * it edge to edge (`bleed`: a canvas, a graph).
+ */
+export function Page({ label, title, count, description, actions, toolbar, width, body = 'scroll', scrollRef, onScroll, className, children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'onScroll'> & {
+    /** The page's name for a screen reader; the title, when that is text. */
+    label?: string
+    title: ReactNode
+    count?: number
+    description?: ReactNode
+    /** Buttons at the title's right. */
+    actions?: ReactNode
+    /** The filter row under the title. */
+    toolbar?: ReactNode
+    width?: 'list' | 'narrow'
+    body?: 'scroll' | 'fill' | 'bleed'
+    /** The scrolling body's (`scroll` only): a list that loads more as it nears the end. */
+    scrollRef?: Ref<HTMLDivElement>
+    onScroll?: UIEventHandler<HTMLDivElement>
+    className?: string
+    children?: ReactNode
+}) {
+    return (
+        <section data-slot="page" aria-label={label ?? (typeof title === 'string' ? title : undefined)} {...props}
+            className={cn('flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background', className)}>
+            <div className={cn(pageColumn({ width }), 'shrink-0 pt-8 sm:pt-10')}>
+                <PageHeader title={title} count={count} description={description} actions={actions} />
+                {toolbar && <div className="mt-6 flex flex-wrap items-center gap-3">{toolbar}</div>}
+            </div>
+            {body === 'scroll' ? (
+                <div ref={scrollRef} onScroll={onScroll} data-slot="page-body" className="mt-4 min-h-0 flex-1 overflow-y-auto">
+                    <div className={cn(pageColumn({ width }), 'flex min-h-full flex-col pb-10')}>{children}</div>
+                </div>
+            ) : (
+                <div data-slot="page-body" className={cn('mt-4 flex min-h-0 flex-1 flex-col', body === 'fill' && cn(pageColumn({ width }), 'pb-6'))}>{children}</div>
+            )}
+        </section>
+    )
+}
+
+// One bar at the top of a pane (2026-12-10): the bars measured 42, 47, 56 and
+// 59px. `pane` is the bar under the titlebar (a space's header, a rail's, a
+// viewer's), at --rowboat-header; `split` a pane's own bar beside another under
+// it (the stream's and a thread's, a task's), at --rowboat-subheader.
+const paneHeader = cva('flex shrink-0 items-center border-b border-border px-4', {
+    variants: { size: { pane: 'min-h-(--rowboat-header)', split: 'min-h-(--rowboat-subheader)' } },
+    defaultVariants: { size: 'pane' },
+})
+
+/** A `div` unless `as="header"`: a header outside a section is the page's banner landmark. */
+export function PaneHeader({ as: Tag = 'div', size, className, ...props }: ComponentProps<'div'> & VariantProps<typeof paneHeader> & { as?: 'div' | 'header' }) {
+    return <Tag data-slot="pane-header" className={cn(paneHeader({ size }), className)} {...props} />
 }
 
 const sectionTitle = cva('min-w-0', {

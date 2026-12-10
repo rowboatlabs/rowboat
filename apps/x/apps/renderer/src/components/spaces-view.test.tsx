@@ -25,9 +25,13 @@ vi.mock('@/hooks/use-space-members', () => ({ usePeopleOnline: () => fixture.onl
 vi.mock('@/hooks/use-space-invocations', () => ({ useSpaceInvocations: () => fixture.map }))
 vi.mock('@/hooks/use-space-boards', () => ({ noteListingFromEntries: vi.fn() }))
 vi.mock('@/hooks/use-org-settings', () => ({ useOrgSettings: () => ({}), canInvite: () => false }))
+vi.mock('@/lib/spaces-my-threads', async (actual) => ({
+    ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
+    useMyThreads: () => ({ loaded: true, threads: [] }),
+}))
 vi.mock('@/lib/spaces-read-state', () => ({
     useStreamReadOffset: () => 0, useReadStateVersion: () => 0, useUnfollowedThreads: () => new Set(),
-    streamBadge: () => ({ unread: 0, forYou: 0 }), threadsBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
+    streamBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
 }))
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
 vi.mock('@/lib/analytics', () => ({ spacesTabViewed: vi.fn() }))
@@ -98,14 +102,16 @@ describe('Threads list and pane navigation', () => {
         render(<App />)
         fireEvent.click(screen.getByRole('button', { name: 'By me' }))
         const list = screen.getByRole('region', { name: 'Threads' })
-        fireEvent.scroll(list, { target: { scrollTop: 240 } })
+        // The page's header stays; its body is what scrolls (2026-12-10, the kit's Page).
+        const body = (page: HTMLElement) => page.querySelector<HTMLElement>('[data-slot="page-body"]')!
+        fireEvent.scroll(body(list), { target: { scrollTop: 240 } })
         fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('one')
         expect(screen.getByTestId('thread')).toHaveAttribute('data-visible', 'true')
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
         expect(screen.getByRole('region', { name: 'Threads' })).toBe(list)
         expect(list.closest('.hidden')).toBeNull()
-        expect(list.scrollTop).toBe(240)
+        expect(body(list).scrollTop).toBe(240)
         expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /^Thread two/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('two')
@@ -113,12 +119,12 @@ describe('Threads list and pane navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back to list' }))
         expect(screen.queryByTestId('thread')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        await waitFor(() => expect(list.scrollTop).toBe(240))
+        await waitFor(() => expect(body(list).scrollTop).toBe(240))
         fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'Threads' }))
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        expect(screen.getByRole('region', { name: 'Threads' }).scrollTop).toBe(240)
+        expect(body(screen.getByRole('region', { name: 'Threads' })).scrollTop).toBe(240)
     })
     it('opens a thread from the rail alone in the main pane, and beside the stream otherwise (2026-12-07)', () => {
         fixture.inline = true
@@ -154,4 +160,15 @@ it('does not show an online dot just because a member is viewing the space', () 
     fixture.presence.here = ['me']
     render(<App />)
     expect(screen.getByRole('button', { name: 'Members — 1' })).toBeInTheDocument()
+})
+
+// The board's shortcut is ⌘⇧B (Ctrl+Shift+B), not ⌘4, which the Go menu gives Todo (2026-12-10).
+it('opens the whiteboard on mod+shift+B, and leaves mod+4 to the Go menu', async () => {
+    const analytics = await import('@/lib/analytics')
+    render(<App />)
+    vi.mocked(analytics.spacesTabViewed).mockClear()
+    fireEvent.keyDown(window, { key: '4', ctrlKey: true })
+    expect(analytics.spacesTabViewed).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true })
+    expect(analytics.spacesTabViewed).toHaveBeenCalledWith('whiteboard')
 })

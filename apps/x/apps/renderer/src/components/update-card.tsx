@@ -87,7 +87,7 @@ export function UpdateCard() {
         // box (not a bare max-h clip): the frame and inset scrollbar signal
         // there is more content below the fold on every platform.
         <Card variant="soft" size="sm" className="mt-3 max-h-56 overflow-y-auto overscroll-contain">
-          <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+          <Streamdown className="max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
             {releaseNotes}
           </Streamdown>
         </Card>

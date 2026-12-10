@@ -27,9 +27,16 @@ interface Subscription {
 
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_CAP_MS = 30_000;
-/** ~3 missed server beacons (25s cadence) before a silent socket is presumed dead. */
-const DEFAULT_STALE_AFTER_MS = 80_000;
-const DEFAULT_WATCHDOG_TICK_MS = 15_000;
+/**
+ * One missed server beacon (25s cadence) plus 10s of slack before a silent
+ * socket is presumed dead, checked every 5s: a dead socket is found within
+ * ~40s. It was 80s on a 15s tick (up to ~95s), and a half-open socket in a
+ * visible web tab held an agent's reply that long while the phone's push
+ * arrived at once (2026-12-10, measured locally at 86s). A false bounce only
+ * costs a reconnect and a replay from the last offset.
+ */
+const DEFAULT_STALE_AFTER_MS = 35_000;
+const DEFAULT_WATCHDOG_TICK_MS = 5_000;
 /**
  * Cap on resolving the connection token. The provider chains OAuth discovery
  * + refresh fetches with no timeout of their own; on a bad network (sleep,

@@ -153,6 +153,8 @@ export interface SetupStep {
     /** Values to enter one by one (a dashboard's fields), under `valuesNote` when the step also has `code`. */
     values?: SetupValue[]
     valuesNote?: string
+    /** Where to do it, opened in the browser (2026-12-10: Replicas's steps say which page). */
+    link?: { label: string; url: string }
 }
 
 /** One way to do the setup, e.g. from a terminal or from the agent's own dashboard. */
@@ -353,10 +355,17 @@ function customSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
 }
 
 // Replicas (2026-09-30): Harbor runs the connector, so connecting is the Replicas key on the Add
-// screen. What's left on Replicas's side is optional: our MCP server and two variables on the
-// environment the agent uses, so its coding agent can act in Spaces and download attachments,
-// and our repository as a skill registry, for the rowboat-spaces skill (2026-10-01). MCP servers
-// are per environment, so one environment per Rowboat agent, and not Global.
+// screen. The rest is on Replicas's side: our MCP server and two variables on the environment the
+// agent uses, so its coding agent can act in Spaces and download attachments, and our repository
+// as a skill registry, for the rowboat-spaces skill (2026-10-01). MCP servers are per environment,
+// so one environment per Rowboat agent, and not Global.
+// 2026-12-10 (Gagan, setting up sparta-cloud): the steps say where to go and are no longer
+// optional. Since 2026-12-03 an agent replies only through the Spaces tools, so without them it
+// never answers, and an environment shared with another agent posts as that agent, which a DM
+// refuses. The key is pasted alone into Replicas's Token field, which adds "Bearer" itself: the
+// old "Bearer rbk_…" value failed when pasted there.
+const REPLICAS_ENVIRONMENTS = 'https://app.replicas.dev/environment'
+
 function replicasSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
     return [
         {
@@ -364,16 +373,22 @@ function replicasSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
             label: 'Replicas',
             steps: [
                 {
-                    title: 'Give it the Spaces tools (optional)',
-                    note: 'In Replicas, open the environment this agent will use (not Global), then MCPs → Add server. Give each Rowboat agent its own environment: the server acts as this agent.',
+                    title: 'Give it an environment of its own',
+                    note: 'In Replicas, open Environments and make a new environment for this agent, or Fork the one your repo uses (Fork, top right of its page). Don’t share one with another Rowboat agent: an environment’s Spaces tools act as one agent, so the other agent’s replies would post under that agent’s name, and none would reach your DMs.',
+                    link: { label: 'Open Environments in Replicas', url: REPLICAS_ENVIRONMENTS },
+                },
+                {
+                    title: 'Give it the Spaces tools',
+                    note: 'In that environment, open Tools, then Add MCP, and fill in the three fields below. Paste the token alone: Replicas adds “Bearer” itself. Use the name rowboat: in a fork it replaces the rowboat server inherited from the parent. Once saved, the server shows Connected. Without it, the agent can’t reply in Spaces.',
                     values: [
+                        { label: 'Name', text: 'rowboat' },
                         { label: 'URL', text: `${orgUrl}/mcp` },
-                        { label: 'Header: Authorization', text: `Bearer ${agentKey}`, secret: true },
+                        { label: 'Token', text: agentKey, secret: true },
                     ],
                 },
                 {
-                    title: 'Let it download attachments (optional)',
-                    note: 'In the same environment, add these as variables (the key as a secret).',
+                    title: 'Let it download attachments',
+                    note: 'In the same environment, open Environment Variables and add these two (the key as a secret).',
                     values: [
                         { label: 'ROWBOAT_URL', text: orgUrl },
                         { label: 'ROWBOAT_AGENT_KEY', text: agentKey, secret: true },
@@ -381,8 +396,17 @@ function replicasSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
                 },
                 {
                     title: 'Teach it Spaces (recommended)',
-                    note: 'In the same environment’s Skills tab, add this repository as a skill registry. Its rowboat-spaces skill teaches the agent how to behave in Spaces: mentions, hand-offs, threads.',
+                    note: 'In the same environment, open Skills & files and add this repository as a skill registry. Its rowboat-spaces skill teaches the agent how to behave in Spaces: mentions, hand-offs, threads.',
                     values: [{ label: 'Registry', text: `https://github.com/${SKILL_REPO}` }],
+                },
+                {
+                    title: 'Check which Claude account it runs on',
+                    note: 'Replicas runs the coding agent on your own account under Coding Agents if you connected one, else your Replicas organization’s.',
+                    link: { label: 'Open Coding Agents in Replicas', url: 'https://app.replicas.dev/dashboard/account/agents' },
+                },
+                {
+                    title: 'Point the agent at that environment',
+                    note: 'Back in Rowboat, on this agent’s Overview, set Defaults → Environment to the environment from step 1, so every message to it, huddle questions included, runs there.',
                 },
             ],
         },

@@ -314,6 +314,9 @@
      rail headers, pane headers, the chat header. One height so the rules line
      up across adjacent panes; the Spaces header set the standard. */
   --rowboat-header: 56px;
+  /* A pane's own bar under that one, beside another pane's (the stream's and a
+     thread's, a task's): a step lower, so the two tiers read apart. */
+  --rowboat-subheader: 48px;
 }
 
 /* The rem base: Tailwind's spacing is in rem, so this sizes the layout around

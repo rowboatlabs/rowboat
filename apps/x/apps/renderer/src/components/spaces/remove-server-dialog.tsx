@@ -30,7 +30,7 @@ export function RemoveServerDialog({ org, open, onOpenChange, onRemoved }: {
             </AlertDialogHeader>
             <AlertDialogFooter>
                 <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-                <AlertDialogAction disabled={removing} className="bg-destructive text-on-color hover:bg-destructive/90"
+                <AlertDialogAction disabled={removing} variant="destructive"
                     onClick={(event) => { event.preventDefault(); void remove() }}>
                     {removing ? 'Removing…' : 'Remove'}
                 </AlertDialogAction>

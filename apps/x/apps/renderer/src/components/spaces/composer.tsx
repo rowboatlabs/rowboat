@@ -21,7 +21,7 @@ import { VoiceWaveform } from '@/components/chat-input-with-mentions'
 import { useVoiceMode } from '@/hooks/useVoiceMode'
 import { useVoiceInputAvailable } from '@/hooks/use-voice-available'
 import { CALL_VOICE_HOLDER, acquireVoice, releaseVoice, voiceOwnerId } from '@/lib/voice-ownership'
-import { caretContext, closeFenceLine, composerExtensions, composerMarkdown, openFenceLine, type CaretContext } from '@/components/spaces/composer-editor'
+import { caretContext, composerExtensions, composerMarkdown, type CaretContext } from '@/components/spaces/composer-editor'
 import { RichFormattingToolbar } from '@/components/spaces/composer-toolbar'
 import { MentionMenu, useMentionAutocomplete } from '@/components/spaces/mention-autocomplete'
 import { isDirectImageUrl, useSpaceRefs } from '@/components/spaces/space-markdown'
@@ -229,6 +229,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const placeholderRef = useRef(placeholder)
     const onTypeRef = useRef(onType)
     const keydownRef = useRef<(view: EditorView, event: KeyboardEvent) => boolean>(() => false)
+    const submitRef = useRef<() => void>(() => {})
     const pasteRef = useRef<(event: ClipboardEvent) => boolean>(() => false)
     const dropRef = useRef<(event: DragEvent) => boolean>(() => false)
     /** Where the caret sits (text-before-caret + doc position) — drives the :emoji: autocomplete. */
@@ -237,7 +238,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const editor = useEditor({
         // The getter runs inside Placeholder's decoration pass (post-render,
         // in the editor), never during this render — safe despite the ref read.
-        extensions: composerExtensions(() => placeholderRef.current),
+        extensions: composerExtensions(() => placeholderRef.current, () => submitRef.current()),
         content: draft,
         autofocus: autoFocus ? 'end' : false,
         editorProps: {
@@ -789,7 +790,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     const cancelRecordingRef = useRef(cancelRecording)
 
     // ↵ stops and drops the text into the box, ⌘/Ctrl+↵ sends it straight
-    // away (the composer's own "⌘↵ always sends" chord), esc discards —
+    // away (the send chord the recording keeps, 2026-12-10), esc discards —
     // document-level while recording.
     useEffect(() => {
         if (!recording) return
@@ -813,10 +814,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         if (recordingRef.current) cancelRecordingRef.current()
     }, [])
 
-    // The editor's keydown: popover navigation first (it must beat every
-    // editor keymap), then the send keys. Formatting chords live in the
-    // editor's own extensions. Returning true consumes the event.
-    const handleEditorKeyDown = (view: EditorView, e: KeyboardEvent): boolean => {
+    // The editor's keydown: popover navigation, which must beat every editor
+    // keymap. The send and new-line keys and the formatting chords live in
+    // the editor's own extensions. Returning true consumes the event.
+    const handleEditorKeyDown = (_view: EditorView, e: KeyboardEvent): boolean => {
         if (showChoices) {
             if (e.key === 'ArrowDown') {
                 setChoiceIndex((i) => (i + 1) % choices.length)
@@ -876,32 +877,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         }
         // Esc with nothing open above: the pane may have a notice to close.
         if (e.key === 'Escape') return onEscape ? onEscape() : false
-        if (e.key !== 'Enter') return false
-        // ⌘Enter always sends — even from inside a code fence.
-        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
-            void send()
-            return true
-        }
-        if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && editor) {
-            // Shift+Enter continues a list — next item, or out of the list
-            // from an empty one; a typed fence line (```) opens a code
-            // block; elsewhere the default hard break applies.
-            if (editor.isActive('listItem')) {
-                const { $from } = editor.state.selection
-                if ($from.parent.textContent === '') return editor.chain().focus().liftListItem('listItem').run()
-                return editor.chain().focus().splitListItem('listItem').run()
-            }
-            return openFenceLine(editor)
-        }
-        if (!e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !view.composing) {
-            // A typed fence line opens a code block (or, inside one, closes
-            // it) rather than sending; inside a code fence Enter breaks the
-            // line (the editor behavior); everywhere else it sends.
-            if (editor && (openFenceLine(editor) || closeFenceLine(editor))) return true
-            if (view.state.selection.$from.parent.type.name === 'codeBlock') return false
-            void send()
-            return true
-        }
+        // Enter and its modifiers are the editor's own keys (ChatKeys in
+        // composer-editor.ts): Enter sends via submitRef, the rest break lines.
         return false
     }
 
@@ -913,6 +890,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         onTypeRef.current = onType
         onDraftChangeRef.current = onDraftChange
         keydownRef.current = handleEditorKeyDown
+        submitRef.current = () => void send()
         pasteRef.current = handleEditorPaste
         dropRef.current = editorDropGuard
         stopRecordingRef.current = stopRecording

@@ -122,15 +122,19 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
     : '';
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
+  const milestone = input.agentConnection === 'replicas'
+    ? ' Post milestones before waiting on background work. For example, post the PR link as soon as you open it.'
+    : '';
   const attribution = `Requested by ${invoker}, ${thread}`;
   const voiceReply = `This is a read-only voice request. ${postHere} once with the answer for the call, using only spaceId, threadRoot and body.`;
   if (input.continuingSession) {
-    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.';
+    const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.' + milestone;
     return `${token(invocation.trigger.authorId)} in ${where}. ${position}${leaves}${route} PR attribution: ${attribution}.`;
   }
   const replyInstructions = invocation.options?.huddle === 'question' ? voiceReply + ' ' :
     `${postHere} for every chat reply, even a greeting or your final answer. ` +
-    'On longer tasks, post what you find as you work. If background work wakes you later, use post_message with those same IDs to report the outcome. ';
+    'On longer tasks, post what you find as you work.' + milestone +
+    ' If background work wakes you later, use post_message with those same IDs to report the outcome. ';
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
     position +

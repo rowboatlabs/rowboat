@@ -8,6 +8,7 @@ import { Card } from '@/components/kit/card'
 import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
+import { PaneHeader } from '@/components/kit/page'
 
 // App detail panel (spec §14): manifest info, provenance/publish state,
 // bundled agents with enable toggles, rollback when available. Update/publish
@@ -151,12 +152,12 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
+      <PaneHeader className="gap-2">
         <span className="flex-1 truncate text-base font-semibold">{manifest?.name ?? folder}</span>
         <IconButton label="Close" type="button" onClick={onClose}>
           <X />
         </IconButton>
-      </div>
+      </PaneHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-base">
         {error && <Card tone="danger" size="sm" className="mb-3 text-destructive">{error}</Card>}

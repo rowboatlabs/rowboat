@@ -300,7 +300,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
               <AlertDialogAction
                 onClick={handleDisconnect}
                 disabled={disconnecting}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                variant="destructive"
               >
                 {disconnecting ? <Spinner size="md" className="mr-2" /> : null}
                 Log Out

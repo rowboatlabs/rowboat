@@ -4,10 +4,9 @@ import { spaces } from '@x/shared'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton, Pressable, RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
 import { Segmented } from '@/components/kit/segmented'
 import { MemberAvatar } from '@/components/spaces/atoms'
-import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { CARD_ROW, CardRows, GraphBar } from '@/components/spaces/space-graph-card'
 import { useSpaceNav } from '@/components/spaces/space-nav'
 import { RUNNING } from '@/hooks/use-message-invocations'
@@ -87,15 +86,15 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
         </GraphBar>
         {!team || !map
             ? error
-                ? <div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Users />} title="Could not load the team">{error}</SpacesEmpty></div>
+                ? <PageColumn className="flex flex-1 items-start"><EmptyState icon={<Users />} title="Could not load the team">{error}</EmptyState></PageColumn>
                 : <div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div>
             : map.nodes.length === 0
-                ? <div className="flex flex-1 items-start p-5"><div>
-                    <SpacesEmpty icon={<Users />} title={map.requests === 0 ? 'No agent has been asked for anything here' : 'Nothing asked often enough to draw'}>
+                ? <PageColumn className="flex flex-1 items-start"><div>
+                    <EmptyState icon={<Users />} title={map.requests === 0 ? 'No agent has been asked for anything here' : 'Nothing asked often enough to draw'}>
                         {map.requests === 0 ? `Not in the last ${span} days. Mention an agent in this space and it shows here, with who asked.` : `${requests(map.requests)} in the last ${span} days, and no one asked any agent ${TEAM_LINE_MIN} times.`}
-                    </SpacesEmpty>
+                    </EmptyState>
                     {map.requests > 0 && <Button variant="outline" className="ml-3" onClick={() => setAll(true)}>Show everyone</Button>}
-                </div></div>
+                </div></PageColumn>
                 : <div className={cn('flex min-h-0 min-w-0 flex-1 overflow-auto pb-10', shown !== null && 'mr-[19rem]')} onClick={() => setPicked(null)}>
                     <TeamCanvas orgId={orgId} map={map} dri={space.dri} selfId={selfId} names={names} running={running} lit={hover ?? shown} picked={shown} onHover={setHover} onPick={setPicked} />
                 </div>}

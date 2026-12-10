@@ -7,7 +7,6 @@ import { Card } from '@/components/kit/card'
 import { SearchField } from '@/components/kit/search-field'
 import { Segmented } from '@/components/kit/segmented'
 import { CARD_ROW, CardRows, GraphBar } from '@/components/spaces/space-graph-card'
-import { SpacesEmpty } from '@/components/spaces/page-shell'
 import { SpaceTeamView } from '@/components/spaces/space-team-view'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import {
@@ -15,7 +14,7 @@ import {
     type DrawnGraph, type DrawnLink, type DrawnNode, type DrawnType, type GraphModel, type GraphNodeType, type Partner,
 } from '@/lib/space-graph-model'
 import { cn } from '@/lib/utils'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
 
 // The space graph (2026-11-12, harbor spec §8 Space graph): what a space's
 // threads are about, as a map to look through. The server sends facts; the
@@ -85,11 +84,14 @@ export function SpaceGraphView({ orgId, space, members, selfId, admin, refreshTi
 }) {
     const [mode, setMode] = useState<Mode>('team')
     const switcher = <Segmented label="Graph of" size="sm" value={mode} onChange={setMode} options={MODES} />
-    return <div className="space-graph flex min-h-0 min-w-0 flex-1 flex-col text-sm">
+    // A tab of the space, so the page every tab is (2026-12-10, "pages look the
+    // same"): the title in the column, the graph edge to edge under it.
+    return <Page title="Graph" className="space-graph text-sm" body="bleed"
+        description="Who asks whom for what here, and what the conversations are about.">
         {mode === 'team'
             ? <SpaceTeamView orgId={orgId} space={space} members={members} selfId={selfId} refreshTick={refreshTick} onOpenThread={onOpenThread} switcher={switcher} />
             : <TopicsView orgId={orgId} space={space} members={members} admin={admin} refreshTick={refreshTick} onOpenThread={onOpenThread} onOpenSettings={onOpenSettings} switcher={switcher} />}
-    </div>
+    </Page>
 }
 
 function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, onOpenSettings, switcher }: {
@@ -124,14 +126,14 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
     const roster = useMemo(() => new Map(members.map((m) => [m.id, m.kind === 'agent' ? 'agent' as const : 'person' as const])), [members])
     const model = useMemo(() => (graph && graph.status === 'ready' ? buildGraphModel(graph, GRAPH_SETTINGS, roster) : null), [graph, roster])
 
-    if (error && !graph) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Could not load the graph">{error}</SpacesEmpty></div></>
+    if (error && !graph) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="Could not load the graph">{error}</EmptyState></PageColumn></>
     if (!graph) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-center justify-center"><Spinner size="md" className="text-muted-foreground" /></div></>
-    if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</SpacesEmpty></div></>
-    if (graph.status === 'off') return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5">
-        <div><SpacesEmpty icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</SpacesEmpty>
+    if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</EmptyState></PageColumn></>
+    if (graph.status === 'off') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start">
+        <div><EmptyState icon={<Network />} title="The graph is off for this space">{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</EmptyState>
             {admin && <Button variant="outline" className="ml-3" onClick={onOpenSettings}>Open Space settings</Button>}</div>
-    </div></>
-    if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</SpacesEmpty></div></>
+    </PageColumn></>
+    if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</EmptyState></PageColumn></>
 
     return <GraphMap model={model} pending={graph.pending} onOpenThread={onOpenThread} switcher={switcher} />
 }
@@ -158,7 +160,7 @@ function GraphMap({ model, pending, onOpenThread, switcher }: { model: GraphMode
     const choose = (id: string) => { pick(id); search('') }
     const types = DRAWN_TYPES.filter((type) => drawn.nodes.some((n) => n.type === type))
 
-    if (drawn.nodes.length === 0) return <><GraphBar switcher={switcher} /><div className="flex flex-1 items-start p-5"><SpacesEmpty icon={<Network />} title="Nothing to draw yet">{pending > 0 ? `${count(pending, 'thread')} still to read.` : 'The graph fills in as threads here name topics, people and pull requests.'}</SpacesEmpty></div></>
+    if (drawn.nodes.length === 0) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="Nothing to draw yet">{pending > 0 ? `${count(pending, 'thread')} still to read.` : 'The graph fills in as threads here name topics, people and pull requests.'}</EmptyState></PageColumn></>
 
     return <>
         <GraphBar switcher={switcher}>

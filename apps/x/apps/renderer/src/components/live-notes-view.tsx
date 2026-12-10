@@ -8,7 +8,7 @@ import { toast } from '@/lib/toast'
 import { formatRelativeTime } from '@/lib/relative-time'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
-import { EmptyState, PageHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, Spinner } from '@/components/kit/page'
 
 type LiveNoteRow = {
   path: string
@@ -192,25 +192,22 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
   }, [])
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-border px-6 py-5">
-        <PageHeader
-          title="Live notes"
-          description="Notes whose body is kept current by an agent. Toggle a note inactive to pause its agent."
-          actions={
-            <Button type="button" size="sm" onClick={onAddNewLiveNote}>
-              New live note
-            </Button>
-          }
-        />
-      </div>
-      <div className="flex-1 overflow-auto p-6">
+    // The page every page is (2026-12-10, "pages look the same"; it was a bordered strip).
+    <Page
+      title="Live notes"
+      description="Notes whose body is kept current by an agent. Toggle a note inactive to pause its agent."
+      actions={
+        <Button type="button" size="sm" onClick={onAddNewLiveNote}>
+          New live note
+        </Button>
+      }
+    >
         {loading ? (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex flex-1 items-center justify-center">
             <Spinner size="lg" className="text-muted-foreground" />
           </div>
         ) : error || notes.length === 0 ? (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex flex-1 items-center justify-center">
             <EmptyState align="center" icon={<RadioIcon />} title={error || 'No live notes yet'} />
           </div>
         ) : (
@@ -310,7 +307,7 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
                             ) : (
                               <span className="size-4 shrink-0" aria-hidden="true" />
                             )}
-                            <Switch
+                            <Switch aria-label={`Live: ${wikiLabel(note.path)}`}
                               checked={note.isActive}
                               onCheckedChange={(checked) => { void handleToggleState(note, checked) }}
                               disabled={isUpdating}
@@ -328,7 +325,6 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
             </table>
           </div>
         )}
-      </div>
-    </div>
+    </Page>
   )
 }

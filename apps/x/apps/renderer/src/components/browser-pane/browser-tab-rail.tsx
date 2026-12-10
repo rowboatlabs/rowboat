@@ -6,7 +6,7 @@ import type { BrowserTabState } from '@x/shared/dist/browser-control.js'
 import { cn } from '@/lib/utils'
 import { Count } from '@/components/kit/badge'
 import { IconButton, RowButton } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 import { toast } from '@/lib/toast'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/kit/context-menu'
 
@@ -127,7 +127,7 @@ export function BrowserTabRail({
       ) : (
         // Inner content is fixed at the open width so rows don't reflow mid-slide.
         <div className="flex h-full w-[240px] flex-col">
-          <div className="rowboat-header flex shrink-0 items-center gap-1 border-b border-border pl-3 pr-1.5">
+          <PaneHeader className="gap-1 pl-3 pr-1.5">
             <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Tabs</span>
             <IconButton
               type="button"
@@ -147,7 +147,7 @@ export function BrowserTabRail({
             >
               <PanelLeftClose />
             </IconButton>
-          </div>
+          </PaneHeader>
 
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
             {tabs.map((tab) => {

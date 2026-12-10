@@ -330,6 +330,64 @@ describe('the kit', () => {
         expect(found, found.join('\n')).toEqual([])
     })
 
+    // A switch has a name (2026-12-10, "pain points" in rowboat): a screen
+    // reader says "switch, on" and nothing else for one without, and 14 of the
+    // app's 28 had none. Its label is aria-label, aria-labelledby, an id a
+    // <label htmlFor> points at, or a <label> around it.
+    it('names every switch', () => {
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                return [...text.matchAll(/<Switch\b/g)].flatMap((m) => {
+                    const attrs = tagAttrs(text, m.index!)
+                    if (/(?:^|\s)(?:aria-label|aria-labelledby|id)=/.test(attrs)) return []
+                    const before = text.slice(Math.max(0, m.index! - 600), m.index!)
+                    if (before.lastIndexOf('<label') > before.lastIndexOf('</label>')) return []
+                    return [`${file}:${text.slice(0, m.index!).split('\n').length}  a Switch with no name (give it aria-label)`]
+                })
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
+    // Pages and the bars over panes from the kit (2026-12-10, "pages look the
+    // same" in rowboat): every page had its own column (1120px at 30px, 720px,
+    // max-w-4xl, the pane's edge), so the title moved from page to page, and the
+    // bars at the top of panes measured 42, 47, 56 and 59px. A page's title is
+    // drawn by Page alone, which brings the column; a bar is a PaneHeader, at the
+    // theme's height. One that has to differ says why in an "Exception" comment.
+    it('puts every page in a Page and every pane bar in a PaneHeader', () => {
+        const BAR_HEIGHT = /^(?:h-(?:9|10|11|12|13|14|\[var\(--rowboat-header\)\])|min-h-(?:10|11|12|13|14))$/
+        const found = sources(SRC)
+            .map((p) => relative(SRC, p))
+            .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !UNDERNEATH.some((dir) => f.startsWith(dir)))
+            .flatMap((file) => {
+                const text = readFileSync(join(SRC, file), 'utf8')
+                const lines = text.split('\n')
+                const at = (index: number) => text.slice(0, index).split('\n').length
+                const excused = (line: number) => lines.slice(Math.max(0, line - 4), line - 1).some((l) => /Exception/.test(l))
+                const out: string[] = []
+                for (const m of text.matchAll(/<(PageHeader|div|header)\b/g)) {
+                    const line = at(m.index!)
+                    if (excused(line)) continue
+                    if (m[1] === 'PageHeader') {
+                        out.push(`${file}:${line}  a page title outside a Page (use Page from @/components/kit/page)`)
+                        continue
+                    }
+                    const tokens = ownClassName(tagAttrs(text, m.index!)).split(/[\s'"`]+/)
+                    if (tokens.includes('border-b') && tokens.some((t) => BAR_HEIGHT.test(t))) {
+                        out.push(`${file}:${line}  a bar sized by hand (use PaneHeader from @/components/kit/page)`)
+                    }
+                }
+                for (const m of text.matchAll(/(?<![\w-])(rowboat-header|spaces-pane-header)(?![\w-])/g)) {
+                    out.push(`${file}:${at(m.index!)}  the ${m[1]} class (use PaneHeader from @/components/kit/page)`)
+                }
+                return out
+            })
+        expect(found, found.join('\n')).toEqual([])
+    })
+
     it('exports only what the app imports from it', () => {
         const app = sources(SRC).map((p) => relative(SRC, p)).filter((f) => !f.startsWith('components/kit/') && !f.startsWith('components/ui/'))
         const used = new Set<string>()

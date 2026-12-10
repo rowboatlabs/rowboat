@@ -6,9 +6,10 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
-import { PageHeader, Spinner } from '@/components/kit/page'
+import { Page, PageColumn, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -897,6 +898,8 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   onOpenNote: (path: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  // Deleting a dismissed to-do can't be undone, so it asks first (2026-12-10).
+  const [deleting, setDeleting] = useState<ArchivedEntry | null>(null)
   if (entries.length === 0) return null
   return (
     <div className="border-t border-border/60 px-1 py-2.5">
@@ -949,7 +952,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
                 <Button
                   variant="destructive-ghost"
                   size="xs"
-                  onClick={() => onDelete(entry)}
+                  onClick={() => setDeleting(entry)}
                   aria-label="Delete forever"
                   className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
                 >
@@ -960,6 +963,22 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
           ))}
         </div>
       )}
+      <AlertDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this to-do forever?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { if (deleting) onDelete(deleting); setDeleting(null) }}>
+              Delete forever
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -1418,14 +1437,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     return last.kind === 'error' ? `failed: ${last.text}` : last.text
   }
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="flex-1 overflow-y-auto px-9 pb-8 pt-12">
-        {/* min-h-full lets the archive's mt-auto push it to the bottom edge
-            on a short list; once the list outgrows the pane it just flows. */}
-        <div className="mx-auto flex min-h-full max-w-[720px] flex-col gap-5">
-
-          {/* Header — Notion page anatomy: the title stands alone. */}
-          <PageHeader title="Todos" actions={<>
+    // The narrow page (2026-12-10, "pages look the same"), its list scrolling over
+    // the composer, both in the page's column.
+    <Page title="Todos" width="narrow" body="bleed" actions={<>
               {suggestions.length > 0 && (
                 <IconTip label="Suggestions waiting for your accept — jump to them">
                   <Button
@@ -1505,8 +1519,11 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
                   Clear done
                 </Button>
               )}
-          </>} />
-
+          </>}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* min-h-full lets the archive's mt-auto push it to the bottom edge
+            on a short list; once the list outgrows the pane it just flows. */}
+        <PageColumn width="narrow" className="flex min-h-full flex-col gap-5 pb-8">
           {/* The list */}
           <div className={`transition-opacity duration-200 ${spotSession ? 'opacity-60' : ''}`}>
             <div className="flex items-center justify-between px-1 pb-1">
@@ -1744,7 +1761,8 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               }}
               onDelete={(entry) => {
                 void (async () => {
-                  await window.ipc.invoke('todo:deleteArchived', { month: entry.month, blockIndex: entry.blockIndex, key: entry.item.key })
+                  const result = await window.ipc.invoke('todo:deleteArchived', { month: entry.month, blockIndex: entry.blockIndex, key: entry.item.key })
+                  if (!result.success) toast.error(result.error ?? 'Could not delete the to-do')
                   await refetch()
                 })()
               }}
@@ -1754,7 +1772,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               Saved to <code className="rounded-xs bg-muted px-1">~/.rowboat/todo.md</code> — done items archive to <code className="rounded-xs bg-muted px-1">todo/archive/</code>.
             </div>
           </div>
-        </div>
+        </PageColumn>
       </div>
 
       {/* The assistant composer — hidden until something summons it:
@@ -1762,12 +1780,12 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
           affordances land here with their destination chip. Dismissing
           the chip (Escape/✕) or sending puts it away again. */}
       {composeTarget != null && (
-        <div className="shrink-0 border-t border-foreground/[0.06] bg-background px-9 pb-5 pt-3">
-          <div className="mx-auto max-w-[720px]">
+        <div className="shrink-0 border-t border-foreground/[0.06] bg-background pb-5 pt-3">
+          <PageColumn width="narrow">
             {composer ?? <Composer onSubmit={(text, kind) => void (kind === 'task' ? addItem(text) : startChat(text))} />}
-          </div>
+          </PageColumn>
         </div>
       )}
-    </div>
+    </Page>
   )
 }

@@ -42,7 +42,7 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
-import { EmptyState, PageHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, PaneHeader, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // Trigger helpers (inlined; extract to shared <TriggersEditor> as a follow-up)
@@ -887,7 +887,7 @@ function InstructionsBlock({
                 </Button>
             </div>
             {draft.instructions.trim() ? (
-                <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                     {draft.instructions}
                 </Streamdown>
             ) : (
@@ -1191,7 +1191,7 @@ function RunTranscriptView({
                         </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
@@ -1294,7 +1294,7 @@ function ControlSidebar({
     return (
         <aside className="flex w-[400px] max-w-[40vw] shrink-0 flex-col overflow-hidden border-l border-border bg-background">
             {/* Header */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2.5 border-b border-border px-4">
+            <PaneHeader className="gap-2.5">
                 <ListChecks
                     className={`size-4 shrink-0 ${paused ? 'text-muted-foreground' : 'text-success'}`}
                 />
@@ -1322,7 +1322,7 @@ function ControlSidebar({
                 >
                     <PanelRightClose />
                 </IconButton>
-            </div>
+            </PaneHeader>
 
             {/* Status strip */}
             <div className="shrink-0 border-b border-border px-4 py-3">
@@ -1564,7 +1564,7 @@ function TaskDetail({
     return (
         <div className="flex h-full flex-col overflow-hidden">
             {/* Top bar — back to list, sidebar toggle when collapsed */}
-            <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-3">
+            <PaneHeader className="gap-2 px-3">
                 <IconButton
                     type="button"
                     onClick={onBack}
@@ -1586,7 +1586,7 @@ function TaskDetail({
                         <span>Show details</span>
                     </Button>
                 )}
-            </div>
+            </PaneHeader>
 
             {/* Body: main (output) + right sidebar */}
             <div className="flex flex-1 min-h-0">
@@ -1885,191 +1885,184 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
     }
 
     return (
-        <div className="flex h-full flex-col overflow-hidden bg-background">
-            <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-                <PageHeader
-                    title="Background tasks"
-                    description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
-                    actions={
-                        <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                            New task
-                        </Button>
-                    }
-                />
-            </div>
-            <div className="flex-1 overflow-auto">
-                <div className="mx-auto h-full w-full max-w-[1120px] px-[30px] pb-12">
-                {loading ? (
-                    <div className="flex h-full items-center justify-center">
-                        <Spinner size="lg" className="text-muted-foreground" />
+        <Page
+            title="Background tasks"
+            description="Persistent agents that fire on a schedule or in response to events. Toggle a task inactive to pause it."
+            actions={
+                <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                    New task
+                </Button>
+            }
+        >
+            {loading ? (
+                <div className="flex flex-1 items-center justify-center">
+                    <Spinner size="lg" className="text-muted-foreground" />
+                </div>
+            ) : error ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+                    <div className="rounded-full bg-muted p-3">
+                        <ListChecks className="size-6 text-muted-foreground" />
                     </div>
-                ) : error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-                        <div className="rounded-full bg-muted p-3">
-                            <ListChecks className="size-6 text-muted-foreground" />
-                        </div>
-                        <p className="text-base text-muted-foreground">{error}</p>
-                    </div>
-                ) : items.length === 0 ? (
-                    <div className="flex h-full items-center justify-center">
-                        <EmptyState
-                            icon={<ListChecks />}
-                            title="No background tasks yet"
-                            align="center"
-                            action={
-                                <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                                    <Plus /> Create your first task
-                                </Button>
-                            }
-                        />
-                    </div>
-                ) : (
-                    <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
-                        <table className="w-full table-fixed border-collapse">
-                            <colgroup>
-                                <col className="w-[43%]" />
-                                <col className="w-[16%]" />
-                                <col className="w-[13%]" />
-                                <col className="w-[23%]" />
-                                <col className="w-[5%]" />
-                            </colgroup>
-                            <thead>
-                                <tr className="border-b border-border/60 bg-muted/30 text-left">
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Task</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Schedule</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
-                                    <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
-                                    <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {items.map(task => {
-                                    const live = agentStatus.get(task.slug)
-                                    const isRunning = live?.status === 'running'
-                                    const isUpdating = updatingSlugs.has(task.slug)
-                                    const isStopping = stoppingSlugs.has(task.slug)
-                                    const hasError = !isRunning && !!task.lastRunError
-                                    const instructionsPreview = task.instructions.split('\n')[0].trim()
-                                    const menuProps = {
-                                        active: task.active,
-                                        busy: isRunning || isStopping || startingSlugs.has(task.slug),
-                                        updating: isUpdating,
-                                        onOpen: () => setSelectedSlug(task.slug),
-                                        onDetails: () => setDetailsTask(task),
-                                        onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
-                                        onRun: () => { void handleRunNow(task.slug) },
-                                        onDelete: () => setDeleteTarget(task),
-                                    }
-                                    return (
-                                        <ContextMenu key={task.slug}>
-                                            <ContextMenuTrigger asChild>
-                                                <tr
-                                                    className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
-                                                >
-                                                    <td className="px-4 py-3 align-top">
-                                                        <div className="flex min-w-0 flex-col gap-1">
-                                                            <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
-                                                                {hasError && (
-                                                                    <AlertCircle
-                                                                        className="size-3.5 shrink-0 text-warning"
-                                                                        aria-label="Last run failed"
-                                                                    >
-                                                                        <title>Last run failed: {task.lastRunError}</title>
-                                                                    </AlertCircle>
-                                                                )}
-                                                                <TextButton
-                                                                    type="button"
-                                                                    variant="inherit"
-                                                                    onClick={() => setSelectedSlug(task.slug)}
-                                                                    className="truncate"
-                                                                    tooltip={task.name}
+                    <p className="text-base text-muted-foreground">{error}</p>
+                </div>
+            ) : items.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center">
+                    <EmptyState
+                        icon={<ListChecks />}
+                        title="No background tasks yet"
+                        align="center"
+                        action={
+                            <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                                <Plus /> Create your first task
+                            </Button>
+                        }
+                    />
+                </div>
+            ) : (
+                <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
+                    <table className="w-full table-fixed border-collapse">
+                        <colgroup>
+                            <col className="w-[43%]" />
+                            <col className="w-[16%]" />
+                            <col className="w-[13%]" />
+                            <col className="w-[23%]" />
+                            <col className="w-[5%]" />
+                        </colgroup>
+                        <thead>
+                            <tr className="border-b border-border/60 bg-muted/30 text-left">
+                                <th className="px-4 py-3 text-sm text-muted-foreground">Task</th>
+                                <th className="px-4 py-3 text-sm text-muted-foreground">Schedule</th>
+                                <th className="px-4 py-3 text-sm text-muted-foreground">Last ran</th>
+                                <th className="px-4 py-3 text-sm text-muted-foreground">State</th>
+                                <th className="px-2 py-3"><span className="sr-only">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map(task => {
+                                const live = agentStatus.get(task.slug)
+                                const isRunning = live?.status === 'running'
+                                const isUpdating = updatingSlugs.has(task.slug)
+                                const isStopping = stoppingSlugs.has(task.slug)
+                                const hasError = !isRunning && !!task.lastRunError
+                                const instructionsPreview = task.instructions.split('\n')[0].trim()
+                                const menuProps = {
+                                    active: task.active,
+                                    busy: isRunning || isStopping || startingSlugs.has(task.slug),
+                                    updating: isUpdating,
+                                    onOpen: () => setSelectedSlug(task.slug),
+                                    onDetails: () => setDetailsTask(task),
+                                    onToggleActive: () => { void handleToggleActive(task.slug, !task.active) },
+                                    onRun: () => { void handleRunNow(task.slug) },
+                                    onDelete: () => setDeleteTarget(task),
+                                }
+                                return (
+                                    <ContextMenu key={task.slug}>
+                                        <ContextMenuTrigger asChild>
+                                            <tr
+                                                className={`border-b border-border/50 last:border-b-0 transition-colors ${isRunning ? 'bg-selected' : 'hover:bg-muted/20'}`}
+                                            >
+                                                <td className="px-4 py-3 align-top">
+                                                    <div className="flex min-w-0 flex-col gap-1">
+                                                        <div className="flex items-center gap-1.5 text-base font-medium text-foreground">
+                                                            {hasError && (
+                                                                <AlertCircle
+                                                                    className="size-3.5 shrink-0 text-warning"
+                                                                    aria-label="Last run failed"
                                                                 >
-                                                                    {task.name}
-                                                                </TextButton>
-                                                            </div>
-                                                            <div className="truncate font-mono text-xs text-muted-foreground">
-                                                                {task.slug}
-                                                            </div>
-                                                            {instructionsPreview && (
-                                                                <div className="truncate text-sm text-muted-foreground/80" title={task.instructions}>
-                                                                    {instructionsPreview}
-                                                                </div>
+                                                                    <title>Last run failed: {task.lastRunError}</title>
+                                                                </AlertCircle>
                                                             )}
-                                                            {hasError && task.lastRunError && (
-                                                                <div className="truncate text-sm text-warning" title={task.lastRunError}>
-                                                                    {task.lastRunError}
-                                                                </div>
-                                                            )}
+                                                            <TextButton
+                                                                type="button"
+                                                                variant="inherit"
+                                                                onClick={() => setSelectedSlug(task.slug)}
+                                                                className="truncate"
+                                                                tooltip={task.name}
+                                                            >
+                                                                {task.name}
+                                                            </TextButton>
                                                         </div>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-base text-foreground/80">
-                                                        {summarizeSchedule(task.triggers)}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-base text-foreground/80">
-                                                        {formatLastRanLabel(task.lastRunAt)}
-                                                    </td>
-                                                    <td className="px-4 py-3">
-                                                        {isRunning ? (
-                                                            <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
-                                                                    <Spinner size="xs" />
-                                                                    Updating
-                                                                </span>
-                                                                <Button
-                                                                    variant="destructive"
-                                                                    size="xs"
-                                                                    onClick={() => handleStop(task.slug)}
-                                                                    disabled={isStopping}
-                                                                >
-                                                                    {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
-                                                                    Stop
-                                                                </Button>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="flex items-center gap-3">
-                                                                <Switch
-                                                                    checked={task.active}
-                                                                    onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
-                                                                    disabled={isUpdating}
-                                                                />
-                                                                <span className="min-w-16 text-sm font-medium text-foreground/80">
-                                                                    {task.active ? 'Active' : 'Inactive'}
-                                                                </span>
-                                                                {isUpdating && (
-                                                                    <Spinner size="md" className="text-muted-foreground" />
-                                                                )}
+                                                        <div className="truncate font-mono text-xs text-muted-foreground">
+                                                            {task.slug}
+                                                        </div>
+                                                        {instructionsPreview && (
+                                                            <div className="truncate text-sm text-muted-foreground/80" title={task.instructions}>
+                                                                {instructionsPreview}
                                                             </div>
                                                         )}
-                                                    </td>
-                                                    <td className="px-2 py-3">
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger asChild>
-                                                                <IconButton
-                                                                    type="button"
-                                                                    label={`Options for ${task.name}`}
-                                                                >
-                                                                    <MoreVertical />
-                                                                </IconButton>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end" className="w-44">
-                                                                <BgTaskMenuItems {...menuProps} />
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-                                                    </td>
-                                                </tr>
-                                            </ContextMenuTrigger>
-                                            <ContextMenuContent className="w-44">
-                                                <BgTaskMenuItems context {...menuProps} />
-                                            </ContextMenuContent>
-                                        </ContextMenu>
-                                    )
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                                        {hasError && task.lastRunError && (
+                                                            <div className="truncate text-sm text-warning" title={task.lastRunError}>
+                                                                {task.lastRunError}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-3 text-base text-foreground/80">
+                                                    {summarizeSchedule(task.triggers)}
+                                                </td>
+                                                <td className="px-4 py-3 text-base text-foreground/80">
+                                                    {formatLastRanLabel(task.lastRunAt)}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    {isRunning ? (
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="inline-flex items-center gap-1.5 rounded-md bg-selected px-2 py-0.5 text-sm font-medium text-foreground animate-pulse">
+                                                                <Spinner size="xs" />
+                                                                Updating
+                                                            </span>
+                                                            <Button
+                                                                variant="destructive"
+                                                                size="xs"
+                                                                onClick={() => handleStop(task.slug)}
+                                                                disabled={isStopping}
+                                                            >
+                                                                {isStopping ? <Spinner size="xs" /> : <Square className="size-3" />}
+                                                                Stop
+                                                            </Button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="flex items-center gap-3">
+                                                            <Switch aria-label={`Active: ${task.name}`}
+                                                                checked={task.active}
+                                                                onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
+                                                                disabled={isUpdating}
+                                                            />
+                                                            <span className="min-w-16 text-sm font-medium text-foreground/80">
+                                                                {task.active ? 'Active' : 'Inactive'}
+                                                            </span>
+                                                            {isUpdating && (
+                                                                <Spinner size="md" className="text-muted-foreground" />
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-2 py-3">
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <IconButton
+                                                                type="button"
+                                                                label={`Options for ${task.name}`}
+                                                            >
+                                                                <MoreVertical />
+                                                            </IconButton>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end" className="w-44">
+                                                            <BgTaskMenuItems {...menuProps} />
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </td>
+                                            </tr>
+                                        </ContextMenuTrigger>
+                                        <ContextMenuContent className="w-44">
+                                            <BgTaskMenuItems context {...menuProps} />
+                                        </ContextMenuContent>
+                                    </ContextMenu>
+                                )
+                            })}
+                        </tbody>
+                    </table>
                 </div>
-            </div>
+            )}
 
             <NewTaskDialog
                 open={showNewDialog}
@@ -2098,13 +2091,13 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                         <AlertDialogAction
                             onClick={e => { e.preventDefault(); void handleDelete() }}
                             disabled={deleting}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            variant="destructive"
                         >
                             {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </Page>
     )
 }

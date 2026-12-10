@@ -5,7 +5,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { Input } from '@/components/kit/input'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/kit/select'
 import { Textarea } from '@/components/kit/textarea'
 import { Composer } from '@/components/spaces/composer'
@@ -170,11 +170,11 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
 
     return (
         <div data-task-view={task.id} className="@container flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-border px-4">
+            <PaneHeader size="split" className="gap-2">
                 <Button variant="ghost" size="xs" onClick={onBack} aria-label="All tasks"><ArrowLeft className="size-3.5" />Tasks</Button>
                 <span className="text-sm text-muted-foreground">in {spaceLabel}</span>
                 {saving && <Spinner size="sm" label="Saving" className="text-muted-foreground" />}
-            </div>
+            </PaneHeader>
 
             {/* The task beside its thread from 940px of pane (2026-12-01, the UI pass; it was 1100px): a 1280px window leaves the pane
                 1000px, and stacked there the task had under half the height, so its description and outputs were below a fold with a

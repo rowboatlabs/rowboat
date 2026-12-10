@@ -22,6 +22,7 @@ import { SlackAppDialog } from './slack-app-dialog'
 import { SlackIcon } from '@/components/onboarding/provider-icons'
 import { useSlack } from '@/hooks/use-slack'
 import { memberLabel } from '@/lib/spaces-direct'
+import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
     org: OrgWithSpaces
@@ -120,13 +121,17 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     onMenuOpenChange?.(true)
                 }}><SlackIcon className="size-4" /> Slack workspaces</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
-                    event.preventDefault()
-                    setMenuOpen(false)
-                    setConfirmRemove(true)
-                    onMenuOpenChange?.(true)
-                }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
+                {/* Desktop only (2026-12-10): a server is removed from this computer's list, and the
+                    web app keeps no such list; spaces:removeOrg isn't served in the browser. */}
+                {LOCAL_RUNTIME && <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(event) => {
+                        event.preventDefault()
+                        setMenuOpen(false)
+                        setConfirmRemove(true)
+                        onMenuOpenChange?.(true)
+                    }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
+                </>}
             </DropdownMenuContent>
         </DropdownMenu>
         {slackOpen && <SlackAppDialog org={org} names={names} onClose={() => { setSlackOpen(false); onMenuOpenChange?.(false) }} />}

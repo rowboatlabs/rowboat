@@ -16,7 +16,7 @@ import {
 } from '@/lib/spaces-tasks'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 
 // The Tasks tab (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): who is doing what in a space, and what got done, without reading
@@ -145,13 +145,13 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     }
     const statusLabel = statuses.length === 0 ? 'Any status' : statuses.length === 1 ? TASK_STATUS_LABEL[statuses[0]!] : `${statuses.length} statuses`
 
+    // The page every tab is (2026-12-10, "pages look the same"): the board fills
+    // the column; the list and the log scroll as a page does.
     return (
-        <div className="space-tasks flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
-                <SectionTitle>Tasks</SectionTitle>
-                <span className="text-sm tabular-nums text-muted-foreground">{layout === 'done' ? finished : shown.length}</span>
-                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
-                <div className="min-w-0 flex-1" />
+        <Page title="Tasks" count={layout === 'done' ? finished : shown.length} className="space-tasks"
+            description="Work members ask for here, of a person or an agent: who has it, and where it stands."
+            actions={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
+            toolbar={<>
                 <Select value={assignee} onValueChange={(value) => setAssignee(value)}>
                     <SelectTrigger aria-label="Assignee" size="md" className="w-auto min-w-36"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -179,19 +179,21 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     </DropdownMenu>
                 )}
                 <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
-                {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
-            </div>
-
+                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
+            </>}
+            body={layout === 'columns' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
             {loaded && tasks.length === 0 ? (
                 <EmptyState align="center" icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`} className="flex-1 justify-center"
                     action={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}>
                     A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.
                 </EmptyState>
             ) : layout === 'columns' ? (
-                <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-5 pb-4">
+                <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto">
                     {TASK_COLUMNS.map((column) => (
+                        // The column is on the ground, a step below the cards in both themes (2026-12-10):
+                        // on muted it matched the cards' raised surface in the dark theme, and they vanished.
                         <section key={column.id} aria-label={column.label} data-drop={dropOn === column.id}
-                            className="space-task-column flex min-h-0 min-w-[184px] flex-1 basis-0 flex-col rounded-xl bg-muted/50 transition-colors"
+                            className="space-task-column flex min-h-0 min-w-[184px] flex-1 basis-0 flex-col rounded-xl bg-ground-soft transition-colors"
                             {...(writable ? {
                                 onDragOver: (event: React.DragEvent) => { if (dragged.current) { event.preventDefault(); if (dropOn !== column.id) setDropOn(column.id) } },
                                 onDragLeave: (event: React.DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropOn((current) => (current === column.id ? null : current)) },
@@ -210,8 +212,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     ))}
                 </div>
             ) : layout === 'done' ? (
-                <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-                    <div className="mx-auto w-full max-w-3xl">
+                <div>
                         {log.length === 0 && (assignee === 'all'
                             ? <EmptyState title="Nothing is finished here yet">A task shows up here when it is done or cancelled, with what came of it.</EmptyState>
                             : <EmptyState title="Nothing finished matches this filter" />)}
@@ -223,10 +224,9 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                                 </ul>
                             </section>
                         ))}
-                    </div>
                 </div>
             ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+                <div>
                     {shown.length === 0
                         ? <EmptyState title="No task matches these filters" />
                         : (
@@ -245,6 +245,6 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                 <NewTaskDialog orgId={orgId} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} tasks={tasks} refs={refs}
                     onClose={() => setCreating(false)} onCreate={create} />
             )}
-        </div>
+        </Page>
     )
 }

@@ -3,7 +3,6 @@ import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
 import { Switch } from '@/components/kit/switch'
-import { SpacesEmpty, SpacesPage } from '@/components/spaces/page-shell'
 import { Segmented } from '@/components/kit/segmented'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { dayKey, formatDayLabel } from '@/lib/spaces-conventions'
@@ -15,7 +14,7 @@ import { targetOf, type ActivityTarget } from '@/lib/spaces-activity'
 import { ActivityRow } from '@/components/spaces/activity-row'
 export type { ActivityTarget } from '@/lib/spaces-activity'
 import { cn } from '@/lib/utils'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { SectionTitle, Spinner, EmptyState, Page } from '@/components/kit/page'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
 // newest first — the org's query (spaces:getActivity), not a client-side
@@ -166,10 +165,10 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
     const groups = useMemo(() => groupByDay(page?.items ?? []), [page?.items])
 
     return (
-        <SpacesPage
+        <Page
             label="Activity"
             title="Activity"
-            subtitle="Mentions, DMs, replies in threads you follow, and reactions to your messages."
+            description="Mentions, DMs, replies in threads you follow, and reactions to your messages."
             actions={<>
                 <IconButton variant="ghost" size="lg" onClick={() => void load()} tooltip="Refresh" label="Refresh">
                     <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
@@ -188,9 +187,9 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
         >
             {error && <p className="py-4 text-base text-destructive">{error}</p>}
             {!error && page && page.items.length === 0 && !loading && (
-                <SpacesEmpty icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
+                <EmptyState icon={<Bell />} title={unreadOnly ? 'You’re all caught up' : 'Nothing here yet'}>
                     {unreadOnly ? 'Nothing unread for you.' : 'Mentions, DMs, replies in threads you follow and reactions on your messages land here.'}
-                </SpacesEmpty>
+                </EmptyState>
             )}
             {!page && loading && (
                 <p className="flex items-center gap-2 px-3 py-12 text-base text-muted-foreground"><Spinner size="md" /> Loading…</p>
@@ -214,7 +213,7 @@ export function ActivityView({ org, active = true, onOpenMessage }: {
                     </Button>
                 </div>
             )}
-        </SpacesPage>
+        </Page>
     )
 }
 

@@ -102,7 +102,7 @@ export function CopyField({ value }: { value: SetupValue }) {
     )
 }
 
-function Step({ n, title, note, children }: { n: number; title: string; note?: string; children?: ReactNode }) {
+function Step({ n, title, note, link, children }: { n: number; title: string; note?: string; link?: SetupStep['link']; children?: ReactNode }) {
     return (
         <li className="flex min-w-0 gap-3">
             <Count variant="muted" size="md" value={n} />
@@ -110,6 +110,11 @@ function Step({ n, title, note, children }: { n: number; title: string; note?: s
                 {/* The same heading and note sizes as every agent-page section (ScreenHeader, 2026-11-13). */}
                 <div className="text-base font-semibold text-foreground">{title}</div>
                 {note && <div className="text-sm leading-snug text-muted-foreground">{note}</div>}
+                {link && (
+                    <TextButton type="button" variant="muted" onClick={() => window.open(link.url, '_blank')} className="inline-flex items-center gap-1 self-start">
+                        {link.label} <ExternalLink className="size-3" />
+                    </TextButton>
+                )}
                 {children}
             </div>
         </li>
@@ -252,7 +257,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
             )}
             <ol className="flex min-w-0 flex-col gap-4">
                 {route.steps.map((step, i) => (
-                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})}>
+                    <Step key={`${route.id}-${i}`} n={i + 1} title={step.title} {...(step.note ? { note: step.note } : {})} {...(step.link ? { link: step.link } : {})}>
                         <StepBody step={step} />
                     </Step>
                 ))}

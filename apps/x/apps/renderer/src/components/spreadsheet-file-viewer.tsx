@@ -5,7 +5,7 @@ import { SearchField } from '@/components/kit/search-field'
 import { Badge } from '@/components/kit/badge'
 import { Button, IconButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 interface SpreadsheetFileViewerProps {
   path: string
@@ -412,7 +412,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
 
   return (
     <div className="flex h-full w-full flex-col bg-background">
-      <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border px-4">
+      <PaneHeader className="gap-2">
         <FileSpreadsheetIcon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-base font-medium text-foreground">{fileName}</span>
         <Badge variant="outline" pill>
@@ -512,7 +512,7 @@ export function SpreadsheetFileViewer({ path }: SpreadsheetFileViewerProps) {
           <ExternalLinkIcon />
           Open in system app
         </Button>
-      </div>
+      </PaneHeader>
 
       {selection && (
         <div className="flex animate-in items-start gap-2 border-b border-border px-4 py-1 text-sm fade-in slide-in-from-top-1 duration-200">
