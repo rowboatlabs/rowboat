@@ -88,10 +88,10 @@ describe('liveVoices', () => {
 
 describe('voiceFor', () => {
     const atlas = { id: 'A1', name: 'Atlas' };
-    it('starts every agent on Pearl when no voice was picked (2026-12-03)', () => {
+    it('starts every agent on Meridian when no voice was picked (2026-12-10)', () => {
         const voices = ['A1', 'A2', 'A3'].map((id) => live.voiceFor({ voices: {} }, { id, name: id }));
-        expect(voices).toEqual(['pearl', 'pearl', 'pearl']);
-        expect(live.voiceFor({ voices: {} })).toBe('pearl');
+        expect(voices).toEqual(['meridian', 'meridian', 'meridian']);
+        expect(live.voiceFor({ voices: {} })).toBe('meridian');
     });
 
     it('uses the config: one voice for all, one per agent by id or name, and a made voice by its id', () => {

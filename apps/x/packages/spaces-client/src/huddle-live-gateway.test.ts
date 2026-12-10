@@ -131,11 +131,11 @@ describe('startGatewayCall', () => {
 });
 
 describe('voices', () => {
-    it('starts every agent on Pearl, and lists the nine built-in voices', () => {
-        expect(DEFAULT_VOICE).toBe('pearl');
+    it('starts every agent on Meridian, and lists the nine built-in voices', () => {
+        expect(DEFAULT_VOICE).toBe('meridian');
         const { voices, defaults } = gatewayVoices([{ id: 'A1' }, { id: 'A2' }]);
         expect(voices).toHaveLength(9);
         expect(voices[3]).toEqual({ id: 'halo', label: 'Halo', note: 'British, feminine' });
-        expect(defaults).toEqual({ A1: 'pearl', A2: 'pearl' });
+        expect(defaults).toEqual({ A1: 'meridian', A2: 'meridian' });
     });
 });
