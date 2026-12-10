@@ -1356,7 +1356,7 @@ export function GeneralStream({
                 <div ref={contentRef}>
                 {(!stream.ready || snapping) && <StreamSkeleton />}
                 {stream.ready && !snapping && messageRows === 0 && space.kind === 'shared' && !space.archived && (
-                    <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} />
+                    <EmptySpaceStart orgId={org.id} space={space} onAddPeople={onAddPeople} onOpenFiles={onOpenFiles} guest={roster.find((m) => m.id === org.memberId)?.guest === true} />
                 )}
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">

@@ -254,7 +254,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             <p className="text-sm text-muted-foreground">Posts updates from {connectionApp?.name ?? 'a connected app'}. It takes no requests.</p>
                         ) : (
                             <>
-                                {member?.role === 'member' && <p className="text-sm text-muted-foreground">Member</p>}
+                                {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">Member</p>}
                                 <div className={cn('text-sm', isHere ? 'text-success' : 'text-muted-foreground')}>
                                     {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
                                 </div>

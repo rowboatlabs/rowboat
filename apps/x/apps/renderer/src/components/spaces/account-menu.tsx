@@ -87,11 +87,11 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
                         <div className="border-t border-border px-3 py-2">
                             <div className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Servers</div>
                             {orgs.map((org) => {
-                                const role = members.get(org.id)?.role
+                                const role = members.get(org.id)?.guest ? 'guest' : members.get(org.id)?.role
                                 return (
                                     <div key={org.id} className="flex items-center justify-between gap-2 py-1 text-base">
                                         <span className="truncate">{org.name}</span>
-                                        {role && <span className="shrink-0 text-sm text-muted-foreground">{role === 'admin' ? 'Admin' : 'Member'}</span>}
+                                        {role && <span className="shrink-0 text-sm text-muted-foreground">{role === 'admin' ? 'Admin' : role === 'guest' ? 'Guest' : 'Member'}</span>}
                                     </div>
                                 )
                             })}

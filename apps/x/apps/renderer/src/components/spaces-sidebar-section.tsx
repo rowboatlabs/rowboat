@@ -367,7 +367,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 {sectionHead('Agents')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
                     {shownAgents.map(directRow)}
-                    {onOpenAgents
+                    {onOpenAgents && !selfIsGuest
                         ? actionRow('Add an agent', 'Claude Code, Codex, Hermes and more — yours to bring into spaces', () => onOpenAgents(org.id))
                         : agentChats.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">No agents yet.</li>}
                     {onOpenAgents && (

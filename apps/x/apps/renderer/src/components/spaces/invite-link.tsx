@@ -115,7 +115,7 @@ export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: str
                     ? <p className="text-sm text-destructive">{state.message}</p>
                     : copy === 'failed'
                         ? <p className="text-sm text-destructive">Could not copy. Select the link above and copy it instead.</p>
-                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? 'Anyone with it can join.' : ''}</p>}
+                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? (guest ? 'Anyone with it joins the spaces you picked, as a guest.' : 'Anyone with it can join.') : ''}</p>}
                 <Button
                     type="button"
                     size="sm"
