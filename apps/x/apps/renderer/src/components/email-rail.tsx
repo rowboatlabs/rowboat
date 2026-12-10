@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { RowButton } from '@/components/kit/button'
 import { SecondaryRail, type SecondaryRailContext } from '@/components/secondary-rail'
 import { labelNameFor, orderedCategoryIds, type EmailLabelInfo } from '@/lib/email-labels'
+import { PaneHeader } from '@/components/kit/page'
 
 // The email section's rail: quick subsetting of the inbox, on the same
 // SecondaryRail shell as the Spaces rail (docked + drag-resize, collapsed
@@ -62,10 +63,10 @@ export function EmailRail({
 
     const renderBody = ({ togglePin }: SecondaryRailContext) => (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-1.5">
+            <PaneHeader className="gap-2 pl-3 pr-1.5">
                 <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">Mail</span>
                 <SecondaryRailToggle open={open} onToggle={togglePin} />
-            </div>
+            </PaneHeader>
 
             <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-col gap-0.5 px-2 pt-2">

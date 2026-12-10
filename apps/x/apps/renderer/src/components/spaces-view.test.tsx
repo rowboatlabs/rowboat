@@ -102,14 +102,16 @@ describe('Threads list and pane navigation', () => {
         render(<App />)
         fireEvent.click(screen.getByRole('button', { name: 'By me' }))
         const list = screen.getByRole('region', { name: 'Threads' })
-        fireEvent.scroll(list, { target: { scrollTop: 240 } })
+        // The page's header stays; its body is what scrolls (2026-12-10, the kit's Page).
+        const body = (page: HTMLElement) => page.querySelector<HTMLElement>('[data-slot="page-body"]')!
+        fireEvent.scroll(body(list), { target: { scrollTop: 240 } })
         fireEvent.click(screen.getByRole('button', { name: /^Thread one/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('one')
         expect(screen.getByTestId('thread')).toHaveAttribute('data-visible', 'true')
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'false')
         expect(screen.getByRole('region', { name: 'Threads' })).toBe(list)
         expect(list.closest('.hidden')).toBeNull()
-        expect(list.scrollTop).toBe(240)
+        expect(body(list).scrollTop).toBe(240)
         expect(screen.getByRole('separator', { name: 'Resize thread pane' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /^Thread two/ }))
         expect(screen.getByTestId('thread')).toHaveTextContent('two')
@@ -117,12 +119,12 @@ describe('Threads list and pane navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back to list' }))
         expect(screen.queryByTestId('thread')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        await waitFor(() => expect(list.scrollTop).toBe(240))
+        await waitFor(() => expect(body(list).scrollTop).toBe(240))
         fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
         expect(screen.getByTestId('stream')).toHaveAttribute('data-visible', 'true')
         fireEvent.click(screen.getByRole('button', { name: 'Threads' }))
         expect(screen.getByRole('button', { name: 'By me' })).toHaveAttribute('aria-pressed', 'true')
-        expect(screen.getByRole('region', { name: 'Threads' }).scrollTop).toBe(240)
+        expect(body(screen.getByRole('region', { name: 'Threads' })).scrollTop).toBe(240)
     })
     it('opens a thread from the rail alone in the main pane, and beside the stream otherwise (2026-12-07)', () => {
         fixture.inline = true

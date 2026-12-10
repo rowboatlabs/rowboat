@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { X, Clock } from 'lucide-react'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
+import { PaneHeader } from '@/components/kit/page'
 
 interface CommitInfo {
   oid: string
@@ -93,7 +94,7 @@ export function VersionHistoryPanel({
   return (
     <div className="flex flex-col w-[280px] shrink-0 border-l border-border bg-background">
       {/* Header */}
-      <div className="rowboat-header flex items-center justify-between px-3 border-b border-border shrink-0">
+      <PaneHeader className="justify-between px-3">
         <span className="text-base font-medium text-foreground">Version history</span>
         <IconButton
           type="button"
@@ -103,7 +104,7 @@ export function VersionHistoryPanel({
         >
           <X className="size-4" />
         </IconButton>
-      </div>
+      </PaneHeader>
 
       {/* Commit list */}
       <div className="flex-1 min-h-0 overflow-y-auto">

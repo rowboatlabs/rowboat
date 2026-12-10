@@ -15,7 +15,7 @@ import * as analytics from '@/lib/analytics'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
-import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
 const CALENDAR_DIR = 'calendar_sync'
@@ -1252,33 +1252,28 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
   const isRecording = meetingState === 'recording'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background">
-      <div className="mx-auto w-full max-w-[1120px] shrink-0 px-[30px] pt-[34px] pb-5">
-        <PageHeader
-          title="Meetings"
-          description="Upcoming events and meeting notes."
-          actions={
-            <Button
-              type="button"
-              size="sm"
-              variant={isRecording ? 'destructive' : 'default'}
-              disabled={isBusy}
-              onClick={onTakeMeetingNotes}
-            >
-              {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
-                <Spinner size="md" className="mr-2" />
-              ) : isRecording ? (
-                <Square className="mr-2 size-3.5" />
-              ) : (
-                <Mic className="mr-2 size-4" />
-              )}
-              {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
-            </Button>
-          }
-        />
-      </div>
-      <div className="flex-1 overflow-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-[30px] pb-12">
+    <Page
+      title="Meetings"
+      description="Upcoming events and meeting notes."
+      actions={
+        <Button
+          type="button"
+          size="sm"
+          variant={isRecording ? 'destructive' : 'default'}
+          disabled={isBusy}
+          onClick={onTakeMeetingNotes}
+        >
+          {meetingSummarizing || meetingState === 'connecting' || meetingState === 'stopping' ? (
+            <Spinner size="md" className="mr-2" />
+          ) : isRecording ? (
+            <Square className="mr-2 size-3.5" />
+          ) : (
+            <Mic className="mr-2 size-4" />
+          )}
+          {meetingSummarizing ? 'Generating notes...' : getMeetingButtonLabel(meetingState)}
+        </Button>
+      }
+    >
         <UpcomingEvents onOpenNote={onOpenNote} captureDisabled={isBusy || isRecording} />
         <div className="pt-6">
         {loading ? (
@@ -1334,8 +1329,6 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
           </div>
         )}
         </div>
-        </div>
-      </div>
-    </div>
+    </Page>
   )
 }

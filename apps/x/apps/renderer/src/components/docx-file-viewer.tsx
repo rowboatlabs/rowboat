@@ -6,7 +6,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import type { DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { GoogleDocsIcon } from "@/components/onboarding/provider-icons"
 import { formatRelativeTime } from '@/lib/relative-time'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // The editor (and its CSS) is heavy and only needed when a .docx is open, so it
 // loads in its own chunk the first time a Word document is viewed.
@@ -272,7 +272,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
         </div>
       )}
       {link && (
-        <div className="rowboat-header flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-3 text-sm">
+        <PaneHeader className="gap-2 bg-muted/30 px-3 text-sm">
           <GoogleDocsIcon className="size-4 shrink-0" />
           <span className="truncate font-medium text-foreground">{link.title}</span>
           <span className="truncate text-muted-foreground">
@@ -311,7 +311,7 @@ export function DocxFileViewer({ path }: DocxFileViewerProps) {
               <ExternalLinkIcon />
             </IconButton>
           </div>
-        </div>
+        </PaneHeader>
       )}
 
       {loadState === 'loading' || !buffer ? (

@@ -45,7 +45,7 @@ import {
     type SpaceRefs,
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // The one markdown renderer for space bodies (messages, thread parents).
 // Three responsibilities layered over Streamdown, all space-specific:
@@ -990,12 +990,12 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
     }
     return (
         <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground">
+            <PaneHeader size="split" className="gap-2 px-3 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-foreground/80" title={name}>{name}</span>
                 <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
                 <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
                 <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>
-            </div>
+            </PaneHeader>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}
         </section>

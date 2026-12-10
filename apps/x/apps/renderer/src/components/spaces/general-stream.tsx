@@ -59,6 +59,7 @@ import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { directAvatarId, isOthersPersonalAgent, isSelfDirect } from '@/lib/spaces-direct'
 import { useSpaceMembers } from '@/hooks/use-space-members'
+import { PaneHeader } from '@/components/kit/page'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
 // lives behind its reply chip (annotation model — replying creates nothing,
@@ -1288,7 +1289,7 @@ export function GeneralStream({
 
     return (
         <section className="flex-1 min-w-0 min-h-0 flex flex-col">
-            {showHeader && <div className="spaces-pane-header flex items-center gap-2.5 shrink-0 border-b border-border">
+            {showHeader && <PaneHeader size="split" className="gap-2.5">
                 <span className="text-base font-semibold">Messages</span>
                 <span className="flex-1" />
                 {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>messages unavailable</span>}
@@ -1302,7 +1303,7 @@ export function GeneralStream({
                         <X />
                     </IconButton>
                 )}
-            </div>}
+            </PaneHeader>}
             <div className="relative flex-1 min-h-0 flex flex-col">
             <div
                 ref={scrollRef}

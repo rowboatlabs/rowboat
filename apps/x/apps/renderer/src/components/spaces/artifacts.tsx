@@ -13,7 +13,7 @@ import { stripThreadRef, type ArtifactGroup } from '@/lib/spaces-conventions'
 import { MemberText } from '@/components/spaces/member-text'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
-import { Spinner } from '@/components/kit/page'
+import { PaneHeader, Spinner } from '@/components/kit/page'
 
 // Files changed here — output only: the change-sets made from a topic, grouped
 // by file with their version span. The rail holds the list + a diff preview;
@@ -94,7 +94,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
 
     return (
         <aside className="w-80 shrink-0 flex flex-col min-h-0 border-l border-border">
-            <div className="flex items-center gap-2 pl-3.5 pr-1.5 h-9 shrink-0 border-b border-border">
+            <PaneHeader size="split" className="gap-2 pl-3.5 pr-1.5">
                 <span className="whitespace-nowrap text-sm text-muted-foreground">Files changed here</span>
                 <span className="text-sm text-muted-foreground">{groups.length === 0 ? 'none yet' : groups.length}</span>
                 <span className="flex-1" />
@@ -102,7 +102,7 @@ export function ArtifactsRail({ org, space, groups, memberNames, working, entrie
                 <IconButton type="button" size="sm" label="Hide" tooltip="Hide" onClick={onCollapse}>
                     <PanelRightClose />
                 </IconButton>
-            </div>
+            </PaneHeader>
             <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto px-2.5 pt-2.5 pb-2">
                 {/* Exception (kit/card): the empty state, a dashed placeholder where files will appear. */}
                 {groups.length === 0 && !working && (

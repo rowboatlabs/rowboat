@@ -25,7 +25,7 @@ import {
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { SectionTitle, Spinner } from '@/components/kit/page'
+import { Page, SectionTitle, Spinner } from '@/components/kit/page'
 
 // The Calendar tab (2026-11-28, harbor spec §7 The space calendar): what is
 // planned in a space, on a month, week or day grid, the way a shared Google
@@ -299,9 +299,13 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         }
     }
 
+    // The page every tab is (2026-12-10, "pages look the same"): the month and its
+    // arrows are the filter row; the calendar fills the column.
     return (
-        <div className="space-calendar flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-12 flex-wrap items-center gap-2 px-5 py-2">
+        <Page title="Calendar" className="space-calendar" body="fill"
+            description="Events everyone in this space can see."
+            actions={writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
+            toolbar={<>
                 <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>Today</Button>
                 <div className="flex items-center">
                     <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
@@ -312,10 +316,8 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
                 <div className="min-w-0 flex-1" />
                 <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
-                {writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
-            </div>
-
-            <div className="min-h-0 flex-1 px-5 pb-4">
+            </>}>
+            <div className="min-h-0 flex-1">
                 <FullCalendar
                     ref={calendar}
                     plugins={PLUGINS}
@@ -386,6 +388,6 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     {...(dialog.editing ? { onDelete: () => remove(dialog.editing!) } : {})}
                 />
             )}
-        </div>
+        </Page>
     )
 }

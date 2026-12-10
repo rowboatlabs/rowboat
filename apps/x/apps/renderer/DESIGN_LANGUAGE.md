@@ -217,7 +217,9 @@ the two curves stay concentric.
 ### Key metrics
 
 - **Sidebar**: 300px wide. Row height 36px, radius 8, padding `0 10px`, icon–label gap 10px, icon 18px. Section label: 13px tertiary, `24px` above / `8px` below, left-padded 10px to align with row labels. Nested chat rows indent 28px.
-- **Top bar**: 52px tall, `0 16px` padding, title 14/500 with 8px gap to its icon.
+- **Title bar**: `h-10`, `0 16px` padding, title 14/500 with 8px gap to its icon.
+- **Pane bars**: 56px (`--rowboat-header`) under the title bar, 48px (`--rowboat-subheader`) for a split pane under that; see `PaneHeader`.
+- **Page column**: `max-w-5xl` (`narrow`: `max-w-3xl`), `px-4 sm:px-8`, the title `pt-8 sm:pt-10` from the pane's top; see `Page`.
 - **Chat column**: max-width 820px centered, `0 24px` padding, 28px between messages.
 - **User bubble**: padding `10px 16px`, radius 22px (reads pill at one line), max-width 75%, right-aligned.
 - **Composer**: max-width 800px, radius 24, padding `14px 16px 12px`, two rows (input, then controls), send button 36px circle.
@@ -371,11 +373,25 @@ From `@/components/kit/page` (2026-12-08, "standardised components" in rowboat).
 page starts the same way and says "nothing here" and "working" the same way.
 `src/kit.test.ts` fails on a raw `<h1>`/`<h2>`/`<h3>` (unless an `Exception (kit/page): …`
 says why: a huddle's hero title, a heading that is a document's own content), on a
-spinning `Loader` icon, and on a native `title` on a kit button.
+spinning `Loader` icon, and on a native `title` on a kit button. Since 2026-12-10 ("pages
+look the same" in rowboat) it also fails on a `PageHeader` outside a `Page`, on a bar over
+a pane sized by hand (`border-b` with a fixed height), and on the old `rowboat-header` and
+`spaces-pane-header` classes.
 
+- **Page**: every page, on the web and the desktop. The header sits in the page's column
+  and stays put; under it a filter row (`toolbar`), then the body. The column is `list`
+  (`max-w-5xl`, the default) or `narrow` (`max-w-3xl`: the to-do list, a space's settings),
+  `px-4 sm:px-8`, so the title is in the same place on every page of a width. The body
+  scrolls (`scroll`), fills the rest of the pane in the column and scrolls itself (`fill`: a
+  board, a calendar), or fills it edge to edge (`bleed`: a graph, the org chart).
+  **PageColumn** lines a row inside a `bleed` body up with the column (a graph's own bar).
 - **PageHeader**: the page's title at `text-3xl` semibold, its count beside it, one line
-  on what the page is (`ink-secondary`), and its buttons at the right. `SpacesPage` is the
-  whole page around it: the header, a filter row, the body in one column.
+  on what the page is (`ink-secondary`), and its buttons at the right. Only `Page` draws it.
+- **PaneHeader**: the bar at the top of a pane, with its bottom rule. `pane` (the default,
+  `--rowboat-header`, 56px) is the bar under the title bar: a space's header, a rail's, a
+  viewer's. `split` (`--rowboat-subheader`, 48px) is a pane's own bar under that one,
+  beside another (the stream's and a thread's, a task's), a step lower so the two tiers
+  read apart. The window's title bar (`h-10`) is a tier above both, and not a pane's.
 - **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
   semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
 - **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what

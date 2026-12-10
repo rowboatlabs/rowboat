@@ -4,7 +4,7 @@ import { SuggestedTopicBlockSchema, type SuggestedTopicBlock } from '@x/shared/d
 import { Badge } from '@/components/kit/badge'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
-import { EmptyState, PageHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 
 const SUGGESTED_TOPICS_PATH = 'suggested-topics.md'
 const LEGACY_SUGGESTED_TOPICS_PATHS = [
@@ -188,33 +188,24 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
     [onExploreTopic, removingIndex, topics],
   )
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Spinner size="lg" className="text-muted-foreground" />
-      </div>
-    )
-  }
-
-  if (error || topics.length === 0) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState align="center" icon={<Lightbulb />} title={error || 'No suggested topics yet'}>
-          {!error && 'Check back once your knowledge graph has more data.'}
-        </EmptyState>
-      </div>
-    )
-  }
-
+  // The page every page is (2026-12-10, "pages look the same"): its header stays
+  // while it loads and when there is nothing to suggest.
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-border px-6 py-5">
-        <PageHeader
-          title="Suggested Topics"
-          description="Suggested notes surfaced from your knowledge graph. Track one to start a tracking note."
-        />
-      </div>
-      <div className="flex-1 overflow-y-auto p-6">
+    <Page
+      title="Suggested topics"
+      description="Suggested notes surfaced from your knowledge graph. Track one to start a tracking note."
+    >
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Spinner size="lg" className="text-muted-foreground" />
+        </div>
+      ) : error || topics.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState align="center" icon={<Lightbulb />} title={error || 'No suggested topics yet'}>
+            {!error && 'Check back once your knowledge graph has more data.'}
+          </EmptyState>
+        </div>
+      ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {topics.map((topic, i) => (
             <TopicCard
@@ -225,7 +216,7 @@ export function SuggestedTopicsView({ onExploreTopic }: SuggestedTopicsViewProps
             />
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </Page>
   )
 }

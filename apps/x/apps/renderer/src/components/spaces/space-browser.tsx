@@ -4,8 +4,7 @@ import { useSpaceDirectory, loadSpaceDirectory } from '@/hooks/use-space-directo
 import { Badge } from '@/components/kit/badge'
 import { Button, RowButton } from '@/components/kit/button'
 import { SearchField } from '@/components/kit/search-field'
-import { EmptyState } from '@/components/kit/page'
-import { SpacesPage } from '@/components/spaces/page-shell'
+import { EmptyState, Page } from '@/components/kit/page'
 
 
 export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; memberId?: string; onOpenSpace: (orgId: string, spaceId: string) => void; active: boolean }) {
@@ -13,7 +12,7 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
     const [query, setQuery] = useState('')
     const rows = directory.entries.filter(e => e.space.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
         .sort((a, b) => a.space.name.localeCompare(b.space.name) || a.space.id.localeCompare(b.space.id))
-    return <SpacesPage label="Browse spaces" title="Browse spaces" subtitle="Explore open spaces in your team. Join when you’re ready to participate."
+    return <Page label="Browse spaces" title="Browse spaces" description="Explore open spaces in your team. Join when you’re ready to participate."
         toolbar={<SearchField placeholder="Search spaces" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} />}>
         {directory.error ? <div role="alert">{directory.error} <Button variant="outline" onClick={() => void loadSpaceDirectory(orgId)}>Retry</Button></div>
         : !directory.supported ? <p>This server needs an update to support open spaces.</p>
@@ -26,5 +25,5 @@ export function SpaceBrowser({ orgId, onOpenSpace, active }: { orgId: string; me
                 <span className="text-sm text-muted-foreground">{joined ? 'Joined' : 'Preview'}</span>
             </RowButton>
         </li>)}</ul>}
-    </SpacesPage>
+    </Page>
 }

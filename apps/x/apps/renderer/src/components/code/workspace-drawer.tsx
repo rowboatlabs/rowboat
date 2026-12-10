@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/kit/button'
 import { TerminalPane } from './terminal-pane'
 import type { CodePanel } from './code-panels'
+import { PaneHeader } from '@/components/kit/page'
 
 const WIDTH_STORAGE_KEY = 'x:code-drawer-width'
 const DEFAULT_WIDTH = 560
@@ -75,11 +76,11 @@ export function CodeWorkspaceDrawer({ session, onClose, placement = 'right', cla
 
   return <div ref={rootRef} data-code-drawer className={cn('relative flex shrink-0 flex-col overflow-hidden bg-background', placement === 'middle' ? 'border-r border-border' : 'border-l border-border', className)} style={{ width, flex: '0 0 auto' }}>
     <div onMouseDown={handleResizeStart} className={cn('absolute inset-y-0 left-0 z-20 w-4 -translate-x-1/2 cursor-col-resize', isResizing && 'bg-selected')} />
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+    <PaneHeader className="gap-2 px-3">
       <span className="text-sm font-medium">Terminal</span>
       <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={session.cwd}>{session.cwd}</span>
       <IconButton onClick={onClose} label="Close terminal"><X /></IconButton>
-    </div>
+    </PaneHeader>
     <div className="min-h-0 flex-1 pb-2"><TerminalPane key={session.id} terminalId={session.id} cwd={session.cwd} /></div>
   </div>
 }

@@ -1,11 +1,11 @@
 import { SlackSuggestionQueue } from './slack-suggestion-queue'
 import { SlackImportPreviewPanel } from './slack-import-preview'
 import { useMemo, useState } from 'react'
-import { ArrowLeft, PanelLeft, Bot } from 'lucide-react'
+import { Bot, ChevronRight, Hash, Lock, PanelLeft } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, IconButton, Pressable } from '@/components/kit/button'
 import { Input, NativeSelect } from '@/components/kit/input'
-import { EmptyState, PageHeader, SectionTitle } from '@/components/kit/page'
+import { EmptyState, Page, PaneHeader, SectionTitle } from '@/components/kit/page'
 import { Switch } from '@/components/kit/switch'
 import { type OrgWithSpaces, refreshSpacesOrgs } from '@/hooks/use-spaces'
 import { defaultSpaceAgentName, isConnectionMember } from '@x/shared/dist/spaces.js'
@@ -63,18 +63,32 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     }
     const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
     const roster = (tab === 'agents' ? agents : people).filter(m => m.displayName.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => a.displayName.localeCompare(b.displayName))
-    if (!admin) return <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
-        <PageHeader title="Space settings" />
-        <p role="status" className="text-base text-muted-foreground">Only organization admins can open settings.</p>
-        <Button variant="outline" onClick={onBack}>Back to space</Button>
+    // The bar every pane has, at its height (2026-12-10, "pages look the same"; it was
+    // 59px beside the 56px space header), with the thread pane's way back: the space's
+    // name, then where you are. Under it, the narrow page a form is.
+    const bar = <PaneHeader as="header" className="gap-1.5 px-5">
+        <IconButton size="lg" label="Toggle sidebar" onClick={onShowSidebar}><PanelLeft /></IconButton>
+        <Button type="button" variant="ghost" size="sm" onClick={onBack} tooltip={`Back to #${space.name}`} className="min-w-0 max-w-[12rem] shrink-0">
+            {space.visibility === 'open' ? <Hash className="size-3.5 shrink-0" aria-hidden /> : <Lock className="size-3.5 shrink-0" aria-hidden />}
+            <span className="truncate">{space.name}</span>
+        </Button>
+        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="truncate text-base font-medium">Settings</span>
+        {space.archived && <span className="text-sm text-muted-foreground">Archived</span>}
+    </PaneHeader>
+    if (!admin) return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
+        {bar}
+        <Page title="Space settings" width="narrow" description={<span role="status">Only organization admins can open settings.</span>}>
+            <div><Button variant="outline" onClick={onBack}>Back to space</Button></div>
+        </Page>
     </div>
     return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5"><IconButton size="lg" label="Toggle sidebar" onClick={onShowSidebar}><PanelLeft /></IconButton><span className="truncate text-base font-medium"># {space.name}</span>{space.archived && <span className="text-sm text-muted-foreground">Archived</span>}</header>
-        <div className="flex-1 overflow-y-auto"><div className="mx-auto max-w-4xl px-5 py-8 sm:px-10">
-            <Button variant="ghost" size="sm" className="mb-6 -ml-3" onClick={onBack}><ArrowLeft className="size-4" />Back to space</Button>
-            <PageHeader title="Space settings" description={<>Manage {space.name}, the people and agents who work here, and the apps that post here.</>} />
+        {bar}
+        <Page title="Space settings" width="narrow" description={<>Manage {space.name}, the people and agents who work here, and the apps that post here.</>}
+            toolbar={<>
             {/* Exception (kit/button): an underline tab, its bottom border is the selected state; the kit has no tab bar yet. */}
-            <nav aria-label="Space settings sections" className="mt-7 flex gap-6 overflow-x-auto border-b border-border">{tabs.map(t => <Pressable key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={cn('flex shrink-0 items-center gap-2 border-b-2 py-3 text-base',tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')} onClick={() => {setTab(t.id);setQuery('')}}>{t.label}{t.count !== undefined && <span className="rounded-xs bg-muted px-1.5 text-sm">{t.count}</span>}</Pressable>)}</nav>
+            <nav aria-label="Space settings sections" className="flex w-full gap-6 overflow-x-auto border-b border-border">{tabs.map(t => <Pressable key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={cn('flex shrink-0 items-center gap-2 border-b-2 py-3 text-base',tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')} onClick={() => {setTab(t.id);setQuery('')}}>{t.label}{t.count !== undefined && <span className="rounded-xs bg-muted px-1.5 text-sm">{t.count}</span>}</Pressable>)}</nav>
+            </>}>
             {tab === 'imports' && <><SlackSuggestionQueue key={org.id} orgId={org.id} /><SlackImportPreviewPanel orgId={org.id} /></>}
             {tab === 'general' && <div className="space-y-8 py-7"><form onSubmit={e => {e.preventDefault();if(!space.isDefault && name.trim() && writable) void perform(() => window.ipc.invoke('spaces:renameSpace',{orgId:org.id,spaceId:space.id,name:name.trim()}),'Space renamed')}}>
                 <SectionTitle>Space details</SectionTitle><p className="mt-1 text-base text-muted-foreground">Give this space a name people recognize.</p><label htmlFor="settings-space-name" className="mt-6 mb-2 block text-base">Space name</label><Input id="settings-space-name" className="max-w-lg" value={name} onChange={e => setName(e.target.value)} required maxLength={100} disabled={space.isDefault || !writable || busy} /><div className="mt-5 flex gap-2"><Button type="submit" disabled={space.isDefault || !writable || busy || !name.trim() || name.trim() === space.name}>Save changes</Button><Button type="button" variant="outline" disabled={busy || name === space.name} onClick={() => setName(space.name)}>Discard</Button></div>
@@ -115,7 +129,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
             {/* Connections (2026-11-28, harbor spec §8 Space connections): the apps that post into this space. Settings is not offered on a DM, which has none. */}
             {tab === 'connections' && <SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} />}
             {tab === 'actions' && <section className="divide-y divide-border py-3"><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle>{space.archived ? 'Restore this space' : 'Archive this space'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{space.archived ? 'Allow members to work here again.' : 'Keep the history and close the space to new work.'}</p></div><Button variant="outline" disabled={!admin || busy || space.isDefault} onClick={() => space.archived ? void perform(() => window.ipc.invoke('spaces:unarchiveSpace',{orgId:org.id,spaceId:space.id}),'Space restored') : setArchiveOpen(true)}>{space.archived ? 'Restore space' : 'Archive space'}</Button></div><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle tone="destructive">Delete this space</SectionTitle><p className="mt-1 text-base text-muted-foreground">Permanently delete the space and its contents.</p></div><Button variant="destructive" disabled={!admin || busy || space.isDefault} onClick={() => setDeleteOpen(true)}>Delete space</Button></div>{!admin && <p className="py-4 text-sm text-muted-foreground">Only an org admin can manage these actions.</p>}</section>}
-        </div></div>
+        </Page>
         <AddMembersDialog kind={tab === 'agents' ? 'agents' : 'people'} org={org} space={space} members={members} open={adding} onOpenChange={setAdding} />
         {agentDialog && <AgentsDialog org={org} open start={agentDialog} onOpenChange={open => { if (!open) setAgentDialog(null) }} />}
         {admin && <><ArchiveSpaceDialog orgId={org.id} space={space} open={archiveOpen} onOpenChange={setArchiveOpen} /><DeleteSpaceDialog orgId={org.id} space={space} open={deleteOpen} onOpenChange={setDeleteOpen} /></>}

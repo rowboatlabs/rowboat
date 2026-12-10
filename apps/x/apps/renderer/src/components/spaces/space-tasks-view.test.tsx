@@ -102,7 +102,8 @@ describe('the Tasks tab', () => {
         expect(entries[1]).toHaveTextContent('Dec 12')
         expect(entries[0]).toHaveTextContent(/Cancelled/)
         // Its number is how many are finished, and the live tasks are not in it.
-        expect(screen.getByRole('heading', { name: 'Tasks' }).nextElementSibling).toHaveTextContent('2')
+        // The count is the page title's, beside it (2026-12-10, the tab is a Page).
+        expect(screen.getByRole('heading', { name: /^Tasks/ })).toHaveTextContent(/^Tasks\s*2$/)
         expect(screen.queryByText('Fix the flaky test')).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Status' })).not.toBeInTheDocument()
         fireEvent.click(within(entries[1]!).getByRole('button', { name: 'Pick a date' }))
