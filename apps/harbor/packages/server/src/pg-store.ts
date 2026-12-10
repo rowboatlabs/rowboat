@@ -1,5 +1,5 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
-import type { ActivityQuery, ActivityRow } from './store.js';
+import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
@@ -472,6 +472,32 @@ interface AssetRow {
 
 /** The implicit org of every pre-multi-org deployment (migration 003 default). */
 export const DEFAULT_ORG_ID = 'org-default';
+
+interface SlackMessageRow { space_id: string; message_id: string; root_id: string | null; direction: string; team_id: string; domain: string; channel_id: string; ts: string; thread_ts: string | null; permalink: string | null }
+function slackMessageOf(r: SlackMessageRow): StoredSlackMessage {
+  return {
+    spaceId: r.space_id, messageId: r.message_id, ...(r.root_id ? { rootId: r.root_id } : {}), direction: r.direction as StoredSlackMessage['direction'],
+    teamId: r.team_id, domain: r.domain, channelId: r.channel_id, ts: r.ts, ...(r.thread_ts ? { threadTs: r.thread_ts } : {}), ...(r.permalink ? { permalink: r.permalink } : {}),
+  };
+}
+interface SlackInstallRow { team_id: string; team_name: string; domain: string; bot_user_id: string; sealed_bot_token: string; status: string; installed_by: string; installed_at: string }
+function slackInstallOf(r: SlackInstallRow): StoredSlackInstall {
+  return { teamId: r.team_id, teamName: r.team_name, domain: r.domain, botUserId: r.bot_user_id, sealedBotToken: r.sealed_bot_token, status: r.status as StoredSlackInstall['status'], installedBy: r.installed_by, installedAt: r.installed_at };
+}
+interface SlackIdentityRow { member_id: string; team_id: string; team_name: string; domain: string; user_id: string; name: string; image: string | null; sealed_token: string; status: string; connected_at: string }
+function slackIdentityOf(r: SlackIdentityRow): StoredSlackIdentity {
+  return {
+    memberId: r.member_id, teamId: r.team_id, teamName: r.team_name, domain: r.domain, userId: r.user_id, name: r.name,
+    ...(r.image ? { image: r.image } : {}), sealedToken: r.sealed_token, status: r.status as StoredSlackIdentity['status'], connectedAt: r.connected_at,
+  };
+}
+interface SlackMirrorRow { space_id: string; team_id: string; channel_id: string; channel_name: string; shared: boolean; member_id: string; status: string; problem: string | null; created_by: string; created_at: string }
+function slackMirrorOf(r: SlackMirrorRow): StoredSlackMirror {
+  return {
+    spaceId: r.space_id, teamId: r.team_id, channelId: r.channel_id, channelName: r.channel_name, shared: r.shared, memberId: r.member_id,
+    status: r.status as StoredSlackMirror['status'], ...(r.problem ? { problem: r.problem } : {}), createdBy: r.created_by, createdAt: r.created_at,
+  };
+}
 
 interface ConnectionRow {
   id: string;
@@ -1460,6 +1486,156 @@ export class PgStore implements Store {
   // --- space connections (spec §8 Space connections, 2026-11-28) ---------------------
   // Space-keyed like the graph's rows, so unscoped where a space id leads; a
   // lookup by the connection's own id joins its space to stay inside the org.
+
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) ----------------------------
+
+  async listSlackInstalls(): Promise<StoredSlackInstall[]> {
+    return (await this.sql.query<SlackInstallRow>('select * from slack_installs where org_id = $1 order by installed_at, team_id', [this.orgId])).map(slackInstallOf);
+  }
+
+  async getSlackInstall(teamId: string): Promise<StoredSlackInstall | undefined> {
+    const [row] = await this.sql.query<SlackInstallRow>('select * from slack_installs where org_id = $1 and team_id = $2', [this.orgId, teamId]);
+    return row ? slackInstallOf(row) : undefined;
+  }
+
+  async putSlackInstall(i: StoredSlackInstall): Promise<void> {
+    await this.sql.query(
+      `insert into slack_installs (org_id, team_id, team_name, domain, bot_user_id, sealed_bot_token, status, installed_by, installed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (org_id, team_id) do update set team_name = excluded.team_name, domain = excluded.domain, bot_user_id = excluded.bot_user_id,
+         sealed_bot_token = excluded.sealed_bot_token, status = excluded.status, installed_by = excluded.installed_by, installed_at = excluded.installed_at`,
+      [this.orgId, i.teamId, i.teamName, i.domain, i.botUserId, i.sealedBotToken, i.status, i.installedBy, i.installedAt],
+    );
+  }
+
+  async deleteSlackInstall(teamId: string): Promise<void> {
+    await this.sql.query('delete from slack_installs where org_id = $1 and team_id = $2', [this.orgId, teamId]);
+  }
+
+  async listSlackIdentities(memberId: string): Promise<StoredSlackIdentity[]> {
+    return (await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and member_id = $2 order by connected_at, team_id', [this.orgId, memberId])).map(slackIdentityOf);
+  }
+
+  async getSlackIdentity(memberId: string, teamId: string): Promise<StoredSlackIdentity | undefined> {
+    const [row] = await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and member_id = $2 and team_id = $3', [this.orgId, memberId, teamId]);
+    return row ? slackIdentityOf(row) : undefined;
+  }
+
+  async findSlackIdentityByUser(teamId: string, userId: string): Promise<StoredSlackIdentity | undefined> {
+    const [row] = await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and team_id = $2 and user_id = $3', [this.orgId, teamId, userId]);
+    return row ? slackIdentityOf(row) : undefined;
+  }
+
+  async listSlackIdentitiesIn(teamId: string): Promise<StoredSlackIdentity[]> {
+    return (await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and team_id = $2', [this.orgId, teamId])).map(slackIdentityOf);
+  }
+
+  async putSlackIdentity(i: StoredSlackIdentity): Promise<void> {
+    await this.sql.query(
+      `insert into slack_identities (org_id, member_id, team_id, team_name, domain, user_id, name, image, sealed_token, status, connected_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (org_id, member_id, team_id) do update set team_name = excluded.team_name, domain = excluded.domain, user_id = excluded.user_id,
+         name = excluded.name, image = excluded.image, sealed_token = excluded.sealed_token, status = excluded.status, connected_at = excluded.connected_at`,
+      [this.orgId, i.memberId, i.teamId, i.teamName, i.domain, i.userId, i.name, i.image ?? null, i.sealedToken, i.status, i.connectedAt],
+    );
+  }
+
+  async deleteSlackIdentity(memberId: string, teamId: string): Promise<void> {
+    await this.sql.query('delete from slack_identities where org_id = $1 and member_id = $2 and team_id = $3', [this.orgId, memberId, teamId]);
+  }
+
+  async getSlackMirror(spaceId: string): Promise<StoredSlackMirror | undefined> {
+    const [row] = await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 and space_id = $2', [this.orgId, spaceId]);
+    return row ? slackMirrorOf(row) : undefined;
+  }
+
+  async findSlackMirror(teamId: string, channelId: string): Promise<StoredSlackMirror | undefined> {
+    const [row] = await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 and team_id = $2 and channel_id = $3', [this.orgId, teamId, channelId]);
+    return row ? slackMirrorOf(row) : undefined;
+  }
+
+  async listSlackMirrors(): Promise<StoredSlackMirror[]> {
+    return (await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 order by created_at, space_id', [this.orgId])).map(slackMirrorOf);
+  }
+
+  async putSlackMirror(m: StoredSlackMirror): Promise<void> {
+    await this.sql.query(
+      `insert into slack_mirrors (space_id, org_id, team_id, channel_id, channel_name, shared, member_id, status, problem, created_by, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (space_id) do update set team_id = excluded.team_id, channel_id = excluded.channel_id, channel_name = excluded.channel_name,
+         shared = excluded.shared, member_id = excluded.member_id, status = excluded.status, problem = excluded.problem,
+         created_by = excluded.created_by, created_at = excluded.created_at`,
+      [m.spaceId, this.orgId, m.teamId, m.channelId, m.channelName, m.shared, m.memberId, m.status, m.problem ?? null, m.createdBy, m.createdAt],
+    );
+  }
+
+  async deleteSlackMirror(spaceId: string): Promise<void> {
+    await this.sql.query('delete from slack_mirrors where org_id = $1 and space_id = $2', [this.orgId, spaceId]);
+    await this.sql.query('delete from slack_outbox where space_id = $1', [spaceId]);
+  }
+
+  async putSlackMirrorMessage(r: StoredSlackMessage): Promise<boolean> {
+    const rows = await this.sql.query<{ ts: string }>(
+      `insert into slack_mirror_messages (space_id, message_id, root_id, direction, team_id, domain, channel_id, ts, thread_ts, permalink)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing returning ts`,
+      [r.spaceId, r.messageId, r.rootId ?? null, r.direction, r.teamId, r.domain, r.channelId, r.ts, r.threadTs ?? null, r.permalink ?? null],
+    );
+    return rows.length > 0;
+  }
+
+  async listSlackMirrorMessages(spaceId: string, messageIds: readonly string[]): Promise<StoredSlackMessage[]> {
+    if (messageIds.length === 0) return [];
+    const rows = await this.sql.query<SlackMessageRow>('select * from slack_mirror_messages where space_id = $1 and message_id = any($2::text[])', [spaceId, [...messageIds]]);
+    return rows.map(slackMessageOf);
+  }
+
+  async findSlackMirrorMessage(spaceId: string, ts: string): Promise<string | undefined> {
+    return (await this.sql.query<{ message_id: string }>('select message_id from slack_mirror_messages where space_id = $1 and ts = $2', [spaceId, ts]))[0]?.message_id;
+  }
+
+  async findSlackThreadRoot(spaceId: string, threadTs: string): Promise<string | undefined> {
+    return (await this.sql.query<{ root: string }>(
+      `select coalesce(root_id, message_id) as root from slack_mirror_messages where space_id = $1 and (ts = $2 or thread_ts = $2)
+       order by (ts = $2) desc, ts limit 1`,
+      [spaceId, threadTs],
+    ))[0]?.root;
+  }
+
+  async findSlackThreadTs(spaceId: string, rootId: string): Promise<string | undefined> {
+    return (await this.sql.query<{ thread: string }>(
+      `select coalesce(thread_ts, ts) as thread from slack_mirror_messages where space_id = $1 and (message_id = $2 or root_id = $2)
+       order by (message_id = $2) desc, ts limit 1`,
+      [spaceId, rootId],
+    ))[0]?.thread;
+  }
+
+  async enqueueSlackOutbound(spaceId: string, messageId: string, at: string): Promise<void> {
+    await this.sql.query(
+      'insert into slack_outbox (space_id, message_id, queued_at, attempts, next_at) values ($1, $2, $3, 0, $3) on conflict do nothing',
+      [spaceId, messageId, at],
+    );
+  }
+
+  async listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]> {
+    const rows = await this.sql.query<{ space_id: string; message_id: string; queued_at: string; attempts: number; next_at: string }>(
+      `select o.* from slack_outbox o join spaces s on s.id = o.space_id where s.org_id = $1 and o.next_at <= $2
+       order by o.queued_at, o.message_id limit $3`,
+      [this.orgId, now, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, messageId: r.message_id, queuedAt: r.queued_at, attempts: Number(r.attempts), nextAt: r.next_at }));
+  }
+
+  async deleteSlackOutbound(spaceId: string, messageId: string): Promise<void> {
+    await this.sql.query('delete from slack_outbox where space_id = $1 and message_id = $2', [spaceId, messageId]);
+  }
+
+  async retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string): Promise<void> {
+    await this.sql.query('update slack_outbox set attempts = $3, next_at = $4 where space_id = $1 and message_id = $2', [spaceId, messageId, attempts, nextAt]);
+  }
+
+  async listSlackImportSpaces(workspace: string): Promise<string[]> {
+    return (await this.sql.query<{ space_id: string }>('select distinct space_id from slack_import_sources where org_id = $1 and workspace = $2', [this.orgId, workspace])).map((r) => r.space_id);
+  }
 
   async putConnection(c: StoredConnection): Promise<void> {
     await this.sql.query(

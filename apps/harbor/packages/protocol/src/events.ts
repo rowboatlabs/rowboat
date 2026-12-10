@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SlackSource } from './slack.js';
 import { ChangeSet } from './changeset.js';
 import { Attribution, CalendarEntry, ChartProposal, Member, Membership, Message, MessageDeletion, MessageEdit, PollEnd, PollVote, Reaction, SessionMark, Space, SpaceKind, Task, Topic, TopicRemoval } from './core.js';
 import { AssetId, MemberId, MessageId, SpaceId, StreamOffset } from './ids.js';
@@ -443,6 +444,13 @@ export const ServerFrame = z.discriminatedUnion('kind', [
    * listing returns every decision it has not confirmed applying.
    */
   z.object({ kind: z.literal('approval_decided'), approval: Approval }),
+  /**
+   * A message posted in a mirrored space reached Slack (spec §8 Slack
+   * channels, 2026-12-10): to the space's subscribers, so an open thread can
+   * link it. Ephemeral; every read of the message carries `slackSource`.
+   * Older clients ignore unknown frame kinds by contract.
+   */
+  z.object({ kind: z.literal('slack_source'), spaceId: SpaceId, messageId: MessageId, slackSource: SlackSource }),
   /**
    * To a space's subscribers, on every change of state of an invocation in
    * it: the working indicator, what it waits for, a refused line. Ephemeral,

@@ -191,6 +191,8 @@ export function buildHttpApp(deps: {
     if (c.req.path.startsWith('/v1/hooks/')) return next();
     // The control plane's delivery of a connection's event is signed, not bearer-authenticated (spec §8 Space connections, 2026-11-28).
     if (c.req.path === routes.receiveConnectionEvent.path) return next();
+    // Slack's events are signed by Slack, and its sign-in redirect carries a state Harbor signed (spec §8 Slack channels, 2026-12-10).
+    if (c.req.path === routes.receiveSlackEvent.path || c.req.path === routes.slackOAuthCallback.path) return next();
     const authorization = c.req.header('authorization');
     const query = new URL(c.req.url).searchParams.get('token');
     // The web app's cookie (session.ts) counts only when neither the header
@@ -862,6 +864,74 @@ export function buildHttpApp(deps: {
     }
     return reply(c, routes.receiveConnectionEvent.response, { ok: true, taken });
   });
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) ---------------------------
+  app.get(routes.getSlack.path, async (c) => reply(c, routes.getSlack.response, await service.getSlack(actor(c))));
+  app.post(routes.connectSlack.path, async (c) => {
+    await body(c, routes.connectSlack.request);
+    return reply(c, routes.connectSlack.response, await service.connectSlack(actor(c)));
+  });
+  app.post(routes.installSlack.path, async (c) => {
+    await body(c, routes.installSlack.request);
+    return reply(c, routes.installSlack.response, await service.installSlack(actor(c)));
+  });
+  app.get(routes.slackOAuthCallback.path, async (c) => {
+    const q = parseWith(routes.slackOAuthCallback.query, {
+      ...(c.req.query('code') !== undefined ? { code: c.req.query('code') } : {}),
+      ...(c.req.query('state') !== undefined ? { state: c.req.query('state') } : {}),
+      ...(c.req.query('error') !== undefined ? { error: c.req.query('error') } : {}),
+    });
+    let outcome: { ok: boolean; message: string };
+    try {
+      outcome = await service.completeSlackSignIn(q);
+    } catch (err) {
+      console.log('[harbor] slack: sign-in failed', (err as Error).message);
+      outcome = { ok: false, message: err instanceof HarborError ? err.message : 'Something went wrong connecting Slack. Try again from Rowboat.' };
+    }
+    const back = deps.webAppUrl ? `<a class="b" href="${escapeHtml(deps.webAppUrl)}">Back to Rowboat</a>` : '';
+    return c.html(
+      `${PAGE_HEAD}<title>Slack · Rowboat</title>${PAGE_STYLE}<main><h1>${outcome.ok ? 'Done' : 'Not connected'}</h1>` +
+        `<p>${escapeHtml(outcome.message)}</p><p class="m">You can close this tab and return to Rowboat.</p>${back}</main>`,
+      outcome.ok ? 200 : 400,
+    );
+  });
+  app.delete(routes.disconnectSlack.path, async (c) => {
+    const { workspaceId } = parseWith(routes.disconnectSlack.params, c.req.param());
+    await service.disconnectSlack(actor(c), workspaceId);
+    return reply(c, routes.disconnectSlack.response, {});
+  });
+  app.delete(routes.removeSlackInstall.path, async (c) => {
+    const { workspaceId } = parseWith(routes.removeSlackInstall.params, c.req.param());
+    await service.removeSlackInstall(actor(c), workspaceId);
+    return reply(c, routes.removeSlackInstall.response, {});
+  });
+  app.get(routes.listSlackChannels.path, async (c) => {
+    const { workspaceId } = parseWith(routes.listSlackChannels.params, c.req.param());
+    const q = parseWith(routes.listSlackChannels.query, { ...(c.req.query('search') !== undefined ? { search: c.req.query('search') } : {}) });
+    return reply(c, routes.listSlackChannels.response, { channels: await service.listSlackChannels(actor(c), workspaceId, q.search) });
+  });
+  app.post(routes.receiveSlackEvent.path, async (c) => {
+    if (Number(c.req.header('content-length') ?? '0') > MAX_DELIVERY_BYTES) throw new HarborError('payload_too_large', `an event is limited to ${MAX_DELIVERY_BYTES} bytes`);
+    // The raw text: Slack's signature covers the bytes as sent.
+    const text = await c.req.text();
+    if (text.length > MAX_DELIVERY_BYTES) throw new HarborError('payload_too_large', `an event is limited to ${MAX_DELIVERY_BYTES} bytes`);
+    const answer = await service.receiveSlackEvent({ timestamp: c.req.header('x-slack-request-timestamp'), signature: c.req.header('x-slack-signature'), body: text });
+    return reply(c, routes.receiveSlackEvent.response, answer);
+  });
+  app.get(routes.getSlackMirror.path, async (c) => {
+    const { spaceId } = parseWith(routes.getSlackMirror.params, c.req.param());
+    return reply(c, routes.getSlackMirror.response, await service.getSlackMirror(actor(c), spaceId));
+  });
+  app.put(routes.setSlackMirror.path, async (c) => {
+    const { spaceId } = parseWith(routes.setSlackMirror.params, c.req.param());
+    const input = await body(c, routes.setSlackMirror.request);
+    return reply(c, routes.setSlackMirror.response, { mirror: await service.setSlackMirror(actor(c), spaceId, input) });
+  });
+  app.delete(routes.removeSlackMirror.path, async (c) => {
+    const { spaceId } = parseWith(routes.removeSlackMirror.params, c.req.param());
+    await service.removeSlackMirror(actor(c), spaceId);
+    return reply(c, routes.removeSlackMirror.response, {});
+  });
+
   app.get(routes.listSpaceConnections.path, async (c) => {
     const { spaceId } = parseWith(routes.listSpaceConnections.params, c.req.param());
     return reply(c, routes.listSpaceConnections.response, await service.listSpaceConnections(actor(c), spaceId));

@@ -79,6 +79,9 @@ import {
   type ConnectionAgentAccess,
   type ConnectionTool,
   type ConnectionCall,
+  type SlackChannel,
+  type SlackMirror,
+  type SlackStatus,
   type Topic,
   type TopicListing,
   type UnreadSnapshot,
@@ -554,6 +557,58 @@ export class SpacesClient {
 
   private connection(spaceId: string, connectionId: string, rest: string): string {
     return this.space(spaceId, `/connections/${encodeURIComponent(connectionId)}${rest}`);
+  }
+
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) --------------------
+  // Rowboat's own Slack app, not a space connection. One method per route;
+  // what each means is api.ts's doc comment. Connecting and installing answer
+  // an address to sign in at: Slack sends the browser back to Harbor, so the
+  // app learns how it went by reading getSlack again.
+
+  /** Whether this server has the Slack app, the caller's connected identities, and the org's installs (api.ts getSlack). */
+  async getSlack(): Promise<SlackStatus> {
+    return this.request('GET', routes.getSlack.path, routes.getSlack.response);
+  }
+
+  /** Where the caller signs in with Slack to connect their own identity (api.ts connectSlack). */
+  async connectSlack(): Promise<{ authorizeUrl: string }> {
+    return this.request('POST', routes.connectSlack.path, routes.connectSlack.response, {});
+  }
+
+  /** Where an org admin adds the app to a Slack workspace (api.ts installSlack). */
+  async installSlack(): Promise<{ authorizeUrl: string }> {
+    return this.request('POST', routes.installSlack.path, routes.installSlack.response, {});
+  }
+
+  /** Disconnect the caller's identity in one Slack workspace (api.ts disconnectSlack). Idempotent. */
+  async disconnectSlack(workspaceId: string): Promise<void> {
+    await this.request('DELETE', `/v1/slack/identities/${encodeURIComponent(workspaceId)}`, routes.disconnectSlack.response);
+  }
+
+  /** Remove the app from one of the org's Slack workspaces (api.ts removeSlackInstall): refused while a space mirrors one of its channels. */
+  async removeSlackInstall(workspaceId: string): Promise<void> {
+    await this.request('DELETE', `/v1/slack/installs/${encodeURIComponent(workspaceId)}`, routes.removeSlackInstall.response);
+  }
+
+  /** The channels of an installed workspace a space can mirror, optionally narrowed by name (api.ts listSlackChannels). */
+  async listSlackChannels(workspaceId: string, opts: { search?: string } = {}): Promise<SlackChannel[]> {
+    const query = opts.search ? `?${new URLSearchParams({ search: opts.search }).toString()}` : '';
+    return (await this.request('GET', `/v1/slack/installs/${encodeURIComponent(workspaceId)}/channels${query}`, routes.listSlackChannels.response)).channels;
+  }
+
+  /** The Slack channel a space mirrors, if any (api.ts getSlackMirror). `available` false = this server has no Slack app. */
+  async getSlackMirror(spaceId: string): Promise<{ mirror: SlackMirror | null; available: boolean }> {
+    return this.request('GET', this.space(spaceId, '/slack'), routes.getSlackMirror.response);
+  }
+
+  /** Mirror a Slack channel to a shared space, replacing its current one (api.ts setSlackMirror). */
+  async setSlackMirror(spaceId: string, input: { workspaceId: string; channelId: string }): Promise<SlackMirror> {
+    return (await this.request('PUT', this.space(spaceId, '/slack'), routes.setSlackMirror.response, { ...input, actingMode: 'direct' })).mirror;
+  }
+
+  /** Stop mirroring (api.ts removeSlackMirror). Idempotent. */
+  async removeSlackMirror(spaceId: string): Promise<void> {
+    await this.request('DELETE', this.space(spaceId, '/slack'), routes.removeSlackMirror.response);
   }
 
   /** Rename a shared space (api.ts renameSpace). Identical name = idempotent no-op. */

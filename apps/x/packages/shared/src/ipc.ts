@@ -4039,6 +4039,50 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), limit: z.number().optional() }),
     res: z.object({ calls: z.array(z.custom<SpacesTypes.ConnectionCall>()) }),
   },
+  // Slack channels (2026-12-10, harbor spec §8 Slack channels): Rowboat's own
+  // Slack app, not a space connection. A person connects their own Slack
+  // identity; an org admin installs the app in a Slack workspace and mirrors
+  // one of its channels to a shared space. One Harbor route each (api.ts), so
+  // the desktop and the web app serve them from the same table. Connecting
+  // and installing answer the address where the person signs in with Slack;
+  // Slack sends the browser back to Harbor, not to the app, so the app reads
+  // getSlack again when its window regains focus.
+  'spaces:getSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.SlackStatus>(),
+  },
+  'spaces:connectSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ authorizeUrl: z.string() }),
+  },
+  'spaces:installSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ authorizeUrl: z.string() }),
+  },
+  'spaces:disconnectSlack': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:removeSlackInstall': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listSlackChannels': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string(), search: z.string().optional() }),
+    res: z.object({ channels: z.array(z.custom<SpacesTypes.SlackChannel>()) }),
+  },
+  'spaces:getSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({ mirror: z.custom<SpacesTypes.SlackMirror>().nullable(), available: z.boolean() }),
+  },
+  'spaces:setSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), workspaceId: z.string(), channelId: z.string() }),
+    res: z.object({ mirror: z.custom<SpacesTypes.SlackMirror>() }),
+  },
+  'spaces:removeSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({}),
+  },
   // Archive, unarchive and delete a shared space (2026-10-14, harbor #1186
   // and #1189): admin only. A delete's departure reaches every window as
   // the space_removed frame, the same as leaving.

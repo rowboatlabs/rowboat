@@ -2,6 +2,7 @@ import { Availability } from './availability.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
 import { BrowserLoginCard } from './connection.js';
+import { SlackSource } from './slack.js';
 import { AssetId, AssetPath, ChangeSetId, MemberId, MessageId, SpaceId, StreamOffset, TopicId, Ulid } from './ids.js';
 
 // Core objects shared by both faces. Every act in a space belongs to a member
@@ -1358,6 +1359,8 @@ export const Message = z.object({
   secrets: MessageSecrets.optional(),
   /** A message its author sent to people only (NewMessage.peopleOnly, 2026-10-27; roots too since 2026-12-02). Written once. */
   peopleOnly: z.literal(true).optional(),
+  /** Its Slack counterpart in a mirrored space (spec §8 Slack channels, 2026-12-10), folded in on every read: one from Slack has it from the start, one sent there once Slack took it. */
+  slackSource: SlackSource.optional(),
   /**
    * A root whose thread is archived (archiveThread, 2026-11-03, "archive
    * threads" in Main): a plain thread leaves the active lists without being

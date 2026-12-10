@@ -39,6 +39,7 @@ import { schedulePresets } from '@/lib/spaces-schedule'
 import { blobAppUrl, blobWireUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { Spinner } from '@/components/kit/page'
+import { SlackMirrorLine } from '@/components/spaces/slack-mirror-line'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -929,6 +930,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
 
     return (
         <AgentPicksContext.Provider value={picks}>
+        {/* A mirrored space sends what is posted here to its Slack channel (harbor spec §8 Slack channels, 2026-12-10). */}
+        <SlackMirrorLine orgId={refs?.orgId} spaceId={refs?.spaceId} />
         {above}
         <div className="spaces-composer-dock shrink-0">
             <div

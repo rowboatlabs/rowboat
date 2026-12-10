@@ -35,6 +35,8 @@ export type HarborChannel =
   | 'spaces:listConnectionApps' | 'spaces:listConnectionTriggers' | 'spaces:listSpaceConnections' | 'spaces:createSpaceConnection'
   | 'spaces:authorizeSpaceConnection' | 'spaces:openConnectionBrowser' | 'spaces:updateSpaceConnection' | 'spaces:deleteSpaceConnection' | 'spaces:listConnectionEvents'
   | 'spaces:listConnectionTools' | 'spaces:listConnectionCalls'
+  | 'spaces:getSlack' | 'spaces:connectSlack' | 'spaces:installSlack' | 'spaces:disconnectSlack' | 'spaces:removeSlackInstall'
+  | 'spaces:listSlackChannels' | 'spaces:getSlackMirror' | 'spaces:setSlackMirror' | 'spaces:removeSlackMirror'
   | 'spaces:getHosting' | 'spaces:setHostingEnv' | 'spaces:deleteHostingEnv' | 'spaces:hostingPower' | 'spaces:getHostingSize' | 'spaces:setHostingSize'
   | 'spaces:runHostingCommand' | 'spaces:getHostingCommand' | 'spaces:cancelHostingCommand' | 'spaces:openHostingConsole' | 'spaces:startHostingSignIn' | 'spaces:checkHostingSignIn' | 'spaces:revokeHostingSignIn' | 'spaces:getHostingLogs'
   | 'spaces:listHostingFiles' | 'spaces:readHostingFile' | 'spaces:writeHostingFile' | 'spaces:makeHostingDir' | 'spaces:moveHostingFile' | 'spaces:deleteHostingFile'
@@ -169,6 +171,29 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
     'spaces:listConnectionCalls': async (args) => ({
       calls: await getClient(args.orgId).listConnectionCalls(args.spaceId, args.connectionId, args.limit !== undefined ? { limit: args.limit } : {}),
     }),
+    // Slack channels (spec §8 Slack channels, 2026-12-10): Rowboat's own Slack app, one Harbor call each, so the desktop and the web app serve them alike.
+    'spaces:getSlack': async (args) => getClient(args.orgId).getSlack(),
+    'spaces:connectSlack': async (args) => getClient(args.orgId).connectSlack(),
+    'spaces:installSlack': async (args) => getClient(args.orgId).installSlack(),
+    'spaces:disconnectSlack': async (args) => {
+      await getClient(args.orgId).disconnectSlack(args.workspaceId);
+      return {};
+    },
+    'spaces:removeSlackInstall': async (args) => {
+      await getClient(args.orgId).removeSlackInstall(args.workspaceId);
+      return {};
+    },
+    'spaces:listSlackChannels': async (args) => ({
+      channels: await getClient(args.orgId).listSlackChannels(args.workspaceId, args.search !== undefined ? { search: args.search } : {}),
+    }),
+    'spaces:getSlackMirror': async (args) => getClient(args.orgId).getSlackMirror(args.spaceId),
+    'spaces:setSlackMirror': async (args) => ({
+      mirror: await getClient(args.orgId).setSlackMirror(args.spaceId, { workspaceId: args.workspaceId, channelId: args.channelId }),
+    }),
+    'spaces:removeSlackMirror': async (args) => {
+      await getClient(args.orgId).removeSlackMirror(args.spaceId);
+      return {};
+    },
 
     'spaces:archiveSpace': async (args) => ({
       space: await getClient(args.orgId).archiveSpace(args.spaceId),

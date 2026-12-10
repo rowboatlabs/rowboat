@@ -18,13 +18,15 @@ import { cn } from '@/lib/utils'
 import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
+import { SlackChannelPanel } from './slack-channel'
+import { useSlackMirror } from '@/hooks/use-slack'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
 import { MemberPicker } from './task-pickers'
 import { driChoices, setAutonomy } from '@/lib/spaces-chart'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/kit/alert-dialog'
 import { SearchField } from '@/components/kit/search-field'
 
-type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'actions'
+type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'slack' | 'actions'
 type Confirmation = { title: string; description: string; run: () => Promise<unknown> }
 
 // 2026-11-12: Use Harbor's existing operations and live roster for space settings.
@@ -48,6 +50,9 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     // A space connection's member is not an agent to manage (harbor spec §8 Space connections, 2026-11-28): it is listed, and changed, under Connections.
     const agents = members.filter(m => m.kind === 'agent' && !isConnectionMember(m))
     const connections = useSpaceConnections(org.id, space.id)?.connections
+    // Slack channel (harbor spec §8 Slack channels, 2026-12-10): a shared space's tab, where the server has the Slack app. Read when the space opened (spaces-view).
+    const slackMirror = useSlackMirror(org.id, space.id)
+    const slackAvailable = space.kind === 'shared' && slackMirror?.available === true
     const [editingVisibility, setEditingVisibility] = useState(false)
     const orgRoster = useOrgRoster(org.id, [space.id])
     // Who connected each app: whoever it was may have left the space since, so the org's roster stands behind this space's.
@@ -61,7 +66,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
         catch (error) { toast(error instanceof Error ? error.message : 'Could not save changes', 'error') }
         finally { setBusy(false) }
     }
-    const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
+    const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, ...(slackAvailable ? [{id:'slack' as const,label:'Slack channel'}] : []), {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
     const roster = (tab === 'agents' ? agents : people).filter(m => m.displayName.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => a.displayName.localeCompare(b.displayName))
     if (!admin) return <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
         <PageHeader title="Space settings" />
@@ -114,6 +119,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
             </section>}
             {/* Connections (2026-11-28, harbor spec §8 Space connections): the apps that post into this space. Settings is not offered on a DM, which has none. */}
             {tab === 'connections' && <SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} />}
+            {tab === 'slack' && slackAvailable && <SlackChannelPanel key={space.id} org={org} space={space} names={names} writable={writable} />}
             {tab === 'actions' && <section className="divide-y divide-border py-3"><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle>{space.archived ? 'Restore this space' : 'Archive this space'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{space.archived ? 'Allow members to work here again.' : 'Keep the history and close the space to new work.'}</p></div><Button variant="outline" disabled={!admin || busy || space.isDefault} onClick={() => space.archived ? void perform(() => window.ipc.invoke('spaces:unarchiveSpace',{orgId:org.id,spaceId:space.id}),'Space restored') : setArchiveOpen(true)}>{space.archived ? 'Restore space' : 'Archive space'}</Button></div><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle tone="destructive">Delete this space</SectionTitle><p className="mt-1 text-base text-muted-foreground">Permanently delete the space and its contents.</p></div><Button variant="destructive" disabled={!admin || busy || space.isDefault} onClick={() => setDeleteOpen(true)}>Delete space</Button></div>{!admin && <p className="py-4 text-sm text-muted-foreground">Only an org admin can manage these actions.</p>}</section>}
         </div></div>
         <AddMembersDialog kind={tab === 'agents' ? 'agents' : 'people'} org={org} space={space} members={members} open={adding} onOpenChange={setAdding} />

@@ -115,13 +115,18 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
         : autonomy.dri
           ? `Its DRI is ${token(autonomy.dri)}: take your work from the tasks given to you, and tell the DRI on the task when you are blocked. `
           : 'It has no DRI at the moment. '));
+  // A mirrored space says that what is written there leaves the org (spec §8 Slack channels, 2026-12-10).
+  const mirror = invocation.where.slack;
+  const leaves = mirror
+    ? `This space mirrors the Slack channel #${mirror.channelName}${mirror.shared ? ', which is shared with another company' : ''}: everything you post here also goes to that channel, outside Rowboat. Write as you would there. `
+    : '';
   const thread = messageUrl(input.orgAddress, invocation.conversation.spaceId, invocation.conversation.threadRootId);
   const postHere = `Use post_message with spaceId ${invocation.conversation.spaceId} and threadRoot ${invocation.conversation.threadRootId}`;
   const attribution = `Requested by ${invoker}, ${thread}`;
   const voiceReply = `This is a read-only voice request. ${postHere} once with the answer for the call, using only spaceId, threadRoot and body.`;
   if (input.continuingSession) {
     const route = invocation.options?.huddle === 'question' ? voiceReply : postHere + '.';
-    return `${token(invocation.trigger.authorId)} in ${where}. ${position}${route} PR attribution: ${attribution}.`;
+    return `${token(invocation.trigger.authorId)} in ${where}. ${position}${leaves}${route} PR attribution: ${attribution}.`;
   }
   const replyInstructions = invocation.options?.huddle === 'question' ? voiceReply + ' ' :
     `${postHere} for every chat reply, even a greeting or your final answer. ` +
@@ -129,6 +134,7 @@ export function standingParagraph(input: { invocation: Invocation; agentId: stri
   return (
     `You are ${token(input.agentId)}, a teammate on Rowboat, a team chat. ${token(invocation.trigger.authorId)} wrote the message above to you in ${where} and is reading the thread. ` +
     position +
+    leaves +
     'Reply as you would in chat: the one thing that matters most now, in a few plain sentences, knowing they will answer and you can go deeper then. ' +
     'A question, or a request to look at or discuss something, asks what you think; it does not ask you to change code or open a PR. ' +
     'Only post_message sends your words to Rowboat chat. Ordinary assistant text stays in this session. ' +

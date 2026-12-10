@@ -96,6 +96,12 @@ export const Invocation = z.object({
      * charter, CHARTER.md, is there for the agent to read before it works.
      */
     autonomy: z.object({ dri: MemberId.optional(), charter: z.boolean() }).optional(),
+    /**
+     * When the space mirrors a Slack channel (spec §8 Slack channels,
+     * 2026-12-10): everything the agent posts there also goes to that
+     * channel, which may be shared with another company.
+     */
+    slack: z.object({ channelName: z.string(), shared: z.boolean() }).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),
