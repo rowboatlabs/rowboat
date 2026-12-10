@@ -247,6 +247,10 @@ const steeredAt = (q: QueuedWire): boolean => Boolean(q.steeredAt ?? q.steered_a
 export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<EngineEvent> {
   const decoder = new TextDecoder();
   const reader = body.getReader();
+  // Ends a read in progress. Fetch's own link from the signal to the body can be garbage collected, leaving the
+  // read waiting for whatever Replicas sends next (2026-12-10).
+  const onAbort = (): void => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', onAbort, { once: true });
   let buffer = '';
   try {
     while (!signal.aborted) {
@@ -275,6 +279,7 @@ export async function* parseServerSentEvents(body: ReadableStream<Uint8Array>, s
     if (signal.aborted) return;
     throw new ReplicasError(0, `Replicas's event stream broke: ${(err as Error).message}`);
   } finally {
+    signal.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
 }

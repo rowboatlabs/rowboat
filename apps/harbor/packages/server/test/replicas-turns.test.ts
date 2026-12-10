@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseServerSentEvents as parseAgent37 } from '../src/connectors/agent37/api.js';
 import { parseServerSentEvents } from '../src/connectors/replicas/api.js';
 import { attachmentLinks } from '../src/connectors/common/prompt.js';
 import { activityOf, answerOf, failureOf } from '../src/connectors/common/agent-events.js';
@@ -20,6 +21,15 @@ describe('the event stream', () => {
     for await (const event of parseServerSentEvents(body, new AbortController().signal)) types.push(event.type);
     expect(types).toEqual(['chat.turn.started', 'chat.turn.completed']);
   });
+
+  // The body alone, as fetch leaves it once its link to the signal is garbage collected (2026-12-10): the
+  // connector hung on it, and with it the turn it followed and Harbor's shutdown.
+  it.each([['Replicas', parseServerSentEvents], ['Agent37', parseAgent37]])('ends when aborted while nothing arrives (%s)', async (_name, parse) => {
+    const abort = new AbortController();
+    const next = parse(new ReadableStream<Uint8Array>(), abort.signal).next();
+    abort.abort();
+    expect(await next).toMatchObject({ done: true });
+  }, 2_000);
 });
 
 describe('what a turn says', () => {
