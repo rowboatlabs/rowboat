@@ -43,11 +43,11 @@ describe('the talker in the browser', () => {
         expect(JSON.stringify(prompts[1])).toContain('Added as t1')
     })
 
-    it('stops after four steps, stays quiet on SILENT, and says nothing to nothing', async () => {
+    it('stops after six steps, stays quiet on SILENT, and says nothing to nothing', async () => {
         const again = [call('remove_task', { id: 't1' }), finish('tool-calls')]
-        const prompts = steps(again, again, again, again, again)
+        const prompts = steps(again, again, again, again, again, again, again)
         await huddleTurn({ agentName: 'Atlas', briefing: '', lines })
-        expect(prompts).toHaveLength(4)
+        expect(prompts).toHaveLength(6)
         steps([...text('1', 'SIL', 'ENT'), finish('stop')])
         expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines })).toEqual({ reply: '' })
         expect(await huddleTurn({ agentName: 'Atlas', briefing: '', lines: [] })).toEqual({ reply: '' })

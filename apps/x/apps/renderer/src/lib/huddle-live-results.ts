@@ -24,6 +24,8 @@ export function quickResult(event: HuddleToolEvent): string | null {
             return 'Stopped that check.'
         case 'lookup':
             return null
+        case 'end_call':
+            return 'They said yes to ending the call. Say a short, warm goodbye in a few words; the call ends when you finish.'
     }
 }
 

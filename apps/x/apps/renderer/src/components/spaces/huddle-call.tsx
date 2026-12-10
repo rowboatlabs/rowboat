@@ -10,6 +10,7 @@ import { HUDDLE_MAX_MS, hearsEcho, isBackchannel, isBargeIn, sentences, spokenUp
 import { spokenDoing } from '@/lib/huddle-ask'
 import { LatencyMeter, latencyText, type LatencyReport } from '@/lib/huddle-latency'
 import { toast } from '@/lib/toast'
+import { waitUntil } from '@/lib/wait-until'
 import { humanizeModelError } from '@/lib/billing-error'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): the call. One turn: the
@@ -42,6 +43,8 @@ import { humanizeModelError } from '@/lib/billing-error'
 
 // Quiet this long, with nobody speaking, counts as a pause to tell an answer in.
 const PAUSE_MS = 1500
+// Ending by voice (2026-12-10): the goodbye's turn and its speech each get this long at most.
+const GOODBYE_MAX_MS = 12000
 // The mic can hear the tail of the agent's voice this long after it stops; short, because a
 // person's answer often repeats its words. A turn already taken for echo gets longer to finish.
 const ECHO_TAIL_MS = 700
@@ -105,7 +108,18 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     const lastEchoRef = useRef(0)
     // Answers back from the agent, waiting for a pause.
     const answersRef = useRef<HuddleLine[]>([])
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) } })
+    // A yes to ending the call (2026-12-10): the turn's goodbye is said, then it hangs up.
+    const endingRef = useRef(false)
+    const onEndCall = useCallback(() => {
+        if (endingRef.current || endedRef.current) return
+        endingRef.current = true
+        void (async () => {
+            await waitUntil(() => turnIdRef.current === null, GOODBYE_MAX_MS)
+            await waitUntil(() => ttsRef.current.state === 'idle', GOODBYE_MAX_MS)
+            hangUpRef.current()
+        })()
+    }, [])
+    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())

@@ -12,6 +12,7 @@ import { LiveTranscript } from '@/lib/huddle-live-lines'
 import { asksSomething, quickResult } from '@/lib/huddle-live-results'
 import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/lib/toast'
+import { waitUntil } from '@/lib/wait-until'
 
 // A huddle on GPT-Live (2026-12-02, exp/huddles-gpt-live, docs/huddles.md):
 // the same call as huddle-call.tsx, with OpenAI's GPT-Live as the voice. It
@@ -37,6 +38,10 @@ const VOICE_LOUD = 0.06
 const STATE_SETTLE_MS = 1500
 // What the agent is doing on a question is told at most this often.
 const DOING_EVERY_MS = 8000
+// Ending by voice (2026-12-10): the goodbye starts within this long, and is over after this much quiet.
+const GOODBYE_START_MS = 5000
+const GOODBYE_QUIET_MS = 900
+const GOODBYE_MAX_MS = 12000
 // GPT-Live-1.1's active rate, for the log's cost line.
 const DOLLARS_PER_MINUTE = 0.05
 // A dropped call is started again this many times in a row, waiting a little longer each time.
@@ -146,7 +151,20 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     // the user: "the coding agent came back with an answer, but the voice agent couldn't pick it up").
     // It is still said out loud at the next pause.
     const answerArrivedRef = useRef<(a: HuddleAnswer) => void>(() => {})
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing })
+    const hangUpRef = useRef<() => void>(() => {})
+    // A yes to ending the call: the goodbye is said, then it hangs up (2026-12-10).
+    const endingRef = useRef(false)
+    const onEndCall = useCallback(() => {
+        if (endingRef.current || endedRef.current) return
+        endingRef.current = true
+        const at = Date.now()
+        void (async () => {
+            await waitUntil(() => lastSaidRef.current > at, GOODBYE_START_MS)
+            await waitUntil(() => Date.now() - lastSaidRef.current >= GOODBYE_QUIET_MS, GOODBYE_MAX_MS - (Date.now() - at))
+            hangUpRef.current()
+        })()
+    }, [])
+    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -209,7 +227,6 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         tell('commentary', line, active.handover)
     }), [tell])
 
-    const hangUpRef = useRef<() => void>(() => {})
     const reconnectRef = useRef<(why: string) => void>(() => {})
     const onEvent = useCallback((event: LiveServerEvent) => {
         // Usage counts even after hanging up: the final figure comes with the close.
@@ -483,15 +500,6 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             onHangUp={hangUp}
         />
     )
-}
-
-/** Resolves when `ok` holds, checked every 50 ms, or after `ms` at most. */
-function waitUntil(ok: () => boolean, ms: number): Promise<void> {
-    const until = Date.now() + ms
-    return new Promise((resolve) => {
-        const tick = () => (ok() || Date.now() >= until ? resolve() : void setTimeout(tick, 50))
-        tick()
-    })
 }
 
 /** The call's delays and cost, for measuring against the classic voice: numbers only, never what was said. */

@@ -28,7 +28,7 @@ export const answerLine = (a: Pick<HuddleAnswer, 'question' | 'state' | 'text'>)
 /** A title being retyped by hand can be empty for a moment; nobody is told of that one. */
 export const named = (tasks: readonly HuddleLiveTask[]) => tasks.filter((t) => t.title.trim())
 
-export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer, onDoing }: {
+export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
     agentId: string
     agentName: string
@@ -38,12 +38,16 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
     onAnswer: (answer: HuddleAnswer) => void
     /** What the agent is doing on a question, as it changes. */
     onDoing?: (check: HuddleCheck) => void
+    /** The person said yes to ending the call: say goodbye, then hang up. */
+    onEndCall?: () => void
 }) {
     const onAnswerRef = useRef(onAnswer)
     const onDoingRef = useRef(onDoing)
+    const onEndCallRef = useRef(onEndCall)
     useEffect(() => {
         onAnswerRef.current = onAnswer
         onDoingRef.current = onDoing
+        onEndCallRef.current = onEndCall
     })
     const [checks, setChecks] = useState<HuddleCheckView[]>([])
     const [answered, setAnswered] = useState<HuddleAnswered[]>([])
@@ -177,6 +181,7 @@ export function useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, o
         const note = (kind: HuddleNote['kind'], text: string) => setNotes((n) => [...n, { id: event.id, at: linesRef.current.length, kind, text }])
         if (event.type === 'asked') return ask(event.question)
         if (event.type === 'lookup') return note('lookup', event.label)
+        if (event.type === 'end_call') return onEndCallRef.current?.()
         if (event.type === 'cancelled') {
             const question = cancelCheck(event.questionId)
             if (question) note('stopped', `Stopped checking: ${question}`)
