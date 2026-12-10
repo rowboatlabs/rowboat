@@ -4,7 +4,7 @@ import type { spaces } from '@x/shared'
 import { SpaceThreadsView } from './space-threads-view'
 import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { updateStreamMessage } from '@/hooks/use-space-chat'
-import { forgetOrg, loadUnread, markThreadRead, spaceBadge, threadsBadge } from '@/lib/spaces-read-state'
+import { forgetOrg, loadUnread, markThreadRead, spaceBadge } from '@/lib/spaces-read-state'
 import { toast } from '@/lib/toast'
 import { resetFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 
@@ -108,11 +108,9 @@ describe('threads view', () => {
         await loadUnread('org', 'me')
         mount()
         expect(screen.getByLabelText('3 unread · all for you')).toBeInTheDocument()
-        expect(threadsBadge('org', 'dm', false)).toEqual({ unread: 3, forYou: 1 })
-        expect(threadsBadge('org', 'dm', true)).toEqual(spaceBadge('org', 'dm', true))
+        expect(spaceBadge('org', 'dm', true)).toEqual({ unread: 3, forYou: 3 })
         act(() => markThreadRead('org', 'dm', 'root-mine', 20, { sync: false }))
         expect(screen.queryByLabelText('3 unread · all for you')).not.toBeInTheDocument()
-        expect(threadsBadge('org', 'dm', true)).toEqual({ unread: 0, forYou: 0 })
         expect(spaceBadge('org', 'dm', true)).toEqual({ unread: 0, forYou: 0 })
     })
     it('shows each thread\'s participants, root author first', () => {

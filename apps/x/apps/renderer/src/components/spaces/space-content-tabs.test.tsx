@@ -7,7 +7,16 @@ import { SpaceContentTabs } from './space-content-tabs'
 vi.mock('@/lib/spaces-read-state', () => ({
     useReadStateVersion: () => 0,
     streamBadge: () => ({ unread: 4, forYou: 1 }),
-    threadsBadge: (_org: string, _space: string, direct: boolean) => ({ unread: 3, forYou: direct ? 3 : 2 }),
+}))
+// Three threads need you: two here, one elsewhere; a working one here doesn't count.
+vi.mock('@/lib/spaces-my-threads', async (actual) => ({
+    ...(await actual<typeof import('@/lib/spaces-my-threads')>()),
+    useMyThreads: () => ({ loaded: true, threads: [
+        { spaceId: 'space', status: 'needs_you' },
+        { spaceId: 'space', status: 'needs_you' },
+        { spaceId: 'space', status: 'working' },
+        { spaceId: 'other', status: 'needs_you' },
+    ] }),
 }))
 afterEach(cleanup)
 
@@ -41,16 +50,16 @@ describe('space content tabs', () => {
         expect(onSelect).toHaveBeenLastCalledWith({ kind: 'general' })
     })
 
-    it('badges use all followed threads and live unread files', () => {
+    it('counts this space\'s threads that need you, and live unread files', () => {
         mount()
         expect(tab('Messages')).toHaveAccessibleName('Messages 4 unread · 1 for you')
-        expect(tab('Threads')).toHaveAccessibleName('Threads 3 unread · 2 for you')
+        expect(tab('Threads')).toHaveAccessibleName('Threads 2 unread · 2 for you')
         expect(tab('Files')).toHaveAccessibleName('Files 1 unread · none for you')
     })
 
     it('uses DM badges in a direct conversation', () => {
         mount({ direct: true })
-        expect(tab('Threads')).toHaveAccessibleName('Threads 3 unread · all for you')
+        expect(tab('Threads')).toHaveAccessibleName('Threads 2 unread · all for you')
     })
 
     it.each([
