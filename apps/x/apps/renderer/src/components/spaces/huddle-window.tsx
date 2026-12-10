@@ -20,7 +20,6 @@ import { postHuddle } from '@/lib/huddle-post'
 import { huddleAccent } from '@/lib/huddle-orb'
 import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/lib/toast'
-import { avatarColorClass, initials } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
 import { dropPrestarted, liveKey, prestartLive } from '@/lib/huddle-live-connection'
 import { liveInstructions } from '@x/spaces-client/dist/huddle-live.js'
@@ -272,7 +271,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                                 a.id === agent.id ? 'font-medium' : 'text-muted-foreground',
                                             )}
                                         >
-                                            <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
+                                            <span className="relative size-7 shrink-0 overflow-hidden rounded-full"><HuddleOrb id={a.id} name={a.name} live={false} className="absolute -inset-1/4" /></span>
                                             {a.name}
                                             {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
                                         </RowButton>

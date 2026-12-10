@@ -104,10 +104,8 @@ function KindCorner({ kind, size }: { kind: string | undefined; size: 'sm' | 'md
     )
 }
 
-export function MemberAvatar({ id, name, size = 'md', agent, agentKind, className, orgId, avatarUrl, online, availability, orb }: {
+export function MemberAvatar({ id, name, size = 'md', agent, agentKind, className, orgId, avatarUrl, online, availability }: {
     id: string
-    /** An agent as its huddle orb rather than its face and kind corner (2026-12-10, Gagan in rowboat: thread rows). */
-    orb?: boolean
     name: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
     /** Overrides the roster lookup, for surfaces that hold the Member row. */
@@ -136,12 +134,22 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
         : size === 'lg' ? 'size-8 rounded-sm text-sm'
         : size === 'xl' ? 'size-9 rounded-md text-sm'
         : 'size-7 rounded-sm text-xs'
-    const face = (
+    const hasPhoto = !!photo && failedPhoto !== photo
+    // An agent without a photo is its huddle orb, everywhere a member shows (2026-12-10, Gagan in rowboat:
+    // "the orb profile for agents should appear everywhere"); its kind corner stays, so which agent it is
+    // still reads at a glance. The still picture, not a live canvas: a list can hold dozens, and it is
+    // rendered once per color and theme. The orb's square is half again its sphere, so it overhangs the
+    // avatar by a quarter each side and the circle clips it to the sphere.
+    const face = round && !hasPhoto ? (
+        <span title={name} className={cn('relative inline-flex shrink-0 overflow-hidden bg-background', dims, className, 'rounded-full')}>
+            <HuddleOrb id={id} name={name} live={false} className="absolute -inset-1/4" />
+        </span>
+    ) : (
         <span
             title={name}
             className={cn('inline-flex shrink-0 items-center justify-center font-semibold leading-none select-none', dims, avatarColorClass(id), className, round && 'rounded-full')}
         >
-            {photo && failedPhoto !== photo ? <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" onError={() => setFailedPhoto(photo)} /> : initials(name)}
+            {hasPhoto ? <img src={photo} alt="" className="size-full rounded-[inherit] object-cover" onError={() => setFailedPhoto(photo)} /> : initials(name)}
         </span>
     )
     // A connection's member is its app (harbor spec §8 Space connections, 2026-11-28): the app's logo where this
@@ -149,15 +157,6 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     // neither an agent nor ever away.
     if (agentKind === CONNECTION_KIND || isConnectionMember(inRoster)) {
         return <ConnectionLogo app={connectionApp} title={name} className={cn(dims, className)} />
-    }
-    // The still picture, not a live canvas: a list can hold dozens. The orb's square is half again its
-    // sphere, so it overhangs the avatar by a quarter each side and the circle clips it to the sphere.
-    if (orb && round) {
-        return (
-            <span title={name} className={cn('relative inline-flex shrink-0 overflow-hidden bg-background', dims, className, 'rounded-full')}>
-                <HuddleOrb id={id} name={name} live={false} className="absolute -inset-1/4" />
-            </span>
-        )
     }
     if (!round && online === undefined && !paused) return face
     return (

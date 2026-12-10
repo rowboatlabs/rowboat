@@ -9,10 +9,10 @@ import { DeleteAgentDialog } from '@/components/spaces/delete-agent-dialog'
 import { AccessBadge } from '@/components/spaces/agent-access'
 import { AgentsDialog, type AgentsDialogStart } from '@/components/spaces/agents-dialog'
 import { MemberAvatar } from '@/components/spaces/atoms'
+import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { isAgentOffline, refreshOrgRoster, useAgentsOnline, useOrgRoster, useSpaceRosters } from '@/hooks/use-space-members'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, agentLabel, kindInfo } from '@/lib/agent-kinds'
-import { initials } from '@/lib/spaces-presentation'
 import { isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/lib/toast'
@@ -34,24 +34,7 @@ type Filter = 'all' | 'mine'
 // Light (2026-10-21): a white page with grey-filled cards, so the cards read
 // as objects, not outlines; since 2026-12-08 ("standardised components") they
 // are the kit's soft Card, and CARD_BG matches its fill.
-// Faces are soft tints of the identity hues, not the stream's solid avatars.
 const CARD_BG = 'ring-fill-soft'
-const FACES = [
-    'bg-identity-1/15 text-identity-1-ink',
-    'bg-identity-2/15 text-identity-2-ink',
-    'bg-identity-3/15 text-identity-3-ink',
-    'bg-identity-4/15 text-identity-4-ink',
-    'bg-identity-5/15 text-identity-5-ink',
-    'bg-identity-6/15 text-identity-6-ink',
-    'bg-identity-7/15 text-identity-7-ink',
-    'bg-identity-8/15 text-identity-8-ink',
-] as const
-
-function faceClass(id: string): string {
-    let hash = 0
-    for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0
-    return FACES[Math.abs(hash) % FACES.length]!
-}
 
 export function AgentsView({ org }: { org: OrgWithSpaces }) {
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
@@ -152,13 +135,13 @@ function Group({ title, count, children }: { title: string; count: number; child
     )
 }
 
-/** The agent's face: its initials in its color, with what it runs on in the corner. */
+/** The agent's face: its orb (2026-12-10, Gagan in rowboat: orbs everywhere), with what it runs on in the corner. */
 function AgentFace({ agent }: { agent: spaces.Member }) {
     const logo = kindInfo(agent.agentKind).logo
     return (
         <span className="relative inline-flex">
-            <span className={cn('inline-flex size-12 items-center justify-center rounded-full text-lg font-semibold select-none', faceClass(agent.id))}>
-                {initials(agent.displayName)}
+            <span className="relative inline-flex size-12 overflow-hidden rounded-full">
+                <HuddleOrb id={agent.id} name={agent.displayName} live={false} className="absolute -inset-1/4" />
             </span>
             <span aria-hidden className={cn('absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-md bg-background ring-2', CARD_BG)}>
                 {logo ? (
