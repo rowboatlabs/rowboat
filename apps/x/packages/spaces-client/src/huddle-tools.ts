@@ -1,19 +1,26 @@
 import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
 import { quoteIsTheirs, sameTask, type HuddleLine, type HuddleLiveTask, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { z } from 'zod';
-import type { Message } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, readOnlyMcpToolNames, spaceWorkWithheldToolNames, type Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
 
 // The talker's tools (2026-11-30, docs/huddles.md): looking things up in the
-// Space, the task list, and asking the agent. They read, or change only the
-// call's own list; nothing here posts, or starts work. A lookup that fails or
-// is slow says so in words, so the call goes on. Shared with the browser (2026-12-01).
+// Space, the task list, and asking the agent. A lookup that fails or is slow
+// says so in words, so the call goes on. Shared with the browser (2026-12-01).
+// Since 2026-12-10 (Gagan: the huddle gets the space agent's tools, so the two
+// are equal) it also has every agent-face tool the space agent has, run as the
+// person through Harbor's callTool. One that changes the Space runs only on
+// the person's own words from the call, as add_task does.
 // Since 2026-12-05 the briefing carries no messages, sessions or last huddle
 // (Gagan: start afresh, fetch with tools what it needs, so a call weeks after the
 // last one is never stale); recent_messages, list_huddles, space_tasks, calendar,
 // list_files, read_file and members are how it reaches them.
 
 const LOOKUP_MS = 6_000;
+/** A space tool can reach a connected app (GitHub through Composio), which is slower than Harbor alone. */
+const SPACE_TOOL_MS = 15_000;
+/** The "via" label on what the huddle writes: the person did it, through the huddle. */
+const HUDDLE_AGENT_NAME = 'Huddle';
 const MAX_RESULT_CHARS = 4_000;
 const MAX_TASKS = 30;
 
@@ -23,7 +30,7 @@ export type HuddleTool = { description: string; inputSchema: z.ZodType; execute:
 type HuddleToolSet = Record<string, HuddleTool>;
 const tool = <S extends z.ZodType>(def: { description: string; inputSchema: S; execute: (input: z.infer<S>) => Promise<string> }): HuddleTool => def;
 
-type Client = Pick<SpacesClient, 'search' | 'listThread' | 'listInvocations' | 'listStream' | 'listMembers' | 'listTasks' | 'listCalendarEntries' | 'listAssets' | 'readAsset'>;
+type Client = Pick<SpacesClient, 'callTool' | 'search' | 'listThread' | 'listInvocations' | 'listStream' | 'listMembers' | 'listTasks' | 'listCalendarEntries' | 'listAssets' | 'readAsset'>;
 type HuddleEventInput = HuddleToolEvent extends infer E ? E extends { id: string } ? Omit<E, 'id'> : never : never;
 
 export interface HuddleToolDeps {
@@ -38,12 +45,12 @@ export interface HuddleToolDeps {
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-async function inTime<T>(work: Promise<T>): Promise<T> {
+async function inTime<T>(work: Promise<T>, ms = LOOKUP_MS): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         return await Promise.race([
             work,
-            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), LOOKUP_MS); }),
+            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), ms); }),
         ]);
     } finally {
         clearTimeout(timer);
@@ -51,9 +58,9 @@ async function inTime<T>(work: Promise<T>): Promise<T> {
 }
 
 /** A lookup's answer in words, whatever happens. */
-async function lookup(work: () => Promise<string>): Promise<string> {
+async function lookup(work: () => Promise<string>, ms = LOOKUP_MS): Promise<string> {
     try {
-        return clip(await inTime(work()), MAX_RESULT_CHARS);
+        return clip(await inTime(work(), ms), MAX_RESULT_CHARS);
     } catch (err) {
         return `Couldn't look that up: ${err instanceof Error ? err.message : 'it failed'}. Say so; don't guess.`;
     }
@@ -154,7 +161,7 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
     const huddles = () => huddled ??= client.listStream(where.spaceId, { limit: 200 }).then((page) =>
         [...page.messages].sort((a, b) => b.offset - a.offset).filter((m) => m.session?.title.startsWith(`${HUDDLE_TITLE_PREFIX}${input.agentName.trim()} `)));
 
-    return {
+    const own: HuddleToolSet = {
         ...list,
         search_space: tool({
             description: 'Search the messages in this Space. Fast. Use it for what people said, decided or reported.',
@@ -346,6 +353,50 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
     };
+    return { ...own, ...spaceTools({ client, spaceId: where.spaceId, skip: own, yours, agents, emit }) };
+}
+
+/**
+ * The space agent's agent-face tools (2026-12-10): every one it has
+ * (`spaceWorkWithheldToolNames` is what it is not given) that a person may
+ * use (not the agent-only ones), less those the huddle has its own version of.
+ * A tool Spaces adds shows up here with no change. spaceId is this Space
+ * unless the model names another. Reads give up in time; a change never does,
+ * since one that ran late still happened, and it needs the person's words.
+ */
+function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
+    const { client, spaceId, skip, yours, agents, emit } = deps;
+    const out: HuddleToolSet = {};
+    for (const def of mcpTools) {
+        if (agentOnlyMcpToolNames.has(def.name) || spaceWorkWithheldToolNames.has(def.name) || def.name in skip) continue;
+        const reads = readOnlyMcpToolNames.has(def.name);
+        // An object schema in practice; the protocol's zod is another copy, so this asks its shape rather than instanceof.
+        const input = def.input as unknown as { shape?: Record<string, unknown>; partial: (mask: Record<string, true>) => typeof input; extend: (shape: Record<string, z.ZodType>) => typeof input };
+        const inSpace = input.shape !== undefined && 'spaceId' in input.shape;
+        let schema = inSpace ? input.partial({ spaceId: true }) : input;
+        if (!reads) schema = schema.extend({ quote: z.string().describe("The person's own words from this call asking for this, copied exactly") });
+        const label = def.name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+        out[def.name] = {
+            description: `${reads ? '' : "Changes the Space: only when the person asks for it in this call, with their words as quote. "}${inSpace ? 'spaceId is this Space unless you name another. ' : ''}${def.description}`,
+            inputSchema: schema as unknown as z.ZodType,
+            execute: async (raw: Record<string, unknown>) => {
+                const { quote, ...args } = raw;
+                if (inSpace && args['spaceId'] === undefined) args['spaceId'] = spaceId;
+                if (!reads && !quoteIsTheirs(typeof quote === 'string' ? quote : '', yours, agents)) {
+                    return "Not done: the quote has to be the person's own words from this call asking for it. If they haven't asked, ask them.";
+                }
+                emit({ type: 'lookup', label });
+                const said = (r: { text: string; isError: boolean }) => (r.isError ? `It failed: ${r.text}. Say so; don't guess.` : r.text);
+                if (reads) return lookup(async () => said(await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME })), SPACE_TOOL_MS);
+                try {
+                    return clip(said(await client.callTool(def.name, args, { agentName: HUDDLE_AGENT_NAME })), MAX_RESULT_CHARS);
+                } catch (err) {
+                    return `It may not have gone through (${err instanceof Error ? err.message : 'it failed'}). Say so, and check before trying again.`;
+                }
+            },
+        };
+    }
+    return out;
 }
 
 /** The task list and the questions out, as the talker is told them each turn; empty when there are none. */

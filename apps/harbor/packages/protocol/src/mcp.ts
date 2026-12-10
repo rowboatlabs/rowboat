@@ -1436,6 +1436,21 @@ export const mcpTools = [
  */
 export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.name, completeAgentSetup.name, deleteAgent.name]);
 
+/**
+ * Agent-face tools a space's own work is not given: what reaches outside the
+ * space or changes the org, and the space agent's own switch. The space agent
+ * (2026-12-02) and the huddle's backend (2026-12-10, Gagan: the huddle gets
+ * the space agent's tools) both leave these out, so the two stay equal.
+ * Not create_invite (2026-12-02, "agent onboarding"): bringing the team in is
+ * part of setting a space up, and its links name this space only.
+ */
+export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
+  setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
+  setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
+  removeOrgMember.name, setMemberRole.name, getOrgSettings.name, setInvitePolicy.name,
+  setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,
+]);
+
 /** Tool names whose only effect is reading — no event is appended, nothing is written. */
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,

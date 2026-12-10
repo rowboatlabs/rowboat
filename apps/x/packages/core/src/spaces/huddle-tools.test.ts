@@ -232,3 +232,39 @@ describe('lookups', () => {
     }
   });
 });
+
+describe("the space agent's tools (2026-12-10)", () => {
+  it('has every tool the space agent has that a person may use, and keeps its own versions', async () => {
+    const { mcpTools, agentOnlyMcpToolNames, spaceWorkWithheldToolNames } = await import('@rowboat/spaces-protocol');
+    const { tools } = setup({ client: {} });
+    for (const def of mcpTools) {
+      const given = !agentOnlyMcpToolNames.has(def.name) && !spaceWorkWithheldToolNames.has(def.name);
+      expect(def.name in tools, def.name).toBe(given);
+    }
+    expect(tools.search_space!.description).toMatch(/Search the messages in this Space/);
+  });
+
+  it('reads in this Space by default, as the person via the huddle', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"tasks":[]}', isError: false }));
+    const { run, events } = setup({ client: { callTool } });
+    expect(await run('list_tasks', {})).toBe('{"tasks":[]}');
+    expect(callTool).toHaveBeenCalledWith('list_tasks', { spaceId: 'S' }, { agentName: 'Huddle' });
+    expect(events).toEqual([{ type: 'lookup', label: 'List tasks' }]);
+  });
+
+  it('changes the Space only on the person’s own words', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"messageId":"m1"}', isError: false }));
+    const { run } = setup({ client: { callTool } });
+    expect(await run('post_message', { body: 'Scroll fix is next', quote: 'people are not showing up in DMs' })).toMatch(/Not done/);
+    expect(callTool).not.toHaveBeenCalled();
+    expect(await run('post_message', { body: 'Scroll fix is next', quote: 'can you make the settings page scroll' })).toBe('{"messageId":"m1"}');
+    expect(callTool).toHaveBeenCalledWith('post_message', { body: 'Scroll fix is next', spaceId: 'S' }, { agentName: 'Huddle' });
+  });
+
+  it("says a tool's failure in words", async () => {
+    const failed = setup({ client: { callTool: async () => ({ text: '{"code":"forbidden"}', isError: true }) } });
+    expect(await failed.run('read_task', { taskId: 'T' })).toMatch(/It failed: .*forbidden/);
+    const lost = setup({ client: { callTool: async () => { throw new Error('offline'); } } });
+    expect(await lost.run('create_task', { task: { title: 'x' }, quote: 'make the settings page scroll' })).toMatch(/may not have gone through \(offline\)/);
+  });
+});
