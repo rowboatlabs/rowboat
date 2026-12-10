@@ -3030,6 +3030,13 @@ export class PgStore implements Store {
       [this.orgId, agentId, spaceId, threadRootId, JSON.stringify(data), at],
     );
   }
+  async findConnectionWorkspace(workspaceId: string): Promise<string[]> {
+    const rows = await this.sql.query<{ agent_id: string }>(
+      `select distinct agent_id from agent_connection_threads where org_id = $1 and data ? 'workspaceId' and data->>'workspaceId' = $2`,
+      [this.orgId, workspaceId],
+    );
+    return rows.map((r) => r.agent_id);
+  }
   // --- the space agent's turns (spec §8 The space agent, 2026-12-02) -------------
   async createAgentTurn(spaceId: string, turnId: string, event: unknown): Promise<boolean> {
     const rows = await this.sql.query<{ turn_id: string }>(

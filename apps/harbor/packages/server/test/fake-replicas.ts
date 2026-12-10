@@ -78,13 +78,16 @@ export interface Received {
   body: Record<string, unknown> | undefined;
 }
 
+/** The Replicas organization `rpl_good` belongs to. */
+export const FAKE_REPLICAS_ORG = 'org-rowboat-replicas';
+
 export class FakeReplicas {
   readonly received: Received[] = [];
   readonly workspaces = new Map<string, Workspace>();
   /** Replicas lists its "Global" layer among the environments (is_global); nothing runs in it. */
-  environments: Array<{ id: string; name: string; is_global?: boolean }> = [
-    { id: 'env-global', name: 'Global', is_global: true },
-    { id: 'env-web', name: 'web-app' },
+  environments: Array<{ id: string; name: string; is_global?: boolean; organization_id?: string }> = [
+    { id: 'env-global', name: 'Global', is_global: true, organization_id: FAKE_REPLICAS_ORG },
+    { id: 'env-web', name: 'web-app', organization_id: FAKE_REPLICAS_ORG },
   ];
   /** What the next turn does (a Claude answer by default). */
   nextTurn: Turn | undefined;

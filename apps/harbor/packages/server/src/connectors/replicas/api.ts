@@ -85,6 +85,8 @@ export const THINKING_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'
 
 export interface ReplicasApi {
   environments(): Promise<ReplicasEnvironment[]>;
+  /** The Replicas organization this key belongs to, read off its environments (each carries `organization_id`); undefined when it has none. */
+  organization(): Promise<string | undefined>;
   /** A coding agent's models on the account's inference provider, and its default (null: one must be picked). */
   models(codingAgent: string): Promise<{ models: Array<{ id: string; name: string }>; defaultModel: string | null }>;
   create(input: {
@@ -146,6 +148,11 @@ export function replicasApi(key: string, base = REPLICAS_API): ReplicasApi {
       // "Global" (is_global) is the layer merged under every environment, not one to work in.
       const body = await call<{ environments?: Array<{ id: string; name: string; is_global?: boolean }> }>('/v1/environments');
       return (body.environments ?? []).filter((e) => e.is_global !== true).map(({ id, name }) => ({ id, name }));
+    },
+    async organization() {
+      // The Global layer counts here: every key's org has one, even before its first environment.
+      const body = await call<{ environments?: Array<{ organization_id?: string }> }>('/v1/environments');
+      return body.environments?.find((e) => typeof e.organization_id === 'string')?.organization_id;
     },
     async models(codingAgent) {
       const body = await call<{ models?: Array<{ id: string; displayName?: string }>; defaultModel?: string | null }>(

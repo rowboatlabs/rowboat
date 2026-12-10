@@ -32,14 +32,15 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 // as complete, and sends `chat.interrupted` before it (Codex) or after it
 // (Claude Code), so the stop this asked for is what says cancelled.
 //
-// Two limits, on purpose:
-// - Spaces tools inside Replicas: the owner adds our MCP server and the
-//   agent's key to the Replicas environment by hand (the Agents dialog shows
-//   how). MCP servers are per environment, so two Rowboat agents sharing one
-//   environment act as whichever key is there, and workspaces started outside
-//   Rowboat get the tools too. The fix is Replicas's workspace identity
-//   tokens, verified in Harbor and bound to the workspaces this connector
-//   created: https://docs.replicas.dev/features/workspaces/workspace-identity
+// One note and one limit:
+// - Spaces tools inside Replicas: the owner adds our MCP server to the
+//   Replicas environment by hand (the Agents dialog shows how). Since
+//   2026-12-10 it uses Replicas's workspace identity, not a key: Harbor
+//   (identity.ts) acts as the agent whose record here names the workspace, so
+//   agents sharing an environment each act as themselves, and workspaces
+//   started outside Rowboat get nothing. The record must name the workspace
+//   before its agent calls Spaces: it is saved as soon as Replicas answers
+//   the create, well before the workspace boots.
 // - One Harbor instance: two would both run this connector and could act on
 //   the same invocation. The ownership lease that fixes it is on the list in
 //   SPEC.md §4 "Running more than one instance".
