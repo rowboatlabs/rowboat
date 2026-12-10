@@ -276,7 +276,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     })
 
     // The screen's own shape, pulsing, until the server answers (2026-11-09).
-    if (loading) return <SpacesSkeleton />
+    if (loading) return <SpacesSkeleton topBar={searchAtTop} />
 
     if (selectedOrg) {
 

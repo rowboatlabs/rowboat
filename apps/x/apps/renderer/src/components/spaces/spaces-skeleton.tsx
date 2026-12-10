@@ -8,6 +8,9 @@ import { PaneHeader } from '@/components/kit/page'
 // the rail on the warm canvas, the stream on the inset sheet (spaces.css), so
 // the first paint and the loaded screen are one picture. Bars on the canvas
 // are bg-selected; bg-accent, the primitive's fill, vanishes on the ground.
+// On the web (2026-12-10, "search" in rowboat) it has the top bar too: the
+// sidebar toggle, search in the middle, Huddle at the right; and the space's
+// tabs sit at the centre of its header, as the loaded screen has them.
 
 const ROW_WIDTHS = ['w-24', 'w-32', 'w-20', 'w-28', 'w-16']
 
@@ -32,13 +35,16 @@ function SidebarSkeleton() {
     // The rail's own measures (secondary-rail.tsx: 280 wide, floating, inset 8).
     return (
         <div aria-hidden="true" className="my-2 ml-2 hidden w-[272px] shrink-0 flex-col px-2 sm:flex">
-            <div className="flex items-center gap-2 px-1 pb-3 pt-2"><RailBar className="size-7 rounded-md" /><RailBar className="h-4 w-20" /></div>
+            <div className="flex items-center gap-2 px-1 pb-3 pt-2"><RailBar className="size-7 rounded-md" /><RailBar className="h-4 w-28" /></div>
+            {/* Activity and Threads, then Spaces, Agents and People, as the rail lists them. */}
             <div className="flex flex-col gap-0.5">
-                {row(0, 'w-16')}{row(1, 'w-16')}{row(2, 'w-20')}{row(3, 'w-20')}
+                {row(0, 'w-16')}{row(1, 'w-16')}
             </div>
-            {section(4, 0)}
-            {section(4, 2)}
+            {section(5, 0)}
+            {section(2, 2)}
+            {section(3, 1)}
             <div className="flex-1" />
+            {row(9, 'w-24')}
             <div className="flex items-center gap-2.5 border-t border-border px-2 pb-2 pt-2.5">
                 <RailBar className="size-8 rounded-md" />
                 <div className="flex flex-col gap-1.5"><RailBar className="h-3 w-24" /><RailBar className="h-2.5 w-16" /></div>
@@ -66,11 +72,19 @@ export function StreamSkeleton({ rows = 6 }: { rows?: number }) {
 }
 
 /** The whole Spaces screen, before the server has answered: sidebar, a space's header, its stream. */
-export function SpacesSkeleton() {
-    return (
-        <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1">
-            <SidebarSkeleton />
-            <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
+export function SpacesSkeleton({ topBar = false }: { topBar?: boolean }) {
+    const sheet = (
+        <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
+            {topBar ? (
+                // The web's header: the space's name, its tabs at the centre, the faces and the board.
+                <PaneHeader className="relative gap-4">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="absolute left-1/2 h-8 w-[26rem] -translate-x-1/2 rounded-lg" />
+                    <div className="flex-1" />
+                    <Skeleton className="h-7 w-20 rounded-md" />
+                    <Skeleton className="size-7 rounded-md" />
+                </PaneHeader>
+            ) : (
                 <PaneHeader className="gap-4">
                     <Skeleton className="h-4 w-24" />
                     <Skeleton className="h-8 w-80 rounded-lg" />
@@ -78,8 +92,30 @@ export function SpacesSkeleton() {
                     <Skeleton className="h-8 w-56 rounded-lg" />
                     <Skeleton className="h-8 w-24 rounded-lg" />
                 </PaneHeader>
-                <div className="min-h-0 flex-1 overflow-hidden"><StreamSkeleton rows={7} /></div>
-                <div className="px-3 pb-3"><Skeleton className="h-28 w-full rounded-xl bg-fill-soft" /></div>
+            )}
+            <div className="min-h-0 flex-1 overflow-hidden"><StreamSkeleton rows={7} /></div>
+            <div className="px-3 pb-3"><Skeleton className="h-28 w-full rounded-xl bg-fill-soft" /></div>
+        </div>
+    )
+    if (!topBar) {
+        return (
+            <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1">
+                <SidebarSkeleton />
+                {sheet}
+            </div>
+        )
+    }
+    return (
+        <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
+            {/* The top bar's own grid (spaces-header.css): the toggle, search, Huddle. */}
+            <div aria-hidden="true" className="spaces-topbar grid shrink-0 items-center">
+                <RailBar className="size-7 rounded-md" />
+                <RailBar className="spaces-topbar-search h-[30px] rounded-md" />
+                <RailBar className="spaces-topbar-end h-7 w-24 rounded-md" />
+            </div>
+            <div className="flex min-h-0 flex-1">
+                <SidebarSkeleton />
+                {sheet}
             </div>
         </div>
     )
