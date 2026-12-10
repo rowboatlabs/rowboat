@@ -21,6 +21,7 @@ import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
+import { useUnfollowed } from '@/lib/spaces/follow';
 import { InvocationLines } from '@/components/invocation-lines';
 import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
@@ -301,10 +302,12 @@ export default function SpaceChatScreen() {
   }, [streamCacheKey, messages]);
 
   // Deleted messages vanish (Slack) unless replies still hang off them.
+  // Threads you unfollowed aren't drawn (2026-12-07, desktop #1529); Threads › Unfollowed has them.
+  const unfollowed = useUnfollowed(org, space);
   const visible = useMemo(
-    () => messages?.filter((m) => (!m.deletedAt || m.replyCount > 0) && !blockedIds.has(m.author.memberId)) ?? [],
+    () => messages?.filter((m) => (!m.deletedAt || m.replyCount > 0) && !blockedIds.has(m.author.memberId) && !unfollowed.has(m.threadRoot ?? m.id)) ?? [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedKey stands for blockedIds
-    [messages, blockedKey],
+    [messages, blockedKey, unfollowed],
   );
   const rows = useMemo(
     () => visible.map((message, i): StreamRow => ({ message, newDay: i === 0 || dayKey(visible[i - 1]!.postedAt) !== dayKey(message.postedAt) })),
