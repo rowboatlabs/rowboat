@@ -159,12 +159,12 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
 /**
  * A thread's participants as overlapping circles (2026-10-25, "managing
  * sessions" in Main: asked for circular, so people are round here too, unlike
- * the stream's square tiles). Agents are their orbs (2026-12-10, Gagan in rowboat). Names ride the title; the row's label stays the title.
+ * the stream's square tiles). Names ride the title; the row's label stays the title.
  */
 export function ParticipantStack({ ids, nameOf, max = 4 }: { ids: string[]; nameOf: (memberId: string) => string; max?: number }) {
     const shown = ids.slice(0, max)
     return <span aria-hidden title={ids.map(nameOf).join(', ')} className="flex shrink-0 items-center -space-x-1.5">
-        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" orb className="rounded-full ring-2 ring-background" />)}
+        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" className="rounded-full ring-2 ring-background" />)}
         {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
         {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
             +{ids.length - max}
