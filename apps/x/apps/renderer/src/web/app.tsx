@@ -174,6 +174,7 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                             <NotificationsPrompt />
                             <SpacesView
                                 accountMenu={<WebAccount />}
+                                searchAtTop
                                 selection={selection}
                                 onSelect={onSelect}
                                 onSwitchSpace={(id, space, named) => go(id, { spaceId: space, rail: railForOpening(id, space, named) })}

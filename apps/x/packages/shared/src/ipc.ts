@@ -4595,6 +4595,19 @@ export const ipcSchemas = {
     }),
     res: z.custom<SpacesTypes.SearchResults>(),
   },
+  // The org's search (2026-12-10): GET /v1/search over every space and DM you
+  // are in, each hit naming its space; `spaceId` narrows it to one.
+  'spaces:searchOrg': {
+    req: z.object({
+      orgId: z.string(),
+      spaceId: z.string().optional(),
+      q: z.string(),
+      kinds: z.array(z.enum(['messages', 'topics', 'assets'])).optional(),
+      /** Per-category cap (org default 10, max 50). */
+      limit: z.number().optional(),
+    }),
+    res: z.custom<SpacesTypes.SearchResults>(),
+  },
   // The space's one stream: ROOT messages only, windowed newest-first, with
   // the topic rows annotating this page's roots riding along.
   'spaces:listStream': {

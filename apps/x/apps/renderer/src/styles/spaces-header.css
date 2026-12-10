@@ -66,6 +66,14 @@
 .spaces-header-search.is-compact:not(:focus-within) label { overflow: hidden; }
 .spaces-header-search.is-compact:not(:focus-within) kbd { display: none; }
 
+/* The strip above the rail and the space (2026-12-10, "search" in rowboat):
+   the org's search bar, centred, where Slack keeps it. The web app only; the
+   desktop's titlebar band holds its own controls. */
+.spaces-topbar { height: 44px; padding: 8px 12px 0; }
+.spaces-topbar-search { width: min(640px, 100%); }
+.spaces-topbar-search label { height: 30px; background: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
+.spaces-topbar-search label:focus-within { background: var(--background); }
+
 /* The members face pile: each face ringed in the header's background, overlapping. */
 .spaces-facepile > * { box-shadow: 0 0 0 2px var(--background); }
 .spaces-facepile > * + * { margin-left: -6px; }

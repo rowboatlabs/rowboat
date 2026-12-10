@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { spaces } from '@x/shared'
-import { mergeSpaceSearch, type SpaceRef } from './spaces-search'
+import { mergeSpaceSearch, pagesOf, type SpaceRef } from './spaces-search'
 
 const design: SpaceRef = { orgId: 'org', orgName: 'Acme', spaceId: 'design', name: 'design', direct: false }
 const eng: SpaceRef = { orgId: 'org', orgName: 'Acme', spaceId: 'eng', name: 'eng', direct: false }
@@ -54,5 +54,22 @@ describe('mergeSpaceSearch', () => {
     })
     it('merges nothing into nothing', () => {
         expect(mergeSpaceSearch([], 5)).toEqual({ messages: [], topics: [], assets: [], truncated: false })
+    })
+})
+
+describe('pagesOf', () => {
+    it("splits one org's answer into its spaces' pages, leaving out spaces the listing doesn't know yet", () => {
+        const results: spaces.SearchResults = {
+            messages: [{ ...message('m1', '2026-09-02T00:00:00Z'), spaceId: 'design' }, { ...message('m2', '2026-09-01T00:00:00Z'), spaceId: 'new' }],
+            topics: [{ topic: { ...topic('t1').topic, spaceId: 'eng' } }],
+            assets: [{ ...asset('a.md', '2026-09-01T00:00:00Z'), spaceId: 'design' }],
+            truncated: { messages: true, topics: false, assets: false },
+        }
+        const pages = pagesOf([design, eng], results)
+        expect(pages.map((p) => [p.space.spaceId, p.results.messages.length, p.results.topics.length, p.results.assets.length])).toEqual([
+            ['design', 1, 0, 1],
+            ['eng', 0, 1, 0],
+        ])
+        expect(mergeSpaceSearch(pages, 6).truncated).toBe(true)
     })
 })
