@@ -89,6 +89,27 @@ describe('questions', () => {
   });
 });
 
+// Ending by voice (2026-12-10): only on a yes to the voice's own question.
+describe('end_call', () => {
+  const call = (...pairs: Array<[HuddleLine['who'], string]>) => pairs.map(([who, text]) => ({ who, text }) as HuddleLine);
+
+  it('ends on a yes to "want me to end the call?"', async () => {
+    const { run, events } = setup({ lines: call(['you', 'okay that is all for today, bye'], ['agent', 'Want me to end the call?'], ['you', 'yeah go ahead']) });
+    expect(await run('end_call', { quote: 'yeah go ahead' })).toMatch(/Ending the call/);
+    expect(events).toEqual([{ type: 'end_call' }]);
+  });
+
+  it('does not end on a bare bye, an old yes, or the agent\'s own words', async () => {
+    const bye = setup({ lines: call(['agent', 'Sure, added it.'], ['you', 'cool, bye']) });
+    expect(await bye.run('end_call', { quote: 'bye' })).toMatch(/first ask/);
+    const old = setup({ lines: call(['agent', 'Should we wrap up?'], ['you', 'yes'], ['agent', 'Okay, one more thing: the icons.'], ['you', 'tell me more']) });
+    expect(await old.run('end_call', { quote: 'yes' })).toMatch(/first ask/);
+    const theirs = setup({ lines: call(['agent', 'Want me to end the call?'], ['you', 'hmm']) });
+    expect(await theirs.run('end_call', { quote: 'end the call' })).toMatch(/first ask/);
+    expect([...bye.events, ...old.events, ...theirs.events]).toEqual([]);
+  });
+});
+
 describe('lookups', () => {
   it('searches this space and says who, when and where', async () => {
     const search = vi.fn(async () => ({ messages: [{ threadRootId: 'R1', author: { memberId: 'M' }, snippet: 'the icons\n are wrong', postedAt: '2026-11-30T11:30:00Z' }], topics: [], assets: [] }));
@@ -250,6 +271,17 @@ describe("the space agent's tools (2026-12-10)", () => {
     expect(await run('list_tasks', {})).toBe('{"tasks":[]}');
     expect(callTool).toHaveBeenCalledWith('list_tasks', { spaceId: 'S' }, { agentName: 'Huddle' });
     expect(events).toEqual([{ type: 'lookup', label: 'List tasks' }]);
+  });
+
+  // 2026-12-10: searching Discord's tools over and over left no step to answer in.
+  it('searches one app’s tools at most twice a turn', async () => {
+    const callTool = vi.fn(async () => ({ text: '{"tools":[]}', isError: false }));
+    const { run } = setup({ client: { callTool } });
+    await run('list_connection_tools', { connectionId: 'C1', search: 'messages' });
+    await run('list_connection_tools', { connectionId: 'C1', search: 'channel history' });
+    expect(await run('list_connection_tools', { connectionId: 'C1', search: 'read' })).toMatch(/can't be read from the call/);
+    expect(await run('list_connection_tools', { connectionId: 'C2' })).toBe('{"tools":[]}');
+    expect(callTool).toHaveBeenCalledTimes(3);
   });
 
   it('changes the Space only on the person’s own words', async () => {

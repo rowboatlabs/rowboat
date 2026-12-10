@@ -76,6 +76,23 @@ const ago = (iso: string, now: number) => {
     return mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
 };
 
+// What asking whether to end sounds like, in the voice's line before their yes.
+const ASKED_TO_END = /\b(end|hang|wrap|finish|close|leave|stop|done|bye|call it)\b/i;
+
+/**
+ * A yes to ending: the quote is in their latest words, and the voice's line
+ * just before those asked about ending. Speech-to-text loses punctuation, so
+ * the asking is read from its words, not a question mark.
+ */
+export function endConfirmed(quote: string, lines: readonly HuddleLine[]): boolean {
+    let i = lines.length - 1;
+    while (i >= 0 && lines[i]!.who !== 'you') i--;
+    if (i < 0 || !quoteIsTheirs(quote, [lines[i]!.text], [])) return false;
+    let j = i - 1;
+    while (j >= 0 && lines[j]!.who === 'you') j--;
+    return j >= 0 && ASKED_TO_END.test(lines[j]!.text);
+}
+
 export function huddleTools({ input, lines, client, emit, now = Date.now }: HuddleToolDeps): HuddleToolSet {
     const tasks = new Map<string, HuddleLiveTask>((input.tasks ?? []).map((t) => [t.id, t]));
     const yours = lines.filter((l) => l.who === 'you').map((l) => l.text);
@@ -130,12 +147,24 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
         ask_agent: tool({
-            description: 'Ask the full agent about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. It is checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never ask for changes, or for an app the briefing says it doesn\'t have.',
+            description: 'Ask the full agent about the code, the repo, a PR or an issue, or to look something up in an app it can reach ("What you can reach" in the briefing), like email or a calendar. For an app, check list_connections first: one connected to this Space answers in seconds. It is checked in the background, read-only, and the answer comes later as a message starting "Answer from checking:". Never ask for changes, or for an app the briefing says it doesn\'t have.',
             inputSchema: z.object({ question: z.string().min(1).describe('Specific and self-contained') }),
             execute: async ({ question }) => {
                 if (asked++ >= 2) return 'Enough questions for one turn.';
                 emit({ type: 'asked', question: question.trim() });
                 return "Being checked. If you haven't yet, say in a few words what you're checking; don't guess the answer.";
+            },
+        }),
+        // Ending the call by voice (2026-12-10, the user: "when the user says bye, well end, etc,
+        // confirm before ending"). Hanging up loses nothing, since the list is reviewed after, but
+        // a call cut off mid-sentence is jarring: so only on a yes to the voice's own question.
+        end_call: tool({
+            description: 'End the call. Only after you asked whether to end it and the person said yes in their latest words. Not on a bare "bye" or "that\'s it": ask first.',
+            inputSchema: z.object({ quote: z.string().describe("The person's own words saying yes to ending the call, copied exactly") }),
+            execute: async ({ quote }) => {
+                if (!endConfirmed(quote, lines)) return 'Not ended: first ask whether to end the call, and end it only when they say yes.';
+                emit({ type: 'end_call' });
+                return 'Ending the call. Say a short goodbye, nothing else.';
             },
         }),
         cancel_question: tool({
@@ -364,9 +393,15 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
  * unless the model names another. Reads give up in time; a change never does,
  * since one that ran late still happened, and it needs the person's words.
  */
+const MAX_TOOL_SEARCHES = 2;
+
 function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet; yours: readonly string[]; agents: readonly string[]; emit: HuddleToolDeps['emit'] }): HuddleToolSet {
     const { client, spaceId, skip, yours, agents, emit } = deps;
     const out: HuddleToolSet = {};
+    // An app's tools are searched at most twice a turn (2026-12-10): asked to "check Discord", whose
+    // tools can't read messages, the model searched them again and again with new words until the
+    // turn had no step left to answer in.
+    const searched = new Map<string, number>();
     for (const def of mcpTools) {
         if (agentOnlyMcpToolNames.has(def.name) || spaceWorkWithheldToolNames.has(def.name) || def.name in skip) continue;
         const reads = readOnlyMcpToolNames.has(def.name);
@@ -384,6 +419,12 @@ function spaceTools(deps: { client: Client; spaceId: string; skip: HuddleToolSet
                 if (inSpace && args['spaceId'] === undefined) args['spaceId'] = spaceId;
                 if (!reads && !quoteIsTheirs(typeof quote === 'string' ? quote : '', yours, agents)) {
                     return "Not done: the quote has to be the person's own words from this call asking for it. If they haven't asked, ask them.";
+                }
+                if (def.name === 'list_connection_tools') {
+                    const key = String(args['connectionId'] ?? '');
+                    const n = (searched.get(key) ?? 0) + 1;
+                    searched.set(key, n);
+                    if (n > MAX_TOOL_SEARCHES) return "Already searched this app's tools twice this turn. If none of them reads what was asked, say plainly it can't be read from the call.";
                 }
                 emit({ type: 'lookup', label });
                 const said = (r: { text: string; isError: boolean }) => (r.isError ? `It failed: ${r.text}. Say so; don't guess.` : r.text);

@@ -56,6 +56,8 @@ export const HuddleToolEvent = z.discriminatedUnion('type', [
     z.object({ id: z.string(), type: z.literal('asked'), question: z.string() }),
     z.object({ id: z.string(), type: z.literal('cancelled'), questionId: z.string() }),
     z.object({ id: z.string(), type: z.literal('lookup'), label: z.string() }),
+    // The person said yes to ending the call (2026-12-10): the call says goodbye and hangs up.
+    z.object({ id: z.string(), type: z.literal('end_call') }),
 ]);
 export type HuddleToolEvent = z.infer<typeof HuddleToolEvent>;
 
