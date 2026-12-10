@@ -210,6 +210,8 @@ export interface StoredInvite {
   createdAt: string;
   expiresAt?: string;
   revoked: boolean;
+  /** A guest invite (2026-12-10): joins only its listed spaces, and a new member comes in as a guest. */
+  guest?: boolean;
 }
 
 /**
@@ -455,6 +457,13 @@ export interface Store {
   reviewEmails(): Promise<{ id: string; email: string }[]>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
+  /**
+   * The ids of everyone in a space with this member, DMs included, and the
+   * member's own: all a guest sees of the org (spec §4 Guests, 2026-12-10).
+   */
+  listMemberIdsSharingSpaceWith(memberId: string): Promise<Set<string>>;
+  /** Make a person a guest or a full member again; a guest is never an admin, so the caller has checked the role. */
+  setMemberGuest(memberId: string, guest: boolean): Promise<void>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;
   /**

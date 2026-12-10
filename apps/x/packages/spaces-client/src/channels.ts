@@ -23,7 +23,7 @@ export type HarborChannel =
   | 'spaces:getOrgLogo' | 'spaces:setOrgLogo' | 'spaces:clearOrgLogo'
   | 'spaces:listSpaces' | 'spaces:browseSpaces' | 'spaces:joinSpace' | 'spaces:createSpace' | 'spaces:renameSpace'
   | 'spaces:archiveSpace' | 'spaces:unarchiveSpace' | 'spaces:deleteSpace' | 'spaces:setSpaceVisibility' | 'spaces:setDefaultSpace'
-  | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
+  | 'spaces:removeMember' | 'spaces:removeOrgMember' | 'spaces:setMemberRole' | 'spaces:setMemberGuest' | 'spaces:getOrgSettings' | 'spaces:setInvitePolicy' | 'spaces:deleteAgent'
   | 'spaces:addMembers' | 'spaces:openDirect' | 'spaces:listMembers' | 'spaces:listOrgMembers'
   | 'spaces:listAgents' | 'spaces:addAgent' | 'spaces:setAgentCredential' | 'spaces:setAgentHook' | 'spaces:clearAgentHook'
   | 'spaces:createAgentKey' | 'spaces:revokeAgentKey' | 'spaces:renameAgent' | 'spaces:setAgentPersonal' | 'spaces:setAgentSuper' | 'spaces:setupInstances' | 'spaces:createSetupInstance' | 'spaces:setAgentProfile'
@@ -203,6 +203,10 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
       member: await getClient(args.orgId).setMemberRole(args.memberId, args.role),
     }),
 
+    'spaces:setMemberGuest': async (args) => ({
+      member: await getClient(args.orgId).setMemberGuest(args.memberId, args.guest),
+    }),
+
     'spaces:getOrgSettings': async (args) => ({
       settings: await getClient(args.orgId).getOrgSettings(),
     }),
@@ -287,6 +291,7 @@ export function harborChannelHandlers({ getClient, getLive, subscriptions, emit,
 
     'spaces:createInvite': async (args) => getClient(args.orgId).createInvite({
       ...(args.spaceIds ? { spaceIds: args.spaceIds } : {}),
+      ...(args.guest ? { guest: true } : {}),
       ...(args.expiresInHours !== undefined ? { expiresInHours: args.expiresInHours } : {}),
     }),
 

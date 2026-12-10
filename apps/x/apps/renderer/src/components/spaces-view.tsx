@@ -1079,7 +1079,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const canAdminSpace = selfIsAdmin && !isDirect
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
-    const mayInvite = member && !isDirect && canInvite(inviteSettings, selfIsAdmin)
+    // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.
+    const selfIsGuest = profiles.find((m) => m.id === org.memberId)?.guest === true
+    const mayInvite = member && !isDirect && !selfIsGuest && canInvite(inviteSettings, selfIsAdmin)
     const [unarchiving, setUnarchiving] = useState(false)
     const unarchive = async () => {
         setUnarchiving(true)
@@ -1284,7 +1286,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                 <span className="text-base font-semibold">Members</span>
                                 <span className="text-sm text-muted-foreground">{members.length}{here.length > 0 && ` · ${here.length} online`}</span>
                             </div>
-                            {writable && !isDirect && (
+                            {writable && !isDirect && !selfIsGuest && (
                                 <div className="flex flex-col gap-0.5 px-1 pb-1">
                                     {mayInvite && (
                                         <Button size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
@@ -1301,7 +1303,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     )}
                                 </div>
                             )}
-                            {writable && !isDirect && <div className="spaces-menu-sep" />}
+                            {writable && !isDirect && !selfIsGuest && <div className="spaces-menu-sep" />}
                             <MemberDirectory members={members} here={hereSet} selfId={org.memberId} />
                         </>}
                     </PopoverContent>

@@ -28,8 +28,8 @@ describe('schema migrations', () => {
     try {
       await migrate(db, { upTo: '081-slack-email-links' });
       const store = new PgStore(db);
-      await store.putMember({ id: 'admin', displayName: 'Admin', role: 'admin', kind: 'human' });
-      await store.putMember({ id: 'person', displayName: 'Person', role: 'member', kind: 'human' });
+      // Written as rows: the store writes today's columns (members.guest, migration 085), which 081 lacks.
+      await db.query(`insert into members (org_id, id, display_name, role, kind) values ('org-default', 'admin', 'Admin', 'admin', 'human'), ('org-default', 'person', 'Person', 'member', 'human')`);
       const createdAt = '2026-12-01T00:00:00Z';
       await store.putSpace({ id: 'space', name: 'Space', kind: 'shared', visibility: 'private', archived: false, isDefault: false, graph: false, createdAt });
       await store.putMembership({ spaceId: 'space', memberId: 'admin', joinedAt: createdAt });

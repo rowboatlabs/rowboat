@@ -26,15 +26,76 @@ export function canAccessSpace(space: Space, membership: Membership | undefined)
   };
 }
 
-/** Browsing never grants acting rights, and never opens a DM (spec §5, 2026-09-22). */
-export function canReadSpace(space: Space, membership: Membership | undefined, orgMember: boolean): Decision {
-  if (membership || (orgMember && space.kind === 'shared' && space.visibility === 'open')) return null;
+/**
+ * Browsing never grants acting rights, and never opens a DM (spec §5,
+ * 2026-09-22). `browses` is "an active org member and not a guest" (spec §4
+ * Guests, 2026-12-10): a guest reads the spaces they are in and no others.
+ */
+export function canReadSpace(space: Space, membership: Membership | undefined, browses: boolean): Decision {
+  if (membership || (browses && space.kind === 'shared' && space.visibility === 'open')) return null;
   return { code: 'forbidden', message: 'you are not a member of this space' };
 }
 
 export function canJoinSpace(space: Space): Decision {
   if (space.kind === 'shared' && space.visibility === 'open') return null;
   return { code: 'forbidden', message: 'only shared open spaces can be self-joined' };
+}
+
+// --- guests (spec §4 Guests, built 2026-12-10) --------------------------------
+// A guest is in the spaces they were invited to and nowhere else. Inside a
+// space they write as anyone does (the content plane is role-flat); what they
+// lose is every way to see or grow the org around it.
+
+/** Whether the actor sees the org beyond their own spaces: open spaces, the whole roster. */
+export function browsesOrg(actor: Member | undefined): boolean {
+  return !!actor && actor.deactivatedAt === undefined && actor.removedAt === undefined && actor.guest !== true;
+}
+
+/** A guest joins a space when someone in it adds them, never on their own. */
+export function canSelfJoin(actor: Member): Decision {
+  if (!actor.guest) return null;
+  return { code: 'forbidden', message: 'a guest joins a space by invitation: ask someone in it to add you' };
+}
+
+/** Making a space grows the org, and bills its creator for the space's agent. */
+export function canCreateSpace(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'a guest can’t create spaces' };
+}
+
+/** Who is in a space is its members' to decide, not a guest's: a guest can leave, and add nobody. */
+export function canAddMembers(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'a guest can’t add people to a space' };
+}
+
+/** The chart shows the whole org's people and teams. */
+export function canUseChart(actor: Member | undefined): Decision {
+  if (!actor?.guest) return null;
+  return { code: 'forbidden', message: 'the org chart isn’t open to guests' };
+}
+
+/** Inviting a guest is an admin's act (spec §4 Invites, 2026-09-22), and names the spaces: a guest has no others. */
+export function canInviteGuest(actor: Member, spaces: number): Decision {
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can invite a guest' };
+  if (spaces === 0) return { code: 'invalid_request', message: 'a guest invite lists at least one space: a guest is only in the spaces they are invited to' };
+  return null;
+}
+
+/**
+ * Turning a person into a guest or a full member: an admin act on an active
+ * person. An admin is demoted first, deliberately, so the org never has a
+ * guest who administers it; an agent is its owner's and never a guest.
+ */
+export function canSetGuest(actor: Member, target: Member, guest: boolean): Decision {
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change who is a guest' };
+  if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
+    return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
+  }
+  if (!guest) return null;
+  if (target.kind === 'agent') return { code: 'invalid_request', message: 'an agent can’t be a guest' };
+  if (target.role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is an admin: make them a member first` };
+  return null;
 }
 
 /**
@@ -237,6 +298,8 @@ export function canSetDefaultSpace(actor: Member, space: Space, isDefault: boole
 export function canSetRole(actor: Member, target: Member, role: MemberRole): Decision {
   if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change who is an admin' };
   if (target.kind === 'agent' && role === 'admin') return { code: 'invalid_request', message: 'an agent can’t be an admin' };
+  // A guest is outside the team (spec §4 Guests, 2026-12-10): made a full member first, deliberately.
+  if (target.guest && role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is a guest: make them a full member first` };
   if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
     return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
   }
@@ -251,6 +314,8 @@ export function canSetOrgSettings(actor: Member): Decision {
 
 /** Creating an invite, under the org's policy (spec §4 Invites, built 2026-10-19). */
 export function canInvite(actor: Member, policy: InvitePolicy): Decision {
+  // Whatever the policy, a guest brings nobody in (spec §4 Guests, 2026-12-10).
+  if (actor.guest) return { code: 'forbidden', message: 'a guest can’t invite people to this org' };
   if (policy === 'members' || actor.role === 'admin') return null;
   return { code: 'forbidden', message: 'only admins can invite people to this org' };
 }
@@ -352,6 +417,8 @@ export function canEditProfile(actor: Member): Decision {
 
 /** Any person may add an agent and becomes its owner. An agent may not: one agent minting others escapes every owner. */
 export function canAddAgent(actor: Member): Decision {
+  // An agent is an org member anyone can reach; a guest adds none (spec §4 Guests, 2026-12-10).
+  if (actor.guest) return { code: 'forbidden', message: 'a guest can’t add agents' };
   if (actor.kind === 'human') return null;
   return { code: 'forbidden', message: 'only a person can add an agent' };
 }

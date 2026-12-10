@@ -816,6 +816,11 @@ export class SpacesClient {
     return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/role`, routes.setMemberRole.response, { role, actingMode: 'direct' })).member;
   }
 
+  /** Make a person a guest, or a full member again (api.ts setMemberGuest, 2026-12-10): admins only. */
+  async setMemberGuest(memberId: string, guest: boolean): Promise<Member> {
+    return (await this.request('POST', `/v1/members/${encodeURIComponent(memberId)}/guest`, routes.setMemberGuest.response, { guest, actingMode: 'direct' })).member;
+  }
+
   /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
   async getOrgSettings(): Promise<OrgSettings> {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
@@ -884,9 +889,11 @@ export class SpacesClient {
   // --- invites --------------------------------------------------------------
 
   /** An invite to the org, listing spaces the caller is in (api.ts createInvite, 2026-10-19). None = the org's default spaces only. */
-  async createInvite(opts: { spaceIds?: string[]; expiresInHours?: number } = {}): Promise<CreateInviteResult> {
+  async createInvite(opts: { spaceIds?: string[]; expiresInHours?: number; guest?: boolean } = {}): Promise<CreateInviteResult> {
     return this.request('POST', routes.createInvite.path, routes.createInvite.response, {
       ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}),
+      // A guest invite (2026-12-10): an admin's, joining only the listed spaces.
+      ...(opts.guest ? { guest: true } : {}),
       ...(opts.expiresInHours !== undefined ? { expiresInHours: opts.expiresInHours } : {}),
     });
   }

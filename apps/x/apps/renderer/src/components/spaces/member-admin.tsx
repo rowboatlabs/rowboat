@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { ShieldCheck, ShieldOff, UserMinus, UserX } from 'lucide-react'
+import { ShieldCheck, ShieldOff, UserCheck, UserMinus, UserRoundSearch, UserX } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -76,6 +76,22 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     const canSetRole = member.kind !== 'agent'
     const canRemoveFromOrg = !self && member.agentConnection !== 'builtin'
     if (!canRemoveFromSpace && !canSetRole && !canRemoveFromOrg) return null
+    // A guest is never an admin (harbor spec §4 Guests, 2026-12-10): an admin is made a
+    // member first, a guest a full member before an admin, so each row offers one step.
+    const canMakeGuest = canSetRole && member.role !== 'admin' && !member.guest
+    const setGuest = async (guest: boolean) => {
+        onAct()
+        setBusy(true)
+        try {
+            await window.ipc.invoke('spaces:setMemberGuest', { orgId: admin.orgId, memberId: member.id, guest })
+            refreshOrgRoster(admin.orgId)
+            toast(guest ? `${member.displayName} is now a guest` : `${member.displayName} is now a full member`, 'success')
+        } catch (err) {
+            toast(err instanceof Error ? err.message : 'Could not change that', 'error')
+        } finally {
+            setBusy(false)
+        }
+    }
 
     const setRole = async (role: 'admin' | 'member') => {
         onAct()
@@ -92,7 +108,17 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     }
     return (
         <div className="flex flex-col gap-1 border-t border-border p-2 text-sm text-muted-foreground">
-            {canSetRole && (member.role === 'admin' ? (
+            {member.guest && (
+                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setGuest(false)}>
+                    <UserCheck /> Make full member
+                </Button>
+            )}
+            {canMakeGuest && (
+                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" tooltip="They keep their spaces, and stop seeing the rest of the server" onClick={() => void setGuest(true)}>
+                    <UserRoundSearch /> Make guest
+                </Button>
+            )}
+            {canSetRole && !member.guest && (member.role === 'admin' ? (
                 <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setRole('member')}>
                     <ShieldOff /> {self ? 'Step down as admin' : 'Remove admin'}
                 </Button>

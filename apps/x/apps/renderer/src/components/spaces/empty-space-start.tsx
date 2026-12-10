@@ -12,7 +12,9 @@ import type { spaces } from '@x/shared'
  * the three things the product is for are one click away from the start.
  * Shared spaces only: a DM has its own one-line copy.
  */
-export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
+export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles, guest = false }: {
+    /** The viewer is a guest (harbor spec §4 Guests, 2026-12-10): they add nobody and mint no link, so only the file card is theirs. */
+    guest?: boolean
     orgId: string
     space: spaces.Space
     /** Opens the Add people dialog: your contacts and your own agents, with a seat for an agent. */
@@ -35,13 +37,13 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
             <div className="flex flex-col gap-2">
                 <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-3xl font-bold text-muted-foreground">#</span>
                 {/* Exception (kit/page): a first-run welcome inside the stream, not a page. */}
-                <PageHeader className="mt-1" title={`Welcome to #${space.name}`} description="It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for." />
+                <PageHeader className="mt-1" title={`Welcome to #${space.name}`} description={guest ? 'Nothing here yet. Say hello, or add a file to get it going.' : "It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for."} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-                {card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',
+                {!guest && card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',
                     'Pick from the people you already know, or share this space’s link.',
                     <Button size="sm" onClick={onAddPeople} disabled={!onAddPeople}>Add people</Button>)}
-                {card(<Sparkles className="size-4" />, 'bg-progress/15 text-progress', 'Add an agent',
+                {!guest && card(<Sparkles className="size-4" />, 'bg-progress/15 text-progress', 'Add an agent',
                     'Your agents can join and take work from this space; you choose who may ask them here.',
                     <Button size="sm" variant="outline" onClick={onAddPeople} disabled={!onAddPeople}>Choose an agent</Button>)}
                 {card(<FilePlus2 className="size-4" />, 'bg-success/15 text-success', 'Add a file',
@@ -49,9 +51,9 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles }: {
                     <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>Open files</Button>)}
             </div>
             {/* The space's link, minted on the spot: anyone with it is in. */}
-            <Card size="sm">
+            {!guest && <Card size="sm">
                 <InviteLinkPanel orgId={orgId} spaceIds={[space.id]} />
-            </Card>
+            </Card>}
         </section>
     )
 }

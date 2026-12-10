@@ -70,6 +70,8 @@ export const ResolveInviteResult = z.discriminatedUnion('state', [
     /** Every space accepting joins, landing space first: the listed ones, then the org's defaults. */
     spaces: z.array(InviteSpace).default([]),
     invitedBy: z.string().optional(),
+    /** A guest invite (2026-12-10): accepting joins only `spaces`, as a guest. Absent = an ordinary invite. */
+    guest: z.boolean().optional(),
   }),
   z.object({ state: z.literal('expired') }),
   z.object({ state: z.literal('revoked') }),
@@ -99,6 +101,12 @@ export const CreateInvite = z.object({
   spaceId: SpaceId.optional(),
   /** Org policy may cap or ignore this. */
   expiresInHours: z.number().int().positive().max(24 * 30).optional(),
+  /**
+   * Invite a guest (spec §4 Guests, 2026-12-10): admins only, and it must
+   * list at least one space. Whoever accepts joins the listed spaces and not
+   * the org's defaults; someone new to the org comes in as a guest.
+   */
+  guest: z.boolean().optional(),
 });
 export type CreateInvite = z.infer<typeof CreateInvite>;
 

@@ -56,7 +56,7 @@ function InviteLinkText({ link }: { link: string }) {
  * itself rather than guessed from the spaces asked for. Mount it fresh (a
  * new `key`) for a new link; there is nothing stale to hand out.
  */
-export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: string[] }) {
+export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: string; spaceIds: string[]; guest?: boolean }) {
     const [state, setState] = useState<InviteLinkState>({ kind: 'loading' })
     const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -67,11 +67,14 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
         let cancelled = false
         void (async () => {
             try {
-                const { link } = await invokeSpace('spaces:createInvite', { orgId, spaceIds })
+                const { link } = await invokeSpace('spaces:createInvite', { orgId, spaceIds, ...(guest ? { guest: true } : {}) })
                 // What it admits is a nicety: the link works without it.
                 const admits = await window.ipc.invoke('spaces:resolveInviteLink', { url: link }).then(
                     ({ resolved }) => resolved.state === 'ok'
-                        ? (resolved.spaces ?? []).length > 0
+                        // A guest's link (2026-12-10): the spaces are all it opens, so the line says so.
+                        ? resolved.guest
+                            ? `Anyone with it joins ${listNames((resolved.spaces ?? []).map((s) => `#${s.name}`))} as a guest, and sees nothing else of ${resolved.org.name}.`
+                            : (resolved.spaces ?? []).length > 0
                             ? `Anyone with it can join ${resolved.org.name} and ${listNames((resolved.spaces ?? []).map((s) => `#${s.name}`))}.`
                             : `Anyone with it can join ${resolved.org.name}.`
                         : null,
@@ -85,7 +88,7 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
         return () => { cancelled = true }
         // The joined key IS the dependency — the array identity changes every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [orgId, idsKey])
+    }, [orgId, idsKey, guest])
 
     const copyLink = (link: string) =>
         navigator.clipboard.writeText(link).then(
@@ -112,7 +115,7 @@ export function InviteLinkPanel({ orgId, spaceIds }: { orgId: string; spaceIds: 
                     ? <p className="text-sm text-destructive">{state.message}</p>
                     : copy === 'failed'
                         ? <p className="text-sm text-destructive">Could not copy. Select the link above and copy it instead.</p>
-                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? 'Anyone with it can join.' : ''}</p>}
+                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? (guest ? 'Anyone with it joins the spaces you picked, as a guest.' : 'Anyone with it can join.') : ''}</p>}
                 <Button
                     type="button"
                     size="sm"

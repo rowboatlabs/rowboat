@@ -236,6 +236,10 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             {member?.role === 'admin' && (
                                 <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
+                            {/* Someone from outside the team (harbor spec §4 Guests, 2026-12-10): said wherever a profile opens. */}
+                            {member?.guest && (
+                                <Badge className="uppercase tracking-wide">guest</Badge>
+                            )}
                         </div>
                         <MemberStatus member={member} full />
                         {member?.title && <p className="break-words text-base text-muted-foreground">{member.title}</p>}
@@ -250,7 +254,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             <p className="text-sm text-muted-foreground">Posts updates from {connectionApp?.name ?? 'a connected app'}. It takes no requests.</p>
                         ) : (
                             <>
-                                {member?.role === 'member' && <p className="text-sm text-muted-foreground">Member</p>}
+                                {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">Member</p>}
                                 <div className={cn('text-sm', isHere ? 'text-success' : 'text-muted-foreground')}>
                                     {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
                                 </div>

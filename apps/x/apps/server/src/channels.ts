@@ -303,6 +303,7 @@ export const RPC_CHANNELS = [
   'spaces:removeMember',
   'spaces:removeOrgMember',
   'spaces:setMemberRole',
+  'spaces:setMemberGuest',
   'spaces:getOrgSettings',
   'spaces:setInvitePolicy',
 

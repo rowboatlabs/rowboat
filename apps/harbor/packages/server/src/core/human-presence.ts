@@ -47,10 +47,8 @@ export class HumanPresence {
     const online = this.isOnline(member);
     if ((this.announced.get(id) ?? false) === online) return;
     this.announced.set(id, online);
-    for (const recipient of await this.k.store.listAllMembers()) {
-      if (!recipient.removedAt && !recipient.deactivatedAt) this.k.hub.publishToMember(recipient.id, {
-        kind: 'member_presence', memberId: id, online, at: this.k.now(),
-      });
+    for (const recipient of await this.k.orgAudience(id)) {
+      this.k.hub.publishToMember(recipient.id, { kind: 'member_presence', memberId: id, online, at: this.k.now() });
     }
   }
   close(): void { for (const timer of this.closing.values()) clearTimeout(timer); this.closing.clear(); clearInterval(this.timer); this.sessions.clear(); this.announced.clear(); }

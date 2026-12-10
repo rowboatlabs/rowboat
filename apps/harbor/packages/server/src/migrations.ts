@@ -2088,6 +2088,17 @@ export const MIGRATIONS: Migration[] = [
     id: '084-memberships-by-member',
     statements: [`create index if not exists memberships_member on memberships (member_id, space_id)`],
   },
+  {
+    // Guests (spec §4 Guests, built 2026-12-10): the flag on a member, and on
+    // the invite that makes one. An admin is never a guest and an agent is
+    // never one; the checks keep a stray write from making either.
+    id: '085-guests',
+    statements: [
+      `alter table members add column guest boolean not null default false`,
+      `alter table members add constraint members_guest_check check (not guest or (kind = 'human' and role = 'member'))`,
+      `alter table invites add column guest boolean not null default false`,
+    ],
+  },
 ];
 
 /**

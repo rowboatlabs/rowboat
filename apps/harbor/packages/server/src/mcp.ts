@@ -323,6 +323,10 @@ async function dispatch(
       const a = args as { memberId: string; role: 'admin' | 'member' };
       return { member: await service.setMemberRole(ctx, a.memberId, { role: a.role, ...attribution }) };
     }
+    case 'set_member_guest': {
+      const a = args as { memberId: string; guest: boolean };
+      return { member: await service.setMemberGuest(ctx, a.memberId, { guest: a.guest, ...attribution }) };
+    }
     case 'get_org_settings':
       return { settings: await service.getOrgSettings(ctx) };
     case 'set_invite_policy':
