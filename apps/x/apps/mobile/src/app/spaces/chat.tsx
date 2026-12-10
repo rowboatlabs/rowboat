@@ -21,8 +21,8 @@ import { applyPollVote } from '@/components/poll-card';
 import { ApprovalCard } from '@/components/approval-card';
 import { TaskCard, useTakeTask } from '@/components/task-parts';
 import { ChartProposalCard } from '@/components/chart-parts';
-import { InvocationLines } from '@/components/invocation-lines';
-import { foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
+import { AgentActivity, InvocationLines, cancelRequestActions } from '@/components/invocation-lines';
+import { UNDER_MESSAGE, atWork, foldInvocations, frameInvocation, invocationsByMessage, useAgentsCanStop } from '@/lib/spaces/invocations';
 import { setActiveSpace } from '@/lib/push';
 import { useSpacesAccount } from '@/lib/spaces/account';
 import { STREAM_CACHE_LIMIT, loadRoster, loadValue, peekRoster, peekValue, saveRoster, saveValue, seedThreadRoot } from '@/lib/spaces/cache';
@@ -634,11 +634,13 @@ export default function SpaceChatScreen() {
 
   const linesFor = useCallback(
     (message: Message) => {
-      const list = linesByMessage.get(message.id);
-      if (!list?.some((i) => i.state !== 'done')) return undefined;
-      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
+      // The thread's agents at work show as dots on its root; the rest is in the thread (2026-12-07, desktop #1518).
+      const list = linesByMessage.get(message.id) ?? [];
+      const working = message.threadRoot ? [] : atWork(invocations, message.id);
+      if (working.length === 0 && !list.some((i) => UNDER_MESSAGE.includes(i.state))) return undefined;
+      return <InvocationLines compact onOpen={() => openThread(message)} invocations={list} working={working} memberNames={memberNames} me={me} isAdmin={isAdmin} canStop={canStop} client={client} onUpdated={foldInvocation} />;
     },
-    [linesByMessage, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
+    [linesByMessage, invocations, openThread, memberNames, me, isAdmin, canStop, client, foldInvocation],
   );
   const cardFor = useCallback(
     (message: Message) =>
@@ -896,6 +898,7 @@ export default function SpaceChatScreen() {
         onReport={(m) => reportMessage({ org, message: m, author: profiles.get(m.author.memberId), getAccessToken: () => account.getAccessToken() })}
         onBlock={(m) => blockMember({ org, spaceId: space, member: { id: m.author.memberId, name: profiles.get(m.author.memberId)?.displayName ?? 'this person' }, getAccessToken: () => account.getAccessToken() })}
         linkFor={linkFor}
+        cancelRequests={(m) => cancelRequestActions(linesByMessage.get(m.id), { me, memberNames, client, onUpdated: foldInvocation })}
       />
     </KeyboardAvoidingView>
   );

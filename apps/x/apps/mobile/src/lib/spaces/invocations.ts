@@ -47,6 +47,46 @@ export function invocationsByMessage(list: readonly Invocation[]): ReadonlyMap<s
   return out;
 }
 
+// --- At the end of a thread (2026-12-07, desktop #1518; phone #1518 parity) ---------
+// The agent at work has one row at the end of the thread, where its reply will
+// land, with its activity in plain words. Under a message the phone says only
+// what needs a person or went wrong: waiting, failed, refused.
+
+/** The states a line under a message still shows. */
+export const UNDER_MESSAGE: readonly Invocation['state'][] = ['waiting', 'failed', 'refused'];
+
+const RANK: Partial<Record<Invocation['state'], number>> = { working: 0, pending: 1, queued: 2 };
+
+/** Each agent at work in a thread, once: its working turn, else the turn it starts next. Folded follow-ups ride their turn. */
+export function atWork(list: readonly Invocation[], threadRootId: string): Invocation[] {
+  const byAgent = new Map<string, Invocation>();
+  for (const invocation of list) {
+    const rank = RANK[invocation.state];
+    if (rank === undefined || invocation.steers || invocation.conversation.threadRootId !== threadRootId) continue;
+    const held = byAgent.get(invocation.agentId);
+    if (!held || rank < RANK[held.state]! || (rank === RANK[held.state] && invocation.createdAt < held.createdAt)) byAgent.set(invocation.agentId, invocation);
+  }
+  return [...byAgent.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** A connector's line as a sentence of its own: "is running tests" reads "Running tests". */
+export function sentence(activity: string | undefined): string {
+  const said = (activity ?? '').trim().replace(/^is\s+/, '');
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+/** The activity in plain words: a command reads "Running a command", a path its file name. The sheet keeps the detail. */
+export function plainActivity(activity: string | undefined): string {
+  let said = sentence(activity);
+  const code = said.indexOf('`');
+  if (code >= 0) {
+    said = said.slice(0, code).replace(/[\s:·-]+$/, '');
+    if (/^running$/i.test(said)) said = 'Running a command';
+  }
+  said = said.replace(/(?:[^\s/]*\/)+([^\s/]+)/g, '$1');
+  return said || 'Working';
+}
+
 // --- Stop: whether an agent's connector declared it can stop ---------------------
 
 // Cached a minute per agent, as on desktop: a local agent declares more

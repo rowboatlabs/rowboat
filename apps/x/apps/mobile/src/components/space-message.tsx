@@ -724,6 +724,7 @@ export function MessageActionSheet({
   onBlock,
   linkFor,
   reactionsOnly,
+  cancelRequests,
 }: {
   message: Message | null;
   me: string;
@@ -747,6 +748,8 @@ export function MessageActionSheet({
   linkFor?: (message: Message) => string;
   /** The emoji+ pill's mode: just the reactions row. */
   reactionsOnly?: boolean;
+  /** Cancel what this message asked an agent for, while it isn't picked up (2026-12-07, desktop #1518; cancelRequestActions). */
+  cancelRequests?: (message: Message) => { key: string; label: string; run: () => void }[];
 }) {
   const colors = useColors();
   const [more, setMore] = useState(false);
@@ -768,6 +771,7 @@ export function MessageActionSheet({
     const saved = isSaved?.(message) ?? false;
     actions.push({ key: 'save', icon: saved ? 'sf:bookmark.fill' : 'sf:bookmark', label: saved ? 'Remove from saved' : 'Save for later', run: () => onToggleSave(message) });
   }
+  for (const c of cancelRequests?.(message) ?? []) actions.push({ ...c, icon: 'sf:xmark.circle' });
   if (isAuthor && !message.author.slack && onEdit && !message.poll) actions.push({ key: 'edit', icon: 'sf:pencil', label: 'Edit message', run: () => onEdit(message) });
   if (isAuthor && onDelete) actions.push({ key: 'delete', icon: 'sf:trash', label: 'Delete message', destructive: true, run: () => onDelete(message) });
   if (!isAuthor && onReport) actions.push({ key: 'report', icon: 'sf:flag', label: 'Report message', destructive: true, run: () => onReport(message) });
