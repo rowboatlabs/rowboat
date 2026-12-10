@@ -364,34 +364,31 @@ function customSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
 // never answers, and an environment shared with another agent posts as that agent, which a DM
 // refuses. The key is pasted alone into Replicas's Token field, which adds "Bearer" itself: the
 // old "Bearer rbk_…" value failed when pasted there.
+// 2026-12-10, later (Gagan: "individual identities with agents for same env in replicas"): the MCP
+// server uses Replicas's workspace identity instead of a key. Each workspace's token names it, and
+// Harbor acts as the agent that started it (Harbor's connectors/replicas/identity.ts), so agents can
+// share an environment and no key is pasted into Replicas. Downloads use the same token when the
+// environment holds no ROWBOAT_AGENT_KEY, so a leftover one must go: it would act as its agent.
 const REPLICAS_ENVIRONMENTS = 'https://app.replicas.dev/environment'
 
-function replicasSetup({ orgUrl, agentKey }: SetupContext): SetupRoute[] {
+function replicasSetup({ orgUrl }: SetupContext): SetupRoute[] {
     return [
         {
             id: 'replicas',
             label: 'Replicas',
             steps: [
                 {
-                    title: 'Give it an environment of its own',
-                    note: 'In Replicas, open Environments and make a new environment for this agent, or Fork the one your repo uses (Fork, top right of its page). Don’t share one with another Rowboat agent: an environment’s Spaces tools act as one agent, so the other agent’s replies would post under that agent’s name, and none would reach your DMs.',
+                    title: 'Pick its environment',
+                    note: 'In Replicas, open Environments and choose the one your repo uses, or make one. Other Rowboat agents can share it: each acts in Spaces as itself.',
                     link: { label: 'Open Environments in Replicas', url: REPLICAS_ENVIRONMENTS },
                 },
                 {
                     title: 'Give it the Spaces tools',
-                    note: 'In that environment, open Tools, then Add MCP, and fill in the three fields below. Paste the token alone: Replicas adds “Bearer” itself. Use the name rowboat: in a fork it replaces the rowboat server inherited from the parent. Once saved, the server shows Connected. Without it, the agent can’t reply in Spaces.',
+                    note: 'In that environment, open Tools, then Add MCP. Fill in the name and URL below, then under Advanced choose Workspace identity token and enter the audience below. No key goes in Replicas. If the environment already has a rowboat server with a token, or a ROWBOAT_AGENT_KEY variable, switch the server to Workspace identity and remove the variable: either makes every agent there act as one. Without the server, the agent can’t reply in Spaces.',
                     values: [
                         { label: 'Name', text: 'rowboat' },
                         { label: 'URL', text: `${orgUrl}/mcp` },
-                        { label: 'Token', text: agentKey, secret: true },
-                    ],
-                },
-                {
-                    title: 'Let it download attachments',
-                    note: 'In the same environment, open Environment Variables and add these two (the key as a secret).',
-                    values: [
-                        { label: 'ROWBOAT_URL', text: orgUrl },
-                        { label: 'ROWBOAT_AGENT_KEY', text: agentKey, secret: true },
+                        { label: 'Audience', text: orgUrl },
                     ],
                 },
                 {

@@ -2071,6 +2071,16 @@ export const MIGRATIONS: Migration[] = [
         add column name text, add column deactivated boolean, add column dismissed_match jsonb`,
     ],
   },
+  {
+    // Replicas workspace identity (2026-12-10): a workspace's token names the
+    // workspace, and Harbor finds the agent whose connector made it by the
+    // workspaceId in that connector's thread records. Indexed so each request
+    // a workspace makes is one lookup, not a scan of every thread record.
+    id: '083-connection-thread-workspace',
+    statements: [
+      `create index if not exists agent_connection_threads_workspace on agent_connection_threads (org_id, (data->>'workspaceId')) where data ? 'workspaceId'`,
+    ],
+  },
 ];
 
 /**

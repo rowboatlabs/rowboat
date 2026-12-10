@@ -57,7 +57,20 @@ export async function rememberProfileEmail(store: Store, member: Member, identit
   if (member.kind === 'human') await store.recordProfileEmail(member.id, identity.email?.trim().toLowerCase() || null);
 }
 
-export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true): OrgAuth {
+/**
+ * A platform's tokens naming its workspaces (Replicas workspace identity,
+ * 2026-12-10): `claims` is the unverified look that routes a bearer to it;
+ * `authenticate` verifies; `resolveMember` finds the agent that owns the
+ * workspace. Implemented by connectors/replicas/identity.ts.
+ */
+export interface WorkspaceTokens {
+  readonly issuer: string;
+  claims(bearer: string): boolean;
+  authenticate(bearer: string): Promise<AuthIdentity>;
+  resolveMember(identity: AuthIdentity): Promise<Member>;
+}
+
+export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true, workspaces?: WorkspaceTokens): OrgAuth {
   return {
     authenticate: async (authorization, queryToken) => {
       // Agent keys (spec §4 Agent members, 2026-09-29) are the org's own
@@ -70,10 +83,13 @@ export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true
         if (!key || key.revokedAt) throw new HarborError('unauthorized', 'unknown or revoked agent key');
         return { iss: AGENT_KEY_ISSUER, sub: key.id };
       }
+      // A workspace's token, ahead of the driver too: it acts as the agent that owns the workspace, as that agent's key would.
+      if (bearer && workspaces?.claims(bearer)) return workspaces.authenticate(bearer);
       return driver.authenticate(authorization, queryToken);
     },
     resolveMember: async (identity) => {
       if (identity.iss === AGENT_KEY_ISSUER) return resolveAgentKey(store, identity.sub);
+      if (workspaces && identity.iss === workspaces.issuer) return workspaces.resolveMember(identity);
       const member = await driver.resolveMember(store, identity);
       enforce(canSignIn(member));
       if (canWrite()) await rememberProfileEmail(store, member, identity);

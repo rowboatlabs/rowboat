@@ -98,6 +98,12 @@ export class HostedConnectors {
     await Promise.allSettled(running.map((connector) => connector.stop()));
   }
 
+  /** An agent's platform credential, unsealed for one call; undefined when it has none. */
+  async credential(agentId: string): Promise<string | undefined> {
+    const stored = await this.deps.store.getAgentCredential(agentId);
+    return stored ? unseal(stored.sealed, stored.sealedScope ?? this.deps.orgId, agentId) : undefined;
+  }
+
   private env(agent: Member): ConnectorEnv {
     const { store, hub, service, orgId } = this.deps;
     const tag = `[harbor] connector ${agent.agentConnection} ${agent.id}:`;
@@ -109,9 +115,9 @@ export class HostedConnectors {
       subscribe: (fn) => hub.subscribeMember(agent.id, fn),
       subscribeSpace: (spaceId, fn) => hub.subscribe(spaceId, fn),
       credential: async () => {
-        const stored = await store.getAgentCredential(agent.id);
-        if (!stored) throw new HarborError('invalid_request', 'this agent has no platform key');
-        return unseal(stored.sealed, stored.sealedScope ?? orgId, agent.id);
+        const secret = await this.credential(agent.id);
+        if (secret === undefined) throw new HarborError('invalid_request', 'this agent has no platform key');
+        return secret;
       },
       rejectCredential: (reason) => store.rejectAgentCredential(agent.id, service.now(), reason),
       agentKey: () => this.agentKey(agent.id),

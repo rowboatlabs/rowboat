@@ -584,16 +584,18 @@ describe('AgentsDialog', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add agent' }))
         await screen.findByRole('heading', { name: 'Connect Codex' })
         expect(invoke).toHaveBeenCalledWith('spaces:addAgent', { orgId: 'org-1', displayName: 'Codex', kind: 'codex', connection: 'replicas', credential: 'rpl_live_ab12' })
-        // Optional, on Replicas's side: our MCP server and the two variables, on its own environment.
-        // 2026-12-10: its own environment first, with a link; the token is the key alone, as Replicas adds "Bearer".
-        expect(screen.getByText('Give it an environment of its own')).toBeInTheDocument()
+        // On Replicas's side: our MCP server on workspace identity (2026-12-10), so the environment holds no key
+        // and agents sharing it each act as themselves.
+        expect(screen.getByText('Pick its environment')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /Open Environments in Replicas/ })).toBeInTheDocument()
         expect(screen.getByText('Give it the Spaces tools')).toBeInTheDocument()
-        expect(screen.getByText('Token')).toBeInTheDocument()
-        expect([...document.querySelectorAll('code')].map((c) => c.textContent).filter((t) => /Bearer/.test(t ?? ''))).toEqual([])
+        expect(screen.getByText('Audience')).toBeInTheDocument()
+        expect(screen.getByText('https://rowboat.example')).toBeInTheDocument()
+        expect(screen.queryByText('Token')).toBeNull()
+        expect(screen.queryByText('ROWBOAT_AGENT_KEY')).toBeNull()
+        expect([...document.querySelectorAll('code')].map((c) => c.textContent).filter((t) => /rbk_|Bearer/.test(t ?? ''))).toEqual([])
         expect(screen.getByText('Point the agent at that environment')).toBeInTheDocument()
         expect(screen.getByText('https://rowboat.example/mcp')).toBeInTheDocument()
-        expect(screen.getByText('ROWBOAT_AGENT_KEY')).toBeInTheDocument()
         expect(screen.getByText('Add it to spaces')).toBeInTheDocument()
         expect(invoke).toHaveBeenCalledWith('spaces:openDirect', { orgId: 'org-1', memberId: 'new' }) // your DM with it, ticked by default
     })

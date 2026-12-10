@@ -1319,8 +1319,8 @@ export const completeAgentSetup = tool({
     'reads it, checks it with the platform and creates the agent as your owner\'s, in this space. For agent37 or maritime ' +
     'it may answer needs_instance with the instances the key reaches: ask your owner which, then call again with ' +
     '`instance` (an id) or, on agent37 when canCreate, `newInstance`. When it answers done with keyMessageId, Harbor gave ' +
-    'your owner the new agent\'s Rowboat key in that message: tell them to add the MCP server it names, with that key, ' +
-    'where the agent runs. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
+    'your owner the step to take where the agent runs in that message, with the new agent\'s Rowboat key when it needs one: ' +
+    'tell them to add the MCP server it names there. An agent set up where it runs (plugin, contract) is finished on its card, not here.',
   input: z.object({
     spaceId: SpaceId,
     threadRootId: MessageId,

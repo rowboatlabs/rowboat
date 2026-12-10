@@ -9,6 +9,7 @@ import { calPlatform } from './cal/index.js';
 import { conductorPlatform } from './conductor/index.js';
 import { maritimePlatform } from './maritime/index.js';
 import { posthogPlatform } from './posthog/index.js';
+import type { WorkspaceIdentityOptions } from './replicas/identity.js';
 import { replicasPlatform } from './replicas/index.js';
 
 // Connectors Harbor runs (spec §8 Connectors, 2026-09-30): for an agent whose
@@ -77,6 +78,15 @@ export interface ConnectorPlatform {
    * leaves unsaid. Absent = the platform sends none.
    */
   alert?(payload: unknown): string | undefined;
+  /**
+   * The platform signs tokens naming its workspaces (Replicas workspace
+   * identity, 2026-12-10): where to verify them, and the platform
+   * organization a credential belongs to, which a token's must match.
+   */
+  workspaceIdentity?: {
+    options: WorkspaceIdentityOptions;
+    organization(secret: string): Promise<string | undefined>;
+  };
 }
 
 /** One entry per connection in HARBOR_RUN_CONNECTIONS, and Jev's, the one built in (2026-10-07). */

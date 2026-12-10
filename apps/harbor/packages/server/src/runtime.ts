@@ -10,6 +10,8 @@ import type { ConnectionsOptions } from './core/connections.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
+import { PLATFORMS } from './connectors/platforms.js';
+import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
@@ -218,7 +220,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     );
     service.startConnections();
   }
-  const auth = bindAuth(input.auth, store, () => !service.readOnly);
+  const auth = bindAuth(input.auth, store, () => !service.readOnly, replicasWorkspaces(store, service, connectors));
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
     buildHttpApp({
@@ -255,4 +257,36 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await wakeUpsStopped;
     },
   };
+}
+
+/**
+ * Replicas workspace tokens for this org (2026-12-10): the audience is the
+ * org's URL, and each agent's Replicas organization is asked of Replicas once
+ * per key, then kept until the key is replaced.
+ */
+function replicasWorkspaces(store: Store, service: HarborService, connectors: HostedConnectors): ReplicasWorkspaceIdentity | undefined {
+  const platform = PLATFORMS.replicas?.workspaceIdentity;
+  if (!platform) return undefined;
+  const organizations = new Map<string, { sealed: string; organization: Promise<string | undefined> }>();
+  return new ReplicasWorkspaceIdentity(
+    {
+      store,
+      audience: () => orgUrl(service.org.address),
+      async replicasOrganization(agentId) {
+        const stored = await store.getAgentCredential(agentId);
+        if (!stored) return undefined;
+        const kept = organizations.get(agentId);
+        if (kept?.sealed === stored.sealed) return kept.organization;
+        const organization = (async () => {
+          const secret = await connectors.credential(agentId);
+          return secret === undefined ? undefined : platform.organization(secret);
+        })();
+        organizations.set(agentId, { sealed: stored.sealed, organization });
+        // A failed ask is not kept: the next request asks again.
+        organization.catch(() => organizations.delete(agentId));
+        return organization;
+      },
+    },
+    platform.options,
+  );
 }

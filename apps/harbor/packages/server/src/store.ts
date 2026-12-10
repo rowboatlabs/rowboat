@@ -790,6 +790,8 @@ export interface Store {
   /** A connector's own record for one thread (its shape is the connector's). */
   getConnectionThread(agentId: string, spaceId: string, threadRootId: string): Promise<unknown | undefined>;
   putConnectionThread(agentId: string, spaceId: string, threadRootId: string, data: unknown, at: string): Promise<void>;
+  /** The agents whose connector records name this platform workspace (Replicas workspace identity, 2026-12-10). */
+  findConnectionWorkspace(workspaceId: string): Promise<string[]>;
   /**
    * The space agent's turns (spec §8 The space agent, 2026-12-02): the agent
    * loop's append-only event list per turn. `create` is false when the turn
