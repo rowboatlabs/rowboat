@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { caretContext, clearFormatting, closeFenceLine, composerExtensions, composerMarkdown, openFenceLine } from './composer-editor'
+import { caretContext, clearFormatting, closeFenceLine, composerExtensions, composerMarkdown, openFenceLine, quoteLineBackspace } from './composer-editor'
 
 // The composer's contract: what the editor holds serializes back to the
 // exact markdown the wire (and every downstream consumer: drafts, slash
@@ -400,5 +400,180 @@ describe('caretContext', () => {
         const code = makeEditor('```\nx\n```')
         code.commands.focus('end')
         expect(caretContext(code)).toBeNull()
+    })
+})
+
+// 2026-12-10: Slack's sending and multi-line keys, measured key by key in
+// Slack's web composer. Keys go through the real keymaps (keydown events).
+describe('sending and multi-line keys (Slack parity)', () => {
+    function keyed(content = '') {
+        let sent = 0
+        let at = ''
+        const editor = new Editor({
+            element: document.createElement('div'),
+            extensions: composerExtensions(() => '', () => {
+                sent += 1
+                at = composerMarkdown(editor)
+            }),
+            content,
+        })
+        editors.push(editor)
+        editor.commands.focus('end')
+        return { editor, sent: () => sent, sentText: () => at }
+    }
+    const keyCodes: Record<string, number> = { Enter: 13, Backspace: 8, Tab: 9 }
+    function press(e: Editor, key: string, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}): boolean {
+        const ev = new KeyboardEvent('keydown', { key, keyCode: keyCodes[key], shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt, bubbles: true, cancelable: true })
+        e.view.dom.dispatchEvent(ev)
+        return ev.defaultPrevented
+    }
+    const shiftEnter = (e: Editor, times = 1) => { for (let i = 0; i < times; i++) press(e, 'Enter', { shift: true }) }
+
+    it.each([
+        ['prose', 'hello'],
+        ['a quote', '> quoted'],
+        ['a list', '- item'],
+        ['a code block', '```\nconst x = 1\n```'],
+    ])('Enter sends from %s, leaving the text as it was', (_name, md) => {
+        const k = keyed(md)
+        expect(press(k.editor, 'Enter')).toBe(true)
+        expect(k.sent()).toBe(1)
+        expect(k.sentText()).toBe(md)
+    })
+
+    it.each([['Shift', { shift: true }], ['Ctrl/⌘', { ctrl: true }], ['Alt', { alt: true }]] as const)('%s+Enter starts a new line and never sends', (_name, mods) => {
+        const k = keyed('one')
+        press(k.editor, 'Enter', mods)
+        type(k.editor, 'two')
+        expect(k.sent()).toBe(0)
+        expect(composerMarkdown(k.editor)).toBe('one\ntwo')
+    })
+
+    it('Shift+Enter over a selection replaces it with the new line', () => {
+        const k = keyed('one two')
+        k.editor.commands.setTextSelection({ from: 4, to: 5 })
+        shiftEnter(k.editor)
+        expect(composerMarkdown(k.editor)).toBe('one\ntwo')
+    })
+
+    it('Enter on a line that is only an opening fence opens the block instead of sending', () => {
+        const k = keyed('\\`\\`\\`ts')
+        press(k.editor, 'Enter')
+        expect(k.sent()).toBe(0)
+        expect(nodeNames(k.editor)).toEqual(['codeBlock', 'paragraph'])
+        type(k.editor, 'let a')
+        expect(composerMarkdown(k.editor)).toBe('```ts\nlet a\n```')
+    })
+
+    it('Enter after a typed closing fence sends without the fence line', () => {
+        const k = keyed('```\nhello\n```')
+        type(k.editor, '\n```')
+        press(k.editor, 'Enter')
+        expect(k.sent()).toBe(1)
+        expect(k.sentText()).toBe('```\nhello\n```')
+    })
+
+    describe('a quote', () => {
+        it('Shift+Enter continues it; the third press, on two empty lines, leaves without them', () => {
+            const k = keyed('> this')
+            shiftEnter(k.editor)
+            type(k.editor, 'more')
+            expect(composerMarkdown(k.editor)).toBe('> this\n> more')
+            shiftEnter(k.editor, 2)
+            expect(nodeNames(k.editor)).toEqual(['blockquote', 'paragraph'])
+            expect(composerMarkdown(k.editor)).toBe('> this\n> more')
+            shiftEnter(k.editor)
+            type(k.editor, 'after')
+            expect(composerMarkdown(k.editor)).toBe('> this\n> more\n\nafter')
+        })
+
+        it('an empty quote (just "> ") goes after two more presses', () => {
+            const k = keyed('')
+            k.editor.commands.toggleBlockquote()
+            shiftEnter(k.editor, 2)
+            expect(nodeNames(k.editor)).toEqual(['paragraph'])
+            type(k.editor, 'plain')
+            expect(composerMarkdown(k.editor)).toBe('plain')
+        })
+
+        it('Shift+Enter mid-line splits the line inside the quote', () => {
+            const k = keyed('> abcd')
+            k.editor.commands.setTextSelection(4)
+            shiftEnter(k.editor, 3)
+            // Not at the quote's end: the lines stay, however many are empty.
+            expect(composerMarkdown(k.editor)).toBe('> ab\n> \n> \n> cd')
+        })
+
+        it('Backspace on its empty last line moves the caret out under it', () => {
+            const k = keyed('> this')
+            shiftEnter(k.editor)
+            press(k.editor, 'Backspace')
+            type(k.editor, 'after')
+            expect(composerMarkdown(k.editor)).toBe('> this\n\nafter')
+        })
+
+        it('Backspace at the start of the line under it joins that line to its last line', () => {
+            const k = keyed('> q\n\np')
+            k.editor.commands.setTextSelection(k.editor.state.doc.child(0).nodeSize + 1)
+            press(k.editor, 'Backspace')
+            expect(composerMarkdown(k.editor)).toBe('> qp')
+        })
+
+        it('Backspace anywhere else is the editor\'s own (not handled here)', () => {
+            const k = keyed('> this')
+            expect(quoteLineBackspace(k.editor)).toBe(false)
+            shiftEnter(k.editor)
+            type(k.editor, 'x')
+            expect(quoteLineBackspace(k.editor)).toBe(false)
+        })
+    })
+
+    describe('a code block', () => {
+        it('Shift+Enter adds a line; the third press, on two empty lines, leaves without them', () => {
+            const k = keyed('```\ncode\n```')
+            shiftEnter(k.editor)
+            type(k.editor, 'more')
+            expect(composerMarkdown(k.editor)).toBe('```\ncode\nmore\n```')
+            shiftEnter(k.editor, 3)
+            type(k.editor, 'after')
+            expect(composerMarkdown(k.editor)).toBe('```\ncode\nmore\n```\n\nafter')
+        })
+
+        it('an empty block goes after two empty lines', () => {
+            const k = keyed('')
+            k.editor.commands.toggleCodeBlock()
+            shiftEnter(k.editor, 3)
+            expect(nodeNames(k.editor)).toEqual(['paragraph'])
+        })
+    })
+
+    describe('a list', () => {
+        it('Shift+Enter makes the next item; on an empty one it leaves the list', () => {
+            const k = keyed('- a')
+            shiftEnter(k.editor)
+            type(k.editor, 'b')
+            shiftEnter(k.editor, 2)
+            type(k.editor, 'after')
+            expect(composerMarkdown(k.editor)).toBe('- a\n- b\n\nafter')
+        })
+
+        it('Shift+Enter mid-item splits it', () => {
+            const k = keyed('- abcd')
+            k.editor.commands.setTextSelection(5)
+            shiftEnter(k.editor)
+            expect(composerMarkdown(k.editor)).toBe('- ab\n- cd')
+        })
+
+        it('Tab indents an item', () => {
+            const k = keyed('- a\n- b')
+            expect(press(k.editor, 'Tab')).toBe(true)
+            expect(composerMarkdown(k.editor)).toBe('- a\n  - b')
+        })
+    })
+
+    it('Tab outside a list stays in the box and changes nothing', () => {
+        const k = keyed('ab')
+        expect(press(k.editor, 'Tab')).toBe(true)
+        expect(composerMarkdown(k.editor)).toBe('ab')
     })
 })
