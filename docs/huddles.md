@@ -6,7 +6,7 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 
 | Question | v1 | Later |
 |---|---|---|
-| Who is in it | One person, one agent (the one you @) | Several people; several agents with one host voice |
+| Who is in it | One person, and either one agent or the manager, Rowboat, who asks and hands work to the cloud agents on the team (2026-12-10) | Several people |
 | Where | Inside a Space | — |
 | Apps | Desktop; web, except in Firefox ([WEB.md](../apps/x/apps/renderer/WEB.md)) | Mobile |
 | How it starts | Huddle button in the Space header | Scheduled daily standup |
@@ -20,13 +20,13 @@ A huddle is a voice call in a Space between a person and an agent: a standup. Th
 | Approval | Person approves, rejects, edits or adds tasks before any work starts | — |
 | Work | PRs and GitHub issues, one task at a time, in the agent's own repo | In parallel |
 | Reporting | Progress and PR links in the huddle's thread; the agent marks each task done in its reply | Spoken at the next standup too |
-| Who can start one | The agent's owner, since background questions go in the owner's DM with it, and a DM with an agent is its owner's alone ([Harbor spec §4](../apps/harbor/SPEC.md)) | Anyone who can @ the agent |
+| Who can start one | Anyone who can invoke the agent: its owner, or anyone in the space for a channel agent ([Harbor spec §4](../apps/harbor/SPEC.md), 2026-12-10). Questions go in the caller's own DM with it | — |
 | Offline local agent | The huddle still works; approved tasks wait until its machine is back | — |
 | Billing | Speech-to-text, voice and model calls use the person's Rowboat credits; a huddle itself has no charge | To be decided |
 
 ## Flow
 
-1. **Start.** Huddle button → the huddle window opens → pick one of your agents and start.
+1. **Start.** Huddle button → the huddle window opens → pick Rowboat, one of your agents, or under Shared a channel agent someone else owns, and start.
 2. **Talk.** Speech-to-text turns the person's speech into text. The talker answers in the agent's name, and text-to-speech speaks the reply. Captions show both sides. A question about code goes to the agent in the background while the conversation goes on.
 3. **Hang up.** The extractor reads the transcript and writes a summary (done, still broken, asked for) and any tasks the call's own list missed. Each task is a PR or an issue, with the quote it came from. Tasks are the person's: what the agent recalls from earlier sessions isn't one, what the person calls resolved is dropped, and a task quoting the agent's words rather than theirs is removed (`fromThePerson` in spaces-client's `huddle-talker.ts`, 2026-11-30).
 4. **Review.** It opens at once on the list from the call; the summary and any suggestions join it when the extractor is done. If that fails, the list can be approved without a summary, or the read tried again. The person edits the list and approves it, or posts the summary alone.
@@ -139,6 +139,10 @@ The huddle has a window of its own since 2026-11-25 (`apps/x/apps/main/src/huddl
 | The review (`components/spaces/huddle-review.tsx`) | The summary and the tasks; side by side in full view. What was only suggested is offered under the list |
 
 Full view is the expand button or maximizing the window: past 880 px wide the same screens are laid out larger (`hooks/use-huddle-wide.ts`).
+
+**Mine and Shared** (2026-12-10). The picker has two tabs. Mine is Rowboat and your own agents. Shared is the channel agents someone else owns, each with whose it is; not their personal agents (only the owner invokes those), their local ones (they answer only while the owner's computer runs), connections or the space agent (`huddleWindowAgents` in `lib/huddle-briefing.ts`). A shared agent isn't woken at the start: a warm-up is a run on its owner's setup, so its first answer comes cold.
+
+**The manager** (2026-12-10). Rowboat in the picker talks for the team rather than as one agent. Its briefing names each agent and what it is for (the member's title, else its instructions' first sentence), and the voice is told the names (`huddleTeam`, `buildManagerBriefing`). The team is the space's cloud agents you may invoke: yours first, then the channel agents of others; never a local agent, a connection or the space agent. The backend picks who: `ask_agent`, `add_task`, `edit_task` and `agent_status` take an agent's name (`teamMember` in spaces-client's `huddle-tools.ts`), and a question about code goes to an agent at once, your own coding agent when it isn't clear whose. The voice names an agent only once a result says who. Each task is for one agent, changeable in the review; on posting, each agent gets its own message with its tasks in the huddle's thread. Agreeing to what an answer suggested ("we'll take this up today") puts each suggestion on the list. The warm-up wakes up to three of your own agents on the team.
 
 A thread opens in the main window and the call goes on (`huddle:openThread`). A change made by hand is on the list the talker gets with its next turn. It is also told what was taken off and what was stopped; a task taken off is refused in code until the person asks for it again in words said since. Nothing in the window starts work.
 
