@@ -148,6 +148,16 @@ export interface StoredSlackOutbound {
   queuedAt: string;
   attempts: number;
   nextAt: string;
+  /** The author's own token could not post there: the bot sends it. */
+  viaBot: boolean;
+}
+
+/** One event Slack sent, taken and waiting to be posted. */
+export interface StoredSlackInbound {
+  eventId: string;
+  receivedAt: string;
+  envelope: unknown;
+  attempts: number;
 }
 
 /** One event a connection received. `payload` is kept only while the event is `pending`. */
@@ -1041,7 +1051,13 @@ export interface Store {
   /** The outbound messages due by `now`, oldest first, in this org. */
   listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]>;
   deleteSlackOutbound(spaceId: string, messageId: string): Promise<void>;
-  retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string): Promise<void>;
+  retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string, viaBot?: boolean): Promise<void>;
+  /** Takes one of Slack's events once; false for an event id already taken (a redelivery). */
+  insertSlackInbound(eventId: string, envelope: unknown, at: string): Promise<boolean>;
+  /** The events taken and not yet posted, oldest first. */
+  listSlackInbound(limit: number): Promise<StoredSlackInbound[]>;
+  deleteSlackInbound(eventId: string): Promise<void>;
+  retrySlackInbound(eventId: string, attempts: number): Promise<void>;
   /** The spaces imported from a Slack workspace (by its domain) in this org, for linking a connected identity's history. */
   listSlackImportSpaces(workspace: string): Promise<string[]>;
   putConnection(connection: StoredConnection): Promise<void>;

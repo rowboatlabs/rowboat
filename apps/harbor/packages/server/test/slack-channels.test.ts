@@ -16,6 +16,8 @@ const ACME = 'TACME';
 const GENERAL = 'CGENERAL';
 const CUSTOMER = 'CCUSTOMER';
 const PRIVATE = 'CPRIVATE';
+const RANDOM = 'CRANDOM';
+const OTHER = 'TOTHER';
 
 let harbor: RunningHarbor;
 let slack: FakeSlack;
@@ -32,7 +34,7 @@ const read = async (id = spaceId): Promise<Message[]> => {
   for (const root of roots.filter((m) => m.replyCount > 0)) replies.push(...((await gagan().get(`/v1/spaces/${id}/threads/${root.id}`)).body as { messages: Message[] }).messages);
   return [...roots, ...replies];
 };
-const event = (e: Record<string, unknown>, team = ACME) => ({ type: 'event_callback', team_id: team, api_app_id: 'AROWBOAT', event_id: `Ev${Math.random()}`, event: e });
+const event = (e: Record<string, unknown>, team = ACME, eventId = `Ev${Math.random()}`) => ({ type: 'event_callback', team_id: team, api_app_id: 'AROWBOAT', event_id: eventId, event: e });
 
 async function until<T>(check: () => Promise<T | undefined | false>, what: string, ms = 8_000): Promise<T> {
   const deadline = Date.now() + ms;
@@ -43,6 +45,9 @@ async function until<T>(check: () => Promise<T | undefined | false>, what: strin
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+/** A message from Slack, once the worker has posted it. */
+const arrived = (ts: string) => until(async () => (await read()).find((m) => m.slackSource?.ts === ts), `Slack message ${ts}`);
 
 async function call<T>(client: Client, name: string, args: Record<string, unknown>): Promise<T> {
   const result = await client.callTool({ name, arguments: args });
@@ -56,12 +61,12 @@ async function call<T>(client: Client, name: string, args: Record<string, unknow
 const EMAILS: Record<string, string> = { ramnique: 'ram@rowboat.test', gagan: 'gagan@rowboat.test' };
 
 /** A person goes through Slack's sign-in and lands on Harbor's callback. */
-async function signIn(client: ReturnType<typeof restClient>, route: '/v1/slack/connect' | '/v1/slack/install', userId: string, opts: { bot: boolean; as: string }) {
+async function signIn(client: ReturnType<typeof restClient>, route: '/v1/slack/connect' | '/v1/slack/install', userId: string, opts: { bot: boolean; as: string; team?: string }) {
   const started = await client.post(route, {});
   expect(started.status).toBe(200);
   const state = new URL(started.body.authorizeUrl as string).searchParams.get('state')!;
   await harbor.store.recordProfileEmail(opts.as, EMAILS[opts.as]!);
-  const code = slack.code(ACME, userId, opts);
+  const code = slack.code(opts.team ?? ACME, userId, opts);
   const res = await fetch(`${harbor.url}/v1/slack/oauth/callback?code=${code}&state=${encodeURIComponent(state)}`);
   return { status: res.status, text: await res.text() };
 }
@@ -73,6 +78,9 @@ beforeAll(async () => {
   slack.addChannel(ACME, { id: GENERAL, name: 'general', private: false, shared: false, member: false, archived: false });
   slack.addChannel(ACME, { id: CUSTOMER, name: 'ext-bigco', private: false, shared: true, member: true, archived: false });
   slack.addChannel(ACME, { id: PRIVATE, name: 'secret', private: true, shared: false, member: false, archived: false });
+  slack.addChannel(ACME, { id: RANDOM, name: 'random', private: false, shared: false, member: true, archived: false });
+  slack.addWorkspace(OTHER, 'Colleague Co', 'colleague.slack.com');
+  slack.addPerson(OTHER, 'UCOLLEAGUE', { name: 'Colleague', email: 'colleague@elsewhere.test', bot: false });
   slack.addPerson(ACME, 'URAM', { name: 'Ramnique S', image: 'https://slack.test/ram.png', email: 'ram@rowboat.test', bot: false });
   slack.addPerson(ACME, 'UGAGAN', { name: 'Gagan', email: 'Gagan@Rowboat.test', bot: false });
   slack.addPerson(ACME, 'UCUST', { name: 'Dana from BigCo', bot: false });
@@ -147,6 +155,17 @@ describe('identities and installs', () => {
     expect(forged.status).toBe(400);
   });
 
+  it('installs nothing from a forwarded install link: the installer\'s email must be the admin\'s', async () => {
+    const revoked = slack.revoked.length;
+    // Ramnique starts an install; a colleague at another company finishes it in their own workspace.
+    const forwarded = await signIn(ramnique(), '/v1/slack/install', 'UCOLLEAGUE', { bot: true, as: 'ramnique', team: OTHER });
+    expect(forwarded.status).toBe(400);
+    expect(forwarded.text).toContain('is not ram@rowboat.test');
+    expect(((await ramnique().get('/v1/slack')).body as SlackStatus).installs.map((i) => i.workspace.id)).toEqual([ACME]);
+    // Both tokens Slack granted went back: the bot's and the colleague's.
+    expect(slack.revoked.length).toBe(revoked + 2);
+  });
+
   it('gives agents no tool to connect anyone\'s identity', async () => {
     expect(mcpTools.some((t) => t.name.includes('connect_slack'))).toBe(false);
   });
@@ -186,6 +205,16 @@ describe('mirroring a channel', () => {
     expect(slack.joined).toEqual([GENERAL]);
     // A channel goes to one space.
     expect((await ramnique().put(`/v1/spaces/${other}/slack`, { workspaceId: ACME, channelId: CUSTOMER, actingMode: 'direct' })).body).toMatchObject({ message: '#ext-bigco is already mirrored to another space' });
+    // Another channel is another member, so every open client sees where its messages now go.
+    const before = (await ramnique().get(`/v1/spaces/${other}/slack`)).body.mirror as SlackMirror;
+    const switched = (await ramnique().put(`/v1/spaces/${other}/slack`, { workspaceId: ACME, channelId: RANDOM, actingMode: 'direct' })).body.mirror as SlackMirror;
+    expect(switched).toMatchObject({ channel: { id: RANDOM, name: 'random' }, status: 'active' });
+    expect(switched.memberId).not.toBe(before.memberId);
+    expect((await harbor.store.getMember(before.memberId))!.deactivatedAt).toBeTruthy();
+    expect(await harbor.store.getMembership(other, switched.memberId)).toBeTruthy();
+    const notes = (await messages(other)).map((m) => m.body);
+    expect(notes).toContain('This space no longer mirrors #general.');
+    expect(notes.some((b) => b.startsWith('This space now mirrors #random'))).toBe(true);
     expect((await ramnique().delete(`/v1/spaces/${other}/slack`)).status).toBe(200);
   });
 });
@@ -213,6 +242,14 @@ describe('the space to Slack', () => {
     expect(slack.posts.slice(before).map((p) => p.text)).toEqual(['after the poll']);
   });
 
+  it('sends through the bot when the author\'s own account cannot post there, and keeps the mirror', async () => {
+    slack.failPosts = ['not_in_channel'];
+    await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: 'not in that channel myself', actingMode: 'direct' });
+    const sent = await until(async () => slack.posts.find((p) => p.text === 'not in that channel myself'), 'the post');
+    expect(sent).toMatchObject({ username: 'Ramnique (via Rowboat)', as: { bot: true } });
+    expect(((await gagan().get(`/v1/spaces/${spaceId}/slack`)).body.mirror as SlackMirror).status).toBe('active');
+  });
+
   it('waits out Slack\'s rate limit and sends the post after it', async () => {
     slack.failPosts = ['ratelimited'];
     await gagan().post(`/v1/spaces/${spaceId}/messages`, { body: 'after a wait', actingMode: 'direct' });
@@ -225,20 +262,24 @@ describe('Slack to the space', () => {
     const ts = slack.nextTs();
     const res = await sendSlackEvent(harbor.url, event({ type: 'message', channel: CUSTOMER, user: 'UCUST', ts, text: 'Hello <@URAM>, is *this* live? [@Gagan](#member:gagan)' }));
     expect(res).toEqual({ status: 200, body: { ok: true } });
-    const posted = (await read()).find((m) => m.slackSource?.ts === ts)!;
+    const posted = await arrived(ts);
     const mirror = (await harbor.store.getSlackMirror(spaceId))!;
     expect(posted.author).toMatchObject({ memberId: mirror.memberId, slack: { workspace: 'acme.slack.com', channelId: CUSTOMER, userId: 'UCUST', name: 'Dana from BigCo', timestamp: ts } });
     expect(posted.body).toBe('Hello @Ramnique S, is **this** live? Gagan');
     // Nobody was addressed: no mention stamps, so no notification and no agent.
     expect(posted.mentions).toEqual([]);
     expect(posted.slackSource).toEqual({ direction: 'in', workspace: { id: ACME, domain: 'acme.slack.com' }, channelId: CUSTOMER, ts, permalink: `https://acme.slack.com/archives/${CUSTOMER}/p${ts.replace('.', '')}` });
-    // A redelivery is the same message.
+    // A redelivery is the same message, whether Slack retries the event or sends the message twice.
+    const retried = event({ type: 'message', channel: CUSTOMER, user: 'UCUST', ts: slack.nextTs(), text: 'retried' }, ACME, 'EvRetry');
+    expect((await sendSlackEvent(harbor.url, retried)).status).toBe(200);
+    expect((await sendSlackEvent(harbor.url, retried)).status).toBe(200);
     await sendSlackEvent(harbor.url, event({ type: 'message', channel: CUSTOMER, user: 'UCUST', ts, text: 'Hello again' }));
-    expect((await read()).filter((m) => m.slackSource?.ts === ts)).toHaveLength(1);
     // A reply in Slack lands in the Rowboat thread.
     const replyTs = slack.nextTs();
     await sendSlackEvent(harbor.url, event({ type: 'message', channel: CUSTOMER, user: 'UCUST', ts: replyTs, thread_ts: ts, text: 'following up' }));
-    const reply = (await read()).find((m) => m.slackSource?.ts === replyTs)!;
+    const reply = await arrived(replyTs);
+    expect((await read()).filter((m) => m.slackSource?.ts === ts)).toHaveLength(1);
+    expect((await read()).filter((m) => m.body === 'retried')).toHaveLength(1);
     expect(reply.threadRoot).toBe(posted.id);
     // Neither went back to Slack.
     await new Promise((r) => setTimeout(r, 100));
@@ -248,7 +289,7 @@ describe('Slack to the space', () => {
   it('posts a connected member\'s Slack message as them', async () => {
     const ts = slack.nextTs();
     await sendSlackEvent(harbor.url, event({ type: 'message', channel: CUSTOMER, user: 'URAM', ts, text: 'from my phone' }));
-    const posted = (await read()).find((m) => m.slackSource?.ts === ts)!;
+    const posted = await arrived(ts);
     expect(posted.author.memberId).toBe('ramnique');
     expect(posted.author.slack).toBeUndefined();
   });
@@ -285,12 +326,26 @@ describe('agents in a mirrored space', () => {
     await tools.close();
     expect(await until(async () => slack.posts.find((p) => p.text === 'Drafted: we ship Friday.'), 'the agent\'s post')).toMatchObject({ username: 'Ada (via Rowboat)', as: { bot: true } });
   });
+
+  it('are not woken by a message from Slack, even a reply to a thread a person was having with one', async () => {
+    const ada = (await harbor.store.listSpaceMembers(spaceId)).find((m) => m.displayName === 'Ada')!;
+    const turns = async () => ((await ramnique().get(`/v1/spaces/${spaceId}/invocations`)).body.invocations as Invocation[]).filter((i) => i.agentId === ada.id);
+    const root = (await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: `[@Ada](#member:${ada.id}) what did BigCo ask for?`, actingMode: 'direct' })).body.message as Message;
+    const sent = await until(async () => slack.posts.find((p) => p.text.endsWith('what did BigCo ask for?')), 'the question in Slack');
+    const asked = (await turns()).length;
+    // Ramnique follows up from Slack, in that thread: in Rowboat the same reply would reach Ada.
+    const ts = slack.nextTs();
+    await sendSlackEvent(harbor.url, event({ type: 'message', channel: CUSTOMER, user: 'URAM', ts, thread_ts: sent.ts, text: 'and by when?' }));
+    const reply = await arrived(ts);
+    expect(reply).toMatchObject({ threadRoot: root.id, author: { memberId: 'ramnique' } });
+    expect((await turns()).length).toBe(asked);
+  });
 });
 
 describe('when Slack takes access away', () => {
   it('marks a revoked identity broken and sends that person\'s messages as the bot', async () => {
     await sendSlackEvent(harbor.url, event({ type: 'tokens_revoked', tokens: { oauth: ['URAM'] } }));
-    expect(((await ramnique().get('/v1/slack')).body as SlackStatus).identities[0]!.status).toBe('broken');
+    await until(async () => ((await ramnique().get('/v1/slack')).body as SlackStatus).identities[0]!.status === 'broken', 'the identity to break');
     await ramnique().post(`/v1/spaces/${spaceId}/messages`, { body: 'after revoke', actingMode: 'direct' });
     const sent = await until(async () => slack.posts.find((p) => p.text === 'after revoke'), 'the post');
     expect(sent).toMatchObject({ username: 'Ramnique (via Rowboat)', as: { bot: true } });

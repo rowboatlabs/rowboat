@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CONNECTION_KIND,
   SLACK_CONNECTION,
@@ -14,7 +15,7 @@ import {
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
 import { canInstallSlack, canManageSlackMirror, enforce } from '../policy.js';
-import { SLACK_BOT_SCOPES, SLACK_TOKEN_GONE, SLACK_USER_SCOPES, SlackApiError, type SlackApi, type SlackPerson } from '../slack/api.js';
+import { SLACK_BOT_SCOPES, SLACK_TOKEN_GONE, SLACK_USER_SCOPES, SlackApiError, type SlackApi, type SlackPerson, type SlackWho } from '../slack/api.js';
 import { fromSlack, toSlack } from '../slack/text.js';
 import type { StoredSlackIdentity, StoredSlackInstall, StoredSlackMirror, StoredSlackOutbound } from '../store.js';
 import { SlackDuplicate, slackSourceOf, type Feed } from './feed.js';
@@ -63,6 +64,8 @@ export interface SlackOptions {
 }
 
 const DEFAULT_TICK_MS = 1_000;
+/** Slack events one pass posts. */
+const INBOUND_PER_PASS = 50;
 /** Messages one pass looks at: at most one per channel is sent. */
 const OUTBOUND_PER_PASS = 100;
 /** Tries before a message is given up on and its thread is told. */
@@ -72,6 +75,8 @@ const MAX_BACKOFF_MS = 5 * 60_000;
 const PEOPLE_TTL_MS = 60 * 60_000;
 /** Slack errors that mean the bot no longer has the channel. */
 const CHANNEL_GONE = new Set(['channel_not_found', 'not_in_channel', 'is_archived', 'restricted_action']);
+/** The same errors on a person's own token: that person cannot post there, which says nothing of the bot. */
+const PERSONAL_CHANNEL_REFUSALS = new Set(['channel_not_found', 'not_in_channel', 'restricted_action', 'cant_post_in_channel']);
 
 const identityScope = (memberId: string, teamId: string) => `slack-identity:${memberId}:${teamId}`;
 const installScope = (teamId: string) => `slack-install:${teamId}`;
@@ -229,9 +234,27 @@ export class Slack {
     if (!member || member.kind !== 'human' || member.removedAt || member.deactivatedAt) return { ok: false, message: 'That Rowboat account is no longer active here.' };
     if (state.kind === 'install' && canInstallSlack(member)) return { ok: false, message: 'Only an org admin can add Rowboat to Slack.' };
     const result = await deps.api.exchange(query.code, deps.redirectUri());
+    // Whatever Slack granted goes back unless the sign-in is kept whole.
+    const giveBack = async () => {
+      for (const token of [result.bot?.token, result.user?.token]) if (token) await deps.api.revoke(token).catch(() => undefined);
+    };
+    if (!result.user) {
+      await giveBack();
+      return { ok: false, message: 'Slack did not sign you in. Try again.' };
+    }
+    // The person who finished the sign-in must be the one who started it, for an install too (Ramnique's review,
+    // 2026-12-10): a forwarded install link would otherwise add someone else's workspace to this org.
+    const verified = await this.verifyIdentity(member.id, result.user.token);
+    if (!verified.ok) {
+      await giveBack();
+      return verified;
+    }
     let installed: StoredSlackInstall | undefined;
     if (state.kind === 'install') {
-      if (!result.bot) return { ok: false, message: 'Slack did not add the Rowboat bot. Try again.' };
+      if (!result.bot) {
+        await giveBack();
+        return { ok: false, message: 'Slack did not add the Rowboat bot. Try again.' };
+      }
       const who = await deps.api.who(result.bot.token);
       installed = {
         teamId: result.team.id,
@@ -252,25 +275,22 @@ export class Slack {
         }
       }
     }
-    if (!result.user) return { ok: true, message: installed ? `Rowboat was added to ${installed.teamName}.` : 'Slack did not connect your account. Try again.' };
-    const connected = await this.connectIdentity(member.id, result.user.token);
+    const connected = await this.saveIdentity(member.id, result.user.token, verified);
     if (!connected.ok) return installed ? { ok: true, message: `Rowboat was added to ${installed.teamName}. ${connected.message}` } : connected;
     return { ok: true, message: installed ? `Rowboat was added to ${installed.teamName}, and your Slack account is connected.` : connected.message };
   }
 
   /**
-   * Saves a member's identity only when the Slack account's email is the one
-   * they sign in to Rowboat with (2026-12-10, Ramnique: "match on email"): a
-   * sign-in link sent to someone else then connects nobody, since their Slack
-   * email is not the sender's. A refused token is given back to Slack.
+   * Whether a Slack sign-in is the member's own: the Slack account's email
+   * must be the one they sign in to Rowboat with (2026-12-10, Ramnique: "match
+   * on email"), so a link sent to someone else connects and installs nothing.
    */
-  private async connectIdentity(memberId: string, token: string): Promise<{ ok: boolean; message: string }> {
+  private async verifyIdentity(memberId: string, token: string): Promise<{ ok: true; who: SlackWho; person: SlackPerson } | { ok: false; message: string }> {
     const deps = this.requireDeps();
     const who = await deps.api.who(token);
     const person = await deps.api.ownProfile(token).catch(() => undefined);
     const email = await this.k.store.getProfileEmail(memberId);
     if (!email || !person?.email || person.email.trim().toLowerCase() !== email) {
-      await deps.api.revoke(token).catch(() => undefined);
       return {
         ok: false,
         message: !email
@@ -278,6 +298,12 @@ export class Slack {
           : `That Slack account's email is not ${email}, the one you sign in to Rowboat with. Sign in to Slack as ${email}.`,
       };
     }
+    return { ok: true, who, person };
+  }
+
+  /** Keeps a verified identity, unless another member of the org holds that Slack user; a refused token is given back to Slack. */
+  private async saveIdentity(memberId: string, token: string, { who, person }: { who: SlackWho; person: SlackPerson }): Promise<{ ok: boolean; message: string }> {
+    const deps = this.requireDeps();
     const holder = await this.k.store.findSlackIdentityByUser(who.teamId, who.userId);
     if (holder && holder.memberId !== memberId) {
       // A Slack user belongs to one member of an org: the new token is given back, not kept.
@@ -292,8 +318,8 @@ export class Slack {
       teamName: who.teamName,
       domain: who.domain,
       userId: who.userId,
-      name: person?.name ?? 'Slack user',
-      ...(person?.image ? { image: person.image } : {}),
+      name: person.name,
+      ...(person.image ? { image: person.image } : {}),
       sealedToken: deps.seal(token, identityScope(memberId, who.teamId)),
       status: 'active',
       connectedAt: this.k.now(),
@@ -386,9 +412,13 @@ export class Slack {
     const existing = await this.k.store.getSlackMirror(spaceId);
     if (existing && existing.teamId === install.teamId && existing.channelId === channel.id && existing.status === 'active') return this.mirrorWire(existing);
     const name = `#${channel.name}`;
-    let memberId = existing?.memberId;
+    // The same channel again repairs a failed mirror and keeps its member. Another channel is another member
+    // (Ramnique's review, 2026-12-10): the old one's posts stay under the old channel's name, and every open client
+    // sees the space's Slack member change, which is what makes it read where its messages now go.
+    const same = existing && existing.teamId === install.teamId && existing.channelId === channel.id;
+    let memberId: string;
     let made: string | undefined;
-    if (memberId) await this.spaces.renameConnectionMember(memberId, name);
+    if (same) memberId = existing.memberId;
     else {
       const member = await this.spaces.createAgent({ displayName: name, ownerId: ctx.memberId, agentKind: CONNECTION_KIND, agentConnection: SLACK_CONNECTION });
       memberId = made = member.id;
@@ -415,6 +445,10 @@ export class Slack {
       throw err;
     }
     this.mirrored.set(spaceId, memberId);
+    if (existing && !same) {
+      await this.say(existing, `This space no longer mirrors #${existing.channelName}.`).catch(() => undefined);
+      await this.spaces.deactivateAgent(existing.memberId);
+    }
     const where = channel.shared ? `#${channel.name}, a channel shared with another company,` : `#${channel.name}`;
     await this.say(mirror, `This space now mirrors ${where} in ${install.teamName}'s Slack. Everything posted here goes to that channel, and what is said there shows up here.`);
     return this.mirrorWire(mirror);
@@ -472,7 +506,10 @@ export class Slack {
   /**
    * A request to Slack's events address, as sent: its signature is checked
    * here, Slack's address check is answered with its challenge, and an event
-   * goes on to `receive`. A deployment routes each request to the org whose
+   * is taken into the inbox and answered at once; the worker posts it
+   * (`receive`). Slack waits three seconds for the answer (Ramnique's review,
+   * 2026-12-10), and posting may wait on a send in flight and on Slack for
+   * the names it mentions. A deployment routes each request to the org whose
    * space mirrors its channel, and that org checks it again.
    */
   async request(raw: { timestamp: string | undefined; signature: string | undefined; body: string }): Promise<{ ok: true } | { challenge: string }> {
@@ -481,7 +518,10 @@ export class Slack {
     const envelope = parseSlackEnvelope(raw.body);
     if (!envelope) throw new HarborError('invalid_request', 'not a Slack event');
     if (envelope.type === 'url_verification') return { challenge: envelope.challenge ?? '' };
-    await this.receive(envelope);
+    if (envelope.type !== 'event_callback' || this.k.readOnly) return { ok: true };
+    // Slack's retries carry the same event id; one without an id is keyed by its bytes.
+    const eventId = envelope.event_id ?? `body:${createHash('sha256').update(raw.body).digest('hex')}`;
+    if (await this.k.store.insertSlackInbound(eventId, envelope, this.k.now())) void this.tick();
     return { ok: true };
   }
 
@@ -648,6 +688,19 @@ export class Slack {
 
   private async drive(): Promise<void> {
     if (!this.deps || this.k.readOnly) return;
+    // What Slack sent, in the order it came. A pass's sends finish before the next pass reads the inbox, so an echo
+    // of a message this space sent finds its Slack id recorded.
+    for (const inbound of await this.k.store.listSlackInbound(INBOUND_PER_PASS)) {
+      try {
+        await this.receive(inbound.envelope as SlackEnvelope);
+        await this.k.store.deleteSlackInbound(inbound.eventId);
+      } catch (err) {
+        const attempts = inbound.attempts + 1;
+        console.log('[harbor] slack: event failed', { eventId: inbound.eventId, attempts, error: (err as Error).message });
+        if (attempts >= MAX_ATTEMPTS) await this.k.store.deleteSlackInbound(inbound.eventId);
+        else await this.k.store.retrySlackInbound(inbound.eventId, attempts);
+      }
+    }
     const due = await this.k.store.listDueSlackOutbound(this.k.now(), OUTBOUND_PER_PASS);
     // One per channel per pass, oldest first: Slack's pace, and a thread's order.
     const first = new Map<string, StoredSlackOutbound>();
@@ -671,7 +724,7 @@ export class Slack {
     if (!install || install.status !== 'active') return done();
     const author = await this.k.store.getMember(message.author.memberId);
     const identities = await this.k.store.listSlackIdentitiesIn(mirror.teamId);
-    const own = author?.kind === 'human' ? identities.find((i) => i.memberId === author.id && i.status === 'active') : undefined;
+    const own = author?.kind === 'human' && !o.viaBot ? identities.find((i) => i.memberId === author.id && i.status === 'active') : undefined;
     const users = new Map(identities.filter((i) => i.status === 'active').map((i) => [i.memberId, i.userId]));
     const text = toSlack(message.body, (memberId) => users.get(memberId));
     const rootId = message.threadRoot;
@@ -716,6 +769,11 @@ export class Slack {
     const code = err instanceof SlackApiError ? err.code : 'unreachable';
     if (err instanceof SlackApiError && err.code === 'ratelimited') {
       return this.k.store.retrySlackOutbound(o.spaceId, o.messageId, o.attempts, this.later(err.retryAfterMs ?? 30_000));
+    }
+    if (own && PERSONAL_CHANNEL_REFUSALS.has(code)) {
+      // The author's own account cannot post there (a private channel they are not in): the bot sends it, and the
+      // mirror stands (Ramnique's review, 2026-12-10). Only the bot's own refusal says the mirror lost the channel.
+      return this.k.store.retrySlackOutbound(o.spaceId, o.messageId, o.attempts, this.k.now(), true);
     }
     if (own && SLACK_TOKEN_GONE.has(code)) {
       // Their token ended: they are told in their settings, and this message goes out as the bot at once.

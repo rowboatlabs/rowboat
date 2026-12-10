@@ -2110,12 +2110,19 @@ export const MIGRATIONS: Migration[] = [
       )`,
       `create index slack_mirror_messages_thread on slack_mirror_messages (space_id, thread_ts) where thread_ts is not null`,
       `create index slack_mirror_messages_root on slack_mirror_messages (space_id, root_id) where root_id is not null`,
+      // via_bot: the author's own token could not post there (they are not in the channel), so the bot sends it.
       `create table slack_outbox (
         space_id text not null references spaces(id) on delete cascade,
         message_id text not null, queued_at text not null, attempts integer not null default 0, next_at text not null,
+        via_bot boolean not null default false,
         primary key (space_id, message_id)
       )`,
       `create index slack_outbox_due on slack_outbox (next_at)`,
+      // Slack's events, taken and answered at once, then posted by the worker (Ramnique's review: Slack waits three seconds).
+      `create table slack_inbox (
+        seq bigserial, org_id text not null, event_id text not null, received_at text not null, envelope jsonb not null, attempts integer not null default 0,
+        primary key (org_id, event_id)
+      )`,
     ],
   },
 ];

@@ -4,6 +4,7 @@ import type { spaces } from '@x/shared'
 
 vi.mock('@/lib/toast', () => ({ toast: vi.fn() }))
 
+import { useSlackMirrorOf } from '@/hooks/use-slack'
 import { SlackChannelPanel } from './slack-channel'
 import { SlackMirrorLine } from './slack-mirror-line'
 
@@ -203,5 +204,21 @@ describe('the composer’s line', () => {
         await screen.findByRole('group', { name: '#customer-acme' })
         rerender(<SlackMirrorLine orgId={orgId} spaceId="S1" />)
         expect(screen.getByRole('note')).toHaveTextContent('Messages here also go to #customer-acme in Slack, shared with another company')
+    })
+
+    it('says the new channel when another admin switches the mirror while you write (Harbor swaps its member)', async () => {
+        const slackMember = (id: string, name: string, deactivatedAt?: string) =>
+            ({ id, displayName: name, kind: 'agent', agentKind: 'connection', agentConnection: 'slack', role: 'member', ...(deactivatedAt ? { deactivatedAt } : {}) }) as spaces.Member
+        function Composer({ members }: { members: spaces.Member[] }) {
+            useSlackMirrorOf(orgId, 'S1', members, true)
+            return <SlackMirrorLine orgId={orgId} spaceId="S1" />
+        }
+        server.mirror = mirrorOf(CHANNELS[0]!, { memberId: 'slack-1' })
+        const { rerender } = render(<Composer members={[slackMember('slack-1', '#general')]} />)
+        expect(await screen.findByRole('note')).toHaveTextContent('Messages here also go to #general in Slack')
+        // Another admin points the space at the customer channel: the old member leaves and a new one joins.
+        server.mirror = mirrorOf(CHANNELS[2]!, { memberId: 'slack-2' })
+        rerender(<Composer members={[slackMember('slack-1', '#general', '2026-12-10T01:00:00.000Z'), slackMember('slack-2', '#customer-acme')]} />)
+        await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('Messages here also go to #customer-acme in Slack, shared with another company'))
     })
 })

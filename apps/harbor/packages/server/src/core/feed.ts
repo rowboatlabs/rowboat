@@ -529,6 +529,9 @@ export class Feed {
       } else if (this.mirror && (await this.mirror.queue(space, message))) batch.mirrored = true;
       if (opts.quiet) return { message, invocations: [] };
       batch.posted.push(message);
+      // What arrives from Slack addresses no one (spec §8 Slack channels): it notifies as any message does, and wakes
+      // no agent, even one a person was talking to in that thread or an autonomous space's DRI (Ramnique's review, 2026-12-10).
+      if (opts.slack) return { message, invocations: [] };
       if (!this.invocations) return { message, invocations: [] };
       // Recorded before the answer below finishes its turn: Jev may tag
       // someone for this message later, at this depth (spec §8 Jev, 2026-10-07).

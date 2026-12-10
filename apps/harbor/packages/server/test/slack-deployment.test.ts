@@ -11,6 +11,16 @@ import { startFakeAs, type FakeAs } from './helpers.js';
 // the deployment sends Slack's browser to the org its signed state names,
 // and each event to the org whose space mirrors its channel.
 
+async function until<T>(check: () => Promise<T | undefined>, ms = 8_000): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
 describe('Slack across a deployment', () => {
   let db: SqlDb;
   let as: FakeAs;
@@ -66,8 +76,8 @@ describe('Slack across a deployment', () => {
     const ts = slack.nextTs();
     const res = await sendSlackEvent(dep.url, { type: 'event_callback', team_id: 'TACME', api_app_id: 'AROWBOAT', event: { type: 'message', channel: 'CEXT', user: 'UCUST', ts, text: 'hello Beta' } });
     expect(res).toEqual({ status: 200, body: { ok: true } });
-    const stream = (await (await beta(`/v1/spaces/${spaceId}/stream`)).json()) as { messages: Message[] };
-    expect(stream.messages.find((m) => m.body === 'hello Beta')).toMatchObject({ author: { slack: { name: 'Dana' } }, slackSource: { direction: 'in', ts } });
+    const posted = await until(async () => ((await (await beta(`/v1/spaces/${spaceId}/stream`)).json()) as { messages: Message[] }).messages.find((m) => m.body === 'hello Beta'));
+    expect(posted).toMatchObject({ author: { slack: { name: 'Dana' } }, slackSource: { direction: 'in', ts } });
     // A channel no space mirrors is answered and dropped.
     expect((await sendSlackEvent(dep.url, { type: 'event_callback', team_id: 'TACME', event: { type: 'message', channel: 'COTHER', user: 'UCUST', ts: slack.nextTs(), text: 'nobody' } })).status).toBe(200);
   });

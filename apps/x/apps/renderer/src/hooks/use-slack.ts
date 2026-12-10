@@ -101,9 +101,11 @@ export function isSlackMember(member: Pick<spaces.Member, 'kind' | 'agentKind' |
 /**
  * Read a shared space's mirror when it opens, once per session, so the
  * composer can say where messages go. Harbor sends no event for a mirror, but
- * setting one adds its member to the space and stopping it takes the member
- * away, so a change in the space's Slack member (by any admin, anywhere)
- * reads it again. A failure (a server from before the app) is not retried.
+ * setting one adds its member to the space, stopping it takes the member
+ * away, and switching it to another channel swaps the member for a new one
+ * (Harbor, 2026-12-10), so a change in the space's Slack member (by any
+ * admin, anywhere) reads it again. A failure (a server from before the app)
+ * is not retried.
  */
 export function useSlackMirrorOf(orgId: string, spaceId: string, members: readonly spaces.Member[], shared: boolean): void {
     const slackMember = members.filter((m) => isSlackMember(m) && !m.deactivatedAt && !m.removedAt).map((m) => m.id).sort().join('|')

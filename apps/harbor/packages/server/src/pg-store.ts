@@ -1,5 +1,5 @@
 import type { ActivityKind, Attribution } from '@rowboat/spaces-protocol';
-import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
+import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInbound, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
@@ -1620,20 +1620,47 @@ export class PgStore implements Store {
   }
 
   async listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]> {
-    const rows = await this.sql.query<{ space_id: string; message_id: string; queued_at: string; attempts: number; next_at: string }>(
+    const rows = await this.sql.query<{ space_id: string; message_id: string; queued_at: string; attempts: number; next_at: string; via_bot: boolean }>(
       `select o.* from slack_outbox o join spaces s on s.id = o.space_id where s.org_id = $1 and o.next_at <= $2
        order by o.queued_at, o.message_id limit $3`,
       [this.orgId, now, limit],
     );
-    return rows.map((r) => ({ spaceId: r.space_id, messageId: r.message_id, queuedAt: r.queued_at, attempts: Number(r.attempts), nextAt: r.next_at }));
+    return rows.map((r) => ({ spaceId: r.space_id, messageId: r.message_id, queuedAt: r.queued_at, attempts: Number(r.attempts), nextAt: r.next_at, viaBot: r.via_bot === true }));
   }
 
   async deleteSlackOutbound(spaceId: string, messageId: string): Promise<void> {
     await this.sql.query('delete from slack_outbox where space_id = $1 and message_id = $2', [spaceId, messageId]);
   }
 
-  async retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string): Promise<void> {
-    await this.sql.query('update slack_outbox set attempts = $3, next_at = $4 where space_id = $1 and message_id = $2', [spaceId, messageId, attempts, nextAt]);
+  async retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string, viaBot?: boolean): Promise<void> {
+    await this.sql.query(
+      'update slack_outbox set attempts = $3, next_at = $4, via_bot = coalesce($5, via_bot) where space_id = $1 and message_id = $2',
+      [spaceId, messageId, attempts, nextAt, viaBot ?? null],
+    );
+  }
+
+  async insertSlackInbound(eventId: string, envelope: unknown, at: string): Promise<boolean> {
+    const rows = await this.sql.query<{ event_id: string }>(
+      'insert into slack_inbox (org_id, event_id, received_at, envelope) values ($1, $2, $3, $4::jsonb) on conflict do nothing returning event_id',
+      [this.orgId, eventId, at, JSON.stringify(envelope)],
+    );
+    return rows.length > 0;
+  }
+
+  async listSlackInbound(limit: number): Promise<StoredSlackInbound[]> {
+    const rows = await this.sql.query<{ event_id: string; received_at: string; envelope: unknown; attempts: number }>(
+      'select event_id, received_at, envelope, attempts from slack_inbox where org_id = $1 order by seq limit $2',
+      [this.orgId, limit],
+    );
+    return rows.map((r) => ({ eventId: r.event_id, receivedAt: r.received_at, envelope: r.envelope, attempts: Number(r.attempts) }));
+  }
+
+  async deleteSlackInbound(eventId: string): Promise<void> {
+    await this.sql.query('delete from slack_inbox where org_id = $1 and event_id = $2', [this.orgId, eventId]);
+  }
+
+  async retrySlackInbound(eventId: string, attempts: number): Promise<void> {
+    await this.sql.query('update slack_inbox set attempts = $3 where org_id = $1 and event_id = $2', [this.orgId, eventId, attempts]);
   }
 
   async listSlackImportSpaces(workspace: string): Promise<string[]> {
