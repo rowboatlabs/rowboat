@@ -56,7 +56,7 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, warm, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
@@ -69,6 +69,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     voice?: string
     /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
     team?: readonly HuddleTeamMember[]
+    /** False for someone else's agent: it isn't woken when the call starts. */
+    warm?: boolean
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
     onHangUp: (lines: HuddleLine[], tasks: HuddleLiveTask[], dropped: string[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
@@ -166,7 +168,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, tasksRef, droppedRef, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */

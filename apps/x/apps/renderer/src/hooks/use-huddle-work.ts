@@ -31,12 +31,14 @@ export const answerLine = (a: Pick<HuddleAnswer, 'question' | 'state' | 'text' |
 /** A title being retyped by hand can be empty for a moment; nobody is told of that one. */
 export const named = (tasks: readonly HuddleLiveTask[]) => tasks.filter((t) => t.title.trim())
 
-export function useHuddleWork({ orgId, agentId, agentName, team, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, agentId, agentName, team, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
     agentId: string
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
     team?: readonly HuddleTeamMember[]
+    /** False for someone else's agent: not woken at the start, since a warm-up is a run on its owner's setup. */
+    warm?: boolean
     linesRef: MutableRefObject<HuddleLine[]>
     endedRef: MutableRefObject<boolean>
     /** An answer back from the agent, for the call to tell. */
@@ -80,15 +82,15 @@ export function useHuddleWork({ orgId, agentId, agentName, team, linesRef, ended
     // during the hellos, not on the first question. Once per call: StrictMode runs effects twice.
     // With the manager, the person's own agents on the team, a few at most.
     useEffect(() => {
-        if (threadsRef.current.size > 0 || endedRef.current) return
-        const warm = managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]
-        for (const agent of warm) {
+        if (threadsRef.current.size > 0 || endedRef.current || !warm) return
+        const woken = managed ? (teamRef.current ?? []).filter((m) => m.mine).slice(0, MAX_WARM) : [{ id: agentId, name: agentName }]
+        for (const agent of woken) {
             const started = warmHuddleAgent({ orgId, agent: { id: agent.id, name: agent.name } }).then((w) => w.thread)
             threadsRef.current.set(agent.id, started)
             // A warm-up that never got posted leaves no thread: the first question starts it, as before.
             started.catch(() => { if (threadsRef.current.get(agent.id) === started) threadsRef.current.set(agent.id, null) })
         }
-    }, [orgId, agentId, agentName, endedRef, managed])
+    }, [orgId, agentId, agentName, endedRef, managed, warm])
 
     const showChecks = useCallback((next: Check[]) => {
         checksRef.current = next

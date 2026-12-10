@@ -78,9 +78,13 @@ export function buildHuddleBriefing(input: {
 }
 
 /**
- * The agents the huddle window offers (2026-11-25): your own agents in the
- * space (a DM with an agent is its owner's alone, Harbor spec §4), each with
- * its briefing.
+ * The agents the huddle window offers (2026-11-25), each with its briefing:
+ * your own agents in the space, then the channel agents someone else owns
+ * (exp/huddle-manager, 2026-12-10, Gagan: "I'm not able to see the channel
+ * agents"). Anyone who shares a space with a channel agent may invoke it and
+ * DM it; only a personal agent is its owner's alone (Harbor spec §4). Shared
+ * ones are cloud agents only: someone else's local agent answers only while
+ * its owner's computer runs.
  */
 export function huddleWindowAgents(input: {
     members: readonly spaces.Member[]
@@ -89,10 +93,17 @@ export function huddleWindowAgents(input: {
     label: (member: spaces.Member) => string
     departed: (member: spaces.Member) => boolean
     spaceApps?: readonly HuddleSpaceApp[]
-}): Array<{ id: string; name: string; briefing: string }> {
-    return input.members
-        .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
-        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) }) }))
+}): Array<{ id: string; name: string; briefing: string; owner?: string }> {
+    const briefed = (m: spaces.Member) => buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) })
+    const live = input.members.filter((m) => m.kind === 'agent' && !input.departed(m))
+    const mine = live.filter((m) => m.ownerId !== undefined && m.ownerId === input.selfMemberId)
+    const shared = live.filter((m) => m.ownerId !== input.selfMemberId && !m.personal
+        && m.agentConnection !== LOCAL_CONNECTION && m.agentConnection !== 'builtin' && m.agentKind !== 'connection')
+    const ownerOf = (m: spaces.Member) => input.members.find((p) => p.id === m.ownerId)?.displayName ?? 'someone else'
+    return [
+        ...mine.map((m) => ({ id: m.id, name: input.label(m), briefing: briefed(m) })),
+        ...shared.map((m) => ({ id: m.id, name: input.label(m), briefing: briefed(m), owner: ownerOf(m) })),
+    ]
 }
 
 /**

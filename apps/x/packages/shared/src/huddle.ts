@@ -124,7 +124,8 @@ export const HuddleWindowPayload = z.object({
     selfMemberId: z.string(),
     spaceId: z.string(),
     spaceName: z.string(),
-    agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string() })).min(1),
+    /** `owner`: whose it is, for a channel agent someone else owns (exp/huddle-manager, 2026-12-10); absent, yours. */
+    agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string(), owner: z.string().optional() })).min(1),
     /** The manager, offered before the agents when there is a team (exp/huddle-manager, 2026-12-10). */
     manager: z.object({ name: z.string(), briefing: z.string(), team: z.array(HuddleTeamMember).min(1) }).optional(),
     /** Names the speech-to-text should know how to spell (2026-11-30): people, agents, repos. */

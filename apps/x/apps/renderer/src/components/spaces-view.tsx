@@ -537,10 +537,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
     const openHuddle = async () => {
-        if (!members.some((m) => m.kind === 'agent' && m.ownerId === org.memberId && !isDeparted(m))) {
-            toast('Add one of your agents to this space to huddle with it', 'info')
-            return
-        }
         // The Space's apps its agents may use go in each briefing (2026-12-03); a slow or failed read leaves them out.
         const listed = await Promise.race([
             loadSpaceConnections(org.id, space.id).catch(() => null),
@@ -548,7 +544,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         ])
         const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
-            toast('Add one of your agents to this space to huddle with it', 'info')
+            toast('Add an agent to this space to huddle with it', 'info')
             return
         }
         // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.

@@ -6,6 +6,7 @@ import { AnimatePresence } from 'motion/react'
 import { AudioLines, ChevronDown } from 'lucide-react'
 import { sameTask, transcriptText, type HuddleExtract, type HuddleLine, type HuddleLiveTask, type HuddleWindowPayload } from '@x/shared/dist/huddle.js'
 import { Button, RowButton } from '@/components/kit/button'
+import { Segmented } from '@/components/kit/segmented'
 import { Toaster } from '@/components/kit/toast'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { HuddleCall } from '@/components/spaces/huddle-call'
@@ -86,8 +87,20 @@ const MANAGER_ID = 'huddle-manager'
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     const { orgId, spaceId, spaceName, manager } = payload
     const agents = useMemo(() => (manager ? [{ id: MANAGER_ID, name: manager.name, briefing: manager.briefing }, ...payload.agents] : payload.agents), [manager, payload.agents])
-    const [agentId, setAgentId] = useState(payload.agents[0]!.id)
+    const [agentId, setAgentId] = useState((payload.agents.find((a) => !a.owner) ?? payload.agents[0]!).id)
     const agent = agents.find((a) => a.id === agentId) ?? agents[0]!
+    // Yours (and the manager) and the channel agents others own, as two tabs (2026-12-10, Gagan:
+    // "maybe tab, like one is mine, and then a shared ... before you start the call").
+    const mine = agents.filter((a) => !('owner' in a && a.owner))
+    const shared = agents.filter((a) => 'owner' in a && a.owner)
+    const tab: 'mine' | 'shared' = shared.some((a) => a.id === agent.id) ? 'shared' : 'mine'
+    const shown = tab === 'shared' ? shared : mine
+    const pickTab = (next: 'mine' | 'shared') => {
+        const first = (next === 'shared' ? shared : mine)[0]
+        if (first && next !== tab) setAgentId(first.id)
+    }
+    // Someone else's agent isn't woken at the start: each warm-up is a run on its owner's setup.
+    const warm = !('owner' in agent && agent.owner)
     const team = agent.id === MANAGER_ID ? manager?.team : undefined
     const [step, setStep] = useState<Step>('start')
     // Kept for a read that has to be tried again, with the list agreed in the call and what was taken off it.
@@ -240,9 +253,13 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                             <p className={cn('text-muted-foreground', wide ? 'mt-3 text-lg leading-[25px]' : 'mt-2 max-w-[260px] text-base leading-5')}>
                                 Talk through your day. Nothing starts until you approve it.
                             </p>
-                            {agents.length > 1 && (
-                                <div className={cn('flex flex-wrap justify-center gap-2', wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label="Your agent">
-                                    {agents.map((a) => (
+                            {mine.length > 0 && shared.length > 0 && (
+                                <Segmented className={wide ? 'mt-9' : 'mt-6'} label="Whose agents" value={tab} onChange={pickTab}
+                                    options={[{ value: 'mine', label: 'Mine' }, { value: 'shared', label: `Shared · ${shared.length}` }]} />
+                            )}
+                            {(shown.length > 1 || shared.length > 0) && (
+                                <div className={cn('flex max-h-[30vh] flex-wrap justify-center gap-2 overflow-y-auto', mine.length > 0 && shared.length > 0 ? 'mt-4' : wide ? 'mt-9' : 'mt-6')} role="radiogroup" aria-label={tab === 'shared' ? 'Shared agents' : 'Your agent'}>
+                                    {shown.map((a) => (
                                         <RowButton
                                             key={a.id}
                                             type="button"
@@ -257,6 +274,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                                         >
                                             <span className={cn('grid size-7 place-items-center rounded-full text-xs font-semibold', avatarColorClass(a.id))} aria-hidden="true">{initials(a.name)}</span>
                                             {a.name}
+                                            {'owner' in a && a.owner && <span className="text-sm font-normal text-muted-foreground">· {a.owner}’s</span>}
                                         </RowButton>
                                     ))}
                                 </div>
@@ -300,8 +318,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'call' && (
                 <HuddleStep id="call">
                     {engine === 'live'
-                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
-                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} onHangUp={hungUp} endRef={endCallRef} />}
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} warm={warm} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 

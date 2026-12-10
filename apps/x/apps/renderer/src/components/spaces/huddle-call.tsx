@@ -62,7 +62,7 @@ type Reply = { turn: number; line: number; queued: string[]; started: string[]; 
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
 type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
 
-export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, onHangUp, endRef }: {
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, warm, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the talker has none. */
     spaceId?: string
@@ -71,6 +71,8 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
     briefing: string
     /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
     team?: readonly HuddleTeamMember[]
+    /** False for someone else's agent: it isn't woken when the call starts. */
+    warm?: boolean
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
@@ -121,7 +123,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
+    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())
