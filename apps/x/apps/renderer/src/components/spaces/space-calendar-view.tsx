@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FullCalendar from '@fullcalendar/react'
-import type { CalendarRef, DateClickInfo, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo, EventDropInfo, EventResizeDoneInfo } from '@fullcalendar/react'
+import type { CalendarRef, DateClickInfo, DayCellInfo, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo, EventDropInfo, EventResizeDoneInfo } from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
 import classicThemePlugin from '@fullcalendar/react/themes/classic'
@@ -78,6 +78,9 @@ function endOf(event: EventApi): Date {
     return new Date(start.getTime() + (event.allDay ? 86_400_000 : NO_END_MINUTES * 60_000))
 }
 
+/** "11am", "10:30pm": a month cell is narrow, and the title is what it is for. A 24-hour clock is left as it is. */
+const compactTime = (date: Date) => shortTime(date).replace(/\s?([AP]M)$/i, (_, half: string) => half.toLowerCase())
+
 /** What a block shows: whose it is, when it starts, and its title. */
 function EventBlock({ info }: { info: EventDisplayInfo }) {
     const names = useMemberNames()
@@ -87,6 +90,18 @@ function EventBlock({ info }: { info: EventDisplayInfo }) {
         return (
             <span className="space-calendar-event">
                 {!info.event.allDay && info.event.start && <span className="space-calendar-event-time">{shortTime(info.event.start)} – {shortTime(endOf(info.event))}</span>}
+            </span>
+        )
+    }
+    // The month is an agenda at a glance (2026-12-10, Gagan in rowboat: the boxed chips with a face each,
+    // sixty times over, read crowded): a timed event is a dot, its time and its title, as Google Calendar
+    // draws it. Whose it is waits for the popover; the week and day views, with room, keep the face.
+    if (info.view?.type === 'dayGridMonth') {
+        return (
+            <span data-entry={entry.id} className="space-calendar-event">
+                {!info.event.allDay && <span aria-hidden className="space-calendar-event-dot" />}
+                {!info.event.allDay && info.event.start && info.isStart && <span className="space-calendar-event-time">{compactTime(info.event.start)}</span>}
+                <span className="space-calendar-event-title">{info.event.title}</span>
             </span>
         )
     }
@@ -251,7 +266,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
 
     /** A click on the grid names a moment, not a length (2026-11-30): an event that starts then. */
     const onDateClick = (info: DateClickInfo) => {
-        if (info.view.type === 'dayGridMonth') {
+        if (info.view?.type === 'dayGridMonth') {
             // A day in the month has no hour to click: nine o'clock, as a start.
             const start = new Date(info.date)
             start.setHours(9, 0, 0, 0)
@@ -328,8 +343,12 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     eventContent={(info: EventDisplayInfo) => <EventBlock info={info} />}
                     eventClass={(info: EventDisplayInfo) => {
                         const entry = (info.event.extendedProps as { entry?: Entry }).entry
-                        return cn('space-calendar-block', info.event.allDay ? 'is-all-day' : 'is-timed', entry && !entry.allDay && !entry.end && 'is-start-only', info.isPast && 'is-past')
+                        return cn('space-calendar-block', info.event.allDay ? 'is-all-day' : 'is-timed', entry && !entry.allDay && !entry.end && 'is-start-only', info.isPast && 'is-past', info.view?.type === 'dayGridMonth' && 'in-month')
                     }}
+                    // Today is its date in a filled circle, not a tinted cell (2026-12-10); the day names are quiet labels.
+                    dayCellTopContent={(info: DayCellInfo) => <span className={cn('space-calendar-day-number', info.isToday && 'is-today', info.isOther && 'is-other')}>{info.dayNumberText}</span>}
+                    dayHeaderInnerClass="space-calendar-day-name"
+                    moreLinkClass="space-calendar-more"
                     defaultTimedEventDuration={{ minutes: NO_END_MINUTES }}
                     eventMaxStack={SIDE_BY_SIDE_MAX}
                     datesSet={onDatesSet}
