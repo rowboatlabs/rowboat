@@ -9,7 +9,6 @@ import { describeCalendarWhen, describeRecurrence, type CalendarEntry } from '@r
 
 const byOrg = new Map<string, Map<string, CalendarEntry>>();
 const listeners = new Set<() => void>();
-let version = 0;
 
 const stamp = (e: CalendarEntry) => e.deletedAt ?? e.updatedAt ?? e.createdAt;
 
@@ -33,20 +32,24 @@ export function noteCalendarEntries(org: string, entries: readonly CalendarEntry
   }
   if (!touched) return;
   byOrg.set(org, known);
-  version++;
   for (const l of listeners) l();
 }
 
-/** The entry as it stands, given the copy a message carries. */
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+
+/**
+ * The entry as it stands, given the copy a message carries. The store's copy
+ * is the snapshot itself: read beside the hook instead, the React Compiler
+ * kept the first read, and a moved event's card never changed (seen in the
+ * simulator, 2026-12-10).
+ */
 export function useCalendarEntry(org: string, posted: CalendarEntry): CalendarEntry {
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => version,
-  );
-  const known = byOrg.get(org)?.get(posted.id);
+  const known = useSyncExternalStore(subscribe, () => byOrg.get(org)?.get(posted.id));
   return known ? newerEntry(known, posted) : posted;
 }
 
@@ -68,5 +71,4 @@ export function firstDay(entry: CalendarEntry): Date {
 /** Tests only. */
 export function resetCalendarStore(): void {
   byOrg.clear();
-  version++;
 }
