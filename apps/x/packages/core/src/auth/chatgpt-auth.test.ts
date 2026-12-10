@@ -9,6 +9,12 @@ import path from 'node:path';
 const tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-chatgpt-auth-test-'));
 process.env.ROWBOAT_WORKDIR = tmpWorkDir;
 
+// signOutChatGPT lazily imports chatgpt-selection, which loads the whole DI
+// container; cold on a CI runner that took over 5s and timed out the first
+// sign-out test on several branches (2026-12-10, PR #1607). Clearing the
+// model selections is not what these tests check, so stub it.
+vi.mock('../models/chatgpt-selection.js', () => ({ clearCodexSelections: vi.fn(async () => {}) }));
+
 const chatgptAuth = await import('./chatgpt-auth.js');
 const {
     saveChatGPTTokens,
