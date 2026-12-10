@@ -226,12 +226,12 @@ describe('the Calendar tab', () => {
         expect(classOf({ event: { allDay: false, extendedProps: { entry: entry() } }, isPast: false })).not.toContain('is-start-only')
     })
 
-    it('a chip says its time in the month, and leaves it to the gutter in the week and day', async () => {
+    it('a chip says its compact time in the month, and leaves it to the gutter in the week and day', async () => {
         await mount()
         const draw = grid.props.eventContent as (info: unknown) => React.ReactElement
         const info = (type: string) => ({ event: { title: 'Roadmap review', start: at(1, 15), end: at(1, 16), allDay: false, extendedProps: { entry: entry() } }, isStart: true, view: { type } })
         const chip = (type: string) => render(<SpaceMembersProvider members={names}>{draw(info(type))}</SpaceMembersProvider>).container
-        expect(chip('dayGridMonth')).toHaveTextContent('3 PM')
+        expect(chip('dayGridMonth')).toHaveTextContent('3pm')
         expect(chip('timeGridWeek')).not.toHaveTextContent('3 PM')
         expect(chip('timeGridDay')).toHaveTextContent('Roadmap review')
     })
