@@ -10,6 +10,10 @@ const tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-chatgpt-auth-test-')
 process.env.ROWBOAT_WORKDIR = tmpWorkDir;
 
 const chatgptAuth = await import('./chatgpt-auth.js');
+// signOutChatGPT lazily imports the models catalog. Cold, on a loaded CI shard,
+// that import outran the 5s test timeout and left later tests reading a module
+// still initializing (2026-12-10, PR #1602 CI). Load it here, outside any test.
+await import('../models/chatgpt-selection.js');
 const {
     saveChatGPTTokens,
     getChatGPTAccessToken,
