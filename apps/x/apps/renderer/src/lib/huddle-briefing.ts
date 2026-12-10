@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import type { HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { LOCAL_CONNECTION, isBot, kindInfo } from '@/lib/agent-kinds'
 
 // Huddles phase 2 (2026-11-24, docs/huddles.md): what the talker knows when
@@ -77,9 +78,13 @@ export function buildHuddleBriefing(input: {
 }
 
 /**
- * The agents the huddle window offers (2026-11-25): your own agents in the
- * space (a DM with an agent is its owner's alone, Harbor spec §4), each with
- * its briefing.
+ * The agents the huddle window offers (2026-11-25), each with its briefing:
+ * your own agents in the space, then the channel agents someone else owns
+ * (exp/huddle-manager, 2026-12-10, Gagan: "I'm not able to see the channel
+ * agents"). Anyone who shares a space with a channel agent may invoke it and
+ * DM it; only a personal agent is its owner's alone (Harbor spec §4). Shared
+ * ones are cloud agents only: someone else's local agent answers only while
+ * its owner's computer runs.
  */
 export function huddleWindowAgents(input: {
     members: readonly spaces.Member[]
@@ -88,10 +93,17 @@ export function huddleWindowAgents(input: {
     label: (member: spaces.Member) => string
     departed: (member: spaces.Member) => boolean
     spaceApps?: readonly HuddleSpaceApp[]
-}): Array<{ id: string; name: string; briefing: string }> {
-    return input.members
-        .filter((m) => m.kind === 'agent' && m.ownerId !== undefined && m.ownerId === input.selfMemberId && !input.departed(m))
-        .map((m) => ({ id: m.id, name: input.label(m), briefing: buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) }) }))
+}): Array<{ id: string; name: string; briefing: string; owner?: string }> {
+    const briefed = (m: spaces.Member) => buildHuddleBriefing({ agent: m, roots: input.roots, ...(input.spaceApps ? { spaceApps: input.spaceApps } : {}) })
+    const live = input.members.filter((m) => m.kind === 'agent' && !input.departed(m))
+    const mine = live.filter((m) => m.ownerId !== undefined && m.ownerId === input.selfMemberId)
+    const shared = live.filter((m) => m.ownerId !== input.selfMemberId && !m.personal
+        && m.agentConnection !== LOCAL_CONNECTION && m.agentConnection !== 'builtin' && m.agentKind !== 'connection')
+    const ownerOf = (m: spaces.Member) => input.members.find((p) => p.id === m.ownerId)?.displayName ?? 'someone else'
+    return [
+        ...mine.map((m) => ({ id: m.id, name: input.label(m), briefing: briefed(m) })),
+        ...shared.map((m) => ({ id: m.id, name: input.label(m), briefing: briefed(m), owner: ownerOf(m) })),
+    ]
 }
 
 /**
@@ -115,4 +127,62 @@ export function huddleKeyterms(input: {
         input.spaceName,
         ...input.members.filter((m) => !input.departed(m)).map((m) => m.displayName),
     ]
+}
+
+// The manager (exp/huddle-manager, 2026-12-10, Gagan: "the manager can invoke any agents and ask the
+// respective agents ... it has to have descriptions about the agents and make sure that the manager
+// calls only the cloud agents and not the local ones"). Its team is every cloud agent in the space the
+// person may invoke: their own, and channel agents; someone else's personal agent answers only its
+// owner (Harbor spec §4). Not local agents, not connections, and not the space's built-in agent,
+// whose tools the call has already.
+export const MANAGER_NAME = 'Rowboat'
+const MAX_TEAM = 20
+
+/** What an agent is for, in a line: its description (the profile's title), else its instructions, else its kind. */
+function aboutAgent(m: Pick<spaces.Member, 'title' | 'instructions' | 'agentKind' | 'agentConnection'>): string {
+    const kind = kindInfo(m.agentKind).label
+    const where = m.agentConnection && m.agentConnection !== 'plugin' ? ` on ${m.agentConnection[0]!.toUpperCase()}${m.agentConnection.slice(1)}` : ''
+    const said = m.title?.trim() || m.instructions?.trim().split(/(?<=[.!?])\s|\n/)[0]?.slice(0, 200)
+    return said ? `${said} (${kind}${where})` : `${kind}${where}, no description`
+}
+
+export function huddleTeam(input: {
+    members: readonly spaces.Member[]
+    selfMemberId: string
+    label: (member: spaces.Member) => string
+    departed: (member: spaces.Member) => boolean
+}): HuddleTeamMember[] {
+    const team = input.members
+        .filter((m) => m.kind === 'agent' && !input.departed(m))
+        .filter((m) => m.agentConnection !== LOCAL_CONNECTION && m.agentConnection !== 'builtin' && m.agentKind !== 'connection')
+        .filter((m) => !(m.personal && m.ownerId !== input.selfMemberId))
+        .map((m) => ({ id: m.id, name: input.label(m), about: aboutAgent(m), ...(m.ownerId === input.selfMemberId ? { mine: true } : {}) }))
+    // Your own first: they are the ones you most likely mean.
+    return [...team.filter((m) => m.mine), ...team.filter((m) => !m.mine)].slice(0, MAX_TEAM)
+}
+
+export function buildManagerBriefing(input: {
+    team: readonly HuddleTeamMember[]
+    roots: readonly spaces.Message[]
+    spaceApps?: readonly HuddleSpaceApp[]
+    now?: Date
+}): string {
+    const now = input.now ?? new Date()
+    const parts: string[] = []
+    parts.push(`Who you are: ${MANAGER_NAME}, the manager of this person's agents in this Space.`)
+    parts.push(`Your team (ask and hand work only to these, by name):\n${input.team.map((m) => `- ${m.name}${m.mine ? ' (theirs)' : ''}: ${m.about}`).join('\n')}`)
+    if (input.spaceApps && input.spaceApps.length > 0) {
+        parts.push(`Apps connected to this Space: ${input.spaceApps.map((a) => `${a.name} (${a.access === 'write' ? 'read and change' : 'read'})`).join(', ')}.`)
+    }
+    parts.push(`Today: ${now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`)
+    const live = input.roots.filter((m) => m.body)
+    const last = [...live].reverse().find((m) => m.session?.title.startsWith(`Huddle with ${MANAGER_NAME}`))
+    if (last) {
+        const days = Math.max(0, Math.round((now.getTime() - Date.parse(last.postedAt)) / 86_400_000))
+        parts.push(`Last huddle: ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} (${last.postedAt.slice(0, 10)}). Look it up when you need it.`)
+    } else {
+        parts.push('Last huddle: none in the recent messages here.')
+    }
+    parts.push("Nothing else is loaded: what was said here, past huddles, the Space's tasks, calendar and files, and who is here, you look up when the talk needs them.")
+    return parts.join('\n\n')
 }

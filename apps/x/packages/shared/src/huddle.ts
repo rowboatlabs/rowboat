@@ -12,8 +12,19 @@ export const HuddleTask = z.object({
     quote: z.string(),
     /** The person asked for it outright, rather than it coming out of the talk. */
     asked: z.boolean(),
+    /** Who does it, in a call with the manager (exp/huddle-manager, 2026-12-10); absent, the call's agent. */
+    agentId: z.string().optional(),
 });
 export type HuddleTask = z.infer<typeof HuddleTask>;
+
+/**
+ * An agent the manager can ask and hand work to (exp/huddle-manager, 2026-12-10):
+ * a cloud agent in the space that the person may invoke. `about` is what it is
+ * for, from its description, title or kind; `mine`: the person's own, which the
+ * call warms up.
+ */
+export const HuddleTeamMember = z.object({ id: z.string(), name: z.string(), about: z.string(), mine: z.boolean().optional() });
+export type HuddleTeamMember = z.infer<typeof HuddleTeamMember>;
 
 export const HuddleSummary = z.object({
     done: z.array(z.string()),
@@ -51,9 +62,9 @@ export type HuddleLiveTask = z.infer<typeof HuddleLiveTask>;
 /** What the talker did in a turn, for the call to show and keep. `id` is once per event, so one that arrives twice counts once. */
 export const HuddleToolEvent = z.discriminatedUnion('type', [
     z.object({ id: z.string(), type: z.literal('task_added'), task: HuddleLiveTask }),
-    z.object({ id: z.string(), type: z.literal('task_edited'), taskId: z.string(), patch: HuddleTask.pick({ kind: true, title: true, detail: true }).partial() }),
+    z.object({ id: z.string(), type: z.literal('task_edited'), taskId: z.string(), patch: HuddleTask.pick({ kind: true, title: true, detail: true, agentId: true }).partial() }),
     z.object({ id: z.string(), type: z.literal('task_removed'), taskId: z.string() }),
-    z.object({ id: z.string(), type: z.literal('asked'), question: z.string() }),
+    z.object({ id: z.string(), type: z.literal('asked'), question: z.string(), agentId: z.string().optional() }),
     z.object({ id: z.string(), type: z.literal('cancelled'), questionId: z.string() }),
     z.object({ id: z.string(), type: z.literal('lookup'), label: z.string() }),
     // The person said yes to ending the call (2026-12-10): the call says goodbye and hangs up.
@@ -75,7 +86,7 @@ export const HuddleTurnRequest = z.object({
     /** The task list as it stands. */
     tasks: z.array(HuddleLiveTask).optional(),
     /** Questions still out with the agent. */
-    checks: z.array(z.object({ id: z.string(), question: z.string(), seconds: z.number(), doing: z.string().optional() })).optional(),
+    checks: z.array(z.object({ id: z.string(), question: z.string(), seconds: z.number(), doing: z.string().optional(), agent: z.string().optional() })).optional(),
     /** Tasks taken off the list, by hand or by voice; `said`: how many times the person had spoken by then, so only asking again brings one back. */
     dropped: z.array(z.object({ title: z.string(), said: z.number() })).optional(),
     /** Questions the person stopped. */
@@ -86,6 +97,8 @@ export const HuddleTurnRequest = z.object({
      * to say, never SILENT.
      */
     backend: z.boolean().optional(),
+    /** Set in a call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
+    team: z.array(HuddleTeamMember).optional(),
 });
 export type HuddleTurnRequest = z.infer<typeof HuddleTurnRequest>;
 
@@ -111,7 +124,10 @@ export const HuddleWindowPayload = z.object({
     selfMemberId: z.string(),
     spaceId: z.string(),
     spaceName: z.string(),
-    agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string() })).min(1),
+    /** `owner`: whose it is, for a channel agent someone else owns (exp/huddle-manager, 2026-12-10); absent, yours. */
+    agents: z.array(z.object({ id: z.string(), name: z.string(), briefing: z.string(), owner: z.string().optional() })).min(1),
+    /** The manager, offered before the agents when there is a team (exp/huddle-manager, 2026-12-10). */
+    manager: z.object({ name: z.string(), briefing: z.string(), team: z.array(HuddleTeamMember).min(1) }).optional(),
     /** Names the speech-to-text should know how to spell (2026-11-30): people, agents, repos. */
     keyterms: z.array(z.string()).optional(),
 });

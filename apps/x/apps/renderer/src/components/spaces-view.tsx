@@ -25,7 +25,7 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { huddleKeyterms, huddleSpaceApps, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
 import { loadSpaceConnections } from '@/hooks/use-space-connections'
 import { cleanKeyterms } from '@/lib/huddle-stt'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
@@ -537,10 +537,6 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // Since 2026-11-25 the huddle runs in its own window: this hands it the space, your agents
     // here, and each one's briefing from what this window has loaded.
     const openHuddle = async () => {
-        if (!members.some((m) => m.kind === 'agent' && m.ownerId === org.memberId && !isDeparted(m))) {
-            toast('Add one of your agents to this space to huddle with it', 'info')
-            return
-        }
         // The Space's apps its agents may use go in each briefing (2026-12-03); a slow or failed read leaves them out.
         const listed = await Promise.race([
             loadSpaceConnections(org.id, space.id).catch(() => null),
@@ -548,10 +544,13 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         ])
         const agents = huddleWindowAgents({ members, selfMemberId: org.memberId, roots: stream.messages, label: memberLabel, departed: isDeparted, spaceApps: huddleSpaceApps(listed?.connections) })
         if (agents.length === 0) {
-            toast('Add one of your agents to this space to huddle with it', 'info')
+            toast('Add an agent to this space to huddle with it', 'info')
             return
         }
-        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, keyterms: cleanKeyterms(huddleKeyterms({ agents, members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
+        // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
+        const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
+        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast('Couldn’t open the huddle', 'error'))
     }
 
