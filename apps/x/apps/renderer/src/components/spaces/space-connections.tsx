@@ -23,7 +23,7 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -148,7 +148,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 </Card>
             )}
             {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
-            {listed?.available && listed.connections.length === 0 && <EmptyState align="center" title="No apps are connected to this space." />}
+            {listed?.available && listed.connections.length === 0 && <EmptyState title="No apps are connected to this space" />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -680,7 +680,7 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
     return (
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {!events && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {!events && !error && <LoadingState size="sm" />}
             {events && events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was skipped.</p>}
             {events && events.length > 0 && (
                 <ul aria-label="Skipped events" className="divide-y divide-border">
@@ -735,7 +735,7 @@ function AgentActivity({ id, org, space, connection, names }: {
     return (
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {!calls && !error && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
+            {!calls && !error && <LoadingState size="sm" />}
             {calls && calls.length === 0 && <p className="text-sm text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
             {calls && calls.length > 0 && (
                 <ul aria-label="Agent activity" className="divide-y divide-border">

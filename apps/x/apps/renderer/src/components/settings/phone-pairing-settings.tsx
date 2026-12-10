@@ -7,7 +7,7 @@ import { Button, IconButton } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
 import { Switch } from "@/components/kit/switch"
 import { toast } from "@/components/kit/toast"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 type PairingInfo = {
   running: boolean
@@ -62,10 +62,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
 
   if (!info) {
     return (
-      <div className="flex items-center gap-2 text-base text-muted-foreground">
-        <Spinner size="md" />
-        Loading...
-      </div>
+      <LoadingState />
     )
   }
 

@@ -8,7 +8,7 @@ import { Card } from '@/components/kit/card'
 import { Switch } from '@/components/kit/switch'
 import { unpinApp } from '@/lib/pinned-apps'
 import * as analytics from '@/lib/analytics'
-import { PaneHeader } from '@/components/kit/page'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 // App detail panel (spec §14): manifest info, provenance/publish state,
 // bundled agents with enable toggles, rollback when available. Update/publish
@@ -163,7 +163,7 @@ export function AppDetail({ folder, onClose }: { folder: string; onClose: () => 
         {error && <Card tone="danger" size="sm" className="mb-3 text-destructive">{error}</Card>}
         {notice && <Card variant="soft" size="sm" className="mb-3 text-muted-foreground">{notice}</Card>}
         {!app ? (
-          <div className="text-muted-foreground">Loading…</div>
+          <LoadingState />
         ) : (
           <div className="space-y-5">
             <section className="space-y-1.5">

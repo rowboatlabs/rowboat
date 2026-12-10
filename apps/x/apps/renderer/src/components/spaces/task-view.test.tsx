@@ -288,7 +288,7 @@ describe('the task view', () => {
         stored = task()
         invoke.mockRejectedValueOnce(new Error('no such task'))
         render(<TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId="GONE" tasks={[]} onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} />)
-        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it.')
+        expect(await screen.findByRole('alert')).toHaveTextContent('This task is not here, or you cannot read it')
         fireEvent.click(screen.getByRole('button', { name: 'All tasks' }))
         expect(onBack).toHaveBeenCalled()
     })

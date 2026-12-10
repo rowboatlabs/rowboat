@@ -21,7 +21,7 @@ import { useRowboatConfig } from "@/hooks/use-rowboat-config"
 import { CreditRewards } from "@/components/settings/credit-rewards"
 import { toast } from "@/components/kit/toast"
 import { getBillingPlanData, type BillingUsageBucket } from "@x/shared/dist/billing.js"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner } from '@/components/kit/page'
 
 interface AccountSettingsProps {
   dialogOpen: boolean
@@ -143,9 +143,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
 
   if (connectionLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size="lg" className="text-muted-foreground" />
-      </div>
+      <LoadingState align="center" />
     )
   }
 
@@ -181,7 +179,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
           </div>
           <div className="space-y-0.5">
             <p className="text-base font-medium">
-              {billing?.userEmail ?? 'Loading...'}
+              {billing?.userEmail ?? 'Loading…'}
             </p>
             <p className="text-sm text-muted-foreground">Rowboat Account</p>
           </div>
@@ -198,10 +196,7 @@ export function AccountSettings({ dialogOpen }: AccountSettingsProps) {
         </div>
 
         {billingLoading ? (
-          <div className="flex items-center gap-2 text-base text-muted-foreground">
-            <Spinner size="xs" />
-            Loading plan details...
-          </div>
+          <LoadingState size="sm" label="Loading plan details…" />
         ) : billing ? (
           <Card className="space-y-3">
             <div className="flex items-center justify-between">

@@ -73,7 +73,7 @@ import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
 import { Keys } from '@/components/keys'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { useTitlebarTabsClearance } from '@/hooks/use-titlebar-tabs-clearance'
-import { PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader, SectionTitle, Spinner } from '@/components/kit/page'
 
 export { OrgMonogram } from '@/components/spaces/atoms'
 
@@ -1523,9 +1523,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             // Keyed by id so switching boards remounts a fresh collab session (a rename does not).
                             <Suspense
                                 fallback={
-                                    <div className="flex-1 flex items-center justify-center gap-2 text-base text-muted-foreground">
-                                        <Spinner size="sm" /> Opening board…
-                                    </div>
+                                    <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
                                 }
                             >
                                 <WhiteboardPane

@@ -36,7 +36,7 @@ import { copySpaceFile, downloadSpaceFile, spaceFileCopyLabel } from '@/lib/spac
 import { readSpaceDraft, writeSpaceDraft, type SpaceDraft } from '@/lib/space-drafts'
 import { ClippedText, MemberAvatar } from '@/components/spaces/atoms'
 import { uploadInputFor } from '@/lib/spaces-upload'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
 import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 // Files: the tree (README first) and the file column — rendered file
@@ -978,7 +978,7 @@ export function FileColumn({ org, space, assetId, entries = [], memberNames, ref
                             />
                         </div>
                     ) : (
-                        <div className="p-5 text-base text-muted-foreground">Loading…</div>
+                        <LoadingState align="center" />
                     )}
                 </div>
                 {historyOpen && asset && !draft && (
@@ -1344,7 +1344,7 @@ export function TrashDialog({ org, space, onClose }: {
                     <DialogTitle className="text-base flex items-center gap-1.5"><Trash2 className="size-3.5" /> Trash</DialogTitle>
                 </DialogHeader>
                 <div className="max-h-72 space-y-1 overflow-y-auto">
-                    {entries === null && <div className="py-2 text-sm text-muted-foreground">Loading…</div>}
+                    {entries === null && <LoadingState size="sm" />}
                     {entries?.length === 0 && <div className="py-2 text-sm text-muted-foreground">Nothing here — deleted files land in this list, restorable any time.</div>}
                     {entries?.map((e) => (
                         <Card key={e.id} size="none" className="flex items-center gap-2 px-2 py-1.5 text-sm">

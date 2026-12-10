@@ -2,7 +2,7 @@ import { useFileViewerSource } from './file-viewer-source'
 import { useEffect, useState } from 'react'
 import { ExternalLinkIcon, FileImageIcon } from 'lucide-react'
 import { Button } from '@/components/kit/button'
-import { Spinner } from '@/components/kit/page'
+import { LoadingState } from '@/components/kit/page'
 
 interface ImageFileViewerProps {
   path: string
@@ -53,10 +53,7 @@ export function ImageFileViewer({ path }: ImageFileViewerProps) {
         style={state === 'loading' ? { opacity: 0 } : undefined}
       />
       {state === 'loading' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Spinner size="xl" />
-          <p className="text-base">Loading image…</p>
-        </div>
+        <div className="absolute inset-0 flex"><LoadingState align="center" label="Loading image…" className="flex-1 justify-center" /></div>
       )}
     </div>
   )

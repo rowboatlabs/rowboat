@@ -183,7 +183,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
             </>}
             body={layout === 'columns' && !(loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
             {loaded && tasks.length === 0 ? (
-                <EmptyState align="center" icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`} className="flex-1 justify-center"
+                <EmptyState icon={<ListTodo />} title={`No tasks in ${spaceLabel} yet`}
                     action={writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}>
                     A task is a piece of work a member asks for here, of a person or an agent: who has it, where it stands, and what came of it.
                 </EmptyState>

@@ -114,8 +114,11 @@ describe('the org chart page', () => {
         resetChartStore()
         chart = new Error('not found')
         mount()
-        expect(await screen.findByText('The org chart could not be read')).toBeInTheDocument()
-        expect(screen.getByText('not found')).toBeInTheDocument()
+        // The kit's ErrorState (2026-12-10): an alert, with why and a way to try again.
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('Could not read the org chart')
+        expect(alert).toHaveTextContent('not found')
+        expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     })
 
     it('offers Plan changes to everyone, and no New pod form: a position is made where it goes', async () => {

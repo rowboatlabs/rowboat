@@ -66,7 +66,7 @@ import { openResponseChat } from '@/lib/spaces-response-chat'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { containsRowboatAddress } from '@/lib/spaces-mentions'
-import { PaneHeader, Spinner } from '@/components/kit/page'
+import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -1352,7 +1352,7 @@ export function ThreadPane({
                 }}
             >
                 <div ref={contentRef}>
-                {!loaded && !root && <div className="px-2 py-2 text-base text-muted-foreground">Loading…</div>}
+                {!loaded && !root && <LoadingState size="sm" />}
 
                 {/* Reply-to-activity-row provenance: the change this root answers. */}
                 {anchorChange && (

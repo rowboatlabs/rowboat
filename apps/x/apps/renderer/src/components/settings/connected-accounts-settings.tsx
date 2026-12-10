@@ -10,7 +10,7 @@ import { Textarea } from "@/components/kit/textarea"
 import { GoogleClientIdModal } from "@/components/google-client-id-modal"
 import { ComposioApiKeyModal } from "@/components/composio-api-key-modal"
 import { useConnectors, actionableSlackError } from "@/hooks/useConnectors"
-import { Spinner } from '@/components/kit/page'
+import { LoadingState, Spinner } from '@/components/kit/page'
 
 interface ConnectedAccountsSettingsProps {
   dialogOpen: boolean
@@ -107,9 +107,7 @@ export function ConnectedAccountsSettings({ dialogOpen }: ConnectedAccountsSetti
 
   if (c.providersLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size="lg" className="text-muted-foreground" />
-      </div>
+      <LoadingState align="center" />
     )
   }
 

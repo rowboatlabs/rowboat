@@ -394,11 +394,24 @@ a pane sized by hand (`border-b` with a fixed height), and on the old `rowboat-h
   read apart. The window's title bar (`h-10`) is a tier above both, and not a pane's.
 - **SectionTitle**: `md` (`text-lg` semibold) a section of a page, `sm` (`text-base`
   semibold) a group in a card or a dialog, `overline` (`text-xs` uppercase, muted) a label.
-- **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
-  to do, an optional button; `start` in a page's column, `center` in a pane. A "No one
-  matches" line inside a picker is not an empty state.
+- **The three states** (2026-12-10, "pages look the same"): what a page or a pane shows
+  when its content is loading, could not load, or is not there. Each is `start`, at the
+  page's own edge under its title (a page's body, a list's place), or `center`, in the
+  middle of a pane (a viewer, a panel, a board column, a dialog); `md` on a page or in a
+  viewer, `sm` in a panel or a popover. `src/kit.test.ts` fails on "Loading..." with three
+  dots, a spinner and its words built by hand, a bare "Loading…" line, a spinner larger
+  than `md` outside a button, and a state restyled through `className` (wrap it to pad it).
+  - **LoadingState**: the spinner and one line, "Loading…" unless it says what ("Loading
+    PDF…"); a status, announced once.
+  - **ErrorState**: what could not load ("Could not load the graph"), why (the error's own
+    words), and Try again when there is something to retry, or a way on (`action`: back to
+    the list); an alert. An error is never an empty state titled with the error.
+  - **EmptyState**: an icon in a soft tile, one line of what isn't there, one line of what
+    to do, an optional button. A "No one matches" line inside a picker is not an empty
+    state.
 - **Spinner**: `Loader2` turning, sized `xs` 12 to `2xl` 32; inside a button it takes the
-  button's icon size.
+  button's icon size. Work in a control (a button saving, a row loading older items) shows
+  the spinner or the words in the control; a page or a pane uses LoadingState.
 - **Hints**: a button's hint is its `tooltip` (the kit's Tooltip), never the browser's
   `title`, so every hint looks and waits the same.
 

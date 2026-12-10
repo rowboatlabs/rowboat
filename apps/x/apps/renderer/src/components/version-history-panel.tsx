@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { X, Clock } from 'lucide-react'
 import { Button, IconButton, RowButton } from '@/components/kit/button'
-import { PaneHeader } from '@/components/kit/page'
+import { LoadingState, PaneHeader } from '@/components/kit/page'
 
 interface CommitInfo {
   oid: string
@@ -109,9 +109,7 @@ export function VersionHistoryPanel({
       {/* Commit list */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {loading ? (
-          <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
-            Loading...
-          </div>
+          <LoadingState size="sm" align="center" />
         ) : error ? (
           <div className="flex items-center justify-center py-8 text-base text-muted-foreground">
             {error}

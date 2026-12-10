@@ -140,10 +140,6 @@ export function Row({ children, className }: { children: ReactNode; className?: 
     return <li className={cn('flex min-h-9 items-center gap-2.5 px-3 py-1.5 text-sm', className)}>{children}</li>
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-    return <p className="text-sm text-muted-foreground">{children}</p>
-}
-
 const TAG_VARIANT = { muted: 'outline', warn: 'warning', accent: 'info' } as const
 
 export function Tag({ children, tone = 'muted', title }: { children: ReactNode; tone?: 'muted' | 'warn' | 'accent'; title?: string }) {

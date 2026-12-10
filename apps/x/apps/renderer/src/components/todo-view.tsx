@@ -9,7 +9,7 @@ import { Card } from '@/components/kit/card'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
-import { Page, PageColumn, Spinner } from '@/components/kit/page'
+import { LoadingState, Page, PageColumn, Spinner } from '@/components/kit/page'
 
 // ---------------------------------------------------------------------------
 // The home to-do list — one rolling ~/.rowboat/todo.md shared with @rowboat.
@@ -1540,7 +1540,7 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               </IconTip>
             </div>
             {blocks === null ? (
-              <div className="px-2 py-6 text-center text-base text-muted-foreground">Loading…</div>
+              <LoadingState size="sm" />
             ) : (
               itemBlocks.map(({ block, index }) => {
                 if (block.kind === 'raw') {

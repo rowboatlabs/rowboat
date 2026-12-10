@@ -62,6 +62,7 @@ export function CodeFileTree({
   const renderDir = (relPath: string, depth: number) => {
     const entries = childrenByDir[relPath]
     if (!entries) {
+      // Exception (kit/page): a row of the tree, indented like the files it stands in for.
       return <div className="px-2 py-1 text-sm text-muted-foreground" style={{ paddingLeft: depth * 12 + 8 }}>Loading…</div>
     }
     return entries.map((entry) => {

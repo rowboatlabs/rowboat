@@ -24,7 +24,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS, ROWBOAT_RUNS_IT, agentChoices, agentLabel, agentSetup, instanceLabel, isBot, kindInfo, personalAgentName, setupFor, type AgentChoice, type AgentSetup } from '@/lib/agent-kinds'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
 
 // Agents (Harbor spec §4 Agent members, 2026-09-29): add an agent you own,
 // connect whatever runs it, rotate and revoke keys. A key's secret is shown
@@ -679,7 +679,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading agents…</div>
+                                <LoadingState size="sm" label="Loading agents…" />
                             ) : activeAgents.length === 0 ? (
                                 <EmptyState align="center" icon={<Bot />} title={isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}>
                                     {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
@@ -903,7 +903,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'ready' &&
                     (() => {
                         const listing = agents?.find((a) => a.agent.id === screen.agentId)
-                        if (!listing) return <Body><div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner size="sm" /> Loading…</div></Body>
+                        if (!listing) return <Body><LoadingState size="sm" /></Body>
                         const state = readiness(listing.hosting, screen.funding, pendingKey)
                         const agentName = listing.agent.displayName
                         return (

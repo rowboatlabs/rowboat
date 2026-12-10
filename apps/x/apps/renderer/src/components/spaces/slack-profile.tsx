@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button, TextButton } from '@/components/kit/button'
 import { NativeSelect } from '@/components/kit/input'
 import { MemberProfilePopover } from './atoms'
+import { LoadingState } from '@/components/kit/page'
 
 // 2026-11-17: mapped author opens Rowboat; the separate mapping control retains source provenance.
 export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, mappedName }: { message: spaces.Message; orgId?: string; selfMemberId?: string; mappedMemberId?: string | null; mappedName?: string }) {
@@ -52,7 +53,7 @@ export function SlackProfile({ message, orgId, selfMemberId, mappedMemberId, map
             <DialogHeader><DialogTitle className="flex items-center gap-2"><SlackIcon className="size-5" />{source.name}</DialogTitle>
                 <DialogDescription>Imported Slack profile · {source.workspace}</DialogDescription></DialogHeader>
             <p className="text-xs text-muted-foreground">Slack ID: {source.userId}</p>
-            {busy && <p role="status">Loading…</p>}
+            {busy && <LoadingState size="sm" />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {loaded && <>
                 <p className="text-sm">{linked ? <>Linked to <MemberProfilePopover id={linked}><TextButton variant="inherit" className="font-medium underline">{members.find(m => m.id === linked)?.displayName ?? 'Rowboat profile'}</TextButton></MemberProfilePopover></> : 'No Rowboat profile linked.'}</p>

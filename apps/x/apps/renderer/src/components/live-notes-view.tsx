@@ -6,7 +6,7 @@ import { stripKnowledgePrefix, wikiLabel } from '@/lib/wiki-links'
 import { toast } from '@/lib/toast'
 import * as analytics from '@/lib/analytics'
 import { useLiveNoteAgentStatus } from '@/hooks/use-live-note-agent-status'
-import { EmptyState, Page, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page } from '@/components/kit/page'
 import { List, ListHeader, ListRow } from '@/components/kit/list'
 import { AgentRowName, AgentRowState } from '@/components/agent-rows'
 import { formatLastRanLabel } from '@/lib/relative-time'
@@ -201,14 +201,14 @@ export function LiveNotesView({ onOpenNote, onAddNewLiveNote }: LiveNotesViewPro
         </Button>
       }
     >
+        {/* The kit's states, at the page's edge (2026-12-10, "pages look the same"): an
+            error was an empty state with the error for its title. */}
         {loading ? (
-          <div className="flex flex-1 items-center justify-center">
-            <Spinner size="lg" className="text-muted-foreground" />
-          </div>
-        ) : error || notes.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState align="center" icon={<RadioIcon />} title={error || 'No live notes yet'} />
-          </div>
+          <LoadingState />
+        ) : error ? (
+          <ErrorState title="Could not load live notes" onRetry={() => void loadNotes()}>{error}</ErrorState>
+        ) : notes.length === 0 ? (
+          <EmptyState icon={<RadioIcon />} title="No live notes yet">A live note's body is kept current by an agent. Make one with New live note.</EmptyState>
         ) : (
           // The kit's list (2026-12-10, "pages look the same"), with Background tasks'
           // rows: a click anywhere on a row opens the note.

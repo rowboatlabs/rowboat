@@ -346,7 +346,7 @@ export function ChatHistoryView({
         )}
     >
       {visibleRuns.length === 0 ? (
-        <EmptyState align="center" title={empty.title}>{empty.hint}</EmptyState>
+        <EmptyState title={empty.title}>{empty.hint}</EmptyState>
       ) : (
         // The kit's list (2026-12-10, "pages look the same"): one hover and the selected
         // look, where the row drew a faint wash under the button's own.

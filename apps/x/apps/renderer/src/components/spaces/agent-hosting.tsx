@@ -6,11 +6,11 @@ import { Card } from '@/components/kit/card'
 import { Checkbox, Input } from '@/components/kit/input'
 import { Textarea } from '@/components/kit/textarea'
 import { fail, type HostingState } from '@/components/spaces/agent-hosting-state'
-import { ConfirmButton, Empty, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
+import { ConfirmButton, FormCard, Row, RowAction, Rows, ScreenHeader, Subhead, Tag } from '@/components/spaces/agent-tabs'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/kit/search-field'
-import { EmptyState, Spinner } from '@/components/kit/page'
+import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
 
 // Managing a managed agent's VM from its page (2026-10-27, Harbor spec §8
 // Maritime, the management area). The owner has no login on the platform,
@@ -228,7 +228,7 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                 </div>
             </FormCard>
             {env === null ? (
-                <Empty>Loading…</Empty>
+                <LoadingState size="sm" />
             ) : env.length === 0 ? (
                 <EmptyState title="No environment variables" />
             ) : (
@@ -403,7 +403,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
                 ))}
             </div>
             {logs === null ? (
-                <Empty>Loading…</Empty>
+                <LoadingState size="sm" />
             ) : logs.length === 0 ? (
                 <EmptyState title="No log lines" />
             ) : (
@@ -536,7 +536,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                 </FormCard>
             )}
             {entries === null ? (
-                <Empty>Loading…</Empty>
+                <LoadingState size="sm" />
             ) : (
                 <Rows label="Files" className="max-h-72 overflow-auto">
                     {entries.length === 0 && <Row className="text-muted-foreground">Empty.</Row>}
@@ -641,7 +641,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
             <div className="flex flex-col gap-2">
                 <Subhead>Installed</Subhead>
                 {skills === null ? (
-                    <Empty>Loading…</Empty>
+                    <LoadingState size="sm" />
                 ) : skills.length === 0 ? (
                     <EmptyState title="No skills on the VM" />
                 ) : (
@@ -733,7 +733,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
                 </div>
             </FormCard>
             {triggers === null ? (
-                <Empty>Loading…</Empty>
+                <LoadingState size="sm" />
             ) : triggers.length === 0 ? (
                 <EmptyState title="No automations yet." />
             ) : (

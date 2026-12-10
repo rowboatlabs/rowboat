@@ -42,7 +42,7 @@ import { TurnConversation } from '@/components/turn-conversation'
 import { ModelSelector, modelOverrideToRef, refToModelOverride } from '@/components/model-selector'
 import { RichMarkdownViewer } from '@/components/rich-markdown-viewer'
 import { HtmlFileViewer } from '@/components/html-file-viewer'
-import { EmptyState, Page, PaneHeader, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, PaneHeader, Spinner } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 import { AgentRowName, AgentRowState } from '@/components/agent-rows'
 
@@ -791,9 +791,7 @@ function OutputPane({ slug, taskName, refreshKey }: { slug: string; taskName: st
                 <div className="h-full overflow-y-auto">
                     <div className="mx-auto max-w-[720px] px-16 py-8">
                         {loading ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Spinner size="xs" /> Loading…
-                            </div>
+                            <LoadingState size="sm" />
                         ) : isEmpty ? (
                             <EmptyState title="No output yet">
                                 Click <span className="font-medium text-foreground">Run now</span> in the sidebar, or wait for a trigger to fire.
@@ -1090,9 +1088,7 @@ function RunsHistoryTab({ slug, task }: { slug: string; task: BackgroundTask }) 
     return (
         <div className="flex-1 overflow-auto">
             {loading ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-                    <Spinner size="xs" /> Loading…
-                </div>
+                <LoadingState size="sm" align="center" />
             ) : rows.length === 0 ? (
                 <EmptyState title="No runs yet" align="center">
                     Click <span className="font-medium text-foreground">Run now</span> below.
@@ -1207,11 +1203,7 @@ function RunTranscriptView({
                     <div className="mb-2 text-sm text-muted-foreground">
                         Transcript
                     </div>
-                    {loading && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Spinner size="xs" /> Loading…
-                        </div>
-                    )}
+                    {loading && <LoadingState size="sm" />}
                     {error && !loading && (
                         <Card tone="danger" size="sm" className="text-sm text-destructive">
                             Couldn&apos;t load transcript: {error}
@@ -1554,11 +1546,7 @@ function TaskDetail({
     }
 
     if (loading || !task || !draft) {
-        return (
-            <div className="flex h-full items-center justify-center">
-                <Spinner size="xl" className="text-muted-foreground" />
-            </div>
-        )
+        return <LoadingState align="center" className="h-full justify-center" />
     }
 
     return (
@@ -1892,30 +1880,21 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                 </Button>
             }
         >
+            {/* The kit's states, at the page's edge (2026-12-10, "pages look the same"). */}
             {loading ? (
-                <div className="flex flex-1 items-center justify-center">
-                    <Spinner size="lg" className="text-muted-foreground" />
-                </div>
+                <LoadingState />
             ) : error ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-                    <div className="rounded-full bg-muted p-3">
-                        <ListChecks className="size-6 text-muted-foreground" />
-                    </div>
-                    <p className="text-base text-muted-foreground">{error}</p>
-                </div>
+                <ErrorState title="Could not load background tasks" onRetry={() => void load()}>{error}</ErrorState>
             ) : items.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center">
-                    <EmptyState
-                        icon={<ListChecks />}
-                        title="No background tasks yet"
-                        align="center"
-                        action={
-                            <Button size="sm" onClick={() => setShowNewDialog(true)}>
-                                <Plus /> Create your first task
-                            </Button>
-                        }
-                    />
-                </div>
+                <EmptyState
+                    icon={<ListChecks />}
+                    title="No background tasks yet"
+                    action={
+                        <Button size="sm" onClick={() => setShowNewDialog(true)}>
+                            <Plus /> Create your first task
+                        </Button>
+                    }
+                />
             ) : (
                 // The kit's list (2026-12-10, "pages look the same"): the table Live notes
                 // copied, now one list; a click anywhere on a row opens the task.

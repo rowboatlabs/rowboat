@@ -15,7 +15,7 @@ import * as analytics from '@/lib/analytics'
 import { extractConferenceLink } from '@/lib/calendar-event'
 import { cn } from '@/lib/utils'
 import type { MeetingTranscriptionState } from '@/hooks/useMeetingTranscription'
-import { EmptyState, Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { EmptyState, ErrorState, LoadingState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 import { List, ListHeader, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/list'
 
 const MEETINGS_ROOT = 'knowledge/Meetings'
@@ -1273,13 +1273,9 @@ export function MeetingsView({ onOpenNote, onTakeMeetingNotes, meetingState, mee
         <UpcomingEvents onOpenNote={onOpenNote} captureDisabled={isBusy || isRecording} />
         <div className="pt-6">
         {loading ? (
-          <div className="flex items-center justify-center py-10">
-            <Spinner size="lg" className="text-muted-foreground" />
-          </div>
+          <LoadingState />
         ) : error ? (
-          <div className="flex items-center justify-center px-8 py-10 text-center text-base text-muted-foreground">
-            {error}
-          </div>
+          <ErrorState title="Could not load meeting notes" onRetry={() => void loadNotes()}>{error}</ErrorState>
         ) : notes.length === 0 ? (
           <EmptyState icon={<Mic />} title="No meeting notes yet">
             Use <strong>Take meeting notes</strong> to start one.
