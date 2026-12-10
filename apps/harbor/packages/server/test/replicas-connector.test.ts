@@ -175,6 +175,7 @@ describe('the Replicas connector', () => {
     expect(prompt).toContain("Earlier in this thread:\n[@Harsh](#member:harsh): it's the session cookie");
     expect(prompt).not.toContain('Once per session');
     expect(prompt).toContain(`spaceId ${org.spaceId} and threadRoot ${message.id}`);
+    expect(prompt).toContain('post the PR link as soon as you open it');
     expect(prompt).not.toContain('fix checkout'); // the workspace heard that already
   });
 
@@ -625,6 +626,52 @@ describe('the Replicas connector starting up', () => {
 });
 
 describe('the Replicas connector after a restart', () => {
+  it.each([false, true])('keeps a CI watcher working across a restart until its wake-up finishes (user checks in: %s)', async (checkIn) => {
+    const store = await freshStore();
+    let org = await new Org(store).start();
+    const spaceId = await org.space();
+    const claude = await org.agent('claude-code', 'Claude');
+    const task = { task_id: 'ci', description: 'Wait for PR checks' };
+    const system = (uuid: string, subtype: string, fields: object) => ({ type: 'claude-system', payload: { uuid, subtype, ...fields } });
+    fake.nextTurn = { events: [
+      system('snapshot', 'background_tasks_changed', { tasks: [task] }),
+      system('start', 'task_started', { ...task, is_backgrounded: true }),
+      { type: 'claude-result', payload: { uuid: 'first-result', subtype: 'success' } },
+    ] };
+    try {
+      const { message, invocations: [invocation] } = await org.post(`${mention(claude)} open the PR and watch CI`);
+      const workspace = await until(async () => [...fake.workspaces.values()].find(w => w.name === `spaces-${message.id}`), 'the workspace');
+      const waiting = () => until(async () => (await org.invocation(invocation!.id))?.activity === task.description, 'the CI wait');
+      await waiting();
+      await org.harbor.close();
+      fake.work(workspace, 750);
+      org = new Org(store);
+      org.spaceId = spaceId;
+      await org.start();
+      await until(async () => workspace.streams.size > 0, 'Harbor to reconnect');
+      await waiting();
+      expect((await org.invocation(invocation!.id))?.state).toBe('working');
+
+      if (checkIn) {
+        const { invocations: [ping] } = await org.post(`${mention(claude)} still there?`, { threadRoot: message.id });
+        expect((await org.ended(ping!.id)).state).toBe('done');
+        expect((await org.invocation(invocation!.id))?.state).toBe('working');
+      }
+
+      // The result is ready while the harness is still idle (Dec 10 CI watcher).
+      workspace.chat.history.push(system('notification', 'task_notification', { ...task, status: 'completed' }),
+        system('empty', 'background_tasks_changed', { tasks: [] }));
+      await until(async () => (await org.invocation(invocation!.id))?.activity === 'Handling the background task result', 'the wake-up');
+      expect((await org.invocation(invocation!.id))?.state).toBe('working');
+      await fake.play(workspace, claudeTurn('CI passed.'));
+      expect((await org.ended(invocation!.id)).state).toBe('done');
+      expect(fake.sends().filter(r => r.path === `/v1/replica/${workspace.id}/messages`)).toHaveLength(checkIn ? 1 : 0);
+    } finally {
+      await org.harbor.close();
+      await store.db.close();
+    }
+  });
+
   it('finishes a turn that ended while Harbor was down, without sending anything again', async () => {
     const store = await freshStore();
     let org = await new Org(store).start();
