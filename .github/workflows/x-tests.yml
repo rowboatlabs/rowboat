@@ -8,11 +8,11 @@ on:
 
 jobs:
   # The two slow suites (renderer ~260s, harbor server ~390s on a 2-core
-  # runner) run as vitest shards in parallel, and lint/typecheck run beside
-  # the tests instead of after them: wall clock ~10min -> ~2-3min
-  # (2026-12-10, CI speed-up requested by Gagan in Spaces).
-  apps-x-lint-typecheck:
-    name: apps/x lint + typecheck
+  # runner) run as vitest shards in parallel, and lint and typecheck run as
+  # their own jobs beside the tests: wall clock ~10min -> ~3min (2026-12-10,
+  # #1596). Renderer 4 -> 6 shards and lint/typecheck split (2026-12-10).
+  apps-x-lint:
+    name: apps/x lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,6 +25,16 @@ jobs:
       # excluded until its lint debt is paid down (see eslint.config.mts).
       - name: Lint apps/x
         run: npm run lint
+
+  apps-x-typecheck:
+    name: apps/x typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/x
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-x
 
       # Typechecks with the dev tsconfigs, which include test files —
       # the build tsconfigs exclude them and vitest strips types without
@@ -45,14 +55,18 @@ jobs:
             run: cd packages/core && npx vitest run --shard=1/2
           - name: core 2/2
             run: cd packages/core && npx vitest run --shard=2/2
-          - name: renderer 1/4
-            run: cd apps/renderer && npx vitest run --shard=1/4
-          - name: renderer 2/4
-            run: cd apps/renderer && npx vitest run --shard=2/4
-          - name: renderer 3/4
-            run: cd apps/renderer && npx vitest run --shard=3/4
-          - name: renderer 4/4
-            run: cd apps/renderer && npx vitest run --shard=4/4
+          - name: renderer 1/6
+            run: cd apps/renderer && npx vitest run --shard=1/6
+          - name: renderer 2/6
+            run: cd apps/renderer && npx vitest run --shard=2/6
+          - name: renderer 3/6
+            run: cd apps/renderer && npx vitest run --shard=3/6
+          - name: renderer 4/6
+            run: cd apps/renderer && npx vitest run --shard=4/6
+          - name: renderer 5/6
+            run: cd apps/renderer && npx vitest run --shard=5/6
+          - name: renderer 6/6
+            run: cd apps/renderer && npx vitest run --shard=6/6
     defaults:
       run:
         working-directory: apps/x
@@ -72,12 +86,12 @@ jobs:
   apps-x-vitest:
     name: apps/x Vitest suites
     if: always()
-    needs: [apps-x-lint-typecheck, apps-x-test]
+    needs: [apps-x-lint, apps-x-typecheck, apps-x-test]
     runs-on: ubuntu-latest
     steps:
       - name: All apps/x jobs passed
         run: |
-          [ "${{ needs.apps-x-lint-typecheck.result }}" = success ] && [ "${{ needs.apps-x-test.result }}" = success ]
+          [ "${{ needs.apps-x-lint.result }}" = success ] && [ "${{ needs.apps-x-typecheck.result }}" = success ] && [ "${{ needs.apps-x-test.result }}" = success ]
 
   apps-harbor-vitest:
     name: apps/harbor typecheck + tests
