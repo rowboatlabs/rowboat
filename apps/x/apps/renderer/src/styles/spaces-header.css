@@ -70,9 +70,17 @@
    the org's search bar, centred, where Slack keeps it. The web app only; the
    desktop's titlebar band holds its own controls. */
 .spaces-topbar { height: 44px; padding: 8px 12px 0; }
-.spaces-topbar-search { width: min(640px, 100%); }
+.spaces-topbar-search { width: min(640px, 100%); transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
+.spaces-topbar-search.is-open { width: min(760px, 100%); }
 .spaces-topbar-search label { height: 30px; background: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
 .spaces-topbar-search label:focus-within { background: var(--background); }
+
+/* Open, the page dims behind the search panel, which wraps the field
+   (2026-12-10, Slack's look): one object, not a list hanging off a box. */
+@keyframes search-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.search-backdrop { background: color-mix(in srgb, var(--foreground) 14%, transparent); animation: search-backdrop-in 150ms ease-out; }
+/* A match in a hit: the wash the stream gives your own mentions. */
+.search-hit-mark { border-radius: var(--radius-xs); padding: 0 1px; background: var(--stream-you-wash); color: inherit; font-weight: 500; }
 
 /* The members face pile: each face ringed in the header's background, overlapping. */
 .spaces-facepile > * { box-shadow: 0 0 0 2px var(--background); }
@@ -100,6 +108,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spaces-segmented-indicator.is-animated,
-  .spaces-header-search { transition: none; }
+  .spaces-header-search,
+  .spaces-topbar-search { transition: none; }
+  .search-backdrop { animation: none; }
   .spaces-subview { animation: none; }
 }

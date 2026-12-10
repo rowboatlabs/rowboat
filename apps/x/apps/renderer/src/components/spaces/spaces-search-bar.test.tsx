@@ -14,9 +14,11 @@ const roster: spaces.Member[] = [
     { id: 'arjun', displayName: 'Arjun Maheswaran', role: 'member', kind: 'human' },
 ] as spaces.Member[]
 
-vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster }))
+vi.mock('@/hooks/use-space-members', () => ({ useOrgRoster: () => roster, usePeopleOnline: () => new Set(['harsh']) }))
 vi.mock('@/hooks/use-spaces', () => ({ refreshSpacesOrgs: vi.fn(async () => {}) }))
-vi.mock('@/hooks/use-space-chat', () => ({ STREAM_READ_KEY: 'stream' }))
+vi.mock('@/hooks/use-space-chat', () => ({ STREAM_READ_KEY: 'stream', useSpacesUnreadCounts: () => new Map() }))
+// The avatar reads profiles, photos and presence from stores of its own; here it is its name.
+vi.mock('./atoms', () => ({ MemberAvatar: ({ name }: { name: string }) => <span data-testid="avatar" data-name={name} /> }))
 vi.mock('@/lib/spaces-jump', () => ({ requestJump: vi.fn() }))
 vi.mock('@/lib/spaces-visits', () => ({ spaceVisitedAt: () => null }))
 vi.mock('@/hooks/use-debounce', () => ({ useDebounce: <T,>(v: T) => v }))
@@ -49,6 +51,7 @@ import { serverQueryOf, SpacesSearchBar } from './spaces-search-bar'
 
 beforeEach(() => {
     invoke.mockClear()
+    localStorage.clear()
     // jsdom has no layout: the selected row scrolls itself into view.
     Element.prototype.scrollIntoView = () => {}
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
@@ -69,25 +72,26 @@ describe('SpacesSearchBar', () => {
     it('searches the org by default, and Tab switches to the space on screen', async () => {
         const input = mount()
         expect(input).toHaveAttribute('placeholder', 'Search Acme')
-        expect(screen.getByRole('button', { name: 'All of Acme' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: /Search all of Acme/ })).toHaveAttribute('aria-pressed', 'true')
         fireEvent.change(input, { target: { value: 'budget' } })
         await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', q: 'budget', limit: 5 }]))
 
         fireEvent.keyDown(input, { key: 'Tab' })
-        expect(screen.getByRole('button', { name: '#general' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: /Search #general for budget/ })).toHaveAttribute('aria-pressed', 'true')
         expect(input).toHaveAttribute('placeholder', 'Search #general')
         await waitFor(() => expect(lastAsk()).toEqual(['spaces:searchOrg', { orgId: 'org-1', spaceId: 'S1', q: 'budget', limit: 5 }]))
     })
 
-    it('offers only the org when no space is open', () => {
+    it('offers no scope rows when no space is open: the org is the one search', () => {
         mount({ spaceId: undefined })
-        expect(screen.getByRole('group', { name: 'Search in' }).textContent).toBe('All of Acme')
+        expect(screen.queryByRole('button', { name: /Search all of Acme/ })).toBeNull()
     })
 
     it('in:# picks a space to search, and Backspace on an empty bar widens again', async () => {
         const input = mount()
         fireEvent.change(input, { target: { value: 'in:#des' } })
-        expect(screen.getByText('#design')).toBeTruthy()
+        expect(screen.getByText('Search in')).toBeTruthy()
+        expect(screen.getByText('design')).toBeTruthy()
         fireEvent.keyDown(input, { key: 'Enter' })
         expect(input.value).toBe('')
         expect(input).toHaveAttribute('placeholder', 'Search #design')
@@ -116,11 +120,24 @@ describe('SpacesSearchBar', () => {
         expect(onOpen).toHaveBeenCalledWith('S2', undefined)
     })
 
-    it('lists the filters on focus, and picking one types it', () => {
+    it('offers the filters as chips on focus, and picking one types it', () => {
         const input = mount()
-        expect(screen.getByText('Messages from a person')).toBeTruthy()
-        fireEvent.click(screen.getByText('Messages with a link'))
+        expect(screen.getByRole('button', { name: 'from:' })).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'has:link' }))
         expect(input.value).toBe('has:link ')
+    })
+
+    it('keeps the query that found an opened hit among the recent searches', async () => {
+        invoke.mockResolvedValue({ ...EMPTY, messages: [hit('S2', 'm1', 'the budget draft')] })
+        const input = mount()
+        fireEvent.change(input, { target: { value: 'budget' } })
+        fireEvent.click(await screen.findByText(/draft/))
+        invoke.mockResolvedValue(EMPTY)
+        cleanup()
+        mount()
+        expect(screen.getByText('Recent searches')).toBeTruthy()
+        fireEvent.click(screen.getByText('budget'))
+        expect((screen.getByRole('textbox', { name: 'Search' }) as HTMLInputElement).value).toBe('budget')
     })
 
     it("offers a half-typed from:'s people from the whole org, and completes on Enter", () => {
