@@ -12,8 +12,11 @@ export const SLACK_BOT_SCOPES = [
   'channels:history', 'groups:history', 'channels:read', 'groups:read', 'channels:join',
   'chat:write', 'chat:write.customize', 'users:read',
 ] as const;
-/** What a person grants when they connect their identity: to post as them, and to read their own profile. */
-export const SLACK_USER_SCOPES = ['chat:write', 'users.profile:read'] as const;
+/**
+ * What a person grants when they connect their identity: to post as them, and to read their own profile with
+ * its email, which must be the one they sign in to Rowboat with (2026-12-10, Ramnique: "match on email").
+ */
+export const SLACK_USER_SCOPES = ['chat:write', 'users.profile:read', 'users:read', 'users:read.email'] as const;
 
 export interface SlackOAuthResult {
   team: { id: string; name: string };
@@ -34,6 +37,8 @@ export interface SlackWho {
 export interface SlackPerson {
   name: string;
   image?: string;
+  /** Present when the token may read it (users:read.email). */
+  email?: string;
   bot: boolean;
 }
 
@@ -175,7 +180,8 @@ function channelOf(c: Json): SlackChannelInfo {
 function personOf(profile: Json, user: Json = {}): SlackPerson {
   const name = str(profile.display_name) ?? str(profile.real_name) ?? str(user.real_name) ?? str(user.name) ?? 'Slack user';
   const image = str(profile.image_192) ?? str(profile.image_72);
-  return { name, ...(image ? { image } : {}), bot: user.is_bot === true };
+  const email = str(profile.email)?.trim().toLowerCase();
+  return { name, ...(image ? { image } : {}), ...(email ? { email } : {}), bot: user.is_bot === true };
 }
 
 export function httpSlackApi(options: { clientId: string; clientSecret: string; signingSecret: string; fetch?: typeof fetch; base?: string }): SlackApi {

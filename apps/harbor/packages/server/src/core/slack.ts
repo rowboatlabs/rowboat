@@ -258,16 +258,32 @@ export class Slack {
     return { ok: true, message: installed ? `Rowboat was added to ${installed.teamName}, and your Slack account is connected.` : connected.message };
   }
 
+  /**
+   * Saves a member's identity only when the Slack account's email is the one
+   * they sign in to Rowboat with (2026-12-10, Ramnique: "match on email"): a
+   * sign-in link sent to someone else then connects nobody, since their Slack
+   * email is not the sender's. A refused token is given back to Slack.
+   */
   private async connectIdentity(memberId: string, token: string): Promise<{ ok: boolean; message: string }> {
     const deps = this.requireDeps();
     const who = await deps.api.who(token);
+    const person = await deps.api.ownProfile(token).catch(() => undefined);
+    const email = await this.k.store.getProfileEmail(memberId);
+    if (!email || !person?.email || person.email.trim().toLowerCase() !== email) {
+      await deps.api.revoke(token).catch(() => undefined);
+      return {
+        ok: false,
+        message: !email
+          ? 'Your Rowboat account has no email to match a Slack account against.'
+          : `That Slack account's email is not ${email}, the one you sign in to Rowboat with. Sign in to Slack as ${email}.`,
+      };
+    }
     const holder = await this.k.store.findSlackIdentityByUser(who.teamId, who.userId);
     if (holder && holder.memberId !== memberId) {
       // A Slack user belongs to one member of an org: the new token is given back, not kept.
       await deps.api.revoke(token).catch(() => undefined);
       return { ok: false, message: 'That Slack account is already connected to someone else in this org. They can disconnect it first.' };
     }
-    const person = await deps.api.ownProfile(token).catch(() => undefined);
     const previous = await this.k.store.getSlackIdentity(memberId, who.teamId);
     if (previous && previous.userId !== who.userId) await deps.api.revoke(deps.unseal(previous.sealedToken, identityScope(memberId, who.teamId))).catch(() => undefined);
     const identity: StoredSlackIdentity = {

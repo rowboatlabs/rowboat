@@ -27,13 +27,14 @@ describe('Slack across a deployment', () => {
     slack.addWorkspace('TACME', 'Acme', 'acme.slack.com');
     slack.addChannel('TACME', { id: 'CEXT', name: 'ext-beta', private: false, shared: true, member: true, archived: false });
     slack.addPerson('TACME', 'UCUST', { name: 'Dana', bot: false });
+    slack.addPerson('TACME', 'UADMIN', { name: 'Beta admin', email: 'admin@beta.test', bot: false });
     db = await pgliteDb();
     as = await startFakeAs();
     dep = await startHarborDeployment({ db, apexDomain: 'spaces.test', issuer: as.issuer, slack: { api: slack, redirectUri: 'https://spaces.test/v1/slack/oauth/callback', tickMs: 20 } });
     for (const [name, domain, sub] of [['Alpha', 'alpha.test', 'sub-a'], ['Beta', 'beta.test', 'sub-b']] as const) {
       await dep.createOrg({ name, domains: [domain], issuer: as.issuer, firstAdmin: { iss: as.issuer, sub, displayName: `${name} admin` } });
     }
-    token = await as.mint({ sub: 'sub-b' });
+    token = await as.mint({ sub: 'sub-b', email: 'admin@beta.test' });
     spaceId = ((await (await beta('/v1/spaces', { method: 'POST', body: JSON.stringify({ name: 'Beta x Acme' }) })).json()) as { space: { id: string } }).space.id;
   });
 
@@ -50,7 +51,7 @@ describe('Slack across a deployment', () => {
     const code = slack.code('TACME', 'UADMIN', { bot: true });
     const res = await fetch(`${dep.url}/v1/slack/oauth/callback?code=${code}&state=${encodeURIComponent(url.searchParams.get('state')!)}`, { headers: { 'x-forwarded-host': 'spaces.test' } });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('Rowboat was added to Acme');
+    expect(await res.text()).toContain('Rowboat was added to Acme, and your Slack account is connected.');
     expect(((await (await beta('/v1/slack')).json()) as { installs: unknown[] }).installs).toHaveLength(1);
   });
 

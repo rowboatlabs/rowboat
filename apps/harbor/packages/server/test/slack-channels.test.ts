@@ -52,11 +52,15 @@ async function call<T>(client: Client, name: string, args: Record<string, unknow
   return result.structuredContent as T;
 }
 
+/** The email each person signs in to Rowboat with (dev tokens carry none, so it is recorded as a sign-in would). */
+const EMAILS: Record<string, string> = { ramnique: 'ram@rowboat.test', gagan: 'gagan@rowboat.test' };
+
 /** A person goes through Slack's sign-in and lands on Harbor's callback. */
-async function signIn(client: ReturnType<typeof restClient>, route: '/v1/slack/connect' | '/v1/slack/install', userId: string, opts: { bot: boolean }) {
+async function signIn(client: ReturnType<typeof restClient>, route: '/v1/slack/connect' | '/v1/slack/install', userId: string, opts: { bot: boolean; as: string }) {
   const started = await client.post(route, {});
   expect(started.status).toBe(200);
   const state = new URL(started.body.authorizeUrl as string).searchParams.get('state')!;
+  await harbor.store.recordProfileEmail(opts.as, EMAILS[opts.as]!);
   const code = slack.code(ACME, userId, opts);
   const res = await fetch(`${harbor.url}/v1/slack/oauth/callback?code=${code}&state=${encodeURIComponent(state)}`);
   return { status: res.status, text: await res.text() };
@@ -69,8 +73,8 @@ beforeAll(async () => {
   slack.addChannel(ACME, { id: GENERAL, name: 'general', private: false, shared: false, member: false, archived: false });
   slack.addChannel(ACME, { id: CUSTOMER, name: 'ext-bigco', private: false, shared: true, member: true, archived: false });
   slack.addChannel(ACME, { id: PRIVATE, name: 'secret', private: true, shared: false, member: false, archived: false });
-  slack.addPerson(ACME, 'URAM', { name: 'Ramnique S', image: 'https://slack.test/ram.png', bot: false });
-  slack.addPerson(ACME, 'UGAGAN', { name: 'Gagan', bot: false });
+  slack.addPerson(ACME, 'URAM', { name: 'Ramnique S', image: 'https://slack.test/ram.png', email: 'ram@rowboat.test', bot: false });
+  slack.addPerson(ACME, 'UGAGAN', { name: 'Gagan', email: 'Gagan@Rowboat.test', bot: false });
   slack.addPerson(ACME, 'UCUST', { name: 'Dana from BigCo', bot: false });
   harbor = await startTestHarbor({
     orgName: 'Rowboat Labs',
@@ -113,7 +117,7 @@ describe('identities and installs', () => {
 
   it('lets only an org admin install, which connects their identity too', async () => {
     expect((await gagan().post('/v1/slack/install', {})).body).toMatchObject({ code: 'forbidden' });
-    const page = await signIn(ramnique(), '/v1/slack/install', 'URAM', { bot: true });
+    const page = await signIn(ramnique(), '/v1/slack/install', 'URAM', { bot: true, as: 'ramnique' });
     expect(page.status).toBe(200);
     expect(page.text).toContain('Rowboat was added to Acme, and your Slack account is connected.');
     const status = (await ramnique().get('/v1/slack')).body as SlackStatus;
@@ -123,13 +127,20 @@ describe('identities and installs', () => {
     expect(JSON.stringify(status)).not.toContain('xox');
   });
 
-  it('lets a person connect only themselves, and refuses a Slack user someone else holds', async () => {
+  it('connects only a Slack account whose email is the one the person signs in with', async () => {
     expect((await gagan().post('/v1/slack/connect', {})).status).toBe(200);
-    // Gagan signs in as Ramnique's Slack account: refused, and the token Slack just gave is handed back.
-    const stolen = await signIn(gagan(), '/v1/slack/connect', 'URAM', { bot: false });
-    expect(stolen.status).toBe(400);
-    expect(stolen.text).toContain('already connected to someone else');
+    // Gagan's sign-in link, opened by Ramnique: Ramnique's Slack account is not Gagan's email, so nothing is connected
+    // (2026-12-10, "match on email"), and the token Slack just gave is handed back.
+    const forwarded = await signIn(gagan(), '/v1/slack/connect', 'URAM', { bot: false, as: 'gagan' });
+    expect(forwarded.status).toBe(400);
+    expect(forwarded.text).toContain('is not gagan@rowboat.test, the one you sign in to Rowboat with');
     expect(slack.revoked).toHaveLength(1);
+    // No email to match against: refused too.
+    await harbor.store.recordProfileEmail('gagan', null);
+    const started = await gagan().post('/v1/slack/connect', {});
+    const noEmail = await fetch(`${harbor.url}/v1/slack/oauth/callback?code=${slack.code(ACME, 'UGAGAN', { bot: false })}&state=${encodeURIComponent(new URL(started.body.authorizeUrl).searchParams.get('state')!)}`);
+    expect(noEmail.status).toBe(400);
+    expect(await noEmail.text()).toContain('has no email to match');
     expect(((await gagan().get('/v1/slack')).body as SlackStatus).identities).toEqual([]);
     // A forged or stale state is refused.
     const forged = await fetch(`${harbor.url}/v1/slack/oauth/callback?code=${slack.code(ACME, 'UGAGAN', { bot: false })}&state=nope.nope`);
@@ -305,7 +316,7 @@ describe('imported history', () => {
     const imported = ((await ramnique().post('/v1/spaces', { name: 'Old general' })).body as { space: Space }).space.id;
     await harbor.store.putSlackSource('ramnique', 'acme.slack.com', 'COLD', imported);
     await harbor.store.setSlackRoster(imported, ['UGAGAN']);
-    const page = await signIn(gagan(), '/v1/slack/connect', 'UGAGAN', { bot: false });
+    const page = await signIn(gagan(), '/v1/slack/connect', 'UGAGAN', { bot: false, as: 'gagan' });
     expect(page.status).toBe(200);
     expect(await harbor.store.getSlackProfileLink(imported, 'acme.slack.com', 'UGAGAN')).toBe('gagan');
     expect(await harbor.store.getMembership(imported, 'gagan')).toBeTruthy();

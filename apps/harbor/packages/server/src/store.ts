@@ -508,6 +508,8 @@ export interface Store {
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
   recordProfileEmail(memberId: string, email: string | null): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
+  /** The email a person signs in with, lowercased, as their last sign-in gave it; undefined when it gave none. */
+  getProfileEmail(memberId: string): Promise<string | undefined>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */

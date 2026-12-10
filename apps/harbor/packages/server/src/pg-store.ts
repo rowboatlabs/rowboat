@@ -626,6 +626,9 @@ export class PgStore implements Store {
       on conflict (org_id,member_id) do update set email=excluded.email
       where profile_emails.email is distinct from excluded.email`, [this.orgId, memberId, email]);
   }
+  async getProfileEmail(memberId: string): Promise<string | undefined> {
+    return (await this.sql.query<{ email: string | null }>('select email from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]))[0]?.email ?? undefined;
+  }
   async reviewEmails(): Promise<{ id: string; email: string }[]> {
     return this.sql.query('select member_id as id, email from profile_emails where org_id=$1 and email is not null', [this.orgId]);
   }
