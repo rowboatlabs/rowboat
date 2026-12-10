@@ -7,7 +7,7 @@ import { ReplicasConnector, type FollowTiming } from './connector.js';
 // Replicas key, and running its connector. `base` is Replicas's API, or a
 // stand-in in tests.
 
-export function replicasPlatform(base = REPLICAS_API, timing?: FollowTiming): ConnectorPlatform {
+export function replicasPlatform(base = REPLICAS_API, timing?: Partial<FollowTiming>): ConnectorPlatform {
   return {
     async verify(secret) {
       try {
