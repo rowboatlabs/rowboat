@@ -6,6 +6,7 @@ import { Button, IconButton, RowButton, TextButton } from '@/components/kit/butt
 import { Checkbox, Input, Radio } from '@/components/kit/input'
 import { Badge } from '@/components/kit/badge'
 import { Card } from '@/components/kit/card'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/kit/alert-dialog'
 import type { TodoBlock, TodoChatBubble, TodoEventType, TodoItem, TodoLink, TodoList } from '@x/shared/dist/todo.js'
 import type { HomeThread } from '@x/shared/dist/home-threads.js'
 import { PageHeader, Spinner } from '@/components/kit/page'
@@ -897,6 +898,8 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
   onOpenNote: (path: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  // Deleting a dismissed to-do can't be undone, so it asks first (2026-12-10).
+  const [deleting, setDeleting] = useState<ArchivedEntry | null>(null)
   if (entries.length === 0) return null
   return (
     <div className="border-t border-border/60 px-1 py-2.5">
@@ -949,7 +952,7 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
                 <Button
                   variant="destructive-ghost"
                   size="xs"
-                  onClick={() => onDelete(entry)}
+                  onClick={() => setDeleting(entry)}
                   aria-label="Delete forever"
                   className="mt-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/arch:opacity-100"
                 >
@@ -960,6 +963,22 @@ function ArchivedSection({ entries, onRestore, onDelete, onOpenNote }: {
           ))}
         </div>
       )}
+      <AlertDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this to-do forever?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &ldquo;{deleting?.item.text}&rdquo; is removed from the archive and can&rsquo;t be brought back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => { if (deleting) onDelete(deleting); setDeleting(null) }}>
+              Delete forever
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -1744,7 +1763,8 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
               }}
               onDelete={(entry) => {
                 void (async () => {
-                  await window.ipc.invoke('todo:deleteArchived', { month: entry.month, blockIndex: entry.blockIndex, key: entry.item.key })
+                  const result = await window.ipc.invoke('todo:deleteArchived', { month: entry.month, blockIndex: entry.blockIndex, key: entry.item.key })
+                  if (!result.success) toast.error(result.error ?? 'Could not delete the to-do')
                   await refetch()
                 })()
               }}

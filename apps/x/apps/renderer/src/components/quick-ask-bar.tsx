@@ -1342,7 +1342,7 @@ function useHeldLabel(next: string | null, holdMs = 800): string | null {
  * migration).
  */
 const PANEL_PROSE =
-  'dark prose prose-sm max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
+  'dark max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-1.5' +
   ' [&_ul]:my-1.5 [&_ol]:my-1.5 [&_pre]:my-2 [&_pre]:text-xs [&_code]:text-xs' +
   ' [&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-current/[0.08] [&_:not(pre)>code]:px-1'
 

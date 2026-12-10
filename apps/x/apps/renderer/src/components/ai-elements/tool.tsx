@@ -44,7 +44,7 @@ const formatToolValue = (value: unknown) => {
 // Outer wrapper: negative margins pull adjacent rows through the
 // conversation's gap-8 so consecutive tool lines pack tightly; nested
 // contexts (group children, compact panels) override with my-0.
-export const quietRowContainerClass = "not-prose -my-3 w-full";
+export const quietRowContainerClass = "-my-3 w-full";
 
 // The one-line row itself (also the collapse trigger where clickable).
 export const quietRowTriggerClass =

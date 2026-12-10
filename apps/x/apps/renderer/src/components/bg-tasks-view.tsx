@@ -887,7 +887,7 @@ function InstructionsBlock({
                 </Button>
             </div>
             {draft.instructions.trim() ? (
-                <Streamdown className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                <Streamdown className="max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                     {draft.instructions}
                 </Streamdown>
             ) : (
@@ -1191,7 +1191,7 @@ function RunTranscriptView({
                         </Card>
                     )}
                     {summary?.summary && (
-                        <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
+                        <Streamdown className="max-w-none text-foreground/85 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
                             {summary.summary}
                         </Streamdown>
                     )}
@@ -2027,7 +2027,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                                                             </div>
                                                         ) : (
                                                             <div className="flex items-center gap-3">
-                                                                <Switch
+                                                                <Switch aria-label={`Active: ${task.name}`}
                                                                     checked={task.active}
                                                                     onCheckedChange={(checked) => { void handleToggleActive(task.slug, checked) }}
                                                                     disabled={isUpdating}
@@ -2098,7 +2098,7 @@ export function BgTasksView({ onCreateWithCopilot, onEditWithCopilot, initialSlu
                         <AlertDialogAction
                             onClick={e => { e.preventDefault(); void handleDelete() }}
                             disabled={deleting}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            variant="destructive"
                         >
                             {deleting ? <Spinner size="xs" /> : <Trash2 className="size-3" />} Delete
                         </AlertDialogAction>

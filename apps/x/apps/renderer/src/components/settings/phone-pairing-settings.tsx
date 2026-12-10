@@ -98,7 +98,7 @@ export function PhonePairingSettings({ dialogOpen }: { dialogOpen: boolean }) {
             on for networks you trust.
           </div>
         </div>
-        <Switch checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />
+        <Switch aria-label="Allow connections from your network" checked={info.lanEnabled} onCheckedChange={handleLanToggle} disabled={toggling} />
       </Card>
 
       {info.lanEnabled ? (

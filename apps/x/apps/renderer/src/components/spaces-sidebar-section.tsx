@@ -600,7 +600,7 @@ function CollapsibleSpace({ orgId, spaceId, name, showArchived, countOverride, d
     // lines up with the full-width rows above (Browse spaces, Agents). Without
     // discussions there is no gutter (spaces redesign, 2026-10-21): one left edge.
     return <SidebarMenuItem>
-        <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-sidebar-accent has-[[data-active=true]]:bg-sidebar-accent">
+        <div className="spaces-row spaces-rail-row flex items-center rounded-md hover:bg-accent has-[[data-active=true]]:bg-sidebar-accent">
             {count > 0 ? <IconButton size="sm" label={`${expanded ? 'Collapse' : 'Expand'} #${name}`} aria-expanded={expanded}
                 onClick={() => setSpaceExpanded(orgId, spaceId, !expanded)}>
                 <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />

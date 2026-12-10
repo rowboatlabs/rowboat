@@ -135,4 +135,23 @@ describe('the theme', () => {
         const twice = [...names(':root'), ...names('.dark')].filter((n) => roles.has(n))
         expect(twice, `Defined in a palette block and in the shared roles; delete the palette copy:\n${[...new Set(twice)].join('\n')}`).toEqual([])
     })
+
+    // A class names something the theme builds (2026-12-10, "pain points" in
+    // rowboat). Tailwind writes nothing for a colour the theme doesn't define,
+    // so `text-destructive-foreground` left two red buttons with the wrong ink,
+    // and `prose` did nothing, the typography plugin not being installed.
+    it('names only colours and classes it builds', () => {
+        const theme = readFileSync(join(SRC, THEME), 'utf8')
+        const colours = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]!))
+        const found = files.filter((f) => f.endsWith('.tsx')).flatMap((file) =>
+            readFileSync(join(SRC, file), 'utf8').split('\n').flatMap((line, i) => [
+                ...[...line.matchAll(new RegExp(`(?<![\\w-])(?:[\\w-]+:)*(?:${UTILITY})-([a-z]+(?:-[a-z]+)*-foreground)(?=[\\s"'\`/]|$)`, 'g'))]
+                    .filter((m) => !colours.has(m[1]!))
+                    .map((m) => `${file}:${i + 1}  ${m[0]} (no --color-${m[1]} in ${THEME})`),
+                ...[...line.matchAll(/(?<![\w-])(?:[\w-]+:)*(?:not-)?prose(?:-[a-z]+)?(?=[\s"'`]|$)/g)]
+                    .filter(() => /className|class:|cn\(|['"`][\w\s:[\]&>*-]*$/.test(line.slice(0, line.indexOf('prose'))))
+                    .map((m) => `${file}:${i + 1}  ${m[0]} (no typography plugin: prose builds nothing)`),
+            ]))
+        expect(found, found.join('\n')).toEqual([])
+    })
 })

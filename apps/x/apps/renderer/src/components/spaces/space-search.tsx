@@ -436,7 +436,10 @@ export function SpaceSearch({ orgId, spaceId, selfMemberId, onNavigate, classNam
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 onKeyDown={onKeyDown}
-                placeholder="Search messages, discussions, files"
+                // At rest the box is 200px and its keycap takes a third of it, so the full
+                // placeholder read "Search me"; it shows once the box widens (2026-12-10).
+                placeholder={focused ? 'Search messages, discussions, files' : 'Search'}
+                aria-label="Search this space"
                 spellCheck={false}
                 title={`Search this space (${chord('K', { shift: true })})`}
                 trailing={

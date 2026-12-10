@@ -828,7 +828,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     },
     editorProps: {
       attributes: {
-        class: 'prose prose-sm max-w-none focus:outline-none',
+        class: 'max-w-none focus:outline-none',
       },
       handleKeyDown: (view, event) => {
         const state = wikiKeyStateRef.current
