@@ -467,6 +467,11 @@ export function buildHttpApp(deps: {
     return reply(c, routes.removeOrgMember.response, { member: await service.removeOrgMember(actor(c), memberId, input) });
   });
 
+  app.post(routes.setMemberGuest.path, async (c) => {
+    const { memberId } = parseWith(routes.setMemberGuest.params, c.req.param());
+    const input = await body(c, routes.setMemberGuest.request);
+    return reply(c, routes.setMemberGuest.response, { member: await service.setMemberGuest(actor(c), memberId, input) });
+  });
   app.post(routes.setMemberRole.path, async (c) => {
     const { memberId } = parseWith(routes.setMemberRole.params, c.req.param());
     const input = await body(c, routes.setMemberRole.request);

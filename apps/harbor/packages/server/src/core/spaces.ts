@@ -18,7 +18,7 @@ import type { BlobStore } from '../blobs.js';
 import { autonomousSpaceChanged, driLeft } from './autonomy.js';
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
-import { canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
+import { browsesOrg, canAddMembers, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
 import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
@@ -47,6 +47,7 @@ export type ArchiveSpaceInput = z.infer<Routes['archiveSpace']['request']>;
 export type SetSpaceVisibilityInput = z.infer<Routes['setSpaceVisibility']['request']>;
 export type RemoveMemberInput = z.infer<Routes['removeMember']['request']>;
 export type SetMemberRoleInput = z.infer<Routes['setMemberRole']['request']>;
+export type SetMemberGuestInput = z.infer<Routes['setMemberGuest']['request']>;
 export type UpdateOrgSettingsInput = z.infer<Routes['updateOrgSettings']['request']>;
 export type SetDefaultSpaceInput = z.infer<Routes['setDefaultSpace']['request']>;
 export type CreateInviteInput = z.infer<Routes['createInvite']['request']>;
@@ -138,7 +139,11 @@ export class Spaces {
 
   async browseSpaces(ctx: ActorCtx): Promise<Array<{ space: Space; joined: boolean }>> {
     await this.k.requireOrgMember(ctx);
-    return this.k.store.browseSpaces(ctx.memberId);
+    const spaces = await this.k.store.browseSpaces(ctx.memberId);
+    // A guest's directory is the open spaces they are already in (spec §4
+    // Guests, 2026-12-10). A list and not a refusal: every client asks for
+    // this at start, and one from before guests would show an error.
+    return browsesOrg(await this.k.store.getMember(ctx.memberId)) ? spaces : spaces.filter((s) => s.joined);
   }
 
   async joinSpace(ctx: ActorCtx, spaceId: string): Promise<{ space: Space; membership: Membership }> {
@@ -148,6 +153,7 @@ export class Spaces {
       enforce(canJoinSpace(space));
       const existing = await this.k.store.getMembership(spaceId, ctx.memberId);
       if (existing) return { space, membership: existing, created: false };
+      enforce(canSelfJoin(await this.me(ctx)));
       enforce(canWriteSpace(space)); // an archived space takes no new members (2026-10-13)
       this.k.guardWrite();
       const membership: Membership = { spaceId, memberId: ctx.memberId, joinedAt: this.k.now() };
@@ -167,6 +173,7 @@ export class Spaces {
    * defaults with setDefaultSpace.
    */
   async createSpace(ctx: ActorCtx, name: string, visibility: Space['visibility'] = 'private', opts: { isDefault?: boolean } = {}): Promise<Space> {
+    enforce(canCreateSpace(await this.k.store.getMember(ctx.memberId)));
     this.k.guardWrite();
     const now = this.k.now();
     const isDefault = opts.isDefault === true;
@@ -389,7 +396,11 @@ export class Spaces {
     const self = otherMemberId === ctx.memberId;
     if (!self) {
       const other = await this.k.store.getMember(otherMemberId);
-      if (!other) throw new HarborError('not_found', 'no such member on this org');
+      // A guest reaches the people they can see (spec §4 Guests, 2026-12-10); anyone else is
+      // answered as if they were not here. Anyone may open a DM with a guest, who then sees them.
+      const known = other && (await this.k.store.getMember(ctx.memberId))?.guest
+        ? (await this.k.store.listMemberIdsSharingSpaceWith(ctx.memberId)).has(otherMemberId) : true;
+      if (!other || !known) throw new HarborError('not_found', 'no such member on this org');
       enforce(canReachMember(other));
       enforce(canReachPersonalAgent(ctx.memberId, other));
     }
@@ -436,11 +447,11 @@ export class Spaces {
    * sorted by display name (case-insensitive, id breaks ties). Org-wide since
    * 2026-09-29 (spec §5 answer 4): inside one org the org is the trust
    * boundary, so anyone can find, DM, mention, or add anyone. It was bounded
-   * to shared spaces until then; guests, when built, get that bound back.
-   * Admins see nothing members do not.
+   * to shared spaces until then, and a guest has that bound (2026-12-10,
+   * kernel.ts rosterFor). Admins see nothing members do not.
    */
-  async listOrgMembers(_ctx: ActorCtx): Promise<Member[]> {
-    const members = await this.k.store.listAllMembers();
+  async listOrgMembers(ctx: ActorCtx): Promise<Member[]> {
+    const members = await this.k.rosterFor(ctx.memberId);
     return members.sort(
       (a, b) =>
         a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id),
@@ -460,6 +471,7 @@ export class Spaces {
   async addMembers(ctx: ActorCtx, spaceId: string, input: AddMembersInput): Promise<Membership[]> {
     const space = await this.k.requireMember(ctx, spaceId);
     enforce(canChangeMembership(space, 'add'));
+    enforce(canAddMembers(await this.k.store.getMember(ctx.memberId)));
     const ids = [...new Set(input.memberIds)];
     for (const id of ids) {
       const member = await this.k.store.getMember(id);
@@ -588,6 +600,24 @@ export class Spaces {
     return member;
   }
 
+  /**
+   * Make a person a guest, or a full member again (spec §4 Guests,
+   * 2026-12-10): an admin's act. Their spaces stay as they are: a new guest
+   * keeps what they had joined and loses only the way to more, and a new
+   * full member joins nothing by it. The member's own connections are told
+   * like everyone's, and read the roster again, which is what changed for them.
+   */
+  async setMemberGuest(ctx: ActorCtx, memberId: string, input: SetMemberGuestInput): Promise<Member> {
+    const target = await this.k.store.getMember(memberId);
+    if (!target) throw new HarborError('not_found', 'no such member on this org');
+    enforce(canSetGuest(await this.me(ctx), target, input.guest));
+    if ((target.guest === true) === input.guest) return target; // idempotent, nothing to tell
+    await this.k.store.setMemberGuest(memberId, input.guest);
+    const member = (await this.k.store.getMember(memberId))!;
+    await this.k.publishProfile(member);
+    return member;
+  }
+
   async getOrgSettings(ctx: ActorCtx): Promise<OrgSettings> {
     await this.k.requireOrgMember(ctx);
     return this.k.store.getOrgSettings();
@@ -617,8 +647,10 @@ export class Spaces {
    */
   async createInvite(ctx: ActorCtx, input: CreateInviteInput): Promise<CreateInviteResult> {
     await this.k.requireOrgMember(ctx);
-    enforce(canInvite(await this.me(ctx), (await this.k.store.getOrgSettings()).invitePolicy));
+    const actor = await this.me(ctx);
+    enforce(canInvite(actor, (await this.k.store.getOrgSettings()).invitePolicy));
     const spaceIds = [...new Set([...(input.spaceId ? [input.spaceId] : []), ...(input.spaceIds ?? [])])];
+    if (input.guest) enforce(canInviteGuest(actor, spaceIds.length));
     if (spaceIds.length > MAX_INVITE_SPACES) {
       throw new HarborError('invalid_request', `an invite lists at most ${MAX_INVITE_SPACES} spaces`);
     }
@@ -631,7 +663,7 @@ export class Spaces {
     const token = randomBytes(24).toString('base64url');
     const now = this.k.now();
     const expiresAt = new Date(Date.now() + (input.expiresInHours ?? DEFAULT_INVITE_HOURS) * 3_600_000).toISOString();
-    await this.k.store.putInvite({ token, spaceIds, createdBy: ctx.memberId, createdAt: now, expiresAt, revoked: false });
+    await this.k.store.putInvite({ token, spaceIds, createdBy: ctx.memberId, createdAt: now, expiresAt, revoked: false, ...(input.guest ? { guest: true } : {}) });
     return { token, link: inviteUrl(this.k.org.address, token), expiresAt };
   }
 
@@ -650,9 +682,11 @@ export class Spaces {
    * acceptance, not when the invite was made, so a default an admin adds
    * later is joined too. Archived spaces are left out, and so is a listed
    * space its inviter has since left: what they offered was their own
-   * membership (2026-10-19).
+   * membership (2026-10-19). A guest joins only what is listed, whether the
+   * invite is a guest's or the person accepting already is one: the defaults
+   * are the team's spaces (spec §4 Guests, 2026-12-10).
    */
-  private async invitePlan(invite: StoredInvite): Promise<Space[]> {
+  private async invitePlan(invite: StoredInvite, accepting?: Member): Promise<Space[]> {
     const plan: Space[] = [];
     for (const spaceId of invite.spaceIds) {
       const space = await this.k.store.getSpace(spaceId);
@@ -660,6 +694,7 @@ export class Spaces {
       if (!(await this.k.store.getMembership(spaceId, invite.createdBy))) continue;
       plan.push(space);
     }
+    if (invite.guest || accepting?.guest) return plan;
     for (const space of await this.k.store.listDefaultSpaces()) {
       if (!space.archived && !plan.some((s) => s.id === space.id)) plan.push(space);
     }
@@ -678,6 +713,7 @@ export class Spaces {
       ...(spaces[0] ? { space: spaces[0] } : {}),
       spaces,
       invitedBy: inviter?.displayName,
+      ...(found.invite.guest ? { guest: true } : {}),
     };
   }
 
@@ -704,16 +740,24 @@ export class Spaces {
       // a re-invite.
       const invite = await this.k.store.getInvite(token);
       if (invite && invite.createdAt > member.removedAt) {
+        // They come back as the invite says (2026-12-10): a guest invite
+        // returns anyone as a guest, an ordinary one as a full member. The
+        // role goes first, while the row is still removed and so not counted
+        // among the org's admins.
+        const guest = invite.guest === true;
+        if (guest && member.role === 'admin') await this.k.store.setMemberRole(member.id, 'member');
+        if ((member.guest === true) !== guest) await this.k.store.setMemberGuest(member.id, guest);
         await this.k.store.reactivateMember(member.id);
-        const { removedAt: _removed, ...active } = member;
-        member = active;
+        const { removedAt: _removed, guest: _guest, ...active } = member;
+        member = { ...active, ...(guest ? { guest: true, role: 'member' as const } : {}) };
       }
     }
     if (member) enforce(canSignIn(member));
     if (!member) {
       // Minted id, NOT the raw sub: issuer subjects live only in the mapping
       // table, so an org can change AS someday without rewriting history.
-      member = { id: this.k.ulid(), displayName: seedDisplayName(identity), role: 'member', kind: 'human' };
+      // Someone new comes in as the invite says; an existing member's standing is an admin's to change (setMemberGuest).
+      member = { id: this.k.ulid(), displayName: seedDisplayName(identity), role: 'member', kind: 'human', ...(found.invite.guest ? { guest: true } : {}) };
       await this.k.store.putMember(member);
       await this.k.store.putIdentity(identity.iss, identity.sub, member.id);
     }
@@ -737,7 +781,7 @@ export class Spaces {
     }
     this.k.guardWrite();
     const joined: Array<{ space: Space; membership: Membership }> = [];
-    for (const planned of await this.invitePlan(found.invite)) {
+    for (const planned of await this.invitePlan(found.invite, await this.k.store.getMember(ctx.memberId))) {
       const result = await this.k.locked(planned.id, async () => {
         const space = await this.k.store.getSpace(planned.id);
         if (!space) return null;

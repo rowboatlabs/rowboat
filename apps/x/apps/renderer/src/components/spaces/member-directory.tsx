@@ -51,6 +51,7 @@ export function MemberDirectory({ members, here, selfId }: {
                                     </span>
                                     <MemberKindBadge member={m} />
                                     {m.role === 'admin' && <Badge>admin</Badge>}
+                                    {m.guest && <Badge>guest</Badge>}
                                     {isHere && <span className="shrink-0 text-xs text-success">here</span>}
                                 </RowButton>
                             </MemberProfilePopover>

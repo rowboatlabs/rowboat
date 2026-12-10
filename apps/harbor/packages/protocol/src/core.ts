@@ -99,6 +99,15 @@ export const Member = z.object({
    */
   superAgent: SuperAgent.optional(),
   /**
+   * A guest (spec §4 Guests, built 2026-12-10): a person from outside the
+   * team, in the spaces they were invited to and nowhere else. A guest can't
+   * browse or self-join spaces, sees only the people they share a space with,
+   * and can't invite, create spaces or add agents. A flag and not a third
+   * role: clients before this parse `role` strictly, and draw a guest as a
+   * member. Absent = a full member. Never set on an agent or an admin.
+   */
+  guest: z.boolean().optional(),
+  /**
    * An agent's instructions from its owner (2026-10-29, agent personalities):
    * how it should behave, in its owner's words, which its connector gives the
    * agent with every invocation (Invocation.instructions). Optional, set only

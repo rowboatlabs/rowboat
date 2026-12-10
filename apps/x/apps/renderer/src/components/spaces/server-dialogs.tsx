@@ -241,7 +241,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
 // ---------------------------------------------------------------------------
 
 /** An invite is to the org (2026-10-19): the org, and every space accepting joins. */
-interface InvitePreview { org: string; spaces: string[]; invitedBy?: string }
+interface InvitePreview { org: string; spaces: string[]; invitedBy?: string; guest?: boolean }
 
 function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, onDone, onCreateInstead, onByAddress, onDev }: {
     inviteUrl?: string
@@ -270,7 +270,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         try {
             const { resolved } = await window.ipc.invoke('spaces:resolveInviteLink', { url: next.trim() })
             if (resolved.state === 'ok') {
-                setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}) })
+                setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}), ...(resolved.guest ? { guest: true } : {}) })
                 return true
             }
             toast(`This invite is ${resolved.state}`, 'error')
@@ -367,7 +367,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                         You’re invited to <span className="font-medium">{preview.org}</span>
                     </div>
                     {preview.spaces.length > 0 && (
-                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}</div>
+                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}{preview.guest ? ' as a guest' : ''}</div>
                     )}
                     {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
                 </Card>

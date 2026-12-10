@@ -236,6 +236,10 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             {member?.role === 'admin' && (
                                 <Badge className="uppercase tracking-wide">admin</Badge>
                             )}
+                            {/* Someone from outside the team (harbor spec §4 Guests, 2026-12-10): said wherever a profile opens. */}
+                            {member?.guest && (
+                                <Badge className="uppercase tracking-wide">guest</Badge>
+                            )}
                         </div>
                         <MemberStatus member={member} full />
                         {member?.title && <p className="break-words text-base text-muted-foreground">{member.title}</p>}

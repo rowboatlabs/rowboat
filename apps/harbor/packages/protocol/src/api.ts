@@ -1523,6 +1523,19 @@ export const routes = {
     request: z.object({ role: MemberRole, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ member: Member }),
   },
+  /**
+   * Make a person a guest, or a full member again (spec §4 Guests,
+   * 2026-12-10): admins only. An admin is demoted first; an agent is never a
+   * guest. The same value is a no-op. A new guest keeps the spaces they are
+   * in. The org's connections get an updated member frame.
+   */
+  setMemberGuest: {
+    method: 'POST',
+    path: '/v1/members/:memberId/guest',
+    params: z.object({ memberId: MemberId }),
+    request: z.object({ guest: z.boolean(), actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ member: Member }),
+  },
   leaveSpace: {
     method: 'POST',
     path: '/v1/spaces/:spaceId/leave',

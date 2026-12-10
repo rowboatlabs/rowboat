@@ -1200,7 +1200,7 @@ export class Feed {
     } else {
       await this.k.requireOrgMember(ctx);
       scope = { memberId: ctx.memberId };
-      roster = await this.k.store.listAllMembers();
+      roster = await this.k.rosterFor(ctx.memberId); // a guest's filters name only people they can see (2026-12-10)
     }
     const limit = Math.min(opts?.limit ?? 10, 50);
     const kinds = new Set<SearchKind>(opts?.kinds ?? ['messages', 'topics', 'assets']);

@@ -4073,6 +4073,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), memberId: z.string(), role: z.enum(['admin', 'member']) }),
     res: z.object({ member: z.custom<SpacesTypes.Member>() }),
   },
+  // A guest or a full member again (2026-12-10, harbor spec §4 Guests): admin only.
+  'spaces:setMemberGuest': {
+    req: z.object({ orgId: z.string(), memberId: z.string(), guest: z.boolean() }),
+    res: z.object({ member: z.custom<SpacesTypes.Member>() }),
+  },
   'spaces:getOrgSettings': {
     req: z.object({ orgId: z.string() }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
@@ -4493,7 +4498,8 @@ export const ipcSchemas = {
   // An invite to the org (2026-10-19): it lists spaces the caller is in, or
   // none, and accepting also joins the org's default spaces.
   'spaces:createInvite': {
-    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional() }),
+    // `guest` (2026-12-10): an admin's invite for someone outside the team, who joins the listed spaces only.
+    req: z.object({ orgId: z.string(), spaceIds: z.array(z.string()).optional(), expiresInHours: z.number().optional(), guest: z.boolean().optional() }),
     res: z.custom<SpacesTypes.CreateInviteResult>(),
   },
   // Pre-auth by design (spec §4): resolvable before the org has been added,

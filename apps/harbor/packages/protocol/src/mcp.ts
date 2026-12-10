@@ -471,6 +471,17 @@ export const setMemberRole = tool({
   output: z.object({ member: Member }),
 });
 
+export const setMemberGuest = tool({
+  name: 'set_member_guest',
+  description:
+    'Make a person a guest, or a full member again (admins only). A guest is in the spaces they ' +
+    "were invited to and nowhere else: they can't browse or join other spaces, see only the people " +
+    "in their spaces, and can't invite, create spaces or add agents. An admin or an agent can't be " +
+    'a guest. The same value is a no-op. Only when your person asked for it.',
+  input: z.object({ memberId: MemberId, guest: z.boolean() }),
+  output: z.object({ member: Member }),
+});
+
 export const getOrgSettings = tool({
   name: 'get_org_settings',
   description: "The org's settings: invitePolicy says who may create invite links (members, or admins only).",
@@ -514,12 +525,14 @@ export const createInvite = tool({
     'The person who accepts joins the org, its ' +
     'default spaces, and any spaceIds listed — each one a shared space your person is in. Returns ' +
     'the link to share — delivery is up to your person (paste it in a DM, an email, wherever they ' +
-    'said). The org may cap expiresInHours.',
+    'said). The org may cap expiresInHours. guest: true invites a guest (admins only, at least one ' +
+    'space): they join only the listed spaces, and see nothing else of the org.',
   input: z.object({
     spaceIds: z.array(SpaceId).max(MAX_INVITE_SPACES).optional(),
     /** One space, the form before 2026-10-19: the same as `spaceIds: [spaceId]`. */
     spaceId: SpaceId.optional(),
     expiresInHours: z.number().int().positive().max(24 * 30).optional(),
+    guest: z.boolean().optional(),
   }),
   output: CreateInviteResult,
 });
@@ -1370,6 +1383,7 @@ export const mcpTools = [
   setMemberRole,
   getOrgSettings,
   setInvitePolicy,
+  setMemberGuest,
   createInvite,
   readStream,
   readThread,
@@ -1449,7 +1463,7 @@ export const agentOnlyMcpToolNames: ReadonlySet<string> = new Set([createAgent.n
 export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
   setSpaceAgent.name, updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
   setSpaceVisibility.name, setDefaultSpace.name, joinSpace.name, browseSpaces.name, leaveSpace.name, openDirect.name,
-  removeOrgMember.name, setMemberRole.name, getOrgSettings.name, setInvitePolicy.name,
+  removeOrgMember.name, setMemberRole.name, setMemberGuest.name, getOrgSettings.name, setInvitePolicy.name,
   setSpaceGraph.name, createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name, markAllRead.name,
 ]);
 

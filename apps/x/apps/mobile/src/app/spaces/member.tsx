@@ -153,7 +153,7 @@ export default function MemberScreen() {
         <Group label="Role">
           <Row first>
             <Glyph icon="sf:person" />
-            <Text style={{ flex: 1, ...type.body, color: colors.label }}>{member.role === 'admin' ? 'Admin' : 'Member'}</Text>
+            <Text style={{ flex: 1, ...type.body, color: colors.label }}>{member.role === 'admin' ? 'Admin' : member.guest ? 'Guest' : 'Member'}</Text>
           </Row>
         </Group>
       ) : null}

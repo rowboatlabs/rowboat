@@ -166,10 +166,17 @@ export function applyProfileUpdate(orgId: string, member: spaces.Member): void {
     for (const k of membersLoading) {
         if (k === orgKey(orgId) || k.startsWith(`${orgId}/`)) membersDirty.add(k)
     }
+    let standingChanged = false
     for (const [k, members] of memberState) {
         if (k !== orgKey(orgId) && !k.startsWith(`${orgId}/`)) continue
-        if (members.some(m => m.id === member.id)) setMembers(k, members.map(m => m.id === member.id ? member : m))
+        const known = members.find(m => m.id === member.id)
+        if (!known) continue
+        if ((known.guest === true) !== (member.guest === true)) standingChanged = true
+        setMembers(k, members.map(m => m.id === member.id ? member : m))
     }
+    // A guest sees only the people in their spaces (harbor spec §4 Guests, 2026-12-10), so when
+    // someone becomes one or stops being one, who this client may list can change: read it again.
+    if (standingChanged) refreshOrgRoster(orgId)
 }
 
 function subscribeMembers(l: () => void): () => void {
