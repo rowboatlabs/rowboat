@@ -45,6 +45,7 @@ import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues
 import { SearchKind, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
 import { LinkPreview } from './link-preview.js';
+import { SlackChannel, SlackId, SlackMirror, SlackStatus } from './slack.js';
 import {
   CONNECTION_NAME_MAX,
   CONNECTION_TRIGGERS_MAX,
@@ -804,6 +805,109 @@ export const routes = {
     path: '/v1/connections/events', // pre-auth allowed
     request: ConnectionDelivery,
     response: z.object({ ok: z.literal(true), taken: z.boolean() }),
+  },
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) ---------------------------
+  /**
+   * Whether this server has Rowboat's Slack app (`available`), the caller's
+   * connected Slack identities, and the Slack workspaces the org installed the
+   * app in. Any org member.
+   */
+  getSlack: {
+    method: 'GET',
+    path: '/v1/slack',
+    response: SlackStatus,
+  },
+  /**
+   * Connect the caller's own Slack identity: answers the address where they
+   * sign in with Slack. Nobody connects anyone else. Connecting again in the
+   * same Slack workspace replaces the token; a Slack user already connected to
+   * another member of the org is refused when Slack sends them back.
+   */
+  connectSlack: {
+    method: 'POST',
+    path: '/v1/slack/connect',
+    request: z.object({}),
+    response: z.object({ authorizeUrl: z.string().url() }),
+  },
+  /**
+   * Install the app in a Slack workspace (org admins only): answers the
+   * address where the admin adds it. The same sign-in connects the admin's
+   * own identity there.
+   */
+  installSlack: {
+    method: 'POST',
+    path: '/v1/slack/install',
+    request: z.object({}),
+    response: z.object({ authorizeUrl: z.string().url() }),
+  },
+  /**
+   * Where Slack sends the browser back (pre-auth: the signed `state` names
+   * the org, the member and what was asked). Answers an HTML page saying what
+   * happened.
+   */
+  slackOAuthCallback: {
+    method: 'GET',
+    path: '/v1/slack/oauth/callback', // pre-auth allowed
+    query: z.object({ code: z.string().optional(), state: z.string().optional(), error: z.string().optional() }),
+  },
+  /** Disconnect the caller's identity in one Slack workspace; the token is revoked at Slack. Idempotent. */
+  disconnectSlack: {
+    method: 'DELETE',
+    path: '/v1/slack/identities/:workspaceId',
+    params: z.object({ workspaceId: SlackId }),
+    response: z.object({}),
+  },
+  /** Remove the app from one of the org's Slack workspaces (org admins only). Refused while a space mirrors one of its channels. Idempotent. */
+  removeSlackInstall: {
+    method: 'DELETE',
+    path: '/v1/slack/installs/:workspaceId',
+    params: z.object({ workspaceId: SlackId }),
+    response: z.object({}),
+  },
+  /** The channels an admin can mirror from one installed workspace, optionally narrowed by name (org admins only). */
+  listSlackChannels: {
+    method: 'GET',
+    path: '/v1/slack/installs/:workspaceId/channels',
+    params: z.object({ workspaceId: SlackId }),
+    query: z.object({ search: z.string().max(100).optional() }),
+    response: z.object({ channels: z.array(SlackChannel) }),
+  },
+  /**
+   * Slack's Events API (pre-auth: Slack's signature over the raw body is the
+   * credential). Answers Slack's URL check with its challenge, and every
+   * event with 200 once it is handled or deliberately dropped.
+   */
+  receiveSlackEvent: {
+    method: 'POST',
+    path: '/v1/slack/events', // pre-auth allowed
+    response: z.object({ ok: z.literal(true) }).or(z.object({ challenge: z.string() })),
+  },
+  /** The Slack channel a space mirrors, if any; any member of the space. `available` false = this server has no Slack app. */
+  getSlackMirror: {
+    method: 'GET',
+    path: '/v1/spaces/:spaceId/slack',
+    params: z.object({ spaceId: SpaceId }),
+    response: z.object({ mirror: SlackMirror.nullable(), available: z.boolean() }),
+  },
+  /**
+   * Mirror a Slack channel to a shared space (org admins who are members of
+   * it; DMs refuse). The app must be installed in the workspace and its bot in
+   * the channel; a public channel it is not in is joined. Replaces the
+   * space's current mirror. A channel mirrored to another space is refused.
+   */
+  setSlackMirror: {
+    method: 'PUT',
+    path: '/v1/spaces/:spaceId/slack',
+    params: z.object({ spaceId: SpaceId }),
+    request: z.object({ workspaceId: SlackId, channelId: SlackId, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ mirror: SlackMirror }),
+  },
+  /** Stop mirroring (org admins who are members of the space). The mirror's member leaves; its posts stay. Idempotent. */
+  removeSlackMirror: {
+    method: 'DELETE',
+    path: '/v1/spaces/:spaceId/slack',
+    params: z.object({ spaceId: SpaceId }),
+    response: z.object({}),
   },
   /**
    * Change a shared space's visibility (spec §4 Roles, 2026-10-19): an admin

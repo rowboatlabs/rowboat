@@ -18,6 +18,10 @@ import { AgentsDialog } from './agents-dialog'
 import { SlackImportDialog } from './slack-import-preview'
 import { RemoveServerDialog } from './remove-server-dialog'
 import { OrgLogoDialog } from './org-logo-dialog'
+import { SlackAppDialog } from './slack-app-dialog'
+import { SlackIcon } from '@/components/onboarding/provider-icons'
+import { useSlack } from '@/hooks/use-slack'
+import { memberLabel } from '@/lib/spaces-direct'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
@@ -33,11 +37,15 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const [importOpen, setImportOpen] = useState(false)
     const [agentsOpen, setAgentsOpen] = useState(false)
     const [logoOpen, setLogoOpen] = useState(false)
+    const [slackOpen, setSlackOpen] = useState(false)
     // Who may create invite links is the org's admins' to set (harbor admin controls, 2026-10-19).
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const isAdmin = roster.find((m) => m.id === org.memberId)?.role === 'admin'
     const { invitePolicy } = useOrgSettings(org.id)
+    // Rowboat's Slack app (harbor spec §8 Slack channels, 2026-12-10): its admins add it to the org's Slack workspaces here, where the server has it.
+    const slackAvailable = useSlack(org.id, { load: isAdmin })?.available === true
+    const names = useMemo(() => new Map(roster.map((m) => [m.id, memberLabel(m)])), [roster])
     const changeInvitePolicy = (next: string) => {
         if (next !== 'members' && next !== 'admins') return
         setInvitePolicy(org.id, next).catch((err: unknown) => {
@@ -66,7 +74,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                 </RowButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen) event.preventDefault() }}>
+            <DropdownMenuContent align="start" sideOffset={4} className="w-64" onCloseAutoFocus={(event) => { if (confirmRemove || agentsOpen || importOpen || logoOpen || slackOpen) event.preventDefault() }}>
                 {orgs.map((server) => <DropdownMenuItem key={server.id}
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
@@ -106,6 +114,12 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     setImportOpen(true)
                     onMenuOpenChange?.(true)
                 }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>}
+                {isAdmin && slackAvailable && <DropdownMenuItem onSelect={(event) => {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    setSlackOpen(true)
+                    onMenuOpenChange?.(true)
+                }}><SlackIcon className="size-4" /> Slack workspaces</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
                 {/* Desktop only (2026-12-10): a server is removed from this computer's list, and the
                     web app keeps no such list; spaces:removeOrg isn't served in the browser. */}
@@ -120,6 +134,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                 </>}
             </DropdownMenuContent>
         </DropdownMenu>
+        {slackOpen && <SlackAppDialog org={org} names={names} onClose={() => { setSlackOpen(false); onMenuOpenChange?.(false) }} />}
         {logoOpen && <OrgLogoDialog org={org} onClose={() => { setLogoOpen(false); onMenuOpenChange?.(false) }} />}
         <AgentsDialog org={org} open={agentsOpen} onOpenChange={(open) => { setAgentsOpen(open); onMenuOpenChange?.(open) }} />
         {isAdmin && <SlackImportDialog orgId={org.id} selectAll open={importOpen} onOpenChange={(open) => { setImportOpen(open); onMenuOpenChange?.(open) }} onOpenSpace={onOpenSpace} />}

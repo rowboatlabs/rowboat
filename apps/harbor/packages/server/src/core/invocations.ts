@@ -185,7 +185,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await this.slackOf(space)) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -451,6 +451,13 @@ export class Invocations {
   // --- people's side ---------------------------------------------------------------
 
   /** The owner's defaults that fit the agent's declared options, as an invocation gets them. */
+  /** A space mirroring a Slack channel tells every agent invoked there that what it posts leaves the org (spec §8 Slack channels, 2026-12-10). */
+  private async slackOf(space: Space): Promise<{ slack?: NonNullable<Invocation['where']['slack']> }> {
+    if (space.kind !== 'shared') return {};
+    const mirror = await this.k.store.getSlackMirror(space.id);
+    return mirror?.status === 'active' ? { slack: { channelName: mirror.channelName, shared: mirror.shared } } : {};
+  }
+
   /** An autonomous space tells every agent invoked there its DRI, and whether its charter is there to read (2026-12-02). */
   private async autonomyOf(space: Space): Promise<{ autonomy?: NonNullable<Invocation['where']['autonomy']> }> {
     if (space.kind !== 'shared' || !space.autonomous) return {};

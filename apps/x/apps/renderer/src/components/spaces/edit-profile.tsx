@@ -8,6 +8,7 @@ import { useProfileImage } from '@/hooks/use-profile-image'
 import { initials } from '@/lib/spaces-presentation'
 import { ImageCropDialog } from './image-crop-dialog'
 import { IMAGE_TYPES, type CroppedImage } from '@/lib/image-crop'
+import { SlackIdentities } from './slack-identities'
 
 type Photo = CroppedImage
 
@@ -64,7 +65,7 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
     }
     const src = photo === null ? undefined : photo?.preview ?? avatar
     return <Dialog open onOpenChange={open => { if (!open && !saving && !reading) onClose() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
             <DialogHeader><DialogTitle>Edit profile</DialogTitle><DialogDescription>Your profile in {orgName ?? 'this organization'}.</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             {!member ? <div>{error ? <Button onClick={() => { setError(''); setLoadAttempt(n => n + 1) }}>Try again</Button> : <p role="status">Loading profile…</p>}</div> :
@@ -83,6 +84,8 @@ export function EditProfile({ orgId, orgName, onClose }: { orgId: string; orgNam
                     </fieldset>
                     <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving || reading} onClick={onClose}>Cancel</Button><Button type="submit" disabled={saving || reading || !name.trim()}>{saving ? 'Saving…' : 'Save changes'}</Button></div>
                 </form>}
+            {/* Your Slack identities (harbor spec §8 Slack channels, 2026-12-10): they act at once, so they sit below the form's Save. Read after the profile. */}
+            {member && <SlackIdentities orgId={orgId} />}
         </DialogContent>
         {cropping && <ImageCropDialog file={cropping} title="Crop your photo" round onCancel={() => setCropping(undefined)} onCropped={(image) => { setPhoto(image); setCropping(undefined) }} />}
     </Dialog>

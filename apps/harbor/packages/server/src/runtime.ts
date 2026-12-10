@@ -7,6 +7,8 @@ import { billingFromEnv, type BillingAccounts } from './billing.js';
 import { connectionsBackendFromEnv, type ConnectionsBackend } from './connections/backend.js';
 import { gatewayWriter, type UpdateWriter } from './connections/writer.js';
 import type { ConnectionsOptions } from './core/connections.js';
+import type { SlackOptions } from './core/slack.js';
+import { slackApiFromEnv, type SlackApi } from './slack/api.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
@@ -74,6 +76,13 @@ export interface OrgRuntimeInput {
    * HARBOR_SPACE_AGENT_MODEL_URL and _KEY, else none.
    */
   spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
+  /**
+   * Slack channels (spec §8 Slack channels, 2026-12-10): a stand-in Slack in
+   * tests; absent = Rowboat's Slack app from HARBOR_SLACK_CLIENT_ID, _SECRET and
+   * _SIGNING_SECRET, and none without them. `redirectUri` defaults to
+   * HARBOR_SLACK_REDIRECT_URL, else this org's own callback.
+   */
+  slack?: { api: SlackApi; redirectUri?: string } & SlackOptions;
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -218,6 +227,26 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     );
     service.startConnections();
   }
+  // Slack channels (spec §8 Slack channels, 2026-12-10): Rowboat's own Slack app, when the deployment has one.
+  const slack: OrgRuntimeInput['slack'] = input.slack ?? (() => {
+    const api = slackApiFromEnv();
+    return api ? { api } : undefined;
+  })();
+  if (slack) {
+    const { api, redirectUri, ...slackOptions } = slack;
+    // Tokens are sealed like a platform credential, bound to the org and to whose they are (core/slack.ts names the scope).
+    service.attachSlack(
+      {
+        api,
+        orgId: input.orgId,
+        seal: (secret, scope) => seal(secret, input.orgId, scope),
+        unseal: (sealed, scope) => unseal(sealed, input.orgId, scope),
+        redirectUri: () => redirectUri ?? process.env.HARBOR_SLACK_REDIRECT_URL ?? `${orgUrl(service.org.address)}/v1/slack/oauth/callback`,
+      },
+      slackOptions,
+    );
+    await service.startSlack();
+  }
   const auth = bindAuth(input.auth, store, () => !service.readOnly);
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
   const render = getRequestListener(
@@ -249,6 +278,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
+      await service.stopSlack();
       // Before the connectors, whose stop ends the turns its runs wait on.
       const wakeUpsStopped = wakeUps?.stop();
       await connectors.stopAll();

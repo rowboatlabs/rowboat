@@ -22,6 +22,7 @@ import { Invocation, InvocationId, InvocationOptionValues, InvocationRefusal, In
 import { SearchKind, SearchLimit, SearchResults } from './search.js';
 import { SpaceGraph } from './graph.js';
 import { Approval } from './approval.js';
+import { SlackChannel, SlackId, SlackMirror } from './slack.js';
 import {
   CONNECTION_NAME_MAX,
   CONNECTION_TRIGGERS_MAX,
@@ -390,6 +391,45 @@ export const deleteConnection = tool({
     'Disconnect an app from a space (org admins only): its authorisation and triggers are removed and it stops ' +
     'posting; what it posted stays. Only when your person asked for it.',
   input: z.object({ spaceId: SpaceId, connectionId: ConnectionId }),
+  output: z.object({}),
+});
+
+// --- Slack channels (spec §8 Slack channels, 2026-12-10) ---------------------------
+// Connecting a person's own Slack identity and installing the app are a person
+// signing in to Slack in a browser, so they are render-face only (AGENTS.md, parity).
+
+export const getSlackMirror = tool({
+  name: 'get_slack_mirror',
+  description:
+    'The Slack channel a space mirrors, if any. In a mirrored space everything posted goes to that Slack channel, ' +
+    'which may be shared with another company: write there as you would in that channel.',
+  input: z.object({ spaceId: SpaceId }),
+  output: z.object({ mirror: SlackMirror.nullable(), available: z.boolean() }),
+});
+
+export const listSlackChannels = tool({
+  name: 'list_slack_channels',
+  description:
+    'The channels of a Slack workspace the org installed Rowboat in that a space can mirror (org admins only). ' +
+    '`member` false on a private or shared channel means someone must invite the Rowboat app to it first.',
+  input: z.object({ workspaceId: SlackId, search: z.string().max(100).optional() }),
+  output: z.object({ channels: z.array(SlackChannel) }),
+});
+
+export const setSlackMirror = tool({
+  name: 'set_slack_mirror',
+  description:
+    'Mirror a Slack channel to a shared space (org admins only): from then on what is said in either appears in the ' +
+    'other, threads matched, and everything posted in the space leaves the org for that channel. Only when your ' +
+    'person asked for it.',
+  input: z.object({ spaceId: SpaceId, workspaceId: SlackId, channelId: SlackId }),
+  output: z.object({ mirror: SlackMirror }),
+});
+
+export const removeSlackMirror = tool({
+  name: 'remove_slack_mirror',
+  description: 'Stop mirroring a space\'s Slack channel (org admins only); what was posted stays on both sides. Only when your person asked for it.',
+  input: z.object({ spaceId: SpaceId }),
   output: z.object({}),
 });
 
@@ -1420,6 +1460,7 @@ export const mcpTools = [
   authorizeConnection,
   updateConnection,
   deleteConnection,
+  getSlackMirror, listSlackChannels, setSlackMirror, removeSlackMirror,
   listConnectionEvents,
   listConnectionTools,
   callConnectionTool,
@@ -1455,6 +1496,8 @@ export const spaceWorkWithheldToolNames: ReadonlySet<string> = new Set([
 export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   getSlackProfile.name, listSlackSuggestions.name, listSlackImports.name, getSlackImport.name,
   previewSlackPeople.name, previewSlackImport.name,
+  // Slack channels (2026-12-10): which channel a space mirrors, and the channels an admin can pick, only read.
+  getSlackMirror.name, listSlackChannels.name,
   whoami.name,
   listMembers.name,
   listSpaces.name,

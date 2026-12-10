@@ -131,6 +131,28 @@ export function canManageConnections(actor: Member | undefined, space: Space): D
 }
 
 /**
+ * Installing Rowboat's Slack app and listing its channels (spec §8 Slack
+ * channels, 2026-12-10): an org admin's act, since the bot reads every channel
+ * it is in on the org's behalf.
+ */
+export function canInstallSlack(actor: Member | undefined): Decision {
+  if (actor?.role === 'admin' && actor.kind === 'human') return null;
+  return { code: 'forbidden', message: 'only an org admin can add Rowboat to Slack' };
+}
+
+/**
+ * Mirroring a Slack channel to a space (spec §8 Slack channels, 2026-12-10):
+ * an org admin's act, as connecting an app is, since it shows the space what
+ * the channel says and sends the space's words outside the org. A DM mirrors
+ * nothing.
+ */
+export function canManageSlackMirror(actor: Member | undefined, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message mirrors no Slack channel' };
+  if (actor?.role === 'admin') return null;
+  return { code: 'forbidden', message: 'only an org admin can change the Slack channel a space mirrors' };
+}
+
+/**
  * Using a space's connected app (spec §8 Space connections, tools,
  * 2026-12-01): the admin's setting on the connection decides, for every
  * member of the space alike, since the account is the space's. `read` admits

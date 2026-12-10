@@ -87,6 +87,79 @@ export interface StoredConnection {
   createdAt: string;
 }
 
+/** Rowboat's Slack app installed in one of the org's Slack workspaces (spec §8 Slack channels, 2026-12-10). */
+export interface StoredSlackInstall {
+  teamId: string;
+  teamName: string;
+  domain: string;
+  botUserId: string;
+  sealedBotToken: string;
+  status: import('@rowboat/spaces-protocol').SlackLinkStatus;
+  installedBy: string;
+  installedAt: string;
+}
+
+/** A member's own Slack identity in one Slack workspace; the token sealed, never on the wire. */
+export interface StoredSlackIdentity {
+  memberId: string;
+  teamId: string;
+  teamName: string;
+  domain: string;
+  userId: string;
+  name: string;
+  image?: string;
+  sealedToken: string;
+  status: import('@rowboat/spaces-protocol').SlackLinkStatus;
+  connectedAt: string;
+}
+
+/** A shared space mirroring one Slack channel. */
+export interface StoredSlackMirror {
+  spaceId: string;
+  teamId: string;
+  channelId: string;
+  channelName: string;
+  shared: boolean;
+  memberId: string;
+  status: import('@rowboat/spaces-protocol').SlackMirrorStatus;
+  problem?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** A message in a mirrored space and its Slack counterpart; `rootId` is its Rowboat thread's root when it is a reply. */
+export interface StoredSlackMessage {
+  spaceId: string;
+  messageId: string;
+  rootId?: string;
+  direction: 'in' | 'out';
+  teamId: string;
+  domain: string;
+  channelId: string;
+  ts: string;
+  threadTs?: string;
+  permalink?: string;
+}
+
+/** A message in a mirrored space waiting to go to Slack. */
+export interface StoredSlackOutbound {
+  spaceId: string;
+  messageId: string;
+  queuedAt: string;
+  attempts: number;
+  nextAt: string;
+  /** The author's own token could not post there: the bot sends it. */
+  viaBot: boolean;
+}
+
+/** One event Slack sent, taken and waiting to be posted. */
+export interface StoredSlackInbound {
+  eventId: string;
+  receivedAt: string;
+  envelope: unknown;
+  attempts: number;
+}
+
 /** One event a connection received. `payload` is kept only while the event is `pending`. */
 export interface StoredConnectionEvent {
   connectionId: string;
@@ -445,6 +518,8 @@ export interface Store {
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
   recordProfileEmail(memberId: string, email: string | null): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
+  /** The email a person signs in with, lowercased, as their last sign-in gave it; undefined when it gave none. */
+  getProfileEmail(memberId: string): Promise<string | undefined>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
@@ -943,6 +1018,48 @@ export interface Store {
   markBackfillDone(id: string, at: string): Promise<void>;
 
   // space connections (spec §8 Space connections, 2026-11-28): settings and received events, never part of the log
+  // Slack channels (spec §8 Slack channels, 2026-12-10).
+  listSlackInstalls(): Promise<StoredSlackInstall[]>;
+  getSlackInstall(teamId: string): Promise<StoredSlackInstall | undefined>;
+  putSlackInstall(install: StoredSlackInstall): Promise<void>;
+  deleteSlackInstall(teamId: string): Promise<void>;
+  listSlackIdentities(memberId: string): Promise<StoredSlackIdentity[]>;
+  getSlackIdentity(memberId: string, teamId: string): Promise<StoredSlackIdentity | undefined>;
+  /** Who in this org holds a Slack user, broken or not. */
+  findSlackIdentityByUser(teamId: string, userId: string): Promise<StoredSlackIdentity | undefined>;
+  /** Every identity in one Slack workspace (Slack revoking tokens there names users). */
+  listSlackIdentitiesIn(teamId: string): Promise<StoredSlackIdentity[]>;
+  putSlackIdentity(identity: StoredSlackIdentity): Promise<void>;
+  deleteSlackIdentity(memberId: string, teamId: string): Promise<void>;
+  getSlackMirror(spaceId: string): Promise<StoredSlackMirror | undefined>;
+  /** The mirror of a channel, in this org. */
+  findSlackMirror(teamId: string, channelId: string): Promise<StoredSlackMirror | undefined>;
+  listSlackMirrors(): Promise<StoredSlackMirror[]>;
+  putSlackMirror(mirror: StoredSlackMirror): Promise<void>;
+  deleteSlackMirror(spaceId: string): Promise<void>;
+  /** Records that a message and a Slack message are the same one; false when either side already had a match (a redelivery). */
+  putSlackMirrorMessage(row: StoredSlackMessage): Promise<boolean>;
+  /** The Slack counterparts of these messages. */
+  listSlackMirrorMessages(spaceId: string, messageIds: readonly string[]): Promise<StoredSlackMessage[]>;
+  /** The message a Slack message is, by its ts. */
+  findSlackMirrorMessage(spaceId: string, ts: string): Promise<string | undefined>;
+  /** The Rowboat thread a Slack thread is: its root's, or the first mirrored message's in it. */
+  findSlackThreadRoot(spaceId: string, threadTs: string): Promise<string | undefined>;
+  /** The Slack thread a Rowboat thread is: its root's ts, or the first of its messages that reached Slack. */
+  findSlackThreadTs(spaceId: string, rootId: string): Promise<string | undefined>;
+  enqueueSlackOutbound(spaceId: string, messageId: string, at: string): Promise<void>;
+  /** The outbound messages due by `now`, oldest first, in this org. */
+  listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]>;
+  deleteSlackOutbound(spaceId: string, messageId: string): Promise<void>;
+  retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string, viaBot?: boolean): Promise<void>;
+  /** Takes one of Slack's events once; false for an event id already taken (a redelivery). */
+  insertSlackInbound(eventId: string, envelope: unknown, at: string): Promise<boolean>;
+  /** The events taken and not yet posted, oldest first. */
+  listSlackInbound(limit: number): Promise<StoredSlackInbound[]>;
+  deleteSlackInbound(eventId: string): Promise<void>;
+  retrySlackInbound(eventId: string, attempts: number): Promise<void>;
+  /** The spaces imported from a Slack workspace (by its domain) in this org, for linking a connected identity's history. */
+  listSlackImportSpaces(workspace: string): Promise<string[]>;
   putConnection(connection: StoredConnection): Promise<void>;
   /** This org's connection, or undefined: the id alone must never reach another org's. */
   getConnection(id: string): Promise<StoredConnection | undefined>;

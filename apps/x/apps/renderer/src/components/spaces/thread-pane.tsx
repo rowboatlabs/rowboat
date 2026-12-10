@@ -321,6 +321,13 @@ export function ThreadPane({
     const [liveTick, setLiveTick] = useState(0)
     useSpaceLive(org.id, space.id, (frame) => {
         if (frame.kind === 'subscribed') { setLiveTick((t) => t + 1); return }
+        // A message here reached Slack (harbor spec §8 Slack channels, 2026-12-10): fold where it is there, no refetch.
+        if (frame.kind === 'slack_source') {
+            const { messageId, slackSource } = frame
+            setMessages((prev) => prev.some((m) => m.id === messageId) ? prev.map((m) => (m.id === messageId ? { ...m, slackSource } : m)) : prev)
+            setRoot((current) => (current?.id === messageId ? { ...current, slackSource } : current))
+            return
+        }
         if (frame.kind !== 'event') return
         const action = threadEventAction(frame.event, rootMessageId, root ? [root, ...messages] : messages)
         if (action === 'reply' && frame.event.type === 'message' && !hasMoreAfterRef.current) {

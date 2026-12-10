@@ -120,3 +120,37 @@ describe('conversation message interactions', () => {
         expect(container.querySelector('[data-mid]')).not.toHaveAttribute('tabindex')
     })
 })
+
+describe('a mirrored message’s Slack counterpart (harbor spec §8 Slack channels, 2026-12-10)', () => {
+    const permalink = 'https://acme.slack.com/archives/C0456SUPPORT/p1765360000000100'
+    const sent = { ...message, slackSource: { direction: 'out', workspace: { id: 'T0123ACME', domain: 'acme.slack.com' }, channelId: 'C0456SUPPORT', ts: '1765360000.000100', permalink } } as spaces.Message
+
+    it('marks a message sent to Slack by its time, and opens it in Slack from the mark and the menu', () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null)
+        try {
+            render(<MessageRow message={sent} memberNames={memberNames} continuation={false} onReact={vi.fn()} onCopyLink={vi.fn()} />)
+            fireEvent.click(screen.getByRole('button', { name: 'Sent to Slack. Open in Slack' }))
+            expect(open).toHaveBeenCalledWith(permalink, '_blank', 'noopener,noreferrer')
+
+            fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' })
+            fireEvent.click(screen.getByRole('menuitem', { name: 'Open in Slack' }))
+            expect(open).toHaveBeenCalledTimes(2)
+        } finally {
+            open.mockRestore()
+        }
+    })
+
+    it('builds the address from the workspace when Harbor sent none, and leaves a message from nowhere unmarked', () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null)
+        try {
+            const reply = { direction: 'in', workspace: { id: 'T0123ACME', domain: 'acme.slack.com' }, channelId: 'C0456SUPPORT', ts: '1765360000.000100', threadTs: '1765350000.000100' } as const
+            const { rerender } = render(<MessageRow message={{ ...message, slackSource: reply } as spaces.Message} memberNames={memberNames} continuation={false} />)
+            fireEvent.click(screen.getByRole('button', { name: 'From Slack. Open in Slack' }))
+            expect(open).toHaveBeenCalledWith(`${permalink}?thread_ts=1765350000.000100&cid=C0456SUPPORT`, '_blank', 'noopener,noreferrer')
+            rerender(<MessageRow message={message} memberNames={memberNames} continuation={false} />)
+            expect(screen.queryByRole('button', { name: /Open in Slack/ })).not.toBeInTheDocument()
+        } finally {
+            open.mockRestore()
+        }
+    })
+})

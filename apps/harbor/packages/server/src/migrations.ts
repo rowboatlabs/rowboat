@@ -2071,6 +2071,60 @@ export const MIGRATIONS: Migration[] = [
         add column name text, add column deactivated boolean, add column dismissed_match jsonb`,
     ],
   },
+  {
+    // Slack channels (spec §8 Slack channels, 2026-12-10): Rowboat's own Slack app. A member's
+    // identity is its own table, never columns on members, which are read everywhere while the
+    // token must never be. A Slack user belongs to one member of an org. A mirror is one space and
+    // one channel across the deployment: Slack sends every channel's events to one address, which finds the org here.
+    id: '083-slack-channels',
+    statements: [
+      `create table slack_installs (
+        org_id text not null, team_id text not null, team_name text not null, domain text not null,
+        bot_user_id text not null, sealed_bot_token text not null,
+        status text not null check (status in ('active','broken')),
+        installed_by text not null, installed_at text not null,
+        primary key (org_id, team_id)
+      )`,
+      `create table slack_identities (
+        org_id text not null, member_id text not null, team_id text not null, team_name text not null, domain text not null,
+        user_id text not null, name text not null, image text, sealed_token text not null,
+        status text not null check (status in ('active','broken')), connected_at text not null,
+        primary key (org_id, member_id, team_id),
+        unique (org_id, team_id, user_id),
+        foreign key (org_id, member_id) references members(org_id, id) on delete cascade
+      )`,
+      `create table slack_mirrors (
+        space_id text primary key references spaces(id) on delete cascade,
+        org_id text not null, team_id text not null, channel_id text not null, channel_name text not null, shared boolean not null,
+        member_id text not null, status text not null check (status in ('active','failed')), problem text,
+        created_by text not null, created_at text not null,
+        unique (team_id, channel_id)
+      )`,
+      // Each mirrored message's Slack counterpart, both ways (Ramnique: "store the source of truth, both for the
+      // incoming messages and for the messages we sent out"): what links it, matches threads, and recognises an echo.
+      `create table slack_mirror_messages (
+        space_id text not null references spaces(id) on delete cascade,
+        message_id text not null, root_id text, direction text not null check (direction in ('in','out')),
+        team_id text not null, domain text not null, channel_id text not null, ts text not null, thread_ts text, permalink text,
+        primary key (space_id, message_id), unique (space_id, ts)
+      )`,
+      `create index slack_mirror_messages_thread on slack_mirror_messages (space_id, thread_ts) where thread_ts is not null`,
+      `create index slack_mirror_messages_root on slack_mirror_messages (space_id, root_id) where root_id is not null`,
+      // via_bot: the author's own token could not post there (they are not in the channel), so the bot sends it.
+      `create table slack_outbox (
+        space_id text not null references spaces(id) on delete cascade,
+        message_id text not null, queued_at text not null, attempts integer not null default 0, next_at text not null,
+        via_bot boolean not null default false,
+        primary key (space_id, message_id)
+      )`,
+      `create index slack_outbox_due on slack_outbox (next_at)`,
+      // Slack's events, taken and answered at once, then posted by the worker (Ramnique's review: Slack waits three seconds).
+      `create table slack_inbox (
+        seq bigserial, org_id text not null, event_id text not null, received_at text not null, envelope jsonb not null, attempts integer not null default 0,
+        primary key (org_id, event_id)
+      )`,
+    ],
+  },
 ];
 
 /**

@@ -18,7 +18,8 @@ import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
 import { CONNECTION_KIND, isConnectionMember, memberUrl, mentionToken } from '@x/shared/dist/spaces.js'
 import { useConnectionApp } from '@/hooks/use-space-connections'
-import { ConnectionLogo } from '@/components/spaces/connection-logo'
+import { ConnectionLogo, SlackLogo } from '@/components/spaces/connection-logo'
+import { isSlackMember } from '@/hooks/use-slack'
 import { avatarColorClass, initials, orgMonogram } from '@/lib/spaces-presentation'
 import { toast } from '@/lib/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -145,6 +146,8 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     // session has read the space's connections, a plug otherwise. No kind corner and no presence dot, since it is
     // neither an agent nor ever away.
     if (agentKind === CONNECTION_KIND || isConnectionMember(inRoster)) {
+        // A Slack mirror's member (harbor spec §8 Slack channels, 2026-12-10) has no space connection to take a logo from: it is Slack's.
+        if (isSlackMember(inRoster)) return <SlackLogo title={name} className={cn(dims, className)} />
         return <ConnectionLogo app={connectionApp} title={name} className={cn(dims, className)} />
     }
     if (!round && online === undefined && !paused) return face
@@ -235,7 +238,8 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             </details>
                         )}
                         {connection ? (
-                            <p className="text-sm text-muted-foreground">Posts updates from {connectionApp?.name ?? 'a connected app'}. It takes no requests.</p>
+                            // A Slack mirror's member posts for the channel's people who have not connected Slack (harbor spec §8 Slack channels, 2026-12-10).
+                            <p className="text-sm text-muted-foreground">{isSlackMember(member) ? 'Posts messages from the Slack channel. It takes no requests.' : `Posts updates from ${connectionApp?.name ?? 'a connected app'}. It takes no requests.`}</p>
                         ) : (
                             <>
                                 {member?.role === 'member' && <p className="text-sm text-muted-foreground">Member</p>}

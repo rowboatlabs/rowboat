@@ -28,6 +28,9 @@ export { defaultSpaceAgentName, isSpaceAgent } from '@rowboat/spaces-protocol';
 export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionTrigger, ConnectionTriggerInput, ConnectionEvent, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 // Tools (harbor spec §8 Space connections, tools, 2026-12-01): what agents may do with a connected app, its actions, and the record of their use.
 export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction, BrowserLoginCard } from '@rowboat/spaces-protocol';
+// Slack channels (harbor spec §8 Slack channels, 2026-12-10): a person's own Slack identities, the org's installs of Rowboat's Slack app, and the channel a space mirrors.
+export { SLACK_CONNECTION, slackPermalink } from '@rowboat/spaces-protocol';
+export type { SlackWorkspace, SlackIdentity, SlackInstall, SlackChannel, SlackMirror, SlackStatus, SlackLinkStatus, SlackMirrorStatus, SlackSource } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   Chart,
