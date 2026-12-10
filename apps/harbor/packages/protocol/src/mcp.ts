@@ -590,17 +590,19 @@ export const readThread = tool({
 export const searchSpace = tool({
   name: 'search_space',
   description:
-    'Search a space: messages, topic titles, and files (by extracted content or filename), ' +
+    'Search a space, or every space and DM you are in when spaceId is omitted: messages, topic titles, ' +
+    'and files (by extracted content or filename), ' +
     'returned as three independently-ranked lists. Query words are AND-ed; a word that is a ' +
     "member's name also matches @-mentions of them. Filters narrow message hits and work alone: " +
     'from:<name>, mentions:<name> (me is you), in:<thread title>, has:link|image|file; a ' +
-    'filtered query returns messages only. Message hits name their thread ' +
+    'filtered query returns messages only. Every hit names its spaceId; message hits name their thread ' +
     '(threadRootId — feed it to read_thread for context); asset hits carry the assetId for ' +
     'read_asset and the path for display. A truncated flag means more hits existed than limit — refine the query ' +
     'rather than raising the limit. Use before posting a new root to avoid duplicating a ' +
     'conversation, and to locate files without listing everything.',
   input: z.object({
-    spaceId: SpaceId,
+    /** One space; omit it to search every space you are in (2026-12-10). Every hit says which. */
+    spaceId: SpaceId.optional(),
     query: z.string().min(1).max(512),
     /** Narrow to specific categories; omit for all three. */
     kinds: z.array(SearchKind).optional(),

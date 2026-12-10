@@ -2383,6 +2383,27 @@ export const routes = {
     }),
     response: SearchResults,
   },
+  /**
+   * The org's search (search.ts, 2026-12-10): the same query over every
+   * space and DM the caller is a member of here, each hit carrying its
+   * `spaceId`. `spaceId` narrows it to one space, the per-space route's answer
+   * (an open space the caller browses included).
+   */
+  searchOrg: {
+    method: 'GET',
+    path: '/v1/search',
+    query: z.object({
+      q: z.string().min(1).max(512),
+      spaceId: SpaceId.optional(),
+      kinds: z
+        .string()
+        .transform((s) => s.split(','))
+        .pipe(z.array(SearchKind))
+        .optional(),
+      limit: z.coerce.number().int().positive().max(50).optional(),
+    }),
+    response: SearchResults,
+  },
 
   // --- the agent face, one call over this face (2026-12-10) ------------------
   /**

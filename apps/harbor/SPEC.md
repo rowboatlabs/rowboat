@@ -338,7 +338,7 @@ Until 2026-09-22 every space was a Slack *private* channel: membership arrived o
 - **Org membership is first-class.** You join the org (§4 Adding an org, amended); spaces are where you go once inside.
 - **Spaces carry a visibility.** Any org member can list, read, and self-join an *open* space; joining puts it in the sidebar, the roster, and notifications (Discord's subscribe semantics, Slack's channel preview). Browse and self-join are routes on both faces.
 - **The access gate widens once, in policy** — "a member of the space, *or* an org member (not a guest) and the space is open" — **and that path requires kind `shared`**: a direct message is private forever (above).
-- **Additive on the wire**; then the client work that makes cross-pollination light: cross-space typeahead for people and files (shipped 2026-09-14 as tokens), in-app cards for links into other spaces, search across open spaces later.
+- **Additive on the wire**; then the client work that makes cross-pollination light: cross-space typeahead for people and files (shipped 2026-09-14 as tokens), in-app cards for links into other spaces, search across open spaces later. *Amended 2026-12-10 (the "search" thread in rowboat):* search runs across every space and DM you are a member of in the org, archived ones included, so one search box answers "where did we say that". Open spaces you have not joined stay out of it: they are searched one at a time, from inside them. Search across open spaces is still later.
 
 **The six shape questions, answered 2026-09-22:**
 

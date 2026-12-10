@@ -43,6 +43,7 @@ import {
   type AssetSearchRow,
   type AssetVersionData,
   type MessageSearchRow,
+  type SearchScope,
   type Store,
   type StoredAgentCredential,
   StoredAgentHosting,
@@ -1655,14 +1656,25 @@ export class PgStore implements Store {
   // strings arrive pre-quoted from toTsQueryParams — no user text ever
   // reaches tsquery syntax.
 
-  async searchMessages(spaceId: string, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
+  /**
+   * The search scope as a predicate on `alias.space_id` (2026-12-10). A
+   * member's scope is their memberships in this org, joined in the query, so
+   * the space list never leaves the database however many spaces they are in.
+   */
+  private searchScopeSql(scope: SearchScope, alias: string, param: (v: unknown) => string): string {
+    if ('spaceId' in scope) return `${alias}.space_id = ${param(scope.spaceId)}`;
+    return `${alias}.space_id in (select ms.space_id from memberships ms join spaces s on s.id = ms.space_id
+      where ms.member_id = ${param(scope.memberId)} and s.org_id = ${param(this.orgId)})`;
+  }
+
+  async searchMessages(scope: SearchScope, query: SearchQuery, limit: number): Promise<MessageSearchRow[]> {
     if (query.terms.length === 0 && !query.filtered) return [];
-    const params: unknown[] = [spaceId];
+    const params: unknown[] = [];
     const param = (v: unknown) => {
       params.push(v);
       return `$${params.length}`;
     };
-    const where = ['m.space_id = $1'];
+    const where = [this.searchScopeSql(scope, 'm', param)];
     if (query.terms.length > 0) {
       const [groups, wholes] = tsqueryArgs(query);
       where.push(`m.body_tsv @@ ${tsquerySql(param(groups), param(wholes))}`);
@@ -1681,42 +1693,60 @@ export class PgStore implements Store {
       );
     }
     for (const kind of filters.has) where.push(`m.body ~ ${param(HAS_PATTERNS[kind])}`);
+    // Offsets only compare within one space; across spaces, time orders them.
+    const order = 'spaceId' in scope ? 'm.stream_offset desc' : 'm.posted_at desc, m.id desc';
     const rows = await this.sql.query<MessageRow>(
       `select m.* from messages m where ${where.join(' and ')}
-       order by m.stream_offset desc limit ${param(limit)}`,
+       order by ${order} limit ${param(limit)}`,
       params,
     );
     return rows.map((r) => ({ message: rowToMessage(r), snippet: snippetAround(r.body, query) }));
   }
 
-  async searchTopics(spaceId: string, query: SearchQuery, limit: number): Promise<Topic[]> {
+  async searchTopics(scope: SearchScope, query: SearchQuery, limit: number): Promise<Topic[]> {
     if (query.terms.length === 0) return [];
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
     const rows = await this.sql.query<TopicRow>(
-      `${TOPIC_SELECT} where t.space_id = $1 and t.title_tsv @@ ${tsquerySql('$2', '$3')}
-       order by ts_rank(t.title_tsv, ${tsquerySql('$2', '$3')}) desc, t.created_at desc, t.id desc limit $4`,
-      [spaceId, ...tsqueryArgs(query), limit],
+      `${TOPIC_SELECT} where ${this.searchScopeSql(scope, 't', param)} and t.title_tsv @@ ${tsq}
+       order by ts_rank(t.title_tsv, ${tsq}) desc, t.created_at desc, t.id desc limit ${param(limit)}`,
+      params,
     );
     return rows.map(rowToTopic);
   }
 
-  async searchAssets(spaceId: string, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
+  async searchAssets(scope: SearchScope, query: SearchQuery, limit: number): Promise<AssetSearchRow[]> {
     if (query.terms.length === 0) return [];
-    const rows = await this.sql.query<AssetRow & { extracted: string | null; content_hit: boolean; path_hit: boolean }>(
-      `select a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
-              coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) as content_hit,
-              (a.path ilike all($4::text[])) as path_hit
+    const params: unknown[] = [];
+    const param = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const [groups, wholes] = tsqueryArgs(query);
+    const tsq = tsquerySql(param(groups), param(wholes));
+    const paths = `${param(toPathPatterns(query))}::text[]`;
+    const rows = await this.sql.query<AssetRow & { space_id: string; extracted: string | null; content_hit: boolean; path_hit: boolean }>(
+      `select a.space_id, a.id, a.path, a.version, a.updated_at, a.state, v.blob, s.extracted,
+              coalesce(s.tsv @@ ${tsq}, false) as content_hit,
+              (a.path ilike all(${paths})) as path_hit
        from assets a
        join asset_versions v on v.space_id = a.space_id and v.asset_id = a.id and v.version = a.version
        left join asset_search s on s.space_id = a.space_id and s.asset_id = a.id
-       where a.space_id = $1 and a.state = 'live'
-         and (coalesce(s.tsv @@ ${tsquerySql('$2', '$3')}, false) or a.path ilike all($4::text[]))
-       order by (a.path ilike all($4::text[])) desc,
-                coalesce(ts_rank(s.tsv, ${tsquerySql('$2', '$3')}), 0) desc,
+       where ${this.searchScopeSql(scope, 'a', param)} and a.state = 'live'
+         and (coalesce(s.tsv @@ ${tsq}, false) or a.path ilike all(${paths}))
+       order by (a.path ilike all(${paths})) desc,
+                coalesce(ts_rank(s.tsv, ${tsq}), 0) desc,
                 a.updated_at desc
-       limit $5`,
-      [spaceId, ...tsqueryArgs(query), toPathPatterns(query), limit],
+       limit ${param(limit)}`,
+      params,
     );
     return rows.map((r) => ({
+      spaceId: r.space_id,
       record: this.assetRow(r),
       ...(r.content_hit && r.extracted ? { snippet: snippetAround(r.extracted, query) } : {}),
     }));
