@@ -46,7 +46,7 @@ import { activityOf, failureOf } from '../common/agent-events.js';
 //   SPEC.md §4 "Running more than one instance".
 
 /** What a turn that posted nothing in Spaces ends with: what to check, for whoever sees it. */
-export const SILENT_TURN = 'Finished without posting a reply in Spaces. Check that this agent’s Replicas environment has the rowboat MCP server with this agent’s own key.';
+export const SILENT_TURN = 'Finished without posting a reply in Spaces. Check that this agent’s Replicas environment has the rowboat MCP server set to Workspace identity, and no ROWBOAT_AGENT_KEY from another agent.';
 
 const LIST_EVERY_MS = 60_000;
 const CAPABILITIES_EVERY_MS = 10 * 60_000;
