@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 // Tailwind, the theme and the base styles, for the huddle's own window.
 import '@/App.css'
 import '@/styles/huddle.css'
@@ -79,10 +79,16 @@ export function HuddleWindow() {
     )
 }
 
+// The manager (exp/huddle-manager, 2026-12-10): offered first, before your agents, when the space
+// has cloud agents to manage. Picking an agent is the huddle as before.
+const MANAGER_ID = 'huddle-manager'
+
 function Huddle({ payload }: { payload: HuddleWindowPayload }) {
-    const { orgId, spaceId, spaceName, agents } = payload
-    const [agentId, setAgentId] = useState(agents[0]!.id)
+    const { orgId, spaceId, spaceName, manager } = payload
+    const agents = useMemo(() => (manager ? [{ id: MANAGER_ID, name: manager.name, briefing: manager.briefing }, ...payload.agents] : payload.agents), [manager, payload.agents])
+    const [agentId, setAgentId] = useState(payload.agents[0]!.id)
     const agent = agents.find((a) => a.id === agentId) ?? agents[0]!
+    const team = agent.id === MANAGER_ID ? manager?.team : undefined
     const [step, setStep] = useState<Step>('start')
     // Kept for a read that has to be tried again, with the list agreed in the call and what was taken off it.
     const transcriptRef = useRef('')
@@ -119,7 +125,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
     // sense, yeah build"): connecting is ~3.5 s of round trips that can't overlap a click. It has no mic
     // until Start and hangs up on its own after a minute (lib/huddle-live-connection.ts). A different
     // agent or voice makes another; the window closing hangs it up.
-    const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms) : null
+    const liveInstructionsFor = liveReady && voiceList ? liveInstructions(agent.name, agent.briefing, payload.keyterms, !!team) : null
     useEffect(() => {
         if (step !== 'start' || !liveInstructionsFor || !liveVoice) return
         // A quick run through the agents or voices makes only the one that is settled on.
@@ -174,7 +180,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             setDrafts((drafts) => {
                 const from = drafts.reduce((max, d) => Math.max(max, d.key), -1) + 1
                 const found = out.tasks.filter((t) => !drafts.some((d) => sameTask(d.title, t.title)))
-                return [...drafts, ...found.map((t, i) => ({ ...t, key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))]
+                // With the manager, a suggestion goes to your first agent on the team until you change it.
+                const doer = team ? (team.find((m) => m.mine) ?? team[0])?.id : undefined
+                return [...drafts, ...found.map((t, i) => ({ ...t, ...(doer ? { agentId: doer } : {}), key: from + i, approved: !agreed || t.asked, ...(agreed ? { suggested: true } : {}) }))]
             })
             setReading(null)
         } catch (err) {
@@ -197,7 +205,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         }
         transcriptRef.current = transcriptText(agent.name, lines)
         setSummary(EMPTY_SUMMARY)
-        setDrafts(tasks.map(({ kind, title, detail, quote, asked }, key) => ({ kind, title, detail, quote, asked, key, approved: true })))
+        setDrafts(tasks.map(({ kind, title, detail, quote, asked, agentId }, key) => ({ kind, title, detail, quote, asked, ...(agentId ? { agentId } : {}), key, approved: true })))
         setStep(tasks.length > 0 ? 'review' : 'extracting')
         if (spoke) void pickOut()
     }
@@ -207,9 +215,9 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
         setStep('posting')
         try {
             const tasks = withTasks
-                ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked }))
+                ? drafts.filter((d) => d.approved && d.title.trim()).map((d) => ({ kind: d.kind, title: d.title.trim(), detail: d.detail.trim(), quote: d.quote, asked: d.asked, ...(d.agentId ? { agentId: d.agentId } : {}) }))
                 : []
-            const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks })
+            const rootMessageId = await postHuddle({ orgId, spaceId, agent: { id: agent.id, name: agent.name }, summary, tasks, ...(team ? { team } : {}) })
             await window.ipc.invoke('huddle:posted', { orgId, spaceId, rootMessageId })
         } catch (err) {
             toast(err instanceof Error ? err.message : 'Couldn’t post the huddle', 'error')
@@ -292,8 +300,8 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
             {step === 'call' && (
                 <HuddleStep id="call">
                     {engine === 'live'
-                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
-                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} onHangUp={hungUp} endRef={endCallRef} />}
+                        ? <HuddleLiveCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} {...(liveVoice ? { voice: liveVoice } : {})} onHangUp={hungUp} endRef={endCallRef} />
+                        : <HuddleCall orgId={orgId} spaceId={spaceId} agentId={agent.id} agentName={agent.name} briefing={agent.briefing} keyterms={payload.keyterms} {...(team ? { team } : {})} onHangUp={hungUp} endRef={endCallRef} />}
                 </HuddleStep>
             )}
 
@@ -311,6 +319,7 @@ function Huddle({ payload }: { payload: HuddleWindowPayload }) {
                 <HuddleStep id="review">
                     <HuddleReview
                         agentName={agent.name}
+                        {...(team ? { team } : {})}
                         spaceName={spaceName}
                         minutes={minutes}
                         summary={summary}

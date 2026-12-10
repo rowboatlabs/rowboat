@@ -25,7 +25,7 @@ import { BookmarksPanel } from '@/components/spaces/bookmarks'
 import { FileColumn, TrashDialog, UploadFilesDialog } from '@/components/spaces/files-tab'
 import { GeneralStream } from '@/components/spaces/general-stream'
 import { ScheduledDialog } from '@/components/spaces/scheduled-dialog'
-import { huddleKeyterms, huddleSpaceApps, huddleWindowAgents } from '@/lib/huddle-briefing'
+import { MANAGER_NAME, buildManagerBriefing, huddleKeyterms, huddleSpaceApps, huddleTeam, huddleWindowAgents } from '@/lib/huddle-briefing'
 import { loadSpaceConnections } from '@/hooks/use-space-connections'
 import { cleanKeyterms } from '@/lib/huddle-stt'
 import { AddMembersDialog } from '@/components/spaces/add-members-dialog'
@@ -551,7 +551,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             toast('Add one of your agents to this space to huddle with it', 'info')
             return
         }
-        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, keyterms: cleanKeyterms(huddleKeyterms({ agents, members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
+        // The manager (exp/huddle-manager): offered when there is a team of cloud agents to manage.
+        const team = huddleTeam({ members, selfMemberId: org.memberId, label: memberLabel, departed: isDeparted })
+        const manager = team.length > 0 ? { name: MANAGER_NAME, team, briefing: buildManagerBriefing({ team, roots: stream.messages, spaceApps: huddleSpaceApps(listed?.connections) }) } : undefined
+        void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
             .catch(() => toast('Couldn’t open the huddle', 'error'))
     }
 

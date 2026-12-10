@@ -1,4 +1,4 @@
-import type { HuddleSummary, HuddleTask } from '@x/shared/dist/huddle.js'
+import type { HuddleSummary, HuddleTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { mentionToken } from '@x/shared/dist/spaces.js'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { ingestStreamMessage } from '@/hooks/use-space-chat'
@@ -61,6 +61,19 @@ export function huddleMoreBody(agent: HuddleAgent, task: { n: number; kind: 'pr'
     ].join('\n\n')
 }
 
+/** The tasks for each agent, in list order; without a team, all of them for the call's agent. */
+export function byAgent(agent: HuddleAgent, tasks: readonly HuddleTask[], team?: readonly HuddleTeamMember[]): Array<[HuddleAgent, HuddleTask[]]> {
+    if (!team || team.length === 0) return [[agent, [...tasks]]]
+    const groups = new Map<string, [HuddleAgent, HuddleTask[]]>()
+    for (const task of tasks) {
+        const member = team.find((m) => m.id === task.agentId) ?? team[0]!
+        const group = groups.get(member.id) ?? [{ id: member.id, name: member.name }, []]
+        group[1].push(task)
+        groups.set(member.id, group)
+    }
+    return [...groups.values()]
+}
+
 /** Posts the Session root and, when there are tasks, the reply that hands them to the agent. Returns the root's id. */
 export async function postHuddle(input: {
     orgId: string
@@ -68,6 +81,8 @@ export async function postHuddle(input: {
     agent: HuddleAgent
     summary: HuddleSummary
     tasks: HuddleTask[]
+    /** With the manager (exp/huddle-manager): each agent gets its own tasks, in its own reply. */
+    team?: readonly HuddleTeamMember[]
 }): Promise<string> {
     const { orgId, spaceId, agent } = input
     const root = await invokeSpace('spaces:postMessage', {
@@ -78,12 +93,14 @@ export async function postHuddle(input: {
     ingestStreamMessage(orgId, spaceId, root.message)
     void refreshMyThreads(orgId)
     if (input.tasks.length === 0) return root.message.id
-    const reply = await invokeSpace('spaces:postMessage', {
-        orgId, spaceId,
-        threadRoot: root.message.id,
-        body: huddleTasksBody(agent, input.tasks),
-    })
-    noteInvocations(orgId, spaceId, reply.invocations)
-    noteThread(orgId, spaceId, root.message.id, { following: true, readOffset: reply.message.offset, lastReplyOffset: reply.message.offset })
+    for (const [doer, tasks] of byAgent(agent, input.tasks, input.team)) {
+        const reply = await invokeSpace('spaces:postMessage', {
+            orgId, spaceId,
+            threadRoot: root.message.id,
+            body: huddleTasksBody(doer, tasks),
+        })
+        noteInvocations(orgId, spaceId, reply.invocations)
+        noteThread(orgId, spaceId, root.message.id, { following: true, readOffset: reply.message.offset, lastReplyOffset: reply.message.offset })
+    }
     return root.message.id
 }

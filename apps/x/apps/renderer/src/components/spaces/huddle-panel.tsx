@@ -15,7 +15,8 @@ import { cn } from '@/lib/utils'
 // conversation. Nothing here starts work.
 
 /** A question out with the agent. */
-export type HuddleCheckView = { id: string; question: string; askedAt: number; doing?: string; thread?: HuddleQuestionThread }
+/** `agentName`: who it went to, in a call with the manager (exp/huddle-manager). */
+export type HuddleCheckView = { id: string; question: string; askedAt: number; doing?: string; thread?: HuddleQuestionThread; agentName?: string }
 
 /** A question that is no longer out: answered, failed, or stopped. */
 export type HuddleAnswered = {
@@ -24,6 +25,8 @@ export type HuddleAnswered = {
     state: 'answered' | 'failed' | 'stopped'
     /** The answer, or why there is none. */
     text: string
+    /** Who answered, in a call with the manager. */
+    agentName?: string
     thread?: HuddleQuestionThread
 }
 

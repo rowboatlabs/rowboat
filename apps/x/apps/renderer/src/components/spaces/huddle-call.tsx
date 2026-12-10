@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { HuddleLine, HuddleLiveTask } from '@x/shared/dist/huddle.js'
+import type { HuddleLine, HuddleLiveTask, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { HuddleStage, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleListener } from '@/hooks/use-huddle-listener'
 import { useHuddleClips } from '@/hooks/use-huddle-clips'
@@ -62,13 +62,15 @@ type Reply = { turn: number; line: number; queued: string[]; started: string[]; 
 /** One turn's delays in ms from the end of the person's words: first sentence, first sound, quick line. */
 type TurnTiming = { heardAt: number; sentence?: number; sound?: number; quick?: number }
 
-export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, onHangUp, endRef }: {
+export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, team, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the talker has none. */
     spaceId?: string
     agentId: string
     agentName: string
     briefing: string
+    /** A call with the manager (exp/huddle-manager): the agents it asks and hands work to. */
+    team?: readonly HuddleTeamMember[]
     /** Names for speech-to-text to spell. */
     keyterms?: readonly string[]
     /** `dropped`: titles taken off the list, so they aren't suggested again. */
@@ -119,7 +121,7 @@ export function HuddleCall({ orgId, spaceId, agentId, agentName, briefing, keyte
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, agentId, agentName, linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
+    const work = useHuddleWork({ orgId, agentId, agentName, ...(team ? { team } : {}), linesRef, endedRef, onAnswer: (a) => { answersRef.current.push(answerLine(a)) }, onEndCall })
     const { setNotes, checksRef, tasksRef, droppedRef, turnState, stopAll } = work
     // Silence to first sound, measured the same way for both voices (lib/huddle-latency.ts).
     const meterRef = useRef(new LatencyMeter())

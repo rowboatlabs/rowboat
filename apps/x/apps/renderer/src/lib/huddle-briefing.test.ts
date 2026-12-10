@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentReach, buildHuddleBriefing, huddleSpaceApps } from './huddle-briefing'
+import { agentReach, buildHuddleBriefing, buildManagerBriefing, huddleSpaceApps, huddleTeam } from './huddle-briefing'
 
 // What the agent can reach (2026-12-03): no record says which apps an agent
 // connected, so the voice is told what kind it is, whether it can have apps at
@@ -41,5 +41,27 @@ describe('buildHuddleBriefing', () => {
     it('says what the agent can reach, after who it is', () => {
         const briefing = buildHuddleBriefing({ agent: { id: 'A1', displayName: 'Hermes', agentKind: 'hermes', agentConnection: 'plugin', agentInstance: 'vm_1' } as never, roots: [] })
         expect(briefing).toMatch(/^Who you are: Hermes\.\n\nWhat you can reach: You are Hermes, hosted by Rowboat\./)
+    })
+})
+
+// The manager's team (exp/huddle-manager, 2026-12-10): cloud agents the person may invoke, their own first.
+describe('huddleTeam', () => {
+    const agent = (id: string, extra: object) => ({ id, displayName: id, kind: 'agent', ...extra }) as never
+    it('keeps cloud agents you may ask, yours first, and leaves out local ones, connections and others\' personal agents', () => {
+        const members = [
+            agent('shared-qa', { agentConnection: 'maritime', agentKind: 'hermes', ownerId: 'P2', title: 'Tests the app' }),
+            agent('mine-cloud', { agentConnection: 'replicas', agentKind: 'claude-code', ownerId: 'ME', personal: true }),
+            agent('mine-local', { agentConnection: 'local', agentKind: 'claude-code', ownerId: 'ME' }),
+            agent('their-personal', { agentConnection: 'maritime', agentKind: 'hermes', ownerId: 'P2', personal: true }),
+            agent('discord', { agentConnection: 'composio', agentKind: 'connection' }),
+            agent('space-agent', { agentConnection: 'builtin', agentKind: 'rowboat' }),
+            { id: 'P2', displayName: 'Arjun', kind: 'human' } as never,
+        ]
+        const team = huddleTeam({ members, selfMemberId: 'ME', label: (m) => m.displayName, departed: () => false })
+        expect(team.map((m) => m.id)).toEqual(['mine-cloud', 'shared-qa'])
+        expect(team[0]).toMatchObject({ mine: true })
+        expect(team[1]!.about).toMatch(/^Tests the app \(/)
+        const briefing = buildManagerBriefing({ team, roots: [] })
+        expect(briefing).toMatch(/Your team[^\n]*\n- mine-cloud \(theirs\): [\s\S]*- shared-qa: Tests the app/)
     })
 })
