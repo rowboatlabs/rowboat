@@ -339,7 +339,7 @@
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .space-calendar-block.in-month.is-timed:hover { background: var(--accent) !important; }
 .space-calendar-block.in-month.is-past { opacity: 1; }
