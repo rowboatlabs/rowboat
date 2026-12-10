@@ -69,9 +69,18 @@
 /* The strip above the rail and the space (2026-12-10, "search" in rowboat):
    the org's search bar, centred, where Slack keeps it. The web app only; the
    desktop's titlebar band holds its own controls. */
-.spaces-topbar { height: 44px; padding: 8px 12px 0; }
-.spaces-topbar-search { width: min(640px, 100%); transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
-.spaces-topbar-search.is-open { width: min(760px, 100%); }
+.spaces-topbar {
+  height: 44px;
+  padding: 8px 12px 0;
+  column-gap: 12px;
+  /* The sidebar toggle, search in the middle (centred while there is room),
+     then Huddle (2026-12-10): neither end gives up its own width to search. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+}
+.spaces-topbar-end { justify-self: end; height: 30px; }
+.spaces-topbar-search { justify-self: center; width: 100%; transition: width 200ms cubic-bezier(.2, .8, .2, 1); }
+/* Open, it widens past its column, evenly both ways. */
+.spaces-topbar-search.is-open { width: min(760px, 100vw - 24px); }
 .spaces-topbar-search label { height: 30px; background: color-mix(in srgb, var(--foreground) 6%, var(--ground)); }
 .spaces-topbar-search label:focus-within { background: var(--background); }
 

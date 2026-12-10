@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -56,7 +56,7 @@ vi.mock('@/components/spaces/activity-view', () => ({ ActivityView: () => null }
 vi.mock('@/components/spaces/space-rail', () => ({ SpaceRail: () => <div data-testid="rail" /> }))
 vi.mock('@/components/spaces/start-here', () => ({ StartHere: () => <div data-testid="start-here" /> }))
 vi.mock('@/components/spaces/space-files-view', () => ({ SpaceFilesView: () => null }))
-vi.mock('@/components/spaces/space-search', () => ({ SpaceSearch: () => null }))
+vi.mock('@/components/spaces/spaces-search-bar', () => ({ SpacesSearchBar: () => null }))
 vi.mock('@/components/spaces/atoms', () => ({ MemberAvatar: () => null, OrgMonogram: () => null }))
 vi.mock('@/components/spaces/member-admin', () => ({ MemberAdminProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('@/components/spaces/invocation-lines', () => ({ SpaceInvocationsProvider: ({ children }: { children: ReactNode }) => children }))
@@ -173,4 +173,24 @@ it('opens the whiteboard on mod+shift+B, and leaves mod+4 to the Go menu', async
     expect(analytics.spacesTabViewed).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'B', ctrlKey: true, shiftKey: true })
     expect(analytics.spacesTabViewed).toHaveBeenCalledWith('whiteboard')
+})
+
+// The web's top bar (2026-12-10, "search" in rowboat): the sidebar's one toggle at its left, so the
+// space's header draws no "Show sidebar" of its own, and the open space's Huddle at its right.
+it('puts the sidebar toggle and Huddle in the top bar on the web', () => {
+    render(<SpacesView searchAtTop selection={{ orgId: 'org', spaceId: 'space' }} railSelection={{ kind: 'general' }} onRailSelect={vi.fn()} onSelect={vi.fn()} onSwitchSpace={vi.fn()} />)
+    const bar = document.querySelector<HTMLElement>('.spaces-topbar')!
+    fireEvent.click(within(bar).getByRole('button', { name: 'Hide sidebar' }))
+    expect(within(bar).getByRole('button', { name: 'Show sidebar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Show sidebar' })).toHaveLength(1)
+    expect(within(bar).getByRole('button', { name: 'Huddle' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Huddle' })).toHaveLength(1)
+})
+
+it('keeps the sidebar button and Huddle in the header without a top bar (the desktop)', () => {
+    localStorage.setItem('spaces:railOpen', '0')
+    render(<App />)
+    expect(document.querySelector('.spaces-topbar')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show sidebar' }).closest('header')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Huddle' }).closest('header')).not.toBeNull()
 })

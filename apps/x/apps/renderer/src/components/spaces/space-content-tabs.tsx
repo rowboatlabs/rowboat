@@ -37,7 +37,7 @@ function titleShortfall(title: HTMLElement) {
 
 const ICONS: Partial<Record<Tab, LucideIcon>> = { files: FileText, calendar: CalendarDays, tasks: ListChecks, graph: Network }
 
-export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact }: {
+export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetIds, selection, onSelect, searchRef, titleRef, onCompact, centered = false }: {
     orgId: string
     spaceId: string
     direct: boolean
@@ -51,6 +51,8 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
     titleRef?: RefObject<HTMLElement | null>
     /** Search and Huddle should rest as their icons to make room for tabs. */
     onCompact?: (compact: boolean) => void
+    /** Sit at the header's centre while the slot has room around it (the web, 2026-12-10). */
+    centered?: boolean
 }) {
     useReadStateVersion()
     // Threads counts threads that need you, not replies (2026-12-10): the rail's
@@ -158,8 +160,32 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
         return () => { cancelAnimationFrame(frame); observer.disconnect() }
     }, [current, direct, fit?.shown])
 
+    // Centred (the web, 2026-12-10, "search" in rowboat): the tabs sit at the
+    // header's middle, and move toward it only as far as the slot's free room
+    // allows, so they never cover the title or the controls at either end.
+    const [shift, setShift] = useState(0)
+    useLayoutEffect(() => {
+        const slot = slotRef.current
+        const list = listRef.current
+        const header = slot?.parentElement
+        if (!centered || !slot || !list || !header || typeof ResizeObserver === 'undefined') return
+        const place = () => {
+            const room = slot.getBoundingClientRect()
+            const whole = header.getBoundingClientRect()
+            const ideal = whole.left + whole.width / 2 - list.offsetWidth / 2 - room.left
+            const next = Math.round(Math.max(0, Math.min(ideal, room.width - list.offsetWidth)))
+            setShift((prev) => (prev === next ? prev : next))
+        }
+        place()
+        const observer = new ResizeObserver(place)
+        observer.observe(slot)
+        observer.observe(header)
+        observer.observe(list)
+        return () => observer.disconnect()
+    }, [centered])
+
     return <div ref={slotRef} className="spaces-tabs-slot" style={{ minWidth }}>
-        <nav ref={listRef} aria-label="Space content" className="spaces-segmented">
+        <nav ref={listRef} aria-label="Space content" className="spaces-segmented" style={centered ? { marginLeft: shift } : undefined}>
             {indicator && <span aria-hidden="true" className={cn('spaces-segmented-indicator', animate && 'is-animated')}
                 style={{ transform: `translateX(${indicator.x}px)`, width: indicator.width }} />}
             {/* Exception (kit/button): a tab of the header's sliding segmented control, sized to match its measuring twin below. */}

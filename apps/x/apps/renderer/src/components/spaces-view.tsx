@@ -11,9 +11,10 @@ import { ThreadResizeHandle, THREAD_DEFAULT_WIDTH, THREAD_MIN_WIDTH, THREAD_DIVI
 import { getViewerType } from '@/lib/file-types'
 import { isTodoListPath, NEW_TODO_LIST_CONTENT } from '@/lib/todo-list'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { SecondaryRailPeek } from '@/components/secondary-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
-import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
+import { Archive, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Columns2, Copy, FileText, FolderOpen, Hash, Headphones, Link as LinkIcon, Lock, MessagesSquare, PanelLeftClose, PanelLeftOpen, PenTool, Rows3, Settings, UserPlus, Users } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
@@ -199,6 +200,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
         setRailPinned(pin)
     }
     const railPeekRef = useRef<SecondaryRailPeek | null>(null)
+    // The top bar's right end (2026-12-10, the web app): the open space puts its Huddle button there.
+    const [topBarEnd, setTopBarEnd] = useState<HTMLDivElement | null>(null)
+    const railUnread = useSpacesUnreadCounts()
     useSidebarShortcut(active, toggleRailPin)
     const [signingIn, setSigningIn] = useState(false)
     const signInRowboat = async () => {
@@ -284,8 +288,34 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
         }
         return <div className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
             {searchAtTop && (
-                <div className="spaces-topbar flex shrink-0 items-center justify-center">
+                <div className="spaces-topbar grid shrink-0 items-center">
+                    {/* The sidebar's one toggle, always here (2026-12-10, "search" in rowboat), so neither
+                        the rail nor the space's header draws its own: click docks or tucks the rail, hover
+                        previews it while tucked, and a dot says something in it is unread. */}
+                    <div className="flex items-center">
+                        <Tooltip delayDuration={500}>
+                            <TooltipTrigger asChild>
+                                <IconButton
+                                    type="button"
+                                    label={railPinned ? 'Hide sidebar' : 'Show sidebar'}
+                                    onClick={() => { railPeekRef.current?.leave(); toggleRailPin() }}
+                                    onMouseEnter={() => { if (!railPinned) railPeekRef.current?.enter() }}
+                                    onMouseLeave={() => railPeekRef.current?.leave()}
+                                    className="relative"
+                                >
+                                    {railPinned ? <PanelLeftClose /> : <PanelLeftOpen />}
+                                    {!railPinned && [...railUnread].some(([key, badge]) => key.startsWith(`${selectedOrg.id}/`) && badge.unread > 0)
+                                        && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" />}
+                                </IconButton>
+                            </TooltipTrigger>
+                            {/* To the right: below, it would cover the rail it previews. */}
+                            <TooltipContent side="right" sideOffset={6} className="flex items-center gap-2">
+                                {railPinned ? 'Hide sidebar' : 'Show sidebar'} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" />
+                            </TooltipContent>
+                        </Tooltip>
+                    </div>
                     <SpacesSearchBar org={selectedOrg} spaceId={selectedSpace?.id} active={active} onOpen={openFromSearch} className="spaces-topbar-search" />
+                    <div ref={setTopBarEnd} className="spaces-topbar-end flex items-center gap-1" />
                 </div>
             )}
             <div className="flex min-h-0 flex-1">
@@ -318,7 +348,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 peekRef={railPeekRef}
                 account={accountMenu}
                 // In a space the header's "Show sidebar" button is the way back; the server pages keep the edge sliver.
-                edgeless={!!selectedSpace}
+                // With a top bar its toggle is the way back everywhere, and the rail draws none of its own.
+                edgeless={searchAtTop || !!selectedSpace}
+                toggle={!searchAtTop}
             />
             <div className="spaces-sheet flex min-w-0 min-h-0 flex-1 flex-col">
             {/* A failed refresh keeps the last listing and says so here; the store retries on its own (2026-11-19). */}
@@ -332,6 +364,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <SpacePane
                     key={`${selectedOrg.id}/${selectedSpace.id}`}
                     headerSearch={!searchAtTop}
+                    topBarEnd={searchAtTop ? topBarEnd : null}
                     org={selectedOrg}
                     space={selectedSpace}
                     selection={railSelection}
@@ -410,10 +443,16 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
 // One space: header across the top, then the space rail | the selected thing
 // ---------------------------------------------------------------------------
 
-function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef, headerSearch = true }: {
+function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSession, onOpenChart, active = true, railOpen, onToggleRail, railPeekRef, headerSearch = true, topBarEnd = null }: {
     org: OrgWithSpaces
-    /** The search bar sits in this header (the desktop) rather than above the view (the web). */
+    /**
+     * The search bar sits in this header (the desktop) rather than above the
+     * view (the web). Without it the tabs centre on the header (2026-12-10);
+     * the desktop's centre is its titlebar's Spaces | Local tabs.
+     */
     headerSearch?: boolean
+    /** The top bar's right end, where Huddle goes when there is a top bar (the web, 2026-12-10). */
+    topBarEnd?: HTMLElement | null
     space: spaces.Space
     /** The sidebar, hoisted to SpacesView (2026-11-09): docked or tucked away, its lock, and its hover peek — for the header's "Show sidebar" button. */
     railOpen: boolean
@@ -1132,7 +1171,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 {/* With the rail tucked away, this is the way back (2026-10-22),
                     replacing the hidden 10px edge sliver: hover previews the
                     rail, click docks it. It carries the sliver's unread dot. */}
-                {!railOpen && <Tooltip delayDuration={500}>
+                {!railOpen && headerSearch && <Tooltip delayDuration={500}>
                     <TooltipTrigger asChild>
                         <IconButton
                             type="button"
@@ -1242,7 +1281,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}
                     entries={entries} unreadAssetIds={unreadAssetIds} selection={selection} onSelect={select}
-                    searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} />
+                    searchRef={headerSearch ? searchBoxRef : undefined} titleRef={titleRef} onCompact={setHeaderCompact} centered={!headerSearch} />
 
                 {headerSearch && (
                     <div ref={searchBoxRef} className="shrink-0">
@@ -1320,8 +1359,24 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     </Button>
                 )}
                 {/* Named on the web (2026-12-01, the user); the desktop's header stays as it is. The name
-                    goes with search's when the header is short of room (2026-12-07), not below a window width. */}
-                {HUDDLES && writable && !isDirect && (!LOCAL_RUNTIME && !headerCompact ? (
+                    goes with search's when the header is short of room (2026-12-07), not below a window width.
+                    With a top bar it sits at the bar's right end beside search (2026-12-10, "search" in
+                    rowboat), named, since the bar has room for it. */}
+                {HUDDLES && writable && !isDirect && topBarEnd && createPortal(
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Huddle"
+                        tooltip="Huddle with one of your agents"
+                        onClick={() => void openHuddle()}
+                    >
+                        <Headphones />
+                        <span>Huddle</span>
+                    </Button>,
+                    topBarEnd,
+                )}
+                {HUDDLES && writable && !isDirect && !topBarEnd && (!LOCAL_RUNTIME && !headerCompact ? (
                     <Button
                         type="button"
                         variant="ghost"
