@@ -58,6 +58,8 @@ interface AppEvents {
  * desktop (main routes window.open there), a new tab on the web.
  */
 function openAuthorisation(url: string): void {
+    // Mail has nothing to authorise: its "page" is a mailto: of the space's address (2026-12-10), shown on its row instead of opening a mail app.
+    if (!/^https?:/i.test(url)) return
     window.open(url, '_blank', 'noopener,noreferrer')
 }
 
@@ -273,6 +275,8 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                         <Badge variant={connection.status === 'failed' ? 'danger' : 'neutral'} size="md">{connectionStatusLabel(connection)}</Badge>
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
+                    {/* The space's email address (2026-12-10): what people send to, so it is shown whole and selectable. */}
+                    {connection.address && <p className="mt-1 text-sm">Address: <span className="select-all font-mono">{connection.address}</span></p>}
                     {does && <p className="mt-1 text-sm text-muted-foreground">{does}</p>}
                     {!eventless && (
                         <p className="mt-1 text-sm text-muted-foreground">

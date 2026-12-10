@@ -213,6 +213,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
         seal: (secret, connectionId) => seal(secret, input.orgId, scope(connectionId)),
         unseal: (sealed, connectionId) => unseal(sealed, input.orgId, scope(connectionId)),
         deliverUrl: () => `${orgUrl(service.org.address)}/v1/connections/events`,
+        orgId: input.orgId,
       },
       connectionOptions,
     );

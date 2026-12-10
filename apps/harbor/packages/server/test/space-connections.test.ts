@@ -31,6 +31,9 @@ const EMPTY: BackendApp = { slug: 'empty', name: 'Empty', triggersCount: 0, tool
 const NOTION: BackendApp = { slug: 'notion', name: 'Notion', triggersCount: 8, managedAuth: true };
 /** The space's browser (2026-12-07), which the control plane serves itself. */
 const BROWSER: BackendApp = { slug: 'rowboat_browser', name: 'Browser', triggersCount: 0, toolsCount: 3, managedAuth: true };
+/** The space's email address (2026-12-10), which the control plane serves itself too. */
+const MAIL: BackendApp = { slug: 'rowboat_mail', name: 'Mail', triggersCount: 1, toolsCount: 4, managedAuth: true };
+const MAIL_TYPES: ConnectionTriggerType[] = [{ slug: 'ROWBOAT_MAIL_RECEIVED', name: 'New email', description: "An email arrived at this space's address.", config: { type: 'object', properties: {} } }];
 const TYPES: ConnectionTriggerType[] = [
   { slug: 'LINEAR_ISSUE_CREATED_TRIGGER', name: 'Issue created', description: 'Fires when a new issue is created in a team', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
   { slug: 'LINEAR_COMMENT_EVENT_TRIGGER', name: 'Comment added', description: 'Fires when someone comments on an issue', config: { type: 'object', properties: { team_id: { type: 'string' } }, required: ['team_id'] } },
@@ -47,7 +50,7 @@ const TOOLS: BackendTool[] = [
 
 /** rowboatx-backend's connection routes as Harbor sees them, with what it was asked to make. */
 class FakeBackend implements ConnectionsBackend {
-  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY, BROWSER];
+  readonly catalogue = [LINEAR, ATTIO, GITHUB, SHOPIFY, NOTION, EMPTY, BROWSER, MAIL];
   /** How many pages of the catalogue were asked for. */
   pages = 0;
   readonly accounts = new Map<string, { ref: string; status: string }>();
@@ -64,12 +67,23 @@ class FakeBackend implements ConnectionsBackend {
     return { items: this.catalogue.slice(from, from + 2), ...(from + 2 < this.catalogue.length ? { nextCursor: String(from + 2) } : {}) };
   }
   async triggerTypes(app: string) {
-    return app === 'linear' ? TYPES : [];
+    return app === 'linear' ? TYPES : app === 'rowboat_mail' ? MAIL_TYPES : [];
   }
-  async link(ref: string, input: { customer: string; app: string }) {
+  /** What each link was asked to call a mail inbox. */
+  readonly mailboxes: Array<{ org: string; orgName: string; channel: string } | undefined> = [];
+  async link(ref: string, input: { customer: string; app: string; mailbox?: { org: string; orgName: string; channel: string } }) {
     if (this.outOfCredits) {
       const { ConnectionsBackendError } = await import('../src/connections/backend.js');
       throw new ConnectionsBackendError(403, 'Not enough credits');
+    }
+    if (input.app === 'rowboat_mail') {
+      // An inbox is live at once, and linking again answers the same one.
+      this.mailboxes.push(input.mailbox);
+      const accountId = `mail_${ref}`;
+      this.accounts.set(accountId, { ref, status: 'ACTIVE' });
+      const tag = (s: string | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const address = `${tag(input.mailbox?.orgName)}+${tag(input.mailbox?.channel)}@rowboatmail.test`;
+      return { accountId, redirectUrl: `mailto:${address}`, address };
     }
     const accountId = `ca_${++this.made}`;
     this.accounts.set(accountId, { ref, status: 'INITIATED' });
@@ -287,7 +301,7 @@ describe('the catalogue', () => {
     const all = (await gagan().get('/v1/connections/apps')).body as { apps: Array<{ slug: string }>; available: boolean };
     expect(all.available).toBe(true);
     // No list of chosen apps. Attio sends no events but has actions, so agents could use it; Empty has neither; Composio provides no OAuth app for Shopify, so a person could not authorise it from a link.
-    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion', 'rowboat_browser']);
+    expect(all.apps.map((a) => a.slug)).toEqual(['linear', 'attio', 'github', 'notion', 'rowboat_browser', 'rowboat_mail']);
     // Asked for fewer than match, it says so: the picker searches.
     expect((await gagan().get('/v1/connections/apps?limit=2')).body).toMatchObject({ apps: [{ slug: 'linear' }, { slug: 'attio', triggersCount: 0, toolsCount: 114 }], truncated: true });
     // The catalogue comes a page at a time; all of it was read, and it is kept, so searching asks for nothing more.
@@ -891,6 +905,43 @@ describe('the space\'s browser asking someone to sign in (2026-12-07)', () => {
     const linear = (await admin().post(base(), { app: 'linear', name: 'Not a browser', actingMode: 'direct' })).body as { connection: SpaceConnection };
     expect((await open(gagan(), linear.connection.id)).body).toMatchObject({ code: 'invalid_request' });
     await admin().delete(`${base()}/${linear.connection.id}`);
+  });
+});
+
+describe('the space\'s email address (2026-12-10)', () => {
+  it('connects in one step: a plus address in the org\'s inbox, named for the space, listening for mail at once, and said in the space', async () => {
+    const before = (await messages()).length;
+    const res = await admin().post(base(), { app: 'rowboat_mail', actingMode: 'direct' });
+    expect(res.status).toBe(200);
+    const { connection, authorizeUrl } = res.body as { connection: SpaceConnection; authorizeUrl: string };
+    expect(backend.mailboxes.at(-1)).toEqual({ org: expect.any(String), orgName: expect.any(String), channel: 'Engineering' });
+    expect(connection).toMatchObject({ status: 'active', address: expect.stringMatching(/^.+\+engineering@rowboatmail\.test$/), triggers: [{ slug: 'ROWBOAT_MAIL_RECEIVED', name: 'New email' }] });
+    expect(authorizeUrl).toBe(`mailto:${connection.address}`);
+    // Sending is a change to the outside world: it waits on a card, unlike the browser.
+    expect(connection).toMatchObject({ agentAccess: 'write', askBeforeChanges: true });
+    const said = (await messages()).slice(before).find((m) => m.author.memberId === connection.memberId);
+    expect(said?.body).toContain(`This space's email address is ${connection.address}`);
+    expect((await listed()).find((c) => c.id === connection.id)?.address).toBe(connection.address);
+  });
+
+  it('posts each email, and a reply in the thread of the mail it answers', async () => {
+    const connection = ((await admin().post(base(), { app: 'rowboat_mail', name: 'Mail – replies', actingMode: 'direct' })).body as { connection: SpaceConnection }).connection;
+    const triggerId = [...backend.triggers].find(([, t]) => t.ref === connection.id && t.slug === 'ROWBOAT_MAIL_RECEIVED')![0];
+    const email = (text: string) => ({ inbox: connection.address, message_id: `<m${++eventSeq}@x.test>`, thread_id: 'thr_quote', from: 'Ada <ada@x.test>', to: [connection.address], subject: 'Quote for the redesign', text });
+    const first = await deliver({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: email('Can you send a quote?') });
+    expect(first.body).toEqual({ ok: true, taken: true });
+    const posted = await until(async () => (await eventsOf(connection.id)).find((e) => e.outcome === 'posted'), 'the first email posted');
+    expect(posted.title).toBe('Quote for the redesign');
+    const root = (await messages()).find((m) => m.id === posted.messageId)!;
+    expect(root.threadRoot).toBeUndefined();
+    await deliver({ id: `evt_${++eventSeq}`, ref: connection.id, triggerId, triggerSlug: 'ROWBOAT_MAIL_RECEIVED', receivedAt: new Date().toISOString(), data: email('Following up.') });
+    await until(async () => (await messages()).find((m) => m.author.memberId === connection.memberId && m.threadRoot === root.id), 'the reply in its thread');
+  });
+
+  it('threads by thread id only where an event has no address on the web', () => {
+    expect(subjectOf({ thread_id: 'thr_1', subject: 'Hi' })).toBe('thread:thr_1');
+    expect(subjectOf({ thread_id: 'thr_1', url: 'https://linear.app/a/issue/ENG-1' })).toBe('linear.app/a/issue/ENG-1');
+    expect(subjectOf({ subject: 'Hi' })).toBeUndefined();
   });
 });
 
