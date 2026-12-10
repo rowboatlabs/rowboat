@@ -2071,6 +2071,11 @@ export const MIGRATIONS: Migration[] = [
         add column name text, add column deactivated boolean, add column dismissed_match jsonb`,
     ],
   },
+  {
+    // A Mail connection's address (2026-12-10, spec §8 The space's email address).
+    id: '083-connection-address',
+    statements: [`alter table space_connections add column address text`],
+  },
 ];
 
 /**

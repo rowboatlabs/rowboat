@@ -489,6 +489,7 @@ interface ConnectionRow {
   paused: boolean;
   agent_access: ConnectionAgentAccess;
   ask_before_changes: boolean;
+  address: string | null;
   customer: string;
   sealed_key: string | null;
   created_by: string;
@@ -510,6 +511,7 @@ function connectionOf(r: ConnectionRow): StoredConnection {
     paused: r.paused,
     agentAccess: r.agent_access,
     askBeforeChanges: r.ask_before_changes,
+    ...(r.address !== null && r.address !== undefined ? { address: r.address } : {}),
     customer: r.customer,
     ...(r.sealed_key !== null ? { sealedKey: r.sealed_key } : {}),
     createdBy: r.created_by,
@@ -1463,13 +1465,13 @@ export class PgStore implements Store {
 
   async putConnection(c: StoredConnection): Promise<void> {
     await this.sql.query(
-      `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at, agent_access, ask_before_changes)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+      `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at, agent_access, ask_before_changes, address)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        on conflict (id) do update set name = excluded.name, status = excluded.status, problem = excluded.problem, account_id = excluded.account_id,
          triggers = excluded.triggers, filter = excluded.filter, paused = excluded.paused, sealed_key = excluded.sealed_key, agent_access = excluded.agent_access,
-         ask_before_changes = excluded.ask_before_changes`,
+         ask_before_changes = excluded.ask_before_changes, address = excluded.address`,
       [c.id, c.spaceId, c.memberId, c.app.slug, c.app.name, c.app.logo ?? null, c.name, c.status, c.problem ?? null, c.accountId ?? null,
-        JSON.stringify(c.triggers), c.filter, c.paused, c.customer, c.sealedKey ?? null, c.createdBy, c.createdAt, c.agentAccess, c.askBeforeChanges],
+        JSON.stringify(c.triggers), c.filter, c.paused, c.customer, c.sealedKey ?? null, c.createdBy, c.createdAt, c.agentAccess, c.askBeforeChanges, c.address ?? null],
     );
   }
 

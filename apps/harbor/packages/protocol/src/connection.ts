@@ -113,6 +113,12 @@ export const SpaceConnection = z.object({
    * space's browser (2026-12-07). True from a server that predates it.
    */
   askBeforeChanges: z.boolean().default(true),
+  /**
+   * The space's email address, for a Mail connection (2026-12-10, Arjun: "give
+   * each channel its own mail address"): mail to it is posted in the space,
+   * and agents send from it. Absent for every other app.
+   */
+  address: z.string().max(320).optional(),
   /** Who connected it; what it uses bills to their Rowboat account. */
   createdBy: MemberId,
   createdAt: z.string(),
