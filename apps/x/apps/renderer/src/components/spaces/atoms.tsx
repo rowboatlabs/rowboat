@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/toolti
 import { Button, RowButton } from '@/components/kit/button'
 import { Badge } from '@/components/kit/badge'
 import { useMemberNames, useSpaceProfiles } from '@/components/spaces/member-text'
+import { HuddleOrb } from '@/components/spaces/huddle-orb'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { requestComposeInsert } from '@/lib/spaces-compose'
 import { agentLabel, kindInfo } from '@/lib/agent-kinds'
@@ -103,8 +104,10 @@ function KindCorner({ kind, size }: { kind: string | undefined; size: 'sm' | 'md
     )
 }
 
-export function MemberAvatar({ id, name, size = 'md', agent, agentKind, className, orgId, avatarUrl, online, availability }: {
+export function MemberAvatar({ id, name, size = 'md', agent, agentKind, className, orgId, avatarUrl, online, availability, orb }: {
     id: string
+    /** An agent as its huddle orb rather than its face and kind corner (2026-12-10, Gagan in rowboat: thread rows). */
+    orb?: boolean
     name: string
     size?: 'sm' | 'md' | 'lg' | 'xl'
     /** Overrides the roster lookup, for surfaces that hold the Member row. */
@@ -146,6 +149,15 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     // neither an agent nor ever away.
     if (agentKind === CONNECTION_KIND || isConnectionMember(inRoster)) {
         return <ConnectionLogo app={connectionApp} title={name} className={cn(dims, className)} />
+    }
+    // The still picture, not a live canvas: a list can hold dozens. The orb's square is half again its
+    // sphere, so it overhangs the avatar by a quarter each side and the circle clips it to the sphere.
+    if (orb && round) {
+        return (
+            <span title={name} className={cn('relative inline-flex shrink-0 overflow-hidden bg-background', dims, className, 'rounded-full')}>
+                <HuddleOrb id={id} name={name} live={false} className="absolute -inset-1/4" />
+            </span>
+        )
     }
     if (!round && online === undefined && !paused) return face
     return (
