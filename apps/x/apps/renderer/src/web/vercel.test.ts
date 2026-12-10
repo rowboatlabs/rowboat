@@ -25,4 +25,9 @@ describe('vercel.json', () => {
         expect(header('Content-Security-Policy')).toContain("media-src 'self' blob: data: https:;")
         expect(header('Content-Security-Policy')).toContain("script-src 'self';")
     })
+    it('frames only the PDFs the page made, never a remote page', () => {
+        // pdf-file-viewer.tsx draws a space PDF from a blob: URL it made (2026-12-10).
+        expect(header('Content-Security-Policy')).toContain('frame-src blob:;')
+        expect(header('Content-Security-Policy')).toContain("object-src 'none';")
+    })
 })
