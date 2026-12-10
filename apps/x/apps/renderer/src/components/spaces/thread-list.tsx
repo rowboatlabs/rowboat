@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Headphones, Link as LinkIcon, MessageSquare, MessageSquareOff, MessagesSquare, MoreHorizontal, Pencil, Timer, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bot, ChevronDown, CircleCheck, Hash, Link as LinkIcon, MessageSquare, MessageSquareOff, MoreHorizontal, Pencil, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/kit/context-menu'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
@@ -9,10 +9,11 @@ import { List, ListRow, ListRowActions, ListRowTarget } from '@/components/kit/l
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
-import { formatFeedTime } from '@/lib/spaces-presentation'
+import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import type { SpaceBadge } from '@/lib/spaces-read-state'
 import { cn } from '@/lib/utils'
 
@@ -78,7 +79,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
             const archived = topic ? topic.archived : !!root?.archived
             const author = root ? nameOf(root.author.memberId) : null
             const replies = root?.replyCount ?? 0
-            const Icon = topic ? MessagesSquare : session ? (isHuddleSession(session) ? Headphones : Timer) : MessageSquare
+            const Icon = THREAD_KIND_ICON[topic ? 'named' : session ? (isHuddleSession(session) ? 'huddle' : 'session') : 'thread']
             const selected = selectedRootMessageId === item.rootMessageId
             const editing = renaming?.key === key
             const commit = async () => {
@@ -102,19 +103,24 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                         </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                <Icon className="size-4" />
+                            {/* Bare glyph, no tile (2026-12-10, Gagan in rowboat: the tile was noise), at the
+                                design language's row icon (18px, ink-secondary); the slot keeps titles aligned. */}
+                            <span className="flex size-9 shrink-0 items-center justify-center text-ink-secondary">
+                                <Icon className="size-4.5" />
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span className={cn('block truncate text-base', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
                                 <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'} · {formatFeedTime(item.activityAt)}</span>
-                                    {item.status && item.status !== 'idle' && !archived
+                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</span>
+                                    {/* The space keeps the accessible name readable now that the time no longer sits between. */}
+                                    {' '}{item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
                                         : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-[var(--stream-link)]"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
                                 </span>
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
+                            {/* The time on the right edge, as an inbox has it (2026-12-10): the column scans. */}
+                            {' '}<time dateTime={item.activityAt} title={formatFullTimestamp(item.activityAt)} className="w-28 shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.activityAt)}</time>
                             <UnreadBadge badge={item.badge} direct={item.direct} />
                         </ListRowTarget>}
                         {!editing && <ListRowActions reveal><DropdownMenu>
@@ -153,12 +159,12 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
 /**
  * A thread's participants as overlapping circles (2026-10-25, "managing
  * sessions" in Main: asked for circular, so people are round here too, unlike
- * the stream's square tiles). Names ride the title; the row's label stays the title.
+ * the stream's square tiles). Agents are their orbs (2026-12-10, Gagan in rowboat). Names ride the title; the row's label stays the title.
  */
 export function ParticipantStack({ ids, nameOf, max = 4 }: { ids: string[]; nameOf: (memberId: string) => string; max?: number }) {
     const shown = ids.slice(0, max)
     return <span aria-hidden title={ids.map(nameOf).join(', ')} className="flex shrink-0 items-center -space-x-1.5">
-        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" className="rounded-full ring-2 ring-background" />)}
+        {shown.map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="md" orb className="rounded-full ring-2 ring-background" />)}
         {/* Exception (kit/badge): a face pile's overflow, drawn as one of its avatars. */}
         {ids.length > max && <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-background">
             +{ids.length - max}

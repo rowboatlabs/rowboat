@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, Headphones, MessageSquare, MessagesSquare, Timer, Users } from 'lucide-react'
+import { Archive, Users } from 'lucide-react'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { messageUrl } from '@x/shared/dist/spaces.js'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -30,9 +31,9 @@ type Kind = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
 
 const KINDS = [
     { value: 'all', label: 'All' },
-    { value: 'named', label: 'Named' },
-    { value: 'sessions', label: 'Sessions' },
-    { value: 'huddles', label: 'Huddles' },
+    { value: 'named', label: 'Named', icon: THREAD_KIND_ICON.named },
+    { value: 'sessions', label: 'Sessions', icon: THREAD_KIND_ICON.session },
+    { value: 'huddles', label: 'Huddles', icon: THREAD_KIND_ICON.huddle },
     { value: 'mine', label: 'By me' },
 ] as const
 
@@ -156,14 +157,14 @@ export function MyThreadsView({ org, active = true, onOpenThread }: {
                         Try fewer people or spaces. <TextButton type="button" variant="stream" onClick={() => { setSavedPeople(null); setSavedSpaces(null) }}>Show all</TextButton>
                     </EmptyState>
                 : kind === 'huddles'
-                    ? <EmptyState icon={<Headphones />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</EmptyState>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of a space. Its summary and tasks show up here.</EmptyState>
                 : kind === 'sessions'
-                    ? <EmptyState icon={<Timer />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</EmptyState>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.session />} title="No sessions">Type /session and a title in any message box to start one. End it when the work is done.</EmptyState>
                     : kind === 'named'
-                        ? <EmptyState icon={<MessagesSquare />} title="No named threads">Discussions you started or follow show up here.</EmptyState>
+                        ? <EmptyState icon={<THREAD_KIND_ICON.named />} title="No named threads">Discussions you started or follow show up here.</EmptyState>
                         : kind === 'mine'
-                            ? <EmptyState icon={<MessageSquare />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>
-                            : <EmptyState icon={<MessageSquare />} title="No threads yet">Threads you start or reply to, in any space, show up here.</EmptyState>)}
+                            ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>
+                            : <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads yet">Threads you start or reply to, in any space, show up here.</EmptyState>)}
         </Page>
     )
 }

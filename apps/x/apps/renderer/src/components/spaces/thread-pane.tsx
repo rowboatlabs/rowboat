@@ -7,7 +7,8 @@ import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { useSpaceAccess, JoinSpacePrompt } from '@/lib/spaces-access'
 import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Archive, ArchiveRestore, CircleCheck, Timer, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { Anchor, Archive, ArchiveRestore, CircleCheck, ArrowDown, ArrowUp, BellOff, BellRing, Check, Bot, ChevronRight, FileText, Hash, Link as LinkIcon, Lock, MessageSquareOff, MoreHorizontal, Maximize2, Minimize2, Paperclip, Pencil, Plus, ShieldAlert, Square, Tag, Unlink, X } from 'lucide-react'
+import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import type { spaces } from '@x/shared'
 import { mentionsAnyone, messageUrl } from '@x/shared/dist/spaces.js'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
@@ -1271,7 +1272,7 @@ export function ThreadPane({
                                     </DropdownMenuItem>
                                 </> : <>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('session', root ? threadLabelOf(root.body) : '')}>
-                                        <Timer className="size-3.5 mr-2" /> Make this a session…
+                                        <THREAD_KIND_ICON.session className="size-3.5 mr-2" /> Make this a session…
                                     </DropdownMenuItem>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('discussion', '')}>
                                         <Tag className="size-3.5 mr-2" /> Make this a discussion…

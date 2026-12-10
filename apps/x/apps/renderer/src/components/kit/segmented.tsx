@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react'
+import type { ComponentType, SVGProps } from 'react'
 import { cn } from '@/lib/utils'
 
 // The app's one segmented control (2026-12-08, "standardised components" in
@@ -14,7 +14,8 @@ export interface SegmentedOption<T extends string> {
     value: T
     label: string
     count?: number
-    icon?: LucideIcon
+    /** Any SVG icon: Lucide's, or an inlined set such as the thread kinds' (lib/spaces-thread-kind.ts). */
+    icon?: ComponentType<SVGProps<SVGSVGElement>>
     /** Where the product tour points (data-tour-id). */
     tourId?: string
 }
