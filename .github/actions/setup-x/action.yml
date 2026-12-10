@@ -1,0 +1,32 @@
+name: Set up apps/x
+description: >
+  pnpm + Node, build apps/harbor (apps/x links @rowboat/spaces-protocol,
+  agent-runtime and harbor from it), then install apps/x.
+inputs:
+  node-version:
+    description: Node version
+    default: "22"
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 10
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+        cache-dependency-path: |
+          apps/x/pnpm-lock.yaml
+          apps/harbor/pnpm-lock.yaml
+
+    - name: Build apps/harbor (link deps)
+      shell: bash
+      working-directory: apps/harbor
+      run: pnpm install --frozen-lockfile && pnpm -r build
+
+    - name: Install apps/x dependencies
+      shell: bash
+      working-directory: apps/x
+      run: pnpm install --frozen-lockfile
