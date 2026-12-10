@@ -45,6 +45,11 @@ export function shouldBanner(view: Viewing | null, org: string, frame: NotifyFra
   return appActive && !isViewing(view, org, frame);
 }
 
+/** Harbor's excerpt is Markdown ("**Design crit** moved to …"); the banner is plain text. */
+export function plainExcerpt(body: string): string {
+  return body.replace(/\*\*|__|`/g, '');
+}
+
 /** Tests only. */
 export function resetViews(): void {
   views = [];

@@ -8,7 +8,7 @@ import { SpacesLive } from '@x/spaces-client';
 import { Avatar } from '@/components/avatar';
 import { Image } from '@/components/sf-image';
 import { useSpacesAccount, type SpacesOrg } from '@/lib/spaces/account';
-import { currentView, shouldBanner, type NotifyFrame } from '@/lib/spaces/notify-banner';
+import { currentView, plainExcerpt, shouldBanner, type NotifyFrame } from '@/lib/spaces/notify-banner';
 import { useColors } from '@/theme/colors';
 
 // The in-app banner for a mention, @here, DM or reply in a thread you're
@@ -88,7 +88,7 @@ function Banner({ shown, onClose }: { shown: Shown; onClose: () => void }) {
       <Pressable
         onPress={open}
         accessibilityRole="button"
-        accessibilityLabel={`${frame.title}. ${frame.body}`}
+        accessibilityLabel={`${frame.title}. ${plainExcerpt(frame.body)}`}
         accessibilityHint="Opens the message"
         style={({ pressed }) => ({
           flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 12, paddingRight: 36,
@@ -100,7 +100,7 @@ function Banner({ shown, onClose }: { shown: Shown; onClose: () => void }) {
         <Avatar id={frame.author.memberId} name={name} size={36} radius={8} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.label }}>{frame.title}</Text>
-          {frame.body ? <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 19, color: colors.secondaryLabel }}>{frame.body}</Text> : null}
+          {frame.body ? <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 19, color: colors.secondaryLabel }}>{plainExcerpt(frame.body)}</Text> : null}
         </View>
       </Pressable>
       <Pressable hitSlop={10} onPress={hide} accessibilityRole="button" accessibilityLabel="Dismiss" style={{ position: 'absolute', top: 10, right: 12 }}>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { currentView, enterView, resetViews, shouldBanner, type NotifyFrame } from './notify-banner';
+import { currentView, enterView, plainExcerpt, resetViews, shouldBanner, type NotifyFrame } from './notify-banner';
 
 const frame = (extra: Partial<NotifyFrame> = {}): NotifyFrame =>
   ({ kind: 'notify', spaceId: 'S', messageId: 'm', reason: 'mention', author: { memberId: 'harsh' }, title: 'Harsh mentioned you · design', body: 'hi', at: '2026-12-10T00:00:00Z', ...extra }) as NotifyFrame;
@@ -25,5 +25,11 @@ describe('shouldBanner', () => {
     leaveChat();
     expect(currentView()).toBeNull();
     expect(shouldBanner(currentView(), 'other-org', frame(), true)).toBe(true);
+  });
+});
+
+describe('plainExcerpt', () => {
+  it('drops Markdown emphasis from Harbor\'s excerpt', () => {
+    expect(plainExcerpt('**Design crit** moved to `Wed`')).toBe('Design crit moved to Wed');
   });
 });
