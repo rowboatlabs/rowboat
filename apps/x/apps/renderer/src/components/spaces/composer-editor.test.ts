@@ -571,6 +571,45 @@ describe('sending and multi-line keys (Slack parity)', () => {
         })
     })
 
+    // Input rules run on typed text only: insertText through the view's handleTextInput.
+    function typeKeys(e: Editor, text: string) {
+        for (const ch of text) {
+            const { from, to } = e.state.selection
+            const handled = e.view.someProp('handleTextInput', (f) => f(e.view, from, to, ch, () => e.state.tr.insertText(ch, from, to)))
+            if (!handled) e.view.dispatch(e.state.tr.insertText(ch, from, to))
+        }
+    }
+
+    it.each([
+        ['- ', 'Checklist:\n\n- Merge\n- Deploy\n\nDone?'],
+        ['1. ', 'Checklist:\n\n1. Merge\n2. Deploy\n\nDone?'],
+    ])('"%s" typed on a new line under prose starts a list, whose items continue on Shift+Enter', (marker, want) => {
+        const k = keyed('')
+        typeKeys(k.editor, 'Checklist:')
+        shiftEnter(k.editor)
+        typeKeys(k.editor, `${marker}Merge`)
+        shiftEnter(k.editor)
+        typeKeys(k.editor, 'Deploy')
+        shiftEnter(k.editor, 2)
+        typeKeys(k.editor, 'Done?')
+        expect(composerMarkdown(k.editor)).toBe(want)
+    })
+
+    it('"> " typed on a new line under prose starts a quote', () => {
+        const k = keyed('')
+        typeKeys(k.editor, 'Harsh asked:')
+        shiftEnter(k.editor)
+        typeKeys(k.editor, '> ship tonight?')
+        expect(nodeNames(k.editor)).toEqual(['paragraph', 'blockquote', 'paragraph'])
+        expect(composerMarkdown(k.editor)).toBe('Harsh asked:\n\n> ship tonight?')
+    })
+
+    it('"- " after anything but a line break stays text', () => {
+        const k = keyed('')
+        typeKeys(k.editor, 'a - b')
+        expect(composerMarkdown(k.editor)).toBe('a - b')
+    })
+
     it('Tab outside a list stays in the box and changes nothing', () => {
         const k = keyed('ab')
         expect(press(k.editor, 'Tab')).toBe(true)
